@@ -261,9 +261,9 @@ card, input, label, table, sheet), each in the reconciled form: DD's tooltip arr
 of keeping a generated copy. Colours stay in each product's `app.css`; the components use only
 the shadcn token names (`bg-primary`, `text-muted-foreground`, ...), which all three define.
 
-One trade-off to decide before this lands: shadcn-svelte's model is to copy a component into the
-app and edit it there. Moving the shared primitives into a package means a product changes one
-through a product-kit PR, and keeps `shadcn-svelte add` for primitives only it uses.
+Decided (Joe, 2026-12-06): the shared shadcn primitives live in product-kit, and each product owns
+its styling and customisation (its tokens and theme in `app.css`). A product changes a shared
+primitive through a product-kit PR, and keeps `shadcn-svelte add` for primitives only it uses.
 
 Later, once the products converge: the CSRF fetch wrapper, the theme switch, and the app shell
 (header, phone account sheet, page header).
@@ -273,5 +273,5 @@ Later, once the products converge: the CSRF fetch wrapper, the theme switch, and
 1. **UI distribution.** Install `ui/` from git at a tag (pnpm `github:` dependency with a `path`)
    or publish it to npm under a scope. The README describes the git route, which needs no
    registry account; publishing can follow.
-2. **shadcn ownership.** Whether shared primitives live only in product-kit (above), or products
-   keep their copies and product-kit only holds the shell components built on them.
+2. ~~**shadcn ownership.**~~ Decided 2026-12-06: shared primitives live in product-kit; each
+   product owns its styling and customisation.
