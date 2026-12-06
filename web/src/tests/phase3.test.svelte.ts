@@ -135,26 +135,61 @@ describe("DataTable paging", () => {
 		expect(document.querySelector("[data-slot=data-table-pager]")).toBeNull();
 	});
 
-	it("keeps a page given at start, clamps one out of range, and starts again at 1 on new rows or a new sort", () => {
-		const props = $state({ rows: items(25), pageSize: 10, page: 3, sort: null as { key: string; dir: "asc" | "desc" } | null });
+	it("keeps the page when only the rows change (a refresh), clamping it into range", () => {
+		const props = $state({ rows: items(25), pageSize: 10, page: 2 });
 		app = mount(PagedTableFixture, { target: document.body, props });
 		flushSync();
-		expect(range()).toBe("21–25 of 25");
-		props.rows = items(25); // same keys (a refresh): the page stays
+		expect(range()).toBe("11–20 of 25");
+		props.rows = [...items(25), { id: "new", name: "new", n: 99 }];
 		flushSync();
-		expect(range()).toBe("21–25 of 25");
+		expect(props.page).toBe(2);
+		expect(range()).toBe("11–20 of 26");
 		props.rows = items(25, "other");
 		flushSync();
+		expect(props.page).toBe(2);
+		props.page = 9;
+		flushSync();
+		expect(range()).toBe("21–25 of 25");
+		props.rows = items(5);
+		flushSync();
+		expect(range()).toBe(undefined); // one page: no pager
+		expect(bodyRows()).toHaveLength(5);
+	});
+
+	it("starts again at 1 on a new sort, page size or resetOn", () => {
+		const props = $state({
+			rows: items(60),
+			pageSize: 10,
+			page: 3,
+			sort: null as { key: string; dir: "asc" | "desc" } | null,
+			resetOn: ["", "open"] as unknown,
+		});
+		app = mount(PagedTableFixture, { target: document.body, props });
+		flushSync();
+		expect(range()).toBe("21–30 of 60");
+		props.resetOn = ["", "open"]; // equal value: no reset
+		flushSync();
+		expect(props.page).toBe(3);
+		props.resetOn = ["bug", "open"];
+		flushSync();
 		expect(props.page).toBe(1);
-		expect(range()).toBe("1–10 of 25");
 		props.page = 2;
 		flushSync();
 		props.sort = { key: "n", dir: "desc" };
 		flushSync();
 		expect(props.page).toBe(1);
-		props.page = 9;
+		props.page = 2;
 		flushSync();
-		expect(range()).toBe("21–25 of 25");
+		props.pageSize = 20;
+		flushSync();
+		expect(props.page).toBe(1);
+	});
+
+	it("gives a stacked row's checkbox a 44 px target on phones", () => {
+		app = mount(PagedTableFixture, { target: document.body, props: { rows: items(2), selectable: true } });
+		flushSync();
+		const label = bodyRows()[0].querySelector("td label")!;
+		expect(label.className).toContain("max-sm:size-11");
 	});
 
 	it("keeps a page from the URL while the rows are still loading", () => {
@@ -332,6 +367,12 @@ describe("theme", () => {
 		expect(localStorage.getItem("p.theme")).toBe("dark");
 		expect(root.classList.contains("dark")).toBe(true);
 		expect(items[2].getAttribute("aria-current")).toBe("true");
+		// Pressing the current choice again keeps it pressed.
+		items[2].click();
+		flushSync();
+		expect(items[2].getAttribute("data-state")).toBe("on");
+		expect(items[2].getAttribute("aria-checked")).toBe("true");
+		expect(localStorage.getItem("p.theme")).toBe("dark");
 		cleanup();
 	});
 });

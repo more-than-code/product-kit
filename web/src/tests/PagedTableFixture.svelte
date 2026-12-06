@@ -15,6 +15,7 @@
 		stack = true,
 		sort = $bindable(null),
 		emptySnippet = false,
+		resetOn,
 	}: {
 		rows: Item[];
 		page?: number;
@@ -27,6 +28,7 @@
 		stack?: boolean;
 		sort?: Sort;
 		emptySnippet?: boolean;
+		resetOn?: unknown;
 	} = $props();
 
 	const columns: Column<Item>[] = [
@@ -51,6 +53,7 @@
 	{onrowclick}
 	{activeKey}
 	{stack}
+	{resetOn}
 	bind:page
 	bind:pageSize
 	bind:selected

@@ -29,6 +29,8 @@
 		return labels[key] ?? names[key];
 	}
 
+	// Pressing the current choice again would empty a single toggle group: the value stays the
+	// theme's, so one choice always shows pressed.
 	function choose(value: string) {
 		if (value === "system" || value === "light" || value === "dark") theme.set(value);
 	}
@@ -37,8 +39,7 @@
 <Tooltip.Provider>
 	<ToggleGroup.Root
 		type="single"
-		value={theme.choice}
-		onValueChange={choose}
+		bind:value={() => theme.choice, choose}
 		variant="outline"
 		size="sm"
 		aria-label={name("group")}

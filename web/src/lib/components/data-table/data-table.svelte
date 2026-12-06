@@ -62,6 +62,7 @@
 		rowLabel,
 		activeKey = null,
 		stack = true,
+		resetOn,
 	}: {
 		rows: readonly Row[];
 		columns: Column<Row>[];
@@ -85,7 +86,10 @@
 		pageSize?: number;
 		/** The choices of "Rows per page"; `pageSize` defaults to the first. */
 		pageSizes?: readonly number[];
-		/** The page shown, from 1. Back to 1 when the rows or the sort change; clamped when out of range. */
+		/**
+		 * The page shown, from 1. Back to 1 when the sort, the page size or `resetOn` changes; kept
+		 * when only the rows change. Shown clamped into range; the bound value is not rewritten.
+		 */
 		page?: number;
 		/** A checkbox on each row and in the header. */
 		selectable?: boolean;
@@ -99,6 +103,8 @@
 		activeKey?: string | null;
 		/** Default true: rows stack below 640 px. */
 		stack?: boolean;
+		/** What the page's search and filters are made of (`[query, status]`): a new value starts again at page 1. */
+		resetOn?: unknown;
 	} = $props();
 
 	const current = $derived(effectiveSort(columns, sort, defaultSort));
@@ -111,14 +117,21 @@
 	const smallest = $derived(Math.min(...(pageSizes?.length ? pageSizes : [size ?? Infinity])));
 	const showPager = $derived(size !== undefined && sortedRows.length > smallest);
 
-	// New rows (a filter, a search, other data) or a new sort start again at page 1. Compared by the
-	// rows' keys, so a refresh that brings the same rows keeps the page; a page already in the URL
-	// is kept on the first render and while the rows are still loading (none yet).
+	// Back to page 1 on a new sort, a new page size or a new `resetOn` (the page's search and
+	// filters): a different list. New rows alone (a refresh) keep the page, clamped into range,
+	// and a page already in the URL is kept on the first render.
+	function signature(value: unknown): string {
+		try {
+			return JSON.stringify(value) ?? "";
+		} catch {
+			return String(value);
+		}
+	}
 	let seen: string | undefined;
 	$effect.pre(() => {
-		const signature = `${current?.key ?? ""}:${current?.dir ?? ""}\u0000${rows.map(rowKey).join("\u0000")}`;
-		if (seen !== undefined && signature !== seen && untrack(() => page) !== 1) untrack(() => (page = 1));
-		if (rows.length > 0 || seen !== undefined) seen = signature;
+		const next = `${current?.key ?? ""}:${current?.dir ?? ""}:${size ?? ""}\u0000${signature(resetOn)}`;
+		if (seen !== undefined && next !== seen && untrack(() => page) !== 1) untrack(() => (page = 1));
+		seen = next;
 	});
 
 	function open(event: KeyboardEvent, row: Row) {
@@ -283,20 +296,23 @@
 						onrowclick && "focus-visible:outline-ring cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2",
 						activeKey === key && "bg-accent hover:bg-accent",
 						stack && "max-sm:flex max-sm:flex-wrap max-sm:items-center max-sm:gap-x-4 max-sm:gap-y-1 max-sm:py-3",
-						stack && selectable && "max-sm:relative max-sm:pl-10"
+						stack && selectable && "max-sm:relative max-sm:pl-12"
 					)}
 				>
 					{#if selectable}
 						<Table.Cell
 							role="cell"
-							class={cn("w-10", stack && "max-sm:absolute max-sm:top-3 max-sm:left-2 max-sm:p-0")}
+							class={cn("w-10", stack && "max-sm:absolute max-sm:top-1 max-sm:left-0 max-sm:p-0")}
 							onclick={(event: MouseEvent) => event.stopPropagation()}
 						>
-							<Checkbox
-								aria-label={`Select ${rowLabel?.(row) ?? key}`}
-								checked={selected.has(key)}
-								onCheckedChange={() => (selected = toggleKey(selected, key))}
-							/>
+							<!-- 44 px to tap on a phone; the label passes its clicks to the checkbox. -->
+							<label class={cn("flex items-center", stack && "max-sm:size-11 max-sm:justify-center")}>
+								<Checkbox
+									aria-label={`Select ${rowLabel?.(row) ?? key}`}
+									checked={selected.has(key)}
+									onCheckedChange={() => (selected = toggleKey(selected, key))}
+								/>
+							</label>
 						</Table.Cell>
 					{/if}
 					{#each columns as column, index (column.key)}
@@ -306,7 +322,6 @@
 							data-stack={stack ? kind : undefined}
 							data-label={stack && kind === "field" ? column.label : undefined}
 							onclick={column.interactive ? (event: MouseEvent) => event.stopPropagation() : undefined}
-							onkeydown={column.interactive ? (event: KeyboardEvent) => event.stopPropagation() : undefined}
 							class={cn(
 								column.numeric && "text-right tabular-nums",
 								column.class,
