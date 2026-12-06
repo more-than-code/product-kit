@@ -42,6 +42,7 @@ its own.
 | `server/role` | Organization role names `Owner`, `Admin`, `Member`; `Rank`, `AtLeast(role, min)`, `Valid` | `server/v0.3.0` |
 | `server/console` | The embedded console handler: `Handler(fsys, Options{Header, Pages, PageCacheControl, Page})` | `server/v0.3.0` |
 | `server/mcpkit` | The `/mcp` endpoint: `NewHandler(Options, Bind)` (go-sdk Streamable HTTP, stateless, JSON responses, a fresh server per request, one schema cache) and its call log, one `Call` record per request | `server/v0.4.0` |
+| `server/oauth/authserver` | The MCP host's OAuth 2.1 server behind a product `Store[R]`: metadata, client registration, authorize, token (PKCE S256, rotation, reuse revokes), `Bearer`, `AccessHash`, `SetChallenge`; `authservertest` has an in-memory store and `Run`, the Store contract suite | `server/v0.5.0` |
 
 ## Versions and tags
 
@@ -142,6 +143,59 @@ mux.Handle("/mcp", guard(h)) // only on the MCP host: the SDK's localhost check 
 
 `mcpkit` brings `github.com/modelcontextprotocol/go-sdk` (v1.8.0 or newer, the products' pin) into
 the module; a product that does not import `mcpkit` does not compile it.
+
+`oauth/authserver` is the MCP host's OAuth server. The kit owns the protocol; the product owns
+the data behind six `Store` methods, each one atomic step that receives hashes only. `R` is what a
+grant reaches (Defect Drainer: orgs and projects; SKF: one organization and a project limit).
+
+```go
+import (
+	"github.com/more-than-code/product-kit/server/oauth/authserver"
+	"github.com/more-than-code/product-kit/server/oauth/authserver/authservertest"
+)
+
+as, err := authserver.New(authserver.Config[Reach]{
+	Issuer: "https://mcp.example.com", ConsoleOrigin: "https://app.example.com", ResourceName: "Skill Forge",
+	BaseScope: "console:read", OptionalScopes: []string{"console:write"},
+	AccessPrefix: "skfm_at_", RefreshPrefix: "skfm_rt_", CodePrefix: "skfm_ac_",
+	Store: store,                                          // the product's tables and SQL
+	Event: func(r *http.Request, e authserver.Event) {}, // audit: registered, issued, reused
+})
+
+mux.HandleFunc("GET "+authserver.PathResourceMetadata, as.ProtectedResourceMetadata)
+mux.HandleFunc("GET "+authserver.PathResourceMetadata+authserver.PathResource, as.ProtectedResourceMetadata)
+mux.HandleFunc("GET "+authserver.PathAuthServerMetadata, as.AuthServerMetadata)
+mux.Handle("GET "+authserver.PathAuthorize, perIP(as.Authorize)) // rate limits stay in the product
+mux.Handle("POST "+authserver.PathRegister, perIP(as.Register))
+mux.Handle("POST "+authserver.PathToken, perIP(as.Token))
+
+// Consent API: as.ParseAuthorize(ctx, query), then as.Approve(ctx, req, userID, ticked, reach)
+// or as.ErrorRedirect(req, "access_denied", "").
+
+// The /mcp guard: the kit parses and challenges; the product's Verify decides.
+plain, ok := authserver.Bearer(r)
+h, ok2 := as.AccessHash(plain)
+if !ok || !ok2 || verify(h) == nil {
+	as.SetChallenge(w, "invalid_token") // "" when no token was sent
+	writeError(w, http.StatusUnauthorized, "sign in")
+	return
+}
+```
+
+Every product runs the Store contract against its real store, on each database driver it
+supports. Every `Fixture` field is required: `AccessLive` is the product's own `Verify`, so the
+suite checks that revoking a grant stops its access tokens.
+
+```go
+func TestOAuthStoreContract(t *testing.T) {
+	authservertest.Run(t, func(t *testing.T) authservertest.Fixture[Reach] {
+		db := freshDB(t)
+		return authservertest.Fixture[Reach]{Store: newStore(db), UserID: "usr_1", Reach: orgReach,
+			RemoveAccess: func(t *testing.T) { removeMember(t, db) },
+			AccessLive:   func(t *testing.T, h []byte) bool { return verifyHash(t, db, h) }}
+	})
+}
+```
 
 The module's `go` directive stays at or below the lowest product's, so adopting it never forces
 a Go upgrade.
