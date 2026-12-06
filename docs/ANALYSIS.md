@@ -285,8 +285,10 @@ Later, once the products converge: the CSRF fetch wrapper, the theme switch, and
 ## Open questions for Joe
 
 1. ~~**UI distribution.**~~ Decided (Joe, 2026-12-06, in the project's standing rules): products
-   install `web/` from git at a `web/vX.Y.Z` tag (pnpm `github:` dependency with a `path`, as the
-   README describes); npm only if outside users appear, and only after Joe decides it.
+   install `web/` from GitHub at a `web/vX.Y.Z` tag; npm only if outside users appear, and only
+   after Joe decides it. Refined (Joe, 2026-12-06): from `web/v0.2.1` products install the built
+   tarball attached to the tag's GitHub release, not the git dependency, because a git dependency
+   needs git and a build allowance that image builds (slim images, pnpm 12) do not have.
 2. ~~**shadcn ownership.**~~ Decided 2026-12-06: shared primitives live in product-kit; each
    product owns its styling and customisation.
 3. **Package names.** Decided (Joe, 2026-12-06): packages are named by platform, so a later

@@ -45,7 +45,8 @@ Each package has its own semver tags, prefixed with its folder:
 - `server/v0.2.0`, ... for the Go module. Go requires this prefix for a module in a
   subfolder, so `go get github.com/more-than-code/product-kit/server@v0.2.0` resolves the
   `server/v0.2.0` tag.
-- `web/v0.2.0`, ... for the UI package.
+- `web/v0.2.0`, ... for the UI package. From `web/v0.2.1` each tag has a GitHub release with
+  the built package attached as `more-than-code-product-kit-web-X.Y.Z.tgz`.
 
 The packages were first released as `go/v0.1.0` and `ui/v0.1.0` (module
 `github.com/more-than-code/product-kit/go`, package `@more-than-code/product-kit-ui`). Those
@@ -57,6 +58,8 @@ from `main` by the `tag` workflow (Actions tab, or
 `gh workflow run tag.yml --ref main -f package=server -f version=0.2.0`). It tags the head of `main`,
 or the full SHA given as `commit`, after checking that the commit is on `main`, the tag is new,
 `web/package.json` has that version (for `web`) and the package's CI job passed on that commit.
+For `web` it then builds and packs the package at that commit and creates the tag's GitHub
+release with the tarball attached.
 
 ## How products use it
 
@@ -80,11 +83,16 @@ so adopting the package changes no stored value.
 The module's `go` directive stays at or below the lowest product's, so adopting it never forces
 a Go upgrade.
 
-UI, installed from git at a tag (no package registry needed):
+UI, installed from the built tarball on the tag's GitHub release (no package registry, no git
+and no build step needed; works with pnpm 10 and 12):
 
 ```
-pnpm add "github:more-than-code/product-kit#web/v0.2.0&path:/web"
+pnpm add https://github.com/more-than-code/product-kit/releases/download/web/v0.2.1/more-than-code-product-kit-web-0.2.1.tgz
 ```
+
+pnpm records the URL and an integrity hash in the lockfile, so `pnpm install --frozen-lockfile`
+works in CI and in image builds that have only Node and pnpm. To upgrade, change both version
+numbers in the URL.
 
 ```ts
 import { cn } from '@more-than-code/product-kit-web';
@@ -99,8 +107,10 @@ product, added with `shadcn-svelte add` as before.
 
 The UI package lists Svelte and SvelteKit (and, as components arrive, Tailwind, bits-ui and the
 other UI libraries) as peer dependencies at the versions the products pin, so a product keeps one
-copy of each. pnpm builds the package from git on install with its `prepare` script; pnpm 10 runs
-a dependency's build only when the product allows it (`allowBuilds` in `pnpm-workspace.yaml`).
+copy of each. The tarball holds the built `dist` and runs no script on install, so the product
+needs no `allowBuilds` entry for it. `web/v0.2.0` was only installable from git
+(`github:more-than-code/product-kit#web/v0.2.0&path:/web`, which needs git and a build allowance);
+move to the `web/v0.2.1` tarball, which has the same code.
 Tailwind must also scan the package's components; add this to the product's `app.css`:
 
 ```css

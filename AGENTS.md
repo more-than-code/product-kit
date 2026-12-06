@@ -47,7 +47,9 @@ Report pass, fail and skip counts; a skipped test is not a pass.
   and below 1.0 bump the minor version for a breaking change.
 - Release: tag `server/vX.Y.Z` or `web/vX.Y.Z` on `main` with the `tag` workflow
   (`.github/workflows/tag.yml`; agent sessions cannot push tags), then add release notes that
-  list breaking changes and how to move. `web/package.json` `version` matches its tag.
+  list breaking changes and how to move. `web/package.json` `version` matches its tag. For `web`
+  the workflow also creates the tag's GitHub release with the packed `.tgz` that products install;
+  `scripts/check-web-tarball.sh` (run in CI too) keeps the tarball free of install scripts.
 - Docs with code: a new package or a changed usage updates `README.md` (how products use it) and
   `docs/ANALYSIS.md` (what moved) in the same PR.
 - Commits are signed off (DCO, `git commit -s`); see `CONTRIBUTING.md`.

@@ -1,7 +1,9 @@
 name: tag
 # Creates a package release tag (server/vX.Y.Z or web/vX.Y.Z) on a commit of main.
 # Run it from the Actions tab (or `gh workflow run tag.yml -f package=server -f version=0.2.0`),
-# with the workflow run on main. Release notes are written by hand afterwards.
+# with the workflow run on main. For web it also builds the package, packs it and creates a
+# GitHub release for the tag with the .tgz attached, which products install by URL.
+# Release notes are written by hand afterwards.
 on:
   workflow_dispatch:
     inputs:
@@ -92,6 +94,32 @@ jobs:
             echo "::error::No successful ci / $PACKAGE check run on $SHA (found: '${conclusions:-none}')."
             exit 1
           fi
+      - name: Check out the commit to release
+        if: env.PACKAGE == 'web'
+        env:
+          SHA: ${{ steps.check.outputs.sha }}
+        run: git checkout --detach "$SHA"
+      - uses: pnpm/action-setup@v4
+        if: env.PACKAGE == 'web'
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v4
+        if: env.PACKAGE == 'web'
+        with:
+          node-version: 22
+      - name: Build and pack the web package
+        if: env.PACKAGE == 'web'
+        id: pack
+        working-directory: web
+        run: |
+          set -euo pipefail
+          pnpm install --frozen-lockfile
+          pnpm build
+          pnpm pack --pack-destination "$RUNNER_TEMP"
+          tgz="$RUNNER_TEMP/more-than-code-product-kit-web-$VERSION.tgz"
+          test -f "$tgz"
+          ../scripts/check-web-tarball.sh "$tgz"
+          echo "tgz=$tgz" >> "$GITHUB_OUTPUT"
       - name: Create and push the tag
         env:
           TAG: ${{ steps.check.outputs.tag }}
@@ -103,3 +131,14 @@ jobs:
           git tag -a "$TAG" "$SHA" -m "$TAG"
           git push origin "refs/tags/$TAG"
           echo "Tagged $SHA as $TAG." >> "$GITHUB_STEP_SUMMARY"
+      - name: Create the release with the tarball
+        if: env.PACKAGE == 'web'
+        env:
+          TAG: ${{ steps.check.outputs.tag }}
+          TGZ: ${{ steps.pack.outputs.tgz }}
+        run: |
+          set -euo pipefail
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$(basename "$TGZ")"
+          printf 'Install with:\n\n```\npnpm add %s\n```\n' "$url" > "$RUNNER_TEMP/notes.md"
+          gh release create "$TAG" "$TGZ" --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
+          echo "Released $TAG with $url" >> "$GITHUB_STEP_SUMMARY"
