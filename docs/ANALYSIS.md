@@ -320,6 +320,14 @@ Extracted for `server/v0.3.0` after re-reading the products on 2026-12-06 at Dep
   gains the method check and the `_app/` 404, and loses its JSON "not built" answer (now 404).
   SKF's CSP built from the page's inline-script hashes stays in SKF and goes in `Header`.
 
+### `web/`: CSRF fetch helper
+
+Added for the next web release: `withCsrf(header, init)` and `csrfFetch(header, fetchFn)`. Each
+console adds its CSRF header with value `1` to writes (Deploybot `console/src/lib/api.ts`
+`CSRF_HEADER`, DD `withCsrf`, SKF `api()`); DD skips GET and HEAD, Deploybot and SKF only GET, and
+the kit skips both (no product sends HEAD). The result's headers are a `Headers` object, so a
+product test that reads them as a plain object changes on adoption.
+
 ## Open questions for Joe
 
 1. ~~**UI distribution.**~~ Decided (Joe, 2026-12-06, in the project's standing rules): products
