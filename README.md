@@ -47,7 +47,10 @@ Each package has its own semver tags, prefixed with its folder:
 - `ui/v0.1.0`, ... for the UI package.
 
 Below 1.0 a minor bump may break callers; each tag's release notes say how to move. Tags are cut
-from `main`.
+from `main` by the `tag` workflow (Actions tab, or
+`gh workflow run tag.yml --ref main -f package=go -f version=0.1.0`). It tags the head of `main`,
+or the full SHA given as `commit`, after checking that the commit is on `main`, the tag is new,
+`ui/package.json` has that version (for `ui`) and the package's CI job passed on that commit.
 
 ## How products use it
 
