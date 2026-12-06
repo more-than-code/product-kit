@@ -288,3 +288,7 @@ Later, once the products converge: the CSRF fetch wrapper, the theme switch, and
    README describes); npm only if outside users appear, and only after Joe decides it.
 2. ~~**shadcn ownership.**~~ Decided 2026-12-06: shared primitives live in product-kit; each
    product owns its styling and customisation.
+3. **Package names.** Decided (Joe, 2026-12-06): packages are named by platform, so a later
+   `mobile/` sits beside them. `go/` becomes `server/` (module
+   `github.com/more-than-code/product-kit/server`) and `ui/` becomes `web/`
+   (`@more-than-code/product-kit-web`). Plan and versions: the rename PR.
