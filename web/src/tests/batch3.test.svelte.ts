@@ -310,3 +310,10 @@ describe("url-filters functions", () => {
 		expect(formatSort(null)).toBe("");
 	});
 });
+
+describe("SHEET_ROW", () => {
+	it("keeps rows 48 px with !, so a product's 44 px button rule cannot shrink them", async () => {
+		const { SHEET_ROW } = await import("../lib/index.js");
+		expect(SHEET_ROW.split(" ")).toContain("min-h-12!");
+	});
+});
