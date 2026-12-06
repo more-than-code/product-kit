@@ -1,6 +1,6 @@
 name: tag
-# Creates a package release tag (go/vX.Y.Z or ui/vX.Y.Z) on a commit of main.
-# Run it from the Actions tab (or `gh workflow run tag.yml -f package=go -f version=0.1.0`),
+# Creates a package release tag (server/vX.Y.Z or web/vX.Y.Z) on a commit of main.
+# Run it from the Actions tab (or `gh workflow run tag.yml -f package=server -f version=0.2.0`),
 # with the workflow run on main. Release notes are written by hand afterwards.
 on:
   workflow_dispatch:
@@ -9,7 +9,7 @@ on:
         description: Package to tag
         required: true
         type: choice
-        options: [go, ui]
+        options: [server, web]
       version:
         description: Version without the v, such as 0.1.0
         required: true
@@ -51,8 +51,8 @@ jobs:
             exit 1
           fi
           major="${VERSION%%.*}"
-          if [[ "$PACKAGE" == go && "$major" -ge 2 ]]; then
-            echo "::error::go/v$VERSION needs a /v$major module path first; tag it by hand once that change is in."
+          if [[ "$PACKAGE" == server && "$major" -ge 2 ]]; then
+            echo "::error::server/v$VERSION needs a /v$major module path first; tag it by hand once that change is in."
             exit 1
           fi
           tag="$PACKAGE/v$VERSION"
@@ -72,10 +72,10 @@ jobs:
             echo "::error::Tag $tag already exists."
             exit 1
           fi
-          if [[ "$PACKAGE" == ui ]]; then
-            pkg_version="$(git show "$sha:ui/package.json" | jq -r .version)"
+          if [[ "$PACKAGE" == web ]]; then
+            pkg_version="$(git show "$sha:web/package.json" | jq -r .version)"
             if [[ "$pkg_version" != "$VERSION" ]]; then
-              echo "::error::ui/package.json at $sha has version $pkg_version, not $VERSION."
+              echo "::error::web/package.json at $sha has version $pkg_version, not $VERSION."
               exit 1
             fi
           fi

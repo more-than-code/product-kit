@@ -239,12 +239,13 @@ three with three runners (`api/internal/db/migrate.go`, `internal/db/migrate/mig
 The rule: extract only code that is identical or near-identical in at least two products, and
 move each product to the shared copy in its own repository afterwards.
 
-### `go/`: `token`
+### `server/`: `token`
 
-Extracted in `go/v0.1.0` (`go/token`). Reading the code for it showed one difference the table
-above leaves out: Deploybot and SKF store the hash as raw bytes, DD as hex text, so the package
-has both `Hash` and `HashHex`. `Equal` refuses empty values (DD's string `Equal` did not).
-Product-only helpers stay in each product: DD `NewID` and `Hint`, Deploybot `NewUserCode`.
+Extracted in `go/v0.1.0` (`go/token`), now `server/v0.2.0` (`server/token`). Reading the code for
+it showed one difference the table above leaves out: Deploybot and SKF store the hash as raw bytes,
+DD as hex text, so the package has both `Hash` and `HashHex`. `Equal` refuses empty values (DD's
+string `Equal` did not). Product-only helpers stay in each product: DD `NewID` and `Hint`,
+Deploybot `NewUserCode`.
 
 Mint and check prefixed bearer tokens: 32 random bytes, unpadded base64url, SHA-256 stored,
 constant-time compare, a shape check before any database lookup. Near-identical in all three,
@@ -258,12 +259,12 @@ authorization server itself behind a storage interface, which is the largest sha
 (~700 lines in each of DD and SKF) and the one most worth a single copy, but needs that
 interface designed first.
 
-### `ui/`: `cn()` and the shadcn primitives
+### `web/`: `cn()` and the shadcn primitives
 
-Extracted in `ui/v0.1.0`: `cn()` and the helper types, plus alert, badge, button, card, input,
-label, sheet, table and tooltip. Reconciled forms: button as Deploybot and SKF (DD's `/15` `/25`
-destructive shades were the odd one out), input with `FileList | null` (DD, SKF), sheet as
-Deploybot (DD's plus the optional `after` snippet), tooltip with DD's arrow fix, and table with
+Extracted in `ui/v0.1.0`, now `web/v0.2.0`: `cn()` and the helper types, plus alert, badge, button,
+card, input, label, sheet, table and tooltip. Reconciled forms: button as Deploybot and SKF (DD's
+`/15` `/25` destructive shades were the odd one out), input with `FileList | null` (DD, SKF), sheet
+as Deploybot (DD's plus the optional `after` snippet), tooltip with DD's arrow fix, and table with
 SKF's heading labels behind an opt-in `stackLabels` prop. SKF's small bottom sheet (`title` prop,
 `Root`, `Trigger`, `Content` only) has a different API and stays in SKF until it moves to the
 shared sheet with `side="bottom"`.
@@ -284,7 +285,12 @@ Later, once the products converge: the CSRF fetch wrapper, the theme switch, and
 ## Open questions for Joe
 
 1. ~~**UI distribution.**~~ Decided (Joe, 2026-12-06, in the project's standing rules): products
-   install `ui/` from git at a `ui/vX.Y.Z` tag (pnpm `github:` dependency with a `path`, as the
+   install `web/` from git at a `web/vX.Y.Z` tag (pnpm `github:` dependency with a `path`, as the
    README describes); npm only if outside users appear, and only after Joe decides it.
 2. ~~**shadcn ownership.**~~ Decided 2026-12-06: shared primitives live in product-kit; each
    product owns its styling and customisation.
+3. **Package names.** Decided (Joe, 2026-12-06): packages are named by platform, so a later
+   `mobile/` sits beside them. `go/` becomes `server/` (module
+   `github.com/more-than-code/product-kit/server`) and `ui/` becomes `web/`
+   (`@more-than-code/product-kit-web`), first released as `server/v0.2.0` and `web/v0.2.0`.
+   The `go/v0.1.0` and `ui/v0.1.0` tags stay and get no new versions.

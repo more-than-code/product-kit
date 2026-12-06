@@ -6,16 +6,16 @@ on:
 permissions:
   contents: read
 jobs:
-  go:
+  server:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: go
+        working-directory: server
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version-file: go/go.mod
+          go-version-file: server/go.mod
           cache: false
       - name: gofmt
         run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
@@ -26,21 +26,21 @@ jobs:
           set -o pipefail
           go test -race -count=1 -v ./... | tee test.log
           ! grep -q -- '--- SKIP' test.log
-  ui:
+  web:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: ui
+        working-directory: web
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
         with:
-          package_json_file: ui/package.json
+          package_json_file: web/package.json
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: pnpm
-          cache-dependency-path: ui/pnpm-lock.yaml
+          cache-dependency-path: web/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - name: check
         run: pnpm check

@@ -1,12 +1,12 @@
 {
-	"name": "@more-than-code/product-kit-ui",
-	"version": "0.1.0",
+	"name": "@more-than-code/product-kit-web",
+	"version": "0.2.0",
 	"description": "Shared Svelte UI shell for the more-than-code products",
 	"license": "Apache-2.0",
 	"repository": {
 		"type": "git",
 		"url": "git+https://github.com/more-than-code/product-kit.git",
-		"directory": "ui"
+		"directory": "web"
 	},
 	"type": "module",
 	"packageManager": "pnpm@10.28.0",

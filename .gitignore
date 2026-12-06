@@ -1,7 +1,7 @@
 # Dependencies and build output
 node_modules/
-ui/dist/
-ui/.svelte-kit/
+web/dist/
+web/.svelte-kit/
 coverage/
 
 # Local configuration and secrets

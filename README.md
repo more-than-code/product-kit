@@ -24,44 +24,50 @@ Code moves here only when it is identical or near-identical in at least two prod
 ## Layout
 
 ```
-go/     Go module github.com/more-than-code/product-kit/go
-ui/     Svelte 5 / SvelteKit package @more-than-code/product-kit-ui
+server/ Go module github.com/more-than-code/product-kit/server
+web/    Svelte 5 / SvelteKit package @more-than-code/product-kit-web
 docs/   analysis and design notes
 ```
 
-Each package is versioned on its own.
+Packages are named by platform; a `mobile/` package can join them later. Each is versioned on
+its own.
 
 ## Packages
 
 | Package | What it holds | Since |
 |---|---|---|
-| `go/token` | Bearer tokens: `New(prefix)`, `NewHashed`, `Hash` (raw SHA-256) and `HashHex` (hex), constant-time `Equal`, `WellFormed(t, prefixes...)`, `HasPrefix` | `go/v0.1.0` |
+| `server/token` | Bearer tokens: `New(prefix)`, `NewHashed`, `Hash` (raw SHA-256) and `HashHex` (hex), constant-time `Equal`, `WellFormed(t, prefixes...)`, `HasPrefix` | `server/v0.2.0` |
 
 ## Versions and tags
 
 Each package has its own semver tags, prefixed with its folder:
 
-- `go/v0.1.0`, `go/v0.2.0`, ... for the Go module. Go requires this prefix for a module in a
-  subfolder, so `go get github.com/more-than-code/product-kit/go@v0.1.0` resolves the
-  `go/v0.1.0` tag.
-- `ui/v0.1.0`, ... for the UI package.
+- `server/v0.2.0`, ... for the Go module. Go requires this prefix for a module in a
+  subfolder, so `go get github.com/more-than-code/product-kit/server@v0.2.0` resolves the
+  `server/v0.2.0` tag.
+- `web/v0.2.0`, ... for the UI package.
+
+The packages were first released as `go/v0.1.0` and `ui/v0.1.0` (module
+`github.com/more-than-code/product-kit/go`, package `@more-than-code/product-kit-ui`). Those
+tags stay and still install, but get no new versions; `server/v0.2.0` and `web/v0.2.0` have the
+same contents under the new names, so moving is an import path or package name change.
 
 Below 1.0 a minor bump may break callers; each tag's release notes say how to move. Tags are cut
 from `main` by the `tag` workflow (Actions tab, or
-`gh workflow run tag.yml --ref main -f package=go -f version=0.1.0`). It tags the head of `main`,
+`gh workflow run tag.yml --ref main -f package=server -f version=0.2.0`). It tags the head of `main`,
 or the full SHA given as `commit`, after checking that the commit is on `main`, the tag is new,
-`ui/package.json` has that version (for `ui`) and the package's CI job passed on that commit.
+`web/package.json` has that version (for `web`) and the package's CI job passed on that commit.
 
 ## How products use it
 
 Go, in the product's `go.mod`:
 
 ```
-go get github.com/more-than-code/product-kit/go@v0.1.0
+go get github.com/more-than-code/product-kit/server@v0.2.0
 ```
 
 ```go
-import "github.com/more-than-code/product-kit/go/token"
+import "github.com/more-than-code/product-kit/server/token"
 
 plain, hash := token.NewHashed("dd_ing_") // show plain once, store hash
 if !token.WellFormed(presented, "dd_ing_") { /* 401 before any lookup */ }
@@ -77,13 +83,13 @@ a Go upgrade.
 UI, installed from git at a tag (no package registry needed):
 
 ```
-pnpm add "github:more-than-code/product-kit#ui/v0.1.0&path:/ui"
+pnpm add "github:more-than-code/product-kit#web/v0.2.0&path:/web"
 ```
 
 ```ts
-import { cn } from '@more-than-code/product-kit-ui';
-import { Button } from '@more-than-code/product-kit-ui/button';
-import * as Table from '@more-than-code/product-kit-ui/table';
+import { cn } from '@more-than-code/product-kit-web';
+import { Button } from '@more-than-code/product-kit-web/button';
+import * as Table from '@more-than-code/product-kit-web/table';
 ```
 
 Each primitive has its own entry point (`/alert`, `/badge`, `/button`, `/card`, `/input`,
@@ -98,7 +104,7 @@ a dependency's build only when the product allows it (`allowBuilds` in `pnpm-wor
 Tailwind must also scan the package's components; add this to the product's `app.css`:
 
 ```css
-@source "../node_modules/@more-than-code/product-kit-ui";
+@source "../node_modules/@more-than-code/product-kit-web";
 ```
 
 Each product moves to a shared piece in its own repository, in its own PR, after the tag exists.
