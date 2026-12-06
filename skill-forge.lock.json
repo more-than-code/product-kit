@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "registry": {
+    "name": "skill-forge",
+    "version": "1.4.0",
+    "commit": "0a02a478135d4b30ec786229ed66d7794a1059d1",
+    "lockIntegrity": "sha256-2klNXbNZBqut423AOh0Tw7SbC+CGH0wLRUnWT8hgm8o="
+  },
+  "skills": {
+    "code-quality": {
+      "version": "0.1.1",
+      "integrity": "sha256-URPCJOroQR0mJlQPoOkRpTe0xtF/qps48iLkoTwKAEo=",
+      "source": "registry"
+    },
+    "coding-discipline": {
+      "version": "0.3.3",
+      "integrity": "sha256-Bxz9mIokn4iY/Qur5VlKmimAqmFVf4CV/+6n69gxkQw=",
+      "source": "registry"
+    },
+    "contract-change": {
+      "version": "0.1.0",
+      "integrity": "sha256-mcaa06exEtWbIMEXcy6wWgHNMCmffHPkvZfxHOgzP3Y=",
+      "source": "registry"
+    },
+    "defect-drainer-workflow": {
+      "version": "0.3.0",
+      "integrity": "sha256-kgTsVs3SZVfbk5wrswVY5HAByQvkaQvyKwstcgxAPLg=",
+      "source": "registry"
+    },
+    "frontend-engineering": {
+      "version": "0.3.2",
+      "integrity": "sha256-n3yx4LscM6/Pi67+o7JFZbQWtyFVNZiVY67Bic4rG6M=",
+      "source": "registry"
+    },
+    "product-family-stack": {
+      "version": "0.1.0",
+      "integrity": "sha256-/ARhLEPUiVqb6Istr26ETNR0iTc7sCAAOj0NKOozDZE=",
+      "source": "registry"
+    },
+    "review-checklist": {
+      "version": "0.1.2",
+      "integrity": "sha256-vTSnFSR5dk/lzateRe24c7qBmlaerzjeR5NwX5NUO8A=",
+      "source": "registry"
+    },
+    "security-baseline": {
+      "version": "0.1.0",
+      "integrity": "sha256-6BrEv3S5yb6PakSghKmbONVwHilAxmkNQppRNPTv9tc=",
+      "source": "registry"
+    },
+    "testing-strategy": {
+      "version": "0.1.4",
+      "integrity": "sha256-ttm+uOQxKSfznAiLdZ9IKUi0CdTuXVheC2fmc3sFvks=",
+      "source": "registry"
+    },
+    "ui-portability-baseline": {
+      "version": "0.2.1",
+      "integrity": "sha256-udmhRv/DqlgQ/2/F8+fCT4ibZdbeS207Yofh9qkS6Wc=",
+      "source": "registry"
+    }
+  }
+}
