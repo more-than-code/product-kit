@@ -1,0 +1,277 @@
+# What the three products share
+
+This is the starting analysis for product-kit: which parts of the product shell are identical,
+near-identical or divergent across the three products, and what to extract first into each
+package. It is a snapshot; re-check a row against the products before extracting it.
+
+| Product | Repository | Read at | Go | Console |
+|---|---|---|---|---|
+| Deploybot | `more-than-code/bot-control-plane` (public, AGPL) | `main` 5fdf1f8 (v0.2.55), 2026-12-06 | `go 1.27.1` | SvelteKit SPA, embedded in the API binary |
+| Defect Drainer (DD) | `more-than-code/defect-drainer-control-plane` (private) | `dev` 131b9c1, 2026-12-06 | `go 1.25.0` | SvelteKit SPA, embedded with the `embedui` build tag |
+| Skill Forge Cloud (SKF) | `more-than-code/skill-forge-platform` (private) | `dev` b347474, 2026-12-06 | `go 1.25.0` (module in `api/`) | SvelteKit SPA, embedded in the API binary |
+
+Paths below are relative to each repository's root. Labels:
+
+- **Identical**: the same code, or the same code with formatting or comment differences only.
+- **Near-identical**: the same design and most of the code, with small product-specific changes.
+- **Divergent**: the same job done differently, or a public contract that differs between products.
+
+The scope rule from the README applies throughout: only the shell (UI frame and components,
+sign-in and sessions, roles, MCP and API plumbing) is a candidate. Business logic stays in each
+product.
+
+## Summary
+
+| Area | Deploybot | DD | SKF | Verdict |
+|---|---|---|---|---|
+| UI stack pins | Svelte 5.57.2, Kit 2.70.3, Tailwind 4.3.2, bits-ui 2.18.1, shadcn-svelte 1.3.0, lucide 1.23.0 | same | same | **Identical** |
+| shadcn-svelte config (`components.json`) | style nova, neutral, lucide | same | same | **Identical** |
+| `cn()` and helper types (`lib/utils.ts`) | yes | yes | yes | **Identical** (formatting only) |
+| shadcn primitives | 23 | 27 | 8 | **Identical** for alert, badge, card, label; **near-identical** for button, input, table, tabs, tooltip, sheet |
+| App components (DataTable, RowMenu, PageHeader, ...) | own | own | few | **Divergent**: same names, different code |
+| Layout and nav | header nav | sidebar + mobile menu | one-row header + account sheet | **Divergent** |
+| Theme (light/dark/system) | cookie `bot_ui_theme` | `localStorage` | Site tokens | **Divergent** |
+| Colours and tokens (`app.css`) | oklch, own palette | own palette | Site tokens | **Divergent by design** (each brand) |
+| API client CSRF header | `X-Deploybot-Console` | `X-DD-CSRF` | `X-SKF-Console` | **Near-identical** pattern, different names |
+| Token minting and hashing | `api/internal/secret` | `internal/secret` | `api/internal/token` | **Near-identical** |
+| MCP OAuth redirect-URI checks | own | `internal/oauthsrv/redirect.go` | `api/internal/oauth/redirect.go` | **Identical** DD and SKF; Deploybot divergent |
+| MCP OAuth authorization server | own (`api/internal/auth/oauth.go`) | `internal/oauthsrv` | `api/internal/oauth` (ported from DD) | **Near-identical** DD and SKF; Deploybot divergent |
+| MCP server wiring | separate process, one server | per-request server | per-request server | **Near-identical** DD and SKF |
+| Console sign-in | Google OIDC | Google OIDC | GitHub OAuth | **Divergent** |
+| Session cookie | `bot_session` | `__Host-dd_session` | `__Host-skf_session` | **Near-identical** DD and SKF |
+| Safe `next` redirect after sign-in | `safeNext` | `auth.SafeNext` | `signInNext` | **Near-identical** rules, different depth |
+| Roles | org owner/admin/member; project owner/admin/viewer | org owner/admin/member + project-only | org owner/admin/member | **Near-identical** names, different rules |
+| JSON responses | `{code,msg,payload}` envelope | `{"error": msg}` | `{"error": msg}` | **Divergent** public contract |
+| Embedded SPA handler | `handleConsoleFile` | `internal/ui/handler.go` | `serveUI` | **Near-identical** job, different policies |
+| Config and secrets | `BOT_*`, `_FILE` secrets | `DEFECT_DRAINER_*`, unset after load | `SKFCLOUD_*`, unset after load | **Divergent** |
+| Migrations | embedded, own runner | embedded, own runner + lock | embedded in store | **Divergent** |
+
+## UI
+
+### Stack and configuration: identical
+
+All three `console/package.json` files pin the same versions: `svelte` 5.57.2, `@sveltejs/kit`
+2.70.3, `@sveltejs/vite-plugin-svelte` 6.2.4, `vite` 7.3.7, `tailwindcss` and `@tailwindcss/vite`
+4.3.2, `bits-ui` 2.18.1, `shadcn-svelte` 1.3.0, `@lucide/svelte` 1.23.0, `tailwind-merge` 3.6.0,
+`tailwind-variants` 3.3.1, `clsx` 2.1.1, `tw-animate-css` 1.4.0, `typescript` 5.9.3,
+`svelte-check` 4.7.6, `@internationalized/date` 3.12.2. The only differences:
+
+- `@sveltejs/adapter-static`: Deploybot 3.0.11, DD and SKF 3.0.10.
+- `svelte-sonner` 1.2.1 in Deploybot and DD, not SKF.
+- DD adds `@playwright/test`, `marked` and `dompurify` (product features, not shell).
+- SKF sets `packageManager: pnpm@10.28.0`; all three require `node >=22`.
+
+`console/components.json` is the same in all three: style `nova`, base colour `neutral`, the same
+aliases, icon library `lucide`.
+
+### `cn()` and helper types: identical
+
+`console/src/lib/utils.ts` in all three holds `cn()` (`twMerge(clsx(...))`) and the helper types
+the shadcn primitives import (`WithoutChild`, `WithoutChildren`, `WithoutChildrenOrChild`,
+`WithElementRef`). The files differ only in quotes and indentation.
+
+### shadcn-svelte primitives: mostly identical
+
+Under `console/src/lib/components/ui/`, compared file by file:
+
+| Primitive | In | Verdict |
+|---|---|---|
+| alert, badge, card, label | all three | Identical |
+| checkbox, dropdown-menu, popover, select, separator, skeleton, switch, toggle, toggle-group, alert-dialog | Deploybot, DD | Identical |
+| button | all three | Near-identical: DD's `destructive` variant uses `dark:bg-destructive/15` and `dark:hover:bg-destructive/25` (Deploybot and SKF `/20` and `/30`) |
+| input | all three | Near-identical: DD and SKF type `files?: FileList \| null`, Deploybot `FileList` |
+| table | all three | Identical in Deploybot and DD; SKF's `table.svelte` adds `labelCells`, which copies column headings onto cells as `data-label` for the phone stacked-row layout |
+| sheet | all three | Near-identical in Deploybot and DD (dialog, sheet: 2 lines each); SKF has a smaller sheet (`index.ts`, `sheet-content.svelte` over bits-ui Dialog) |
+| tabs | Deploybot, DD | Near-identical: DD uses Tailwind's `data-active` / `group-data-vertical` shorthands, Deploybot the bracket forms and a focus ring on `tabs-content` |
+| tooltip | Deploybot, DD | Near-identical: DD wraps the arrow so only the inner square rotates (a positioning fix) |
+| sonner | Deploybot, DD | Near-identical (17 lines) |
+| breadcrumb, combobox | Deploybot | Product-only |
+| collapsible, command, input-group, radio-group, textarea | DD | Product-only |
+
+So every difference in a shared primitive is a local fix one product made and the others lack.
+That is the strongest extraction case in the whole analysis: one copy would carry all the fixes
+to every product.
+
+### App components: divergent
+
+Deploybot (`console/src/lib/components/`) and DD (`console/src/lib/components/`) both have
+`ConfirmAction`, `DataTable`, `RowAction`, `RowMenu`, `SearchField`, `StatusBadge`, `PageHeader`
+and `NotificationsBell`, but each pair shares little code (for example `DataTable.svelte`
+216 lines in Deploybot, 302 in DD, ~510 differing lines). SKF has only `ProjectUsage.svelte` and
+`Select.svelte`. These are candidates only after one product's version is chosen and the others
+move to it; extracting them now would mean writing a fourth version.
+
+### Layout, navigation and theme: divergent
+
+- Deploybot: `console/src/routes/+layout.svelte` (152 lines) with `HeaderNav.svelte`,
+  `Breadcrumbs.svelte`, `ThemeSwitch.svelte`; theme in a plain cookie `bot_ui_theme` read before
+  first paint by `static/theme-init.js` (`console/src/lib/theme.ts`).
+- DD: `console/src/routes/+layout.svelte` (242 lines) and the `(app)` group, with
+  `MobileMenu.svelte`, `MobileMenuBody.svelte`, `ProjectMenu.svelte`; theme in `localStorage`
+  (`console/src/lib/themeMode.ts`, `theme.svelte.ts`).
+- SKF: `console/src/routes/+layout.svelte` (155 lines): a one-row header with scrolling tabs and
+  an account `Sheet` on phones (added 2026-12-06); colours from the Site's tokens
+  (`console/src/lib/tokens.css`).
+
+`app.css` differs by design: each product has its own palette and radius (`--radius` 0.625rem,
+0.5rem, and a Site token). The shell should take colours as tokens, not ship them.
+
+### API client: near-identical pattern
+
+Each console calls its API on the same origin with the session cookie and adds a CSRF header on
+every write: `X-Deploybot-Console` (`console/src/lib/api.ts`, `CSRF_HEADER`), `X-DD-CSRF`
+(`console/src/lib/api.ts`, `withCsrf`), `X-SKF-Console` (`console/src/lib/api.ts`). The response
+shapes differ (see JSON below), so only the fetch wrapper is shared, with the header name as a
+parameter.
+
+## Go
+
+### Module and dependencies
+
+All three use `github.com/modelcontextprotocol/go-sdk` v1.8.0 and `github.com/jackc/pgx/v5`
+(v5.7.4, v5.11.0, v5.7.2). Deploybot and DD also use `github.com/coreos/go-oidc/v3`,
+`golang.org/x/oauth2` and `github.com/coder/websocket`; SKF uses none of these. Go directives:
+Deploybot `1.27.1`, DD and SKF `1.25.0`. product-kit's `go` directive must stay at or below the
+lowest product (`1.25.0`) so no product has to raise its own.
+
+### Tokens: near-identical
+
+| | Deploybot `api/internal/secret/secret.go` | DD `internal/secret/secret.go` | SKF `api/internal/token/token.go` |
+|---|---|---|---|
+| Entropy | 32 bytes | 32 bytes | 32 bytes |
+| Encoding | unpadded base64url | unpadded base64url | unpadded base64url |
+| Prefix | none | caller's (`dd_ing_`, ...) | `skfi_`, `skfr_` |
+| Stored form | SHA-256 | SHA-256 | SHA-256 |
+| Extra | constant-time compare | `NewID` (prefix + 16 hex) | `WellFormed` shape check |
+
+Same scheme, three copies. A shared `token` package (`New(prefix)`, `Hash`, `Equal`,
+`WellFormed(prefix, t)`) covers all three without changing any stored hash.
+
+### MCP OAuth authorization server: near-identical in DD and SKF
+
+SKF's `api/internal/oauth/oauth.go` says in its package comment that it is ported from DD's
+`internal/oauthsrv`: RFC 9728 and RFC 8414 metadata, dynamic client registration (RFC 7591,
+public clients only), authorization code with PKCE S256, the RFC 8707 resource, refresh-token
+rotation with reuse revoking the grant, hashes only. The function lists match almost one to one
+(`ProtectedResourceMetadata`, `AuthServerMetadata`, `Register`, `ParseAuthorize`, `Authorize`,
+`Approve`, `Token`, `exchangeCode`, `refresh`, `pkceOK`, `Verify`, `ClientName`). Differences:
+storage (`database/sql` in DD, `pgxpool` in SKF), grant targets (DD per-project targets, SKF one
+organization) and scopes.
+
+The redirect-URI rules (`internal/oauthsrv/redirect.go` and `api/internal/oauth/redirect.go`:
+claude.ai callback, loopback `/callback` and `/oauth/callback`, exact match otherwise) are
+identical apart from the package name and comments.
+
+Deploybot runs its own server (`api/internal/auth/oauth.go`, `api/internal/auth/redirect.go`,
+`api/internal/api/oauth_http.go`) with a different design: the MCP server is a separate process
+(`mcp/`) that exchanges the client's token with the API (`mcp/internal/auth/exchange.go`).
+
+### MCP server wiring: near-identical in DD and SKF
+
+DD `internal/mcp/server.go` (`NewHandler`) and SKF `api/internal/httpapi/mcp.go` (`mcpHandler`)
+both build a fresh `sdk.Server` per request bound to the caller's grant, share one
+`sdk.NewSchemaCache()`, add a receiving middleware that logs one line per call (method, tool,
+outcome, duration; never arguments or results), and use `StreamableHTTPOptions{Stateless: true,
+JSONResponse: true, DisableLocalhostProtection: true}`. Both answer 401 with
+`WWW-Authenticate: Bearer resource_metadata="..."`. Deploybot (`mcp/run.go`) uses the same
+options but one shared server, since auth happens in front of it.
+
+### Sign-in and sessions: divergent provider, near-identical session handling
+
+- Provider: Deploybot and DD sign in with Google OIDC through `go-oidc`
+  (`api/internal/auth/auth.go`, `internal/auth/service.go`); SKF with GitHub OAuth
+  (`api/internal/httpapi/console.go`, `oauth_console.go`).
+- Session cookie: DD `__Host-dd_session` and SKF `__Host-skf_session` (HttpOnly, Secure,
+  SameSite=Lax, Path=/), with the sign-in state in `__Host-dd_oidc` / `__Host-skf_oauth`.
+  Deploybot uses `bot_session` and `bot_oauth` with `Secure` from config, so it also serves plain
+  HTTP in development.
+- Stored form: an opaque random id, stored as its SHA-256 in all three. SKF hashes the session
+  id with a `console-session:` prefix (`api/internal/httpapi/console.go`); the others hash the
+  bare value.
+- `next` after sign-in: DD `auth.SafeNext` (path only, no `//`, no `\`, no control characters,
+  at most 2048 bytes); Deploybot `safeNext` in `api/internal/api/console.go` applies the same
+  rules and adds URL-resolution and route checks; SKF `signInNext` in `oauth_console.go`.
+
+A shared package could hold the cookie helpers and the `next` check. The provider stays in each
+product until two products use the same one.
+
+### Roles: near-identical names, different rules
+
+Org roles are `owner`, `admin`, `member` in all three (Deploybot `api/internal/authz/authz.go`,
+DD `internal/api/roles.go`, SKF `api/internal/httpapi/orgs.go`), as decided for the family.
+Differences: Deploybot also has project roles `owner`, `admin`, `viewer` and capability names
+(`CapRead`, `CapMembers`, ...); DD has a `project` role for people reached only through a
+project (`internal/auth/store.go`, `RoleProject`) and a rank function; SKF checks inline
+(`u.admin()`). The names can be shared constants with a rank helper; the checks stay in each
+product.
+
+### JSON helpers: divergent contract
+
+DD `internal/httpx/httpx.go` and SKF `api/internal/httpapi/server.go` both write
+`{"error": msg}` with the same `writeJSON`; Deploybot writes a `{code, msg, payload}` envelope
+(`api/internal/api/write.go`) with `nosniff` and `no-store` on every response and rejects unknown
+fields. The response shape is each product's public API contract, so it is not a candidate. The
+`writeJSON` body is three lines; sharing it saves nothing.
+
+### Embedded console: near-identical job
+
+Each binary embeds the console build with `//go:embed all:dist` (Deploybot
+`api/internal/consoleui/consoleui.go`, DD `internal/ui/ui_embed.go`, SKF
+`api/internal/webui/webui.go`) and serves it as a single-page app: files as they are,
+`_app/immutable/` cached for a year, other paths get `index.html` with `no-cache` or `no-store`,
+a missing build file is 404 rather than HTML, dot files are refused, GET and HEAD only. The
+handlers are Deploybot `handleConsoleFile` (`api/internal/api/console.go`), DD `Handler`
+(`internal/ui/handler.go`, with link-preview meta) and SKF `serveUI`
+(`api/internal/httpapi/console.go`, with a hash-based CSP). The policy headers differ per product
+(CSP, `Referrer-Policy`), so a shared handler would take them as options.
+
+### Config, secrets and migrations: divergent
+
+Each product reads its own prefixed environment (`BOT_*`, `DEFECT_DRAINER_*` with a legacy
+prefix, `SKFCLOUD_*`). DD and SKF unset secret variables after load
+(`internal/auth/config.go`, `api/cmd/skfcloud/main.go`); Deploybot reads `_FILE` secrets with
+mode and symlink checks (`api/internal/config/secrets.go`). Migrations are embedded SQL in all
+three with three runners (`api/internal/db/migrate.go`, `internal/db/migrate/migrate.go`,
+`api/internal/store/store.go`). Not candidates now.
+
+## Recommended first extractions
+
+The rule: extract only code that is identical or near-identical in at least two products, and
+move each product to the shared copy in its own repository afterwards.
+
+### `go/`: `token`
+
+Mint and check prefixed bearer tokens: 32 random bytes, unpadded base64url, SHA-256 stored,
+constant-time compare, a shape check before any database lookup. Near-identical in all three,
+under 100 lines, no dependencies, and security-sensitive enough that one tested copy is worth
+having. No stored value changes, so adoption is a code-only change in each product (SKF keeps
+its `console-session:` prefix for session hashes, outside the package).
+
+Next, in order: `oauth/redirect` (the MCP redirect-URI rules, identical in DD and SKF), then the
+MCP wiring (`mcpkit`: per-request server, call-log middleware, 401 challenge), then the OAuth
+authorization server itself behind a storage interface, which is the largest shared piece
+(~700 lines in each of DD and SKF) and the one most worth a single copy, but needs that
+interface designed first.
+
+### `ui/`: `cn()` and the shadcn primitives
+
+Ship `cn()` and the helper types, plus the primitives every product uses (alert, badge, button,
+card, input, label, table, sheet), each in the reconciled form: DD's tooltip arrow fix, the
+`FileList | null` input type, SKF's phone `data-label` table. Products then import them instead
+of keeping a generated copy. Colours stay in each product's `app.css`; the components use only
+the shadcn token names (`bg-primary`, `text-muted-foreground`, ...), which all three define.
+
+Decided (Joe, 2026-12-06): the shared shadcn primitives live in product-kit, and each product owns
+its styling and customisation (its tokens and theme in `app.css`). A product changes a shared
+primitive through a product-kit PR, and keeps `shadcn-svelte add` for primitives only it uses.
+
+Later, once the products converge: the CSRF fetch wrapper, the theme switch, and the app shell
+(header, phone account sheet, page header).
+
+## Open questions for Joe
+
+1. **UI distribution.** Open. Recommended: products install `ui/` from git at a `ui/vX.Y.Z` tag
+   (pnpm `github:` dependency with a `path`, as the README describes), which needs no registry
+   account; publish to npm under a scope later if outside users appear.
+2. ~~**shadcn ownership.**~~ Decided 2026-12-06: shared primitives live in product-kit; each
+   product owns its styling and customisation.
