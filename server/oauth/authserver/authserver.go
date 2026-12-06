@@ -141,8 +141,8 @@ func New[R any](c Config[R]) (*Server[R], error) {
 	switch {
 	case c.Issuer == "" || strings.HasSuffix(c.Issuer, "/"):
 		return nil, errors.New("authserver: Issuer must be an origin with no trailing slash")
-	case c.ConsoleOrigin == "":
-		return nil, errors.New("authserver: ConsoleOrigin is required")
+	case c.ConsoleOrigin == "" || strings.HasSuffix(c.ConsoleOrigin, "/"):
+		return nil, errors.New("authserver: ConsoleOrigin must be an origin with no trailing slash")
 	case c.ResourceName == "":
 		return nil, errors.New("authserver: ResourceName is required")
 	case c.AccessPrefix == "" || c.RefreshPrefix == "" || c.CodePrefix == "":
@@ -654,8 +654,9 @@ func (s *Server[R]) AccessHash(plain string) ([]byte, bool) {
 
 // SetChallenge sets the 401's WWW-Authenticate: the resource metadata (RFC
 // 9728 §5.1), the base scope and, for a bad token, error="invalid_token"
-// (errCode; "" for a request with no token). The product writes the status
-// and body.
+// (errCode; "" for a request with no token). errCode is written into the
+// header as is: pass only a fixed RFC 6750 code, never request data. The
+// product writes the status and body.
 func (s *Server[R]) SetChallenge(w http.ResponseWriter, errCode string) {
 	v := `Bearer resource_metadata="` + s.ResourceMetadataURL() + `", scope="` + s.c.BaseScope + `"`
 	if errCode != "" {

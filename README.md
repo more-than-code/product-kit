@@ -183,7 +183,8 @@ if !ok || !ok2 || verify(h) == nil {
 ```
 
 Every product runs the Store contract against its real store, on each database driver it
-supports:
+supports. Every `Fixture` field is required: `AccessLive` is the product's own `Verify`, so the
+suite checks that revoking a grant stops its access tokens.
 
 ```go
 func TestOAuthStoreContract(t *testing.T) {

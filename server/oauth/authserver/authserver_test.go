@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -170,6 +171,7 @@ func TestNewChecksConfig(t *testing.T) {
 		"no issuer":         func(c *authserver.Config[string]) { c.Issuer = "" },
 		"trailing slash":    func(c *authserver.Config[string]) { c.Issuer += "/" },
 		"no console":        func(c *authserver.Config[string]) { c.ConsoleOrigin = "" },
+		"console slash":     func(c *authserver.Config[string]) { c.ConsoleOrigin += "/" },
 		"no resource name":  func(c *authserver.Config[string]) { c.ResourceName = "" },
 		"no base scope":     func(c *authserver.Config[string]) { c.BaseScope = "" },
 		"scope with space":  func(c *authserver.Config[string]) { c.OptionalScopes = []string{"a b"} },
@@ -489,8 +491,34 @@ func TestProofBeforeEffect(t *testing.T) {
 			wantOAuthError(t, e.token(f), 400, "invalid_grant", c.desc)
 		})
 	}
-	if w := e.token(exchangeForm(id, code)); w.Code != 200 {
+	w := e.token(exchangeForm(id, code))
+	if w.Code != 200 {
 		t.Fatalf("the code was spent by a failed attempt: %d %s", w.Code, w.Body.String())
+	}
+	access := decode(t, w)["access_token"].(string)
+
+	// A replay without the proof revokes nothing either.
+	for name, c := range map[string]struct{ key, val string }{
+		"other client": {"client_id", other},
+		"redirect":     {"redirect_uri", "http://127.0.0.1:1/callback"},
+		"verifier":     {"code_verifier", strings.Repeat("x", 43)},
+	} {
+		f := exchangeForm(id, code)
+		f.Set(c.key, c.val)
+		if w := e.token(f); w.Code != 400 {
+			t.Errorf("replay with wrong %s: %d", name, w.Code)
+		}
+		if !e.live(t, access) {
+			t.Fatalf("replay with wrong %s revoked the grant", name)
+		}
+	}
+	if k := e.kinds(); slices.Contains(k, authserver.CodeReused) {
+		t.Errorf("events = %v", k)
+	}
+	// The replay with the proof revokes.
+	wantOAuthError(t, e.token(exchangeForm(id, code)), 400, "invalid_grant", "unknown or used code")
+	if e.live(t, access) {
+		t.Error("replay with the proof left the grant live")
 	}
 }
 

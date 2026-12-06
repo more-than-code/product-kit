@@ -23,23 +23,26 @@ type Fixture[R any] struct {
 	// RemoveAccess takes UserID's access to Reach away, as the product does
 	// when a member leaves.
 	RemoveAccess func(t *testing.T)
-	// AccessLive, when set, reports whether an access token (by hash) still
-	// passes the product's Verify. Run then also checks that revoking a grant
-	// stops its access tokens.
+	// AccessLive reports whether an access token (by hash) still passes the
+	// product's Verify, so Run checks that revoking a grant stops its access
+	// tokens. Required.
 	AccessLive func(t *testing.T, accessHash []byte) bool
 }
 
 // Run is the Store contract. newFixture is called once per subtest and must
-// return a fresh, isolated store.
+// return a fresh, isolated store, with every Fixture field set.
 //
 // It checks: a client is stored and read back, and the registration cap
 // holds; a code is read without being spent; a code is redeemed once, and a
 // second redemption revokes the grant; of two concurrent redemptions exactly
-// one is OK; refresh rotation, and a spent refresh token revoking the grant;
+// one is OK; a spent code presented again after its lifetime is still
+// Reused; refresh rotation, and of two concurrent rotations exactly one is
+// OK; and a spent refresh token revoking the grant;
 // another client's refresh token is Invalid and spends nothing; a zero
 // lifetime is Expired (a refresh token: Expired or Invalid); a user who lost
 // access gets Gone; IssueCode refuses a user without access.
 func Run[R any](t *testing.T, newFixture func(t *testing.T) Fixture[R]) {
+	newFixture = required(newFixture)
 	t.Run("client", func(t *testing.T) {
 		f := newFixture(t)
 		ctx := context.Background()
@@ -135,6 +138,56 @@ func Run[R any](t *testing.T, newFixture func(t *testing.T) Fixture[R]) {
 		if !slices.Equal(out, []authserver.Outcome{authserver.OK, authserver.Reused}) {
 			t.Fatalf("outcomes = %v, want one ok and one reused", out)
 		}
+	})
+
+	t.Run("late replay of a spent code", func(t *testing.T) {
+		f := newFixture(t)
+		c := register(t, f)
+		nc := issue(t, f, c, 50*time.Millisecond)
+		p1 := newPair(time.Hour)
+		redeem(t, f, nc.Hash, p1, authserver.OK)
+		time.Sleep(100 * time.Millisecond)
+		// No RegisterClient in between: it may prune the expired code.
+		redeem(t, f, nc.Hash, newPair(time.Hour), authserver.Reused)
+		accessLive(t, f, p1.AccessHash, false)
+	})
+
+	t.Run("concurrent rotations", func(t *testing.T) {
+		f := newFixture(t)
+		c := register(t, f)
+		nc := issue(t, f, c, authserver.CodeTTL)
+		p1 := newPair(time.Hour)
+		redeem(t, f, nc.Hash, p1, authserver.OK)
+		pairs := []authserver.NewPair{newPair(time.Hour), newPair(time.Hour)}
+		out := make([]authserver.Outcome, 2)
+		errs := make([]error, 2)
+		var wg sync.WaitGroup
+		start := make(chan struct{})
+		for i := range out {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				<-start
+				res, err := f.Store.Rotate(context.Background(), p1.RefreshHash, c.ID, pairs[i])
+				out[i], errs[i] = res.Outcome, err
+			}()
+		}
+		close(start)
+		wg.Wait()
+		for _, err := range errs {
+			if err != nil {
+				t.Fatalf("Rotate: %v", err)
+			}
+		}
+		win := slices.Index(out, authserver.OK)
+		sorted := slices.Clone(out)
+		slices.Sort(sorted)
+		if win < 0 || !slices.Equal(sorted, []authserver.Outcome{authserver.OK, authserver.Reused}) {
+			t.Fatalf("outcomes = %v, want one ok and one reused", out)
+		}
+		// The loser's reuse revoked the grant, the winner's new pair included.
+		accessLive(t, f, pairs[win].AccessHash, false)
+		rotate(t, f, pairs[win].RefreshHash, c.ID, newPair(time.Hour), authserver.Invalid)
 	})
 
 	t.Run("refresh rotation", func(t *testing.T) {
@@ -255,11 +308,20 @@ func rotate[R any](t *testing.T, f Fixture[R], refreshHash []byte, clientID stri
 	return res
 }
 
+// required fails a subtest whose fixture leaves a field unset.
+func required[R any](newFixture func(t *testing.T) Fixture[R]) func(t *testing.T) Fixture[R] {
+	return func(t *testing.T) Fixture[R] {
+		t.Helper()
+		f := newFixture(t)
+		if f.Store == nil || f.UserID == "" || f.RemoveAccess == nil || f.AccessLive == nil {
+			t.Fatal("authservertest: Fixture needs Store, UserID, RemoveAccess and AccessLive")
+		}
+		return f
+	}
+}
+
 func accessLive[R any](t *testing.T, f Fixture[R], accessHash []byte, want bool) {
 	t.Helper()
-	if f.AccessLive == nil {
-		return
-	}
 	if got := f.AccessLive(t, accessHash); got != want {
 		t.Fatalf("access token live = %v, want %v", got, want)
 	}

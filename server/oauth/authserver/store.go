@@ -13,7 +13,8 @@ import (
 // R is what a grant reaches (organizations, projects): the kit passes it
 // from Approve to IssueCode and never reads it.
 type Store[R any] interface {
-	// RegisterClient prunes expired codes and tokens and idle clients, then
+	// RegisterClient prunes expired codes and tokens and idle clients (no
+	// live token and not used lately: RedeemCode and Rotate mark use), then
 	// stores c, unless maxPerHour clients registered in the last hour (all
 	// addresses together): then it stores nothing and returns false.
 	RegisterClient(ctx context.Context, c Client, maxPerHour int) (stored bool, err error)
@@ -29,15 +30,18 @@ type Store[R any] interface {
 	// RedeemCode spends the code and stores its grant's first token pair, in
 	// one step. A code already spent is Reused, and every token of its grant
 	// is revoked in the same step, so of two concurrent redemptions exactly
-	// one is OK. An expired code is Expired; a user who lost access to
-	// everything the code reaches is Gone; an unknown code is Invalid.
+	// one is OK. A spent code is Reused even after its lifetime, until it is
+	// pruned: check used before expiry. An expired code is Expired; a user
+	// who lost access to everything the code reaches is Gone; an unknown code
+	// is Invalid. OK also marks the client as used, for RegisterClient's idle
+	// pruning.
 	RedeemCode(ctx context.Context, codeHash []byte, p NewPair) (Result, error)
 	// Rotate spends a refresh token of clientID and stores the next pair of
 	// its grant, in one step. A refresh token already spent is Reused, and
 	// every token of its grant is revoked. Unknown, revoked, expired or
 	// another client's is Invalid (Expired is read the same way). A user who
 	// lost access is Gone, and the grant is revoked. OK carries the grant's
-	// scopes.
+	// scopes, and also marks the client as used.
 	Rotate(ctx context.Context, refreshHash []byte, clientID string, p NewPair) (Result, error)
 }
 
