@@ -38,10 +38,12 @@
 	const inMore = $derived(split.more.some((item) => isCurrent(pathname, item.href)));
 
 	const TAB =
-		"text-muted-foreground flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 text-center text-xs leading-tight font-medium [overflow-wrap:anywhere] focus-visible:outline-ring focus-visible:outline-2 focus-visible:-outline-offset-2";
+		"text-muted-foreground flex min-h-14 min-w-0 flex-col items-center justify-center gap-0.5 px-1 text-center text-xs leading-tight font-medium focus-visible:outline-ring focus-visible:outline-2 focus-visible:-outline-offset-2";
 	const TAB_ON = "text-foreground font-semibold";
 	const PILL = "inline-flex rounded-full px-4 py-1";
 	const PILL_ON = "bg-primary/20";
+	// One line, so every tab keeps the same height; `short` is for a label too long for it.
+	const TAB_LABEL = "max-w-full truncate whitespace-nowrap";
 </script>
 
 {#if items.length > 0}
@@ -69,7 +71,7 @@
 			{@const Icon = item.icon}
 			<a href={item.href} aria-current={on ? "page" : undefined} class={cn(TAB, on && TAB_ON)}>
 				<span class={cn(PILL, on && PILL_ON)}><Icon class="size-5" aria-hidden="true" /></span>
-				<span>{item.short ?? item.label}</span>
+				<span class={TAB_LABEL} data-tab-label>{item.short ?? item.label}</span>
 			</a>
 		{/each}
 		{#if split.more.length > 0}
@@ -81,7 +83,7 @@
 			>
 				{#snippet trigger()}
 					<span class={cn(PILL, inMore && PILL_ON)}><Ellipsis class="size-5" aria-hidden="true" /></span>
-					<span>{moreLabel}</span>
+					<span class={TAB_LABEL} data-tab-label>{moreLabel}</span>
 				{/snippet}
 				<ul class="flex flex-col">
 					{#each split.more as item (item.href)}

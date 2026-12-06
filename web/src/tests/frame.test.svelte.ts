@@ -108,6 +108,22 @@ describe("AppShell and AppNav", () => {
 		const items = [...sheet.querySelectorAll<HTMLAnchorElement>("li a")];
 		expect(items.map((a) => a.textContent?.trim())).toEqual(["Page 5", "Page 6", "Page 7"]);
 		expect(items[1].getAttribute("aria-current")).toBe("page");
+		expect(more.querySelector("span")!.className).toContain("bg-primary/20");
+	});
+
+	it("keeps bar labels on one line, with short in the bar and label in the tabs and the More sheet", async () => {
+		const items: NavItem[] = [...nav(4), { href: "/orgs", label: "Organizations", short: "Orgs", icon: Folder }, ...nav(6).slice(4)];
+		app = mount(FrameFixture, { target: document.body, props: { nav: items, pathname: "/p1" } });
+		flushSync();
+		const labels = [...document.querySelectorAll<HTMLElement>("[data-slot=app-nav-bar] [data-tab-label]")];
+		expect(labels.map((l) => l.textContent)).toEqual(["Agents", "Page 2", "Page 3", "Page 4", "More"]);
+		for (const label of labels) expect(label.className).toContain("whitespace-nowrap");
+		expect(links("[data-slot=app-nav-tabs]").map((a) => a.textContent)).toContain("Organizations");
+		document.querySelector<HTMLButtonElement>("[data-slot=app-nav-bar] button")!.click();
+		flushSync();
+		await tick();
+		const sheet = document.querySelector<HTMLElement>("[data-phone-sheet]")!;
+		expect([...sheet.querySelectorAll("li a")].map((a) => a.textContent?.trim())).toEqual(["Organizations", "Page 5", "Page 6"]);
 	});
 
 	it("moves the phone's bottom padding to the footer when there is one", () => {
