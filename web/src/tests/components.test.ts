@@ -64,7 +64,29 @@ describe("package layout", () => {
 
 	it("ships the agreed primitives", () => {
 		expect(names.sort()).toEqual(
-			["alert", "badge", "button", "card", "input", "label", "sheet", "table", "tooltip"].sort()
+			[
+				"alert",
+				"alert-dialog",
+				"badge",
+				"button",
+				"card",
+				"checkbox",
+				"dropdown-menu",
+				"input",
+				"label",
+				"popover",
+				"select",
+				"separator",
+				"sheet",
+				"skeleton",
+				"sonner",
+				"switch",
+				"table",
+				"tabs",
+				"toggle",
+				"toggle-group",
+				"tooltip",
+			].sort()
 		);
 	});
 

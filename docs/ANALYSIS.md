@@ -82,9 +82,9 @@ Under `console/src/lib/components/ui/`, compared file by file:
 | input | all three | Near-identical: DD and SKF type `files?: FileList \| null`, Deploybot `FileList` |
 | table | all three | Identical in Deploybot and DD; SKF's `table.svelte` adds `labelCells`, which copies column headings onto cells as `data-label` for the phone stacked-row layout |
 | sheet | all three | Near-identical in Deploybot and DD (dialog, sheet: 2 lines each); SKF has a smaller sheet (`index.ts`, `sheet-content.svelte` over bits-ui Dialog) |
-| tabs | Deploybot, DD | Near-identical: DD uses Tailwind's `data-active` / `group-data-vertical` shorthands, Deploybot the bracket forms and a focus ring on `tabs-content` |
+| tabs | Deploybot, DD | Near-identical: DD uses Tailwind's `data-active` / `group-data-vertical` shorthands, Deploybot the bracket forms and a focus ring on `tabs-content`. bits-ui 2.18 sets only `data-orientation` and `data-state` on tabs, so DD's shorthands never match (no active-tab styling, horizontal tabs not stacked) |
 | tooltip | Deploybot, DD | Near-identical: DD wraps the arrow so only the inner square rotates (a positioning fix) |
-| sonner | Deploybot, DD | Near-identical (17 lines) |
+| sonner | Deploybot, DD | Near-identical: only the theme source differs. Deploybot follows the `dark` class on `<html>` with a MutationObserver; DD reads its own `theme.mode` store, which toggles the same class |
 | breadcrumb, combobox | Deploybot | Product-only |
 | collapsible, command, input-group, radio-group, textarea | DD | Product-only |
 
@@ -268,6 +268,15 @@ as Deploybot (DD's plus the optional `after` snippet), tooltip with DD's arrow f
 SKF's heading labels behind an opt-in `stackLabels` prop. SKF's small bottom sheet (`title` prop,
 `Root`, `Trigger`, `Content` only) has a different API and stays in SKF until it moves to the
 shared sheet with `side="bottom"`.
+
+Batch 2, in `web/v0.3.0`: alert-dialog, checkbox, dropdown-menu, popover, select, separator,
+skeleton, sonner, switch, tabs, toggle and toggle-group, re-read before extracting at the products'
+`dev` heads of 2026-12-06 09:20Z (Deploybot 68e2064, DD 54be820, SKF c85957f). Ten are
+byte-identical in Deploybot and DD and ship as they are. Tabs ship in Deploybot's form, the one
+whose selectors match what bits-ui 2.18 sets. Sonner's `Toaster` follows the `dark` class on
+`<html>` itself (Deploybot's approach, which needs no product theme module); DD's `theme.mode`
+toggles that same class, so DD sees no change, and a `theme` prop still overrides it.
+`svelte-sonner` is an optional peer dependency. SKF has none of the twelve.
 
 Ship `cn()` and the helper types, plus the primitives every product uses (alert, badge, button,
 card, input, label, table, sheet), each in the reconciled form: DD's tooltip arrow fix, the
