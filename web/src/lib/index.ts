@@ -3,3 +3,4 @@
 export { cn } from "./utils.js";
 export type { WithElementRef, WithoutChild, WithoutChildren, WithoutChildrenOrChild } from "./utils.js";
 export { csrfFetch, withCsrf } from "./csrf.js";
+export { phone, tapToOpen, forcePhone, watchKeyboard, SHEET_ROW, SHEET_HEADING, SHEET_RULE } from "./phone.js";

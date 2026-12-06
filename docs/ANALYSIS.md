@@ -328,6 +328,33 @@ console adds its CSRF header with value `1` to writes (Deploybot `console/src/li
 the kit skips both (no product sends HEAD). The result's headers are a `Headers` object, so a
 product test that reads them as a plain object changes on adoption.
 
+### `web/`: list pages and confirms (batch 3)
+
+For `web/v0.4.0`, from five Skill Forge requests (DD items ndsl, fhx7, 4egv, tbhg, tpu6) and the
+roadmap thread's design, after reading Deploybot `dev` 68e2064, DD `dev` 557f300 and SKF `dev`
+c85957f (prototype on branch `claude/project-thread-4pla00`, `ConfirmSheet` in PR 26):
+
+- `bottom-sheet` is Deploybot's `console/src/lib/components/PhoneSheet.svelte` with the trigger
+  optional and its own 44 px close button. It replaces SKF's local `ui/sheet`.
+- `confirm` is DD's `console/src/lib/components/ConfirmAction.svelte` (props and "the caller
+  closes" unchanged), with Deploybot's phone rule for dialogs (its `app.css`) as `max-sm:` classes,
+  and Cancel really disabled while the action runs (bits-ui only ignored its clicks). Deploybot's
+  `ConfirmAction` and `ConfirmForm` wrap form actions and stay in Deploybot.
+- `data-table` takes DD's shape (state in, the kit renders cells, a `cell` snippet) and DD's
+  comparison (`console/src/lib/table.ts`), with Deploybot's two-state header (`firstDir`, then
+  toggle), its Sort button and bottom sheet for phones, and its stacked rows (`app.css` phone
+  block and `phone-stack.ts`) as classes on the cells. Deploybot's table is link-driven over
+  `$app/state` and could not be the base. No paging, selection, row click, cards or header
+  filter menus yet; DD and Deploybot need those before they adopt it.
+- `filter-bar` follows SKF's prototype layout; no product had a phone filter sheet. Its fields
+  render once and swap into a bottom sheet on `phone.current`.
+- `star-toggle` is new: neither Deploybot nor DD has one.
+- `url-filters` is DD's `console/src/lib/listState.ts` (`readListParams` and `writeListParams` as
+  `readParams` and `writeParams`, with an optional prefix, plus `parseSort` and `formatSort`), and
+  a runes wrapper that writes with `goto` and ignores its own writes when the URL catches up.
+- `phone` (root entry) is Deploybot's `console/src/lib/phone.ts` without `stripScrollBy`, made
+  lazily so importing `cn` never touches `matchMedia`.
+
 ## Open questions for Joe
 
 1. ~~**UI distribution.**~~ Decided (Joe, 2026-12-06, in the project's standing rules): products

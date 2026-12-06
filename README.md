@@ -141,6 +141,39 @@ const apiFetch = csrfFetch('X-DD-CSRF');           // wraps the global fetch, or
 const res = await fetch('/api/x', withCsrf('X-DD-CSRF', { method: 'POST', body }));
 ```
 
+List pages and confirms (`web/v0.4.0`), each its own entry point, styled with token names and
+`max-sm:` classes only, so a product adds no CSS:
+
+| Entry | What it is |
+|---|---|
+| `/bottom-sheet` | `BottomSheet`: a bottom sheet (85% high at most, safe-area padding, 44 px close button). `trigger` snippet optional; without it bind `open`. |
+| `/confirm` | `Confirm`: asks before a destructive action. `open` (bindable), `title`, `message`, `details`, `confirmLabel`, `onconfirm` (buttons wait while it runs; the caller closes it), `busy`, `confirmDisabled`, `focusCancel`, `holdOutside`, `oncancel`. A centred dialog, pinned to the bottom below 640 px. |
+| `/data-table` | `DataTable`: columns (`key`, `label`, `value`, `sortable`, `compare`, `firstDir`, `numeric`, `srLabel`, `phoneTitle`, `class`), `rows` (already filtered by the page), `rowKey`, `label`, `cell` snippet, bindable `sort` with `defaultSort`, `empty`/`emptyFiltered`/`total`. Header buttons with `aria-sort`; below 640 px rows stack and a Sort button opens a bottom sheet. Also `sortRows`, `nextSort`, `ariaSort`, `stackKinds`. |
+| `/filter-bar` | `FilterBar`: bindable `query`, `searchLabel`, `toggles` and `fields` snippets, `changed`, `count`/`total` (a live "N of M"), `active` + `onclear`. Below 640 px the fields move into a "Filters (n)" bottom sheet. |
+| `/star-toggle` | `StarToggle`: bindable `pressed`, `onchange`, `labelOff`/`labelOn`; filled star when on. The product stores the star. |
+| `/url-filters` | `urlFilters(defaults, { prefix?, debounce? })`: filter values kept in the URL (defaults left out, other params kept, written with `goto` replaceState, keepFocus, noScroll, debounced 250 ms). Also `readParams`, `writeParams`, `parseSort`, `formatSort`. The only entry that imports `$app/*`. |
+
+The root entry also exports `phone` (`phone.current` is true below 640 px), `tapToOpen`,
+`forcePhone` (tests), `watchKeyboard` (keeps `--keyboard-inset` so `Confirm` sits above a phone
+keyboard; optional) and the bottom-sheet row classes `SHEET_ROW`, `SHEET_HEADING`, `SHEET_RULE`.
+
+```svelte
+<script lang="ts">
+	import { DataTable, type Column } from '@more-than-code/product-kit-web/data-table';
+	import { FilterBar } from '@more-than-code/product-kit-web/filter-bar';
+	import { parseSort, formatSort, urlFilters } from '@more-than-code/product-kit-web/url-filters';
+
+	const f = urlFilters({ q: '', sort: 'loads:desc' });
+	const shown = $derived(rows.filter((r) => r.name.includes(f.values.q)));
+</script>
+
+<FilterBar bind:query={f.values.q} searchLabel="Search skills" count={shown.length} total={rows.length}
+	active={f.changed() > 0} onclear={() => f.reset()} />
+<DataTable rows={shown} total={rows.length} {columns} rowKey={(r) => r.name} label="Skills"
+	empty="No skills yet." emptyFiltered="No skills match."
+	bind:sort={() => parseSort(f.values.sort), (s) => (f.values.sort = formatSort(s))} />
+```
+
 Each primitive has its own entry point (`/alert`, `/alert-dialog`, `/badge`, `/button`, `/card`,
 `/checkbox`, `/dropdown-menu`, `/input`, `/label`, `/popover`, `/select`, `/separator`, `/sheet`,
 `/skeleton`, `/sonner`, `/switch`, `/table`, `/tabs`, `/toggle`, `/toggle-group`, `/tooltip`) with
