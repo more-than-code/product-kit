@@ -1,8 +1,8 @@
 # Contributing to product-kit
 
 Fixes and ideas are welcome. Open a pull request into `dev`; see [AGENTS.md](./AGENTS.md) for the
-scope, the change workflow and the checks to run (`go/`: `gofmt`, `go vet`, `go test`; `ui/`:
-`pnpm check`, `pnpm test`, `pnpm build`).
+scope, the change workflow and the checks to run (`server/`: `gofmt`, `go vet`, `go test`;
+`web/`: `pnpm check`, `pnpm test`, `pnpm build`).
 
 ## License of contributions
 

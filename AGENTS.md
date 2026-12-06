@@ -15,11 +15,13 @@ rules apply only when working inside it.
 
 ## Layout
 
-- `go/`: one Go module, `github.com/more-than-code/product-kit/go`. One package per concern
-  (`go/token`, `go/oauth`, ...). Standard library first; a new dependency must already be a
-  dependency of a product that will use the package. Keep the `go` directive at or below the
-  lowest product's (`1.25.0` today).
-- `ui/`: `@more-than-code/product-kit-ui`, Svelte 5 runes, TypeScript. Svelte, SvelteKit,
+Packages are named by platform (a `mobile/` package may join later).
+
+- `server/`: one Go module, `github.com/more-than-code/product-kit/server`. One package per
+  concern (`server/token`, `server/oauth`, ...). Standard library first; a new dependency must
+  already be a dependency of a product that will use the package. Keep the `go` directive at or
+  below the lowest product's (`1.25.0` today).
+- `web/`: `@more-than-code/product-kit-web`, Svelte 5 runes, TypeScript. Svelte, SvelteKit,
   Tailwind, bits-ui and the other UI libraries are peer dependencies pinned to the products'
   versions; raise a pin only together with the products. Components use the shadcn token names,
   never literal colours.
@@ -28,9 +30,9 @@ rules apply only when working inside it.
 
 Run the gates of every package a change touches, in this order:
 
-- `go/`: `gofmt -l .` prints nothing, `go vet ./...`, `go test -race -count=1 ./...`.
-- `ui/`: `pnpm install --frozen-lockfile`, `pnpm check` (svelte-check `--fail-on-warnings`),
-  `pnpm test` (Vitest, jsdom), `pnpm build`. Tests live in `ui/src/tests/`, outside the packaged
+- `server/`: `gofmt -l .` prints nothing, `go vet ./...`, `go test -race -count=1 ./...`.
+- `web/`: `pnpm install --frozen-lockfile`, `pnpm check` (svelte-check `--fail-on-warnings`),
+  `pnpm test` (Vitest, jsdom), `pnpm build`. Tests live in `web/src/tests/`, outside the packaged
   `src/lib`.
 
 CI (`.github/workflows/ci.yml`) runs the same on every PR and on pushes to `dev` and `main`.
@@ -43,9 +45,9 @@ Report pass, fail and skip counts; a skipped test is not a pass.
 - One package per PR where possible. A change to an exported Go identifier or a UI component's
   props is a public contract change for every product: say in the PR whether it is breaking,
   and below 1.0 bump the minor version for a breaking change.
-- Release: tag `go/vX.Y.Z` or `ui/vX.Y.Z` on `main` with the `tag` workflow
+- Release: tag `server/vX.Y.Z` or `web/vX.Y.Z` on `main` with the `tag` workflow
   (`.github/workflows/tag.yml`; agent sessions cannot push tags), then add release notes that
-  list breaking changes and how to move. `ui/package.json` `version` matches its tag.
+  list breaking changes and how to move. `web/package.json` `version` matches its tag.
 - Docs with code: a new package or a changed usage updates `README.md` (how products use it) and
   `docs/ANALYSIS.md` (what moved) in the same PR.
 - Commits are signed off (DCO, `git commit -s`); see `CONTRIBUTING.md`.
