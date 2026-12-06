@@ -1,3 +1,25 @@
+# Dependencies and build output
+node_modules/
+ui/dist/
+ui/.svelte-kit/
+coverage/
+
+# Local configuration and secrets
+.env
+.env.*
+.claude/settings.local.json
+/CLAUDE.local.md
+
+# Logs
+*.log
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
 # >>> skill-forge generated >>>
 /.agents/skills/*
 # <<< skill-forge generated <<<
