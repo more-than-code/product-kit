@@ -1,6 +1,6 @@
 {
 	"name": "@more-than-code/product-kit-web",
-	"version": "0.3.0",
+	"version": "0.4.0",
 	"description": "Shared Svelte UI shell for the more-than-code products",
 	"license": "Apache-2.0",
 	"repository": {
