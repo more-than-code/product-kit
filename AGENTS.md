@@ -43,8 +43,9 @@ Report pass, fail and skip counts; a skipped test is not a pass.
 - One package per PR where possible. A change to an exported Go identifier or a UI component's
   props is a public contract change for every product: say in the PR whether it is breaking,
   and below 1.0 bump the minor version for a breaking change.
-- Release: tag `go/vX.Y.Z` or `ui/vX.Y.Z` on `main`, with release notes that list breaking
-  changes and how to move. `ui/package.json` `version` matches its tag.
+- Release: tag `go/vX.Y.Z` or `ui/vX.Y.Z` on `main` with the `tag` workflow
+  (`.github/workflows/tag.yml`; agent sessions cannot push tags), then add release notes that
+  list breaking changes and how to move. `ui/package.json` `version` matches its tag.
 - Docs with code: a new package or a changed usage updates `README.md` (how products use it) and
   `docs/ANALYSIS.md` (what moved) in the same PR.
 - Commits are signed off (DCO, `git commit -s`); see `CONTRIBUTING.md`.
