@@ -241,6 +241,11 @@ move each product to the shared copy in its own repository afterwards.
 
 ### `go/`: `token`
 
+Extracted in `go/v0.1.0` (`go/token`). Reading the code for it showed one difference the table
+above leaves out: Deploybot and SKF store the hash as raw bytes, DD as hex text, so the package
+has both `Hash` and `HashHex`. `Equal` refuses empty values (DD's string `Equal` did not).
+Product-only helpers stay in each product: DD `NewID` and `Hint`, Deploybot `NewUserCode`.
+
 Mint and check prefixed bearer tokens: 32 random bytes, unpadded base64url, SHA-256 stored,
 constant-time compare, a shape check before any database lookup. Near-identical in all three,
 under 100 lines, no dependencies, and security-sensitive enough that one tested copy is worth
