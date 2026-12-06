@@ -1,0 +1,272 @@
+package authservertest
+
+import (
+	"context"
+	"slices"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/more-than-code/product-kit/server/oauth/authserver"
+	"github.com/more-than-code/product-kit/server/token"
+)
+
+// Fixture is one fresh store for one contract test, with a user who has
+// access to Reach.
+type Fixture[R any] struct {
+	// Store is empty: no client, code or token yet.
+	Store authserver.Store[R]
+	// UserID is a user who may have Reach (the product's foreign keys
+	// satisfied).
+	UserID string
+	Reach  R
+	// RemoveAccess takes UserID's access to Reach away, as the product does
+	// when a member leaves.
+	RemoveAccess func(t *testing.T)
+	// AccessLive, when set, reports whether an access token (by hash) still
+	// passes the product's Verify. Run then also checks that revoking a grant
+	// stops its access tokens.
+	AccessLive func(t *testing.T, accessHash []byte) bool
+}
+
+// Run is the Store contract. newFixture is called once per subtest and must
+// return a fresh, isolated store.
+//
+// It checks: a client is stored and read back, and the registration cap
+// holds; a code is read without being spent; a code is redeemed once, and a
+// second redemption revokes the grant; of two concurrent redemptions exactly
+// one is OK; refresh rotation, and a spent refresh token revoking the grant;
+// another client's refresh token is Invalid and spends nothing; a zero
+// lifetime is Expired (a refresh token: Expired or Invalid); a user who lost
+// access gets Gone; IssueCode refuses a user without access.
+func Run[R any](t *testing.T, newFixture func(t *testing.T) Fixture[R]) {
+	t.Run("client", func(t *testing.T) {
+		f := newFixture(t)
+		ctx := context.Background()
+		c := register(t, f)
+		got, err := f.Store.Client(ctx, c.ID)
+		if err != nil || got == nil || got.ID != c.ID || got.Name != c.Name || !slices.Equal(got.RedirectURIs, c.RedirectURIs) {
+			t.Fatalf("Client(%s) = %+v, %v; want %+v", c.ID, got, err, c)
+		}
+		if got, err := f.Store.Client(ctx, token.New(authserver.ClientPrefix)); err != nil || got != nil {
+			t.Fatalf("unknown client = %+v, %v; want nil", got, err)
+		}
+	})
+
+	t.Run("registration cap", func(t *testing.T) {
+		f := newFixture(t)
+		ctx := context.Background()
+		for i := range 3 {
+			c := newClient()
+			stored, err := f.Store.RegisterClient(ctx, c, 2)
+			if err != nil || stored != (i < 2) {
+				t.Fatalf("registration %d: stored %v, %v", i+1, stored, err)
+			}
+			if got, _ := f.Store.Client(ctx, c.ID); (got != nil) != (i < 2) {
+				t.Fatalf("registration %d: Client = %+v", i+1, got)
+			}
+		}
+	})
+
+	t.Run("code is read without being spent", func(t *testing.T) {
+		f := newFixture(t)
+		ctx := context.Background()
+		c := register(t, f)
+		nc := issue(t, f, c, authserver.CodeTTL)
+		for range 2 {
+			got, err := f.Store.Code(ctx, nc.Hash)
+			if err != nil || got == nil || got.ClientID != c.ID || got.RedirectURI != nc.RedirectURI ||
+				got.Challenge != nc.Challenge || !slices.Equal(got.Scopes, nc.Scopes) || got.Expired || got.Used {
+				t.Fatalf("Code = %+v, %v; want %+v unspent", got, err, nc)
+			}
+		}
+		if got, err := f.Store.Code(ctx, hash()); err != nil || got != nil {
+			t.Fatalf("unknown code = %+v, %v; want nil", got, err)
+		}
+		if res, err := f.Store.RedeemCode(ctx, hash(), newPair(time.Hour)); err != nil || res.Outcome != authserver.Invalid {
+			t.Fatalf("redeem unknown code = %v, %v; want invalid", res.Outcome, err)
+		}
+	})
+
+	t.Run("code is redeemed once", func(t *testing.T) {
+		f := newFixture(t)
+		ctx := context.Background()
+		c := register(t, f)
+		nc := issue(t, f, c, authserver.CodeTTL)
+		p1 := newPair(time.Hour)
+		res := redeem(t, f, nc.Hash, p1, authserver.OK)
+		if res.UserID != "" && res.UserID != f.UserID {
+			t.Errorf("RedeemCode UserID = %q, want %q", res.UserID, f.UserID)
+		}
+		accessLive(t, f, p1.AccessHash, true)
+		if got, err := f.Store.Code(ctx, nc.Hash); err != nil || got == nil || !got.Used {
+			t.Fatalf("Code after redeem = %+v, %v; want used", got, err)
+		}
+		redeem(t, f, nc.Hash, newPair(time.Hour), authserver.Reused)
+		accessLive(t, f, p1.AccessHash, false)
+		rotate(t, f, p1.RefreshHash, c.ID, newPair(time.Hour), authserver.Invalid)
+	})
+
+	t.Run("concurrent redemptions", func(t *testing.T) {
+		f := newFixture(t)
+		c := register(t, f)
+		nc := issue(t, f, c, authserver.CodeTTL)
+		var wg sync.WaitGroup
+		out := make([]authserver.Outcome, 2)
+		errs := make([]error, 2)
+		start := make(chan struct{})
+		for i := range out {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				<-start
+				res, err := f.Store.RedeemCode(context.Background(), nc.Hash, newPair(time.Hour))
+				out[i], errs[i] = res.Outcome, err
+			}()
+		}
+		close(start)
+		wg.Wait()
+		for _, err := range errs {
+			if err != nil {
+				t.Fatalf("RedeemCode: %v", err)
+			}
+		}
+		slices.Sort(out)
+		if !slices.Equal(out, []authserver.Outcome{authserver.OK, authserver.Reused}) {
+			t.Fatalf("outcomes = %v, want one ok and one reused", out)
+		}
+	})
+
+	t.Run("refresh rotation", func(t *testing.T) {
+		f := newFixture(t)
+		c := register(t, f)
+		nc := issue(t, f, c, authserver.CodeTTL)
+		p1, p2, p3 := newPair(time.Hour), newPair(time.Hour), newPair(time.Hour)
+		redeem(t, f, nc.Hash, p1, authserver.OK)
+		res := rotate(t, f, p1.RefreshHash, c.ID, p2, authserver.OK)
+		if !slices.Equal(res.Scopes, nc.Scopes) {
+			t.Errorf("Rotate scopes = %v, want %v", res.Scopes, nc.Scopes)
+		}
+		accessLive(t, f, p2.AccessHash, true)
+		rotate(t, f, p2.RefreshHash, c.ID, p3, authserver.OK)
+		rotate(t, f, p1.RefreshHash, c.ID, newPair(time.Hour), authserver.Reused)
+		accessLive(t, f, p3.AccessHash, false)
+		rotate(t, f, p3.RefreshHash, c.ID, newPair(time.Hour), authserver.Invalid)
+		rotate(t, f, hash(), c.ID, newPair(time.Hour), authserver.Invalid)
+	})
+
+	t.Run("another client's refresh token", func(t *testing.T) {
+		f := newFixture(t)
+		a, b := register(t, f), register(t, f)
+		nc := issue(t, f, a, authserver.CodeTTL)
+		p1 := newPair(time.Hour)
+		redeem(t, f, nc.Hash, p1, authserver.OK)
+		rotate(t, f, p1.RefreshHash, b.ID, newPair(time.Hour), authserver.Invalid)
+		rotate(t, f, p1.RefreshHash, a.ID, newPair(time.Hour), authserver.OK)
+	})
+
+	t.Run("zero lifetime", func(t *testing.T) {
+		f := newFixture(t)
+		ctx := context.Background()
+		c := register(t, f)
+		nc := issue(t, f, c, 0)
+		time.Sleep(2 * time.Millisecond)
+		if got, err := f.Store.Code(ctx, nc.Hash); err != nil || got == nil || !got.Expired || got.Used {
+			t.Fatalf("Code with zero TTL = %+v, %v; want expired", got, err)
+		}
+		redeem(t, f, nc.Hash, newPair(time.Hour), authserver.Expired)
+
+		nc = issue(t, f, c, authserver.CodeTTL)
+		p := authserver.NewPair{AccessHash: hash(), RefreshHash: hash()} // both lifetimes zero
+		redeem(t, f, nc.Hash, p, authserver.OK)
+		time.Sleep(2 * time.Millisecond)
+		accessLive(t, f, p.AccessHash, false)
+		res, err := f.Store.Rotate(ctx, p.RefreshHash, c.ID, newPair(time.Hour))
+		if err != nil || (res.Outcome != authserver.Expired && res.Outcome != authserver.Invalid) {
+			t.Fatalf("Rotate with zero TTL = %v, %v; want expired or invalid", res.Outcome, err)
+		}
+	})
+
+	t.Run("lost access", func(t *testing.T) {
+		f := newFixture(t)
+		c := register(t, f)
+		pending := issue(t, f, c, authserver.CodeTTL)
+		redeemed := issue(t, f, c, authserver.CodeTTL)
+		p1 := newPair(time.Hour)
+		redeem(t, f, redeemed.Hash, p1, authserver.OK)
+		f.RemoveAccess(t)
+		redeem(t, f, pending.Hash, newPair(time.Hour), authserver.Gone)
+		rotate(t, f, p1.RefreshHash, c.ID, newPair(time.Hour), authserver.Gone)
+		accessLive(t, f, p1.AccessHash, false)
+		nc := newCode(c, f.UserID, authserver.CodeTTL)
+		if err := f.Store.IssueCode(context.Background(), nc, f.Reach); err == nil {
+			t.Fatal("IssueCode for a user without access: no error")
+		}
+	})
+}
+
+func newClient() authserver.Client {
+	return authserver.Client{
+		ID: token.New(authserver.ClientPrefix), Name: "Contract test",
+		RedirectURIs: []string{"http://127.0.0.1:33418/callback"}, CreatedAt: time.Now(),
+	}
+}
+
+func register[R any](t *testing.T, f Fixture[R]) authserver.Client {
+	t.Helper()
+	c := newClient()
+	if stored, err := f.Store.RegisterClient(context.Background(), c, authserver.MaxRegistrationsPerHour); err != nil || !stored {
+		t.Fatalf("RegisterClient: stored %v, %v", stored, err)
+	}
+	return c
+}
+
+func newCode(c authserver.Client, userID string, ttl time.Duration) authserver.NewCode {
+	return authserver.NewCode{
+		Hash: hash(), ClientID: c.ID, UserID: userID, Scopes: []string{"a:read", "b:write"},
+		RedirectURI: c.RedirectURIs[0], Challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", TTL: ttl,
+	}
+}
+
+func issue[R any](t *testing.T, f Fixture[R], c authserver.Client, ttl time.Duration) authserver.NewCode {
+	t.Helper()
+	nc := newCode(c, f.UserID, ttl)
+	if err := f.Store.IssueCode(context.Background(), nc, f.Reach); err != nil {
+		t.Fatalf("IssueCode: %v", err)
+	}
+	return nc
+}
+
+func redeem[R any](t *testing.T, f Fixture[R], codeHash []byte, p authserver.NewPair, want authserver.Outcome) authserver.Result {
+	t.Helper()
+	res, err := f.Store.RedeemCode(context.Background(), codeHash, p)
+	if err != nil || res.Outcome != want {
+		t.Fatalf("RedeemCode = %v, %v; want %v", res.Outcome, err, want)
+	}
+	return res
+}
+
+func rotate[R any](t *testing.T, f Fixture[R], refreshHash []byte, clientID string, p authserver.NewPair, want authserver.Outcome) authserver.Result {
+	t.Helper()
+	res, err := f.Store.Rotate(context.Background(), refreshHash, clientID, p)
+	if err != nil || res.Outcome != want {
+		t.Fatalf("Rotate = %v, %v; want %v", res.Outcome, err, want)
+	}
+	return res
+}
+
+func accessLive[R any](t *testing.T, f Fixture[R], accessHash []byte, want bool) {
+	t.Helper()
+	if f.AccessLive == nil {
+		return
+	}
+	if got := f.AccessLive(t, accessHash); got != want {
+		t.Fatalf("access token live = %v, want %v", got, want)
+	}
+}
+
+func hash() []byte { return token.Hash(token.New("contract_")) }
+
+func newPair(ttl time.Duration) authserver.NewPair {
+	return authserver.NewPair{AccessHash: hash(), RefreshHash: hash(), AccessTTL: ttl, RefreshTTL: ttl}
+}

@@ -166,6 +166,15 @@ Deploybot runs its own server (`api/internal/auth/oauth.go`, `api/internal/auth/
 `api/internal/api/oauth_http.go`) with a different design: the MCP server is a separate process
 (`mcp/`) that exchanges the client's token with the API (`mcp/internal/auth/exchange.go`).
 
+Extracted as `server/oauth/authserver` and `authservertest` (`server/v0.5.0`): the protocol half
+of DD's `internal/oauthsrv/server.go` at `dev` ffab49b, with every database call replaced by one
+of six `Store[R]` methods shaped on SKF's `skf.oauth_*` functions (`api/internal/oauth/oauth.go`
+at `dev` 3cd33da), following the approved design "Design: shared MCP wiring and MCP OAuth server"
+(2026-12-06). The store receives hashes only. Products keep their tables and SQL, `Verify` and
+grant type, `UserGrants` and `RevokeClient`, the consent API and page, audit (through
+`Config.Event`), rate limits and routes. DD's bearer parsing and 401 challenge (with `scope` and
+`error="invalid_token"`) moved too, as `Bearer` and `SetChallenge`. Deploybot adopts nothing.
+
 ### MCP server wiring: near-identical in DD and SKF
 
 DD `internal/mcp/server.go` (`NewHandler`) and SKF `api/internal/httpapi/mcp.go` (`mcpHandler`)
