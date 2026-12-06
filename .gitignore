@@ -19,3 +19,7 @@ Thumbs.db
 .idea/
 .vscode/
 *.swp
+
+# >>> skill-forge generated >>>
+/.agents/skills/*
+# <<< skill-forge generated <<<
