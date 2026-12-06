@@ -29,9 +29,9 @@ rules apply only when working inside it.
 Run the gates of every package a change touches, in this order:
 
 - `go/`: `gofmt -l .` prints nothing, `go vet ./...`, `go test -race -count=1 ./...`.
-- `ui/`: `pnpm install --frozen-lockfile`, `pnpm check`, `pnpm build`. The first extraction adds
-  `pnpm test` (Vitest) and `--fail-on-warnings` to `check` (it warns today only because there is
-  no `.svelte` file yet); from then on both are gates.
+- `ui/`: `pnpm install --frozen-lockfile`, `pnpm check` (svelte-check `--fail-on-warnings`),
+  `pnpm test` (Vitest, jsdom), `pnpm build`. Tests live in `ui/src/tests/`, outside the packaged
+  `src/lib`.
 
 CI (`.github/workflows/ci.yml`) runs the same on every PR and on pushes to `dev` and `main`.
 Report pass, fail and skip counts; a skipped test is not a pass.
