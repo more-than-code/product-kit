@@ -67,7 +67,14 @@ pnpm add "github:more-than-code/product-kit#ui/v0.1.0&path:/ui"
 
 ```ts
 import { cn } from '@more-than-code/product-kit-ui';
+import { Button } from '@more-than-code/product-kit-ui/button';
+import * as Table from '@more-than-code/product-kit-ui/table';
 ```
+
+Each primitive has its own entry point (`/alert`, `/badge`, `/button`, `/card`, `/input`,
+`/label`, `/sheet`, `/table`, `/tooltip`) with the same exports as the shadcn-svelte copy it
+replaces, so adopting one is an import change. Primitives only one product uses stay in that
+product, added with `shadcn-svelte add` as before.
 
 The UI package lists Svelte and SvelteKit (and, as components arrive, Tailwind, bits-ui and the
 other UI libraries) as peer dependencies at the versions the products pin, so a product keeps one

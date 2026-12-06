@@ -255,6 +255,14 @@ interface designed first.
 
 ### `ui/`: `cn()` and the shadcn primitives
 
+Extracted in `ui/v0.1.0`: `cn()` and the helper types, plus alert, badge, button, card, input,
+label, sheet, table and tooltip. Reconciled forms: button as Deploybot and SKF (DD's `/15` `/25`
+destructive shades were the odd one out), input with `FileList | null` (DD, SKF), sheet as
+Deploybot (DD's plus the optional `after` snippet), tooltip with DD's arrow fix, and table with
+SKF's heading labels behind an opt-in `stackLabels` prop. SKF's small bottom sheet (`title` prop,
+`Root`, `Trigger`, `Content` only) has a different API and stays in SKF until it moves to the
+shared sheet with `side="bottom"`.
+
 Ship `cn()` and the helper types, plus the primitives every product uses (alert, badge, button,
 card, input, label, table, sheet), each in the reconciled form: DD's tooltip arrow fix, the
 `FileList | null` input type, SKF's phone `data-label` table. Products then import them instead
@@ -270,8 +278,8 @@ Later, once the products converge: the CSRF fetch wrapper, the theme switch, and
 
 ## Open questions for Joe
 
-1. **UI distribution.** Open. Recommended: products install `ui/` from git at a `ui/vX.Y.Z` tag
-   (pnpm `github:` dependency with a `path`, as the README describes), which needs no registry
-   account; publish to npm under a scope later if outside users appear.
+1. ~~**UI distribution.**~~ Decided (Joe, 2026-12-06, in the project's standing rules): products
+   install `ui/` from git at a `ui/vX.Y.Z` tag (pnpm `github:` dependency with a `path`, as the
+   README describes); npm only if outside users appear, and only after Joe decides it.
 2. ~~**shadcn ownership.**~~ Decided 2026-12-06: shared primitives live in product-kit; each
    product owns its styling and customisation.

@@ -1,0 +1,90 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { createRawSnippet, mount, unmount } from "svelte";
+import { afterEach, describe, expect, it } from "vitest";
+import { cn } from "../lib/index.js";
+import { Button, buttonVariants } from "../lib/components/button/index.js";
+import { Input } from "../lib/components/input/index.js";
+import { Badge } from "../lib/components/badge/index.js";
+
+const text = (s: string) => createRawSnippet(() => ({ render: () => `<span>${s}</span>` }));
+
+let app: Record<string, unknown> | undefined;
+afterEach(() => {
+	if (app) unmount(app);
+	app = undefined;
+	document.body.innerHTML = "";
+});
+
+describe("cn", () => {
+	it("joins classes and lets the later Tailwind class win", () => {
+		expect(cn("px-2 py-1", false && "hidden", "px-4")).toBe("py-1 px-4");
+	});
+});
+
+describe("Button", () => {
+	it("renders a button with the variant's classes", () => {
+		app = mount(Button, { target: document.body, props: { variant: "destructive", children: text("Delete") } });
+		const button = document.querySelector("button")!;
+		expect(button.dataset.slot).toBe("button");
+		expect(button.className).toContain("dark:bg-destructive/20");
+		expect(button.className).toContain("dark:hover:bg-destructive/30");
+		expect(button.textContent).toBe("Delete");
+	});
+
+	it("renders a link when given href", () => {
+		app = mount(Button, { target: document.body, props: { href: "/x", children: text("Go") } });
+		expect(document.querySelector("a")?.getAttribute("href")).toBe("/x");
+	});
+
+	it("uses only shadcn token colours, never literal ones", () => {
+		const classes = buttonVariants({ variant: "default" });
+		expect(classes).toContain("bg-primary");
+		expect(classes).not.toMatch(/#[0-9a-f]{3,8}\b|rgb\(|oklch\(/i);
+	});
+});
+
+describe("Input", () => {
+	it("accepts files = null for a file input", () => {
+		app = mount(Input, { target: document.body, props: { type: "file", files: null } });
+		expect(document.querySelector("input")?.type).toBe("file");
+	});
+});
+
+describe("Badge", () => {
+	it("renders its children", () => {
+		app = mount(Badge, { target: document.body, props: { children: text("new") } });
+		expect(document.body.textContent).toContain("new");
+	});
+});
+
+describe("package layout", () => {
+	const dir = join(process.cwd(), "src/lib/components");
+	const names = readdirSync(dir);
+
+	it("ships the agreed primitives", () => {
+		expect(names.sort()).toEqual(
+			["alert", "badge", "button", "card", "input", "label", "sheet", "table", "tooltip"].sort()
+		);
+	});
+
+	it("has an index.ts for every primitive and no $lib import (it would not resolve in a product)", () => {
+		for (const name of names) {
+			const files = readdirSync(join(dir, name));
+			expect(files).toContain("index.ts");
+			for (const f of files) {
+				const src = readFileSync(join(dir, name, f), "utf8");
+				expect(src, `${name}/${f}`).not.toContain("$lib");
+			}
+		}
+	});
+
+	it("has no colour literal in any component", () => {
+		for (const name of names) {
+			for (const f of readdirSync(join(dir, name))) {
+				const src = readFileSync(join(dir, name, f), "utf8");
+				expect(src, `${name}/${f}`).not.toMatch(/#[0-9a-f]{6}\b|rgb\(|oklch\(|hsl\(/i);
+			}
+		}
+	});
+});
