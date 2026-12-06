@@ -1,0 +1,67 @@
+<script lang="ts">
+	import Monitor from "@lucide/svelte/icons/monitor";
+	import Moon from "@lucide/svelte/icons/moon";
+	import Sun from "@lucide/svelte/icons/sun";
+	import type { Component } from "svelte";
+	import * as ToggleGroup from "../toggle-group/index.js";
+	import * as Tooltip from "../tooltip/index.js";
+	import type { Theme } from "./theme.svelte.js";
+	import type { ThemeChoice } from "./theme.js";
+
+	/**
+	 * System, Light and Dark as a toggle group of three, from Deploybot's console. Icons only below
+	 * 1024 px, with each name in a tooltip; the names show from `lg`. Pass the `createTheme` object.
+	 */
+	let {
+		theme,
+		labels = {},
+	}: {
+		theme: Theme;
+		/** The group's name and each choice's name, for another language. */
+		labels?: Partial<Record<ThemeChoice | "group", string>>;
+	} = $props();
+
+	const icons: Record<ThemeChoice, Component> = { system: Monitor, light: Sun, dark: Moon };
+	const names: Record<ThemeChoice | "group", string> = { group: "Theme", system: "System", light: "Light", dark: "Dark" };
+	const choices: ThemeChoice[] = ["system", "light", "dark"];
+
+	function name(key: ThemeChoice | "group"): string {
+		return labels[key] ?? names[key];
+	}
+
+	function choose(value: string) {
+		if (value === "system" || value === "light" || value === "dark") theme.set(value);
+	}
+</script>
+
+<Tooltip.Provider>
+	<ToggleGroup.Root
+		type="single"
+		value={theme.choice}
+		onValueChange={choose}
+		variant="outline"
+		size="sm"
+		aria-label={name("group")}
+		data-slot="theme-switch"
+	>
+		{#each choices as choice (choice)}
+			{@const Icon = icons[choice]}
+			<Tooltip.Root>
+				<Tooltip.Trigger>
+					{#snippet child({ props })}
+						<ToggleGroup.Item
+							{...props}
+							value={choice}
+							aria-label={name(choice)}
+							aria-current={choice === theme.choice ? "true" : undefined}
+						>
+							<Icon class="size-4" aria-hidden="true" />
+							<span class="max-lg:hidden">{name(choice)}</span>
+						</ToggleGroup.Item>
+					{/snippet}
+				</Tooltip.Trigger>
+				<Tooltip.Content>{name(choice)}</Tooltip.Content>
+			</Tooltip.Root>
+		{/each}
+	</ToggleGroup.Root>
+</Tooltip.Provider>

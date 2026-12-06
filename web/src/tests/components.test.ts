@@ -87,6 +87,7 @@ describe("package layout", () => {
 				"star-toggle",
 				"switch",
 				"table",
+				"theme",
 				"tabs",
 				"toggle",
 				"toggle-group",

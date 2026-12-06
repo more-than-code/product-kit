@@ -3,7 +3,8 @@
  * over plain data. The comparison (empty values last, stable, numbers by value, text with a
  * numeric, case-insensitive `localeCompare`) is Defect Drainer's (`console/src/lib/table.ts`); the header's click
  * order (first click in the column's `firstDir`, then toggle) and the stacked phone rows are
- * Deploybot's (`console/src/lib/table.ts`, `phone-stack.ts`).
+ * Deploybot's (`console/src/lib/table.ts`, `phone-stack.ts`). Search, paging and selection are
+ * Defect Drainer's (`console/src/lib/table.ts`), with pages counted from 1.
  */
 
 export type SortDir = "asc" | "desc";
@@ -29,6 +30,12 @@ export type Column<Row> = {
 	phoneTitle?: boolean;
 	/** Classes for the column's header and cells (width, alignment). */
 	class?: string;
+	/** Searched by `searchRows`. Default true when the column has a `value` or `searchValue`. */
+	searchable?: boolean;
+	/** The text `searchRows` matches, when it differs from `value` (a status's label, say). */
+	searchValue?: (row: Row) => string;
+	/** The cell holds its own control: a click in it does not open the row (`onrowclick`). */
+	interactive?: boolean;
 };
 
 function asCell(value: CellValue, numeric: boolean): string | number | null {
@@ -103,4 +110,76 @@ export function stackTitleIndex(columns: readonly { srLabel?: boolean; phoneTitl
 export function stackKinds(columns: readonly { srLabel?: boolean; phoneTitle?: boolean }[]): Array<"title" | "field" | "actions"> {
 	const title = stackTitleIndex(columns);
 	return columns.map((column, index) => (index === title ? "title" : column.srLabel ? "actions" : "field"));
+}
+
+/**
+ * Rows whose searchable text contains every word of `query`, case-insensitive. A column is searched
+ * through `searchValue`, else `value`, unless `searchable` is false; `extra` adds text that has no
+ * column. A blank query returns the rows as they are.
+ */
+export function searchRows<Row>(
+	rows: readonly Row[],
+	columns: readonly Column<Row>[],
+	query: string,
+	extra?: (row: Row) => string,
+): Row[] {
+	const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+	if (words.length === 0) return [...rows];
+	const searched = columns.filter((column) => column.searchable !== false && (column.searchValue || column.value));
+	return rows.filter((row) => {
+		const parts = searched.map((column) => {
+			if (column.searchValue) return column.searchValue(row);
+			const value = column.value!(row);
+			return value == null ? "" : String(value);
+		});
+		if (extra) parts.push(extra(row));
+		const text = parts.join("\u0000").toLowerCase();
+		return words.every((word) => text.includes(word));
+	});
+}
+
+/** How many pages `total` rows fill, at least 1. */
+export function pageCount(total: number, size: number): number {
+	return Math.max(1, Math.ceil(total / Math.max(1, size)));
+}
+
+/** One page of rows. `page` counts from 1 and is clamped into range; the answer says which page it shows. */
+export function pageRows<Row>(rows: readonly Row[], page: number, size: number): { rows: Row[]; page: number; pages: number } {
+	const pages = pageCount(rows.length, size);
+	const current = Math.min(Math.max(1, Math.floor(page) || 1), pages);
+	const start = (current - 1) * size;
+	return { rows: rows.slice(start, start + size), page: current, pages };
+}
+
+/** The pager's text, such as "21–40 of 57". */
+export function rangeLabel(total: number, page: number, size: number): string {
+	if (total <= 0) return "0 of 0";
+	const from = (page - 1) * size + 1;
+	const to = Math.min(total, from + size - 1);
+	return `${from}–${to} of ${total}`;
+}
+
+/** Selection is kept by row key, so it survives paging, sorting and filtering. */
+export function toggleKey(selected: ReadonlySet<string>, key: string): Set<string> {
+	const next = new Set(selected);
+	if (next.has(key)) next.delete(key);
+	else next.add(key);
+	return next;
+}
+
+/** The header checkbox: selects or clears every row on the page; other pages keep theirs. */
+export function setPage(selected: ReadonlySet<string>, pageKeys: readonly string[], checked: boolean): Set<string> {
+	const next = new Set(selected);
+	for (const key of pageKeys) {
+		if (checked) next.add(key);
+		else next.delete(key);
+	}
+	return next;
+}
+
+/** The header checkbox's state for the page's rows. */
+export function pageState(selected: ReadonlySet<string>, pageKeys: readonly string[]): "none" | "some" | "all" {
+	const count = pageKeys.filter((key) => selected.has(key)).length;
+	if (count === 0) return "none";
+	return count === pageKeys.length ? "all" : "some";
 }
