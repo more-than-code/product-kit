@@ -100,9 +100,12 @@ import { Button } from '@more-than-code/product-kit-web/button';
 import * as Table from '@more-than-code/product-kit-web/table';
 ```
 
-Each primitive has its own entry point (`/alert`, `/badge`, `/button`, `/card`, `/input`,
-`/label`, `/sheet`, `/table`, `/tooltip`) with the same exports as the shadcn-svelte copy it
-replaces, so adopting one is an import change. Primitives only one product uses stay in that
+Each primitive has its own entry point (`/alert`, `/alert-dialog`, `/badge`, `/button`, `/card`,
+`/checkbox`, `/dropdown-menu`, `/input`, `/label`, `/popover`, `/select`, `/separator`, `/sheet`,
+`/skeleton`, `/sonner`, `/switch`, `/table`, `/tabs`, `/toggle`, `/toggle-group`, `/tooltip`) with
+the same exports as the shadcn-svelte copy it replaces, so adopting one is an import change.
+`/sonner` needs `svelte-sonner` (an optional peer dependency; only products that show toasts
+install it). Its `Toaster` follows the `dark` class on `<html>`; pass `theme` to override. Primitives only one product uses stay in that
 product, added with `shadcn-svelte add` as before.
 
 The UI package lists Svelte and SvelteKit (and, as components arrive, Tailwind, bits-ui and the
