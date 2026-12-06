@@ -1,6 +1,6 @@
 {
 	"name": "@more-than-code/product-kit-web",
-	"version": "0.2.0",
+	"version": "0.2.1",
 	"description": "Shared Svelte UI shell for the more-than-code products",
 	"license": "Apache-2.0",
 	"repository": {
@@ -32,7 +32,6 @@
 	},
 	"scripts": {
 		"build": "svelte-package --input src/lib --output dist",
-		"prepare": "svelte-package --input src/lib --output dist",
 		"check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
 		"test": "vitest run"
 	},

@@ -48,3 +48,7 @@ jobs:
         run: pnpm test
       - name: build
         run: pnpm build
+      - name: pack (installs need no git or build step)
+        run: |
+          pnpm pack --pack-destination "$RUNNER_TEMP"
+          ../scripts/check-web-tarball.sh "$RUNNER_TEMP"/more-than-code-product-kit-web-*.tgz
