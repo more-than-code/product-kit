@@ -23,6 +23,7 @@ jobs:
         run: go vet ./...
       - name: test (race; skips fail the job)
         run: |
+          set -o pipefail
           go test -race -count=1 -v ./... | tee test.log
           ! grep -q -- '--- SKIP' test.log
   ui:
