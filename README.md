@@ -29,8 +29,13 @@ ui/     Svelte 5 / SvelteKit package @more-than-code/product-kit-ui
 docs/   analysis and design notes
 ```
 
-Each package is versioned on its own. There is no code in either yet: the first extraction
-follows the analysis.
+Each package is versioned on its own.
+
+## Packages
+
+| Package | What it holds | Since |
+|---|---|---|
+| `go/token` | Bearer tokens: `New(prefix)`, `NewHashed`, `Hash` (raw SHA-256) and `HashHex` (hex), constant-time `Equal`, `WellFormed(t, prefixes...)`, `HasPrefix` | `go/v0.1.0` |
 
 ## Versions and tags
 
@@ -54,7 +59,14 @@ go get github.com/more-than-code/product-kit/go@v0.1.0
 
 ```go
 import "github.com/more-than-code/product-kit/go/token"
+
+plain, hash := token.NewHashed("dd_ing_") // show plain once, store hash
+if !token.WellFormed(presented, "dd_ing_") { /* 401 before any lookup */ }
+ok := token.Equal(token.Hash(presented), stored)
 ```
+
+`Hash` returns raw bytes and `HashHex` lower-case hex; use the form the product already stores,
+so adopting the package changes no stored value.
 
 The module's `go` directive stays at or below the lowest product's, so adopting it never forces
 a Go upgrade.
