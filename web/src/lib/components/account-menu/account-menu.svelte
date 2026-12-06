@@ -1,0 +1,135 @@
+<script lang="ts">
+	import type { Snippet } from "svelte";
+	import LogOut from "@lucide/svelte/icons/log-out";
+	import * as DropdownMenu from "../dropdown-menu/index.js";
+	import { buttonVariants } from "../button/index.js";
+	import { BottomSheet } from "../bottom-sheet/index.js";
+	import { ThemeSwitch, type Theme } from "../theme/index.js";
+	import { SHEET_ROW, SHEET_RULE } from "../../phone.js";
+	import { cn } from "../../utils.js";
+	import { avatarInitial, avatarSrc, type AccountLink } from "./account-menu.js";
+
+	/**
+	 * The signed-in person's menu, from Deploybot's console. From 640 px an avatar-and-name button
+	 * opens a dropdown; below, an avatar button opens a bottom sheet with the same rows: the links,
+	 * the product's `extra` rows, the theme switch and Sign out. The avatar shows the image (https
+	 * only) and falls back to the name's initial.
+	 */
+	let {
+		user,
+		links = [],
+		extra,
+		theme,
+		onsignout,
+		label = "Account",
+		themeLabel = "Theme",
+		signOutLabel = "Sign out",
+	}: {
+		/** `detail` is a second line (an email, a role, the organization). */
+		user: { name: string; detail?: string; avatarUrl?: string | null };
+		links?: readonly AccountLink[];
+		/**
+		 * More rows, rendered in the dropdown (`"menu"`) or the phone's sheet (`"sheet"`): a
+		 * setting with its own control, say. Use a `DropdownMenu` item in the menu and `SHEET_ROW` in the sheet.
+		 */
+		extra?: Snippet<["menu" | "sheet"]>;
+		/** The `createTheme` object: shows the theme switch. */
+		theme?: Theme;
+		onsignout: () => void;
+		/** The menu's name when the person has none. */
+		label?: string;
+		themeLabel?: string;
+		signOutLabel?: string;
+	} = $props();
+
+	let sheetOpen = $state(false);
+	let failed = $state(false);
+	const src = $derived(failed ? null : avatarSrc(user.avatarUrl));
+	const name = $derived(user.name.trim() || label);
+
+	function signOut() {
+		sheetOpen = false;
+		onsignout();
+	}
+</script>
+
+{#snippet avatar(size: string)}
+	{#if src}
+		<img {src} alt="" class={cn(size, "shrink-0 rounded-full")} referrerpolicy="no-referrer" onerror={() => (failed = true)} />
+	{:else}
+		<span
+			aria-hidden="true"
+			class={cn(size, "bg-muted text-muted-foreground flex shrink-0 items-center justify-center rounded-full text-xs font-medium")}
+			>{avatarInitial(user.name)}</span
+		>
+	{/if}
+{/snippet}
+
+<div class="max-sm:hidden" data-slot="account-menu">
+	<DropdownMenu.Root>
+		<DropdownMenu.Trigger
+			class={cn(buttonVariants({ variant: "ghost", size: "sm" }), "max-w-56 min-w-0 shrink overflow-hidden")}
+			aria-label={`${label}: ${name}`}
+		>
+			{@render avatar("size-6")}
+			<span class="min-w-0 truncate">{name}</span>
+		</DropdownMenu.Trigger>
+		<!-- Without a width the content takes the trigger's (a short name) and clips the rows. -->
+		<DropdownMenu.Content align="end" class="w-auto max-w-[calc(100vw-2rem)] min-w-56">
+			<div class="flex min-w-0 flex-col px-1.5 py-1 text-sm">
+				<span class="truncate font-medium">{name}</span>
+				{#if user.detail}<span class="text-muted-foreground truncate text-xs">{user.detail}</span>{/if}
+			</div>
+			<DropdownMenu.Separator />
+			{#each links as link (link.href)}
+				{@const Icon = link.icon}
+				<DropdownMenu.Item>
+					{#snippet child({ props })}
+						<a href={link.href} {...props}
+							><Icon class="size-4" /><span class="min-w-0 truncate">{link.label}</span>
+							{#if link.meta}<span class="text-muted-foreground ml-auto shrink-0 pl-2 font-mono text-xs">{link.meta}</span>{/if}</a
+						>
+					{/snippet}
+				</DropdownMenu.Item>
+			{/each}
+			{@render extra?.("menu")}
+			{#if theme}
+				<DropdownMenu.Separator />
+				<div class="flex items-center justify-between gap-3 px-1.5 py-1 text-sm">
+					<span>{themeLabel}</span>
+					<ThemeSwitch {theme} />
+				</div>
+			{/if}
+			<DropdownMenu.Separator />
+			<DropdownMenu.Item onSelect={signOut}><LogOut class="size-4" />{signOutLabel}</DropdownMenu.Item>
+		</DropdownMenu.Content>
+	</DropdownMenu.Root>
+</div>
+
+<BottomSheet
+	bind:open={sheetOpen}
+	title={name}
+	triggerClass={cn(buttonVariants({ variant: "ghost", size: "icon" }), "size-11 shrink-0 sm:hidden")}
+	triggerLabel={`${label}: ${name}`}
+>
+	{#snippet trigger()}{@render avatar("size-7")}{/snippet}
+	{#snippet lead()}{@render avatar("size-9")}{/snippet}
+	{#if user.detail}<p class="text-muted-foreground px-3 pb-2 text-sm [overflow-wrap:anywhere]">{user.detail}</p>{/if}
+	{#each links as link (link.href)}
+		{@const Icon = link.icon}
+		<a href={link.href} class={SHEET_ROW} onclick={() => (sheetOpen = false)}
+			><Icon class="size-5 shrink-0" /><span class="min-w-0">{link.label}</span>
+			{#if link.meta}<span class="text-muted-foreground ml-auto shrink-0 pl-2 font-mono text-sm">{link.meta}</span>{/if}</a
+		>
+	{/each}
+	{@render extra?.("sheet")}
+	{#if theme}
+		{#if links.length > 0 || extra}<div class={SHEET_RULE}></div>{/if}
+		<div class="flex min-h-12 items-center justify-between gap-3 px-3">
+			<span class="text-base">{themeLabel}</span>
+			<ThemeSwitch {theme} />
+		</div>
+	{/if}
+	<div class={SHEET_RULE}></div>
+	<button type="button" class={SHEET_ROW} onclick={signOut}><LogOut class="size-5 shrink-0" />{signOutLabel}</button>
+</BottomSheet>

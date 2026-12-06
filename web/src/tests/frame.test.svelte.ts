@@ -1,0 +1,189 @@
+import { flushSync, mount, tick, unmount } from "svelte";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import Folder from "@lucide/svelte/icons/folder";
+import { isCurrentPath, splitNav, type NavItem } from "../lib/components/app-shell/index.js";
+import { avatarInitial, avatarSrc } from "../lib/components/account-menu/index.js";
+import { createTheme } from "../lib/components/theme/index.js";
+import FrameFixture from "./FrameFixture.svelte";
+
+let app: Record<string, unknown> | undefined;
+afterEach(() => {
+	if (app) unmount(app);
+	app = undefined;
+	document.body.innerHTML = "";
+});
+
+beforeAll(() => {
+	window.matchMedia ??= ((media: string) => ({
+		matches: false,
+		media,
+		addEventListener() {},
+		removeEventListener() {},
+		addListener() {},
+		removeListener() {},
+	})) as unknown as typeof window.matchMedia;
+});
+
+const nav = (count: number): NavItem[] =>
+	Array.from({ length: count }, (_, i) => ({
+		href: `/p${i + 1}`,
+		label: i === 0 ? "Connected agents" : `Page ${i + 1}`,
+		short: i === 0 ? "Agents" : undefined,
+		icon: Folder,
+	}));
+
+function links(selector: string): HTMLAnchorElement[] {
+	return [...document.querySelectorAll<HTMLAnchorElement>(`${selector} a`)];
+}
+
+describe("AppNav functions", () => {
+	it("isCurrentPath matches the page and the pages below it, not a longer sibling", () => {
+		expect(isCurrentPath("/projects", "/projects")).toBe(true);
+		expect(isCurrentPath("/projects/abc", "/projects")).toBe(true);
+		expect(isCurrentPath("/projects-old", "/projects")).toBe(false);
+		expect(isCurrentPath("/x", "/")).toBe(true);
+	});
+
+	it("splitNav keeps five in the bar, else four and the rest under More", () => {
+		expect(splitNav([1, 2, 3, 4, 5])).toEqual({ bar: [1, 2, 3, 4, 5], more: [] });
+		expect(splitNav([1, 2, 3, 4, 5, 6])).toEqual({ bar: [1, 2, 3, 4], more: [5, 6] });
+		expect(splitNav([1, 2, 3], 2)).toEqual({ bar: [1], more: [2, 3] });
+	});
+});
+
+describe("AppShell and AppNav", () => {
+	it("renders the skip link, the header pieces in order, and main#content", () => {
+		app = mount(FrameFixture, { target: document.body, props: {} });
+		flushSync();
+		const skip = document.querySelector<HTMLAnchorElement>("a[href='#content']")!;
+		expect(skip.textContent).toBe("Skip to content");
+		const header = document.querySelector("[data-slot=app-shell-header]")!;
+		expect(header.className).toContain("max-sm:sticky");
+		const order = [...header.querySelectorAll("[data-brand], [data-context], [aria-label=Notifications], [data-slot=account-menu]")];
+		expect(order.map((el) => el.getAttribute("data-slot") ?? el.getAttribute("aria-label") ?? Object.keys((el as HTMLElement).dataset)[0])).toEqual([
+			"brand",
+			"context",
+			"Notifications",
+			"account-menu",
+		]);
+		expect(document.querySelector("main#content")?.textContent).toContain("Page");
+		expect(document.querySelector("[data-slot=app-shell]")!.className).toContain("max-w-5xl");
+	});
+
+	it("renders no navigation without items (Deploybot)", () => {
+		app = mount(FrameFixture, { target: document.body, props: {} });
+		flushSync();
+		expect(document.querySelector("nav")).toBeNull();
+		expect(document.querySelector("main")!.className).not.toContain("5rem");
+	});
+
+	it("shows tabs from 640 px and a bottom bar of five on phones, marking the current page", () => {
+		app = mount(FrameFixture, { target: document.body, props: { nav: nav(5), pathname: "/p2/detail" } });
+		flushSync();
+		const tabs = document.querySelector("[data-slot=app-nav-tabs]")!;
+		expect(tabs.className).toContain("max-sm:hidden");
+		expect(links("[data-slot=app-nav-tabs]").map((a) => a.textContent)).toEqual(["Connected agents", "Page 2", "Page 3", "Page 4", "Page 5"]);
+		expect(links("[data-slot=app-nav-tabs]")[1].getAttribute("aria-current")).toBe("page");
+		const bar = document.querySelector("[data-slot=app-nav-bar]")!;
+		expect(bar.className).toContain("sm:hidden");
+		expect(bar.className).toContain("pb-[env(safe-area-inset-bottom)]");
+		const barLinks = links("[data-slot=app-nav-bar]");
+		expect(barLinks.map((a) => a.textContent?.trim())).toEqual(["Agents", "Page 2", "Page 3", "Page 4", "Page 5"]);
+		expect(barLinks[1].getAttribute("aria-current")).toBe("page");
+		expect(bar.querySelector("button")).toBeNull();
+		expect(document.querySelector("main")!.className).toContain("max-sm:pb-[calc(5rem+env(safe-area-inset-bottom))]");
+	});
+
+	it("puts the pages past four under More, which is current when one of them is", async () => {
+		app = mount(FrameFixture, { target: document.body, props: { nav: nav(7), pathname: "/p6" } });
+		flushSync();
+		expect(links("[data-slot=app-nav-bar]")).toHaveLength(4);
+		const more = document.querySelector<HTMLButtonElement>("[data-slot=app-nav-bar] button")!;
+		expect(more.textContent).toContain("More");
+		expect(more.getAttribute("aria-current")).toBe("page");
+		more.click();
+		flushSync();
+		await tick();
+		const sheet = document.querySelector<HTMLElement>("[data-phone-sheet]")!;
+		const items = [...sheet.querySelectorAll<HTMLAnchorElement>("li a")];
+		expect(items.map((a) => a.textContent?.trim())).toEqual(["Page 5", "Page 6", "Page 7"]);
+		expect(items[1].getAttribute("aria-current")).toBe("page");
+	});
+
+	it("moves the phone's bottom padding to the footer when there is one", () => {
+		app = mount(FrameFixture, { target: document.body, props: { nav: nav(3), withFooter: true } });
+		flushSync();
+		expect(document.querySelector("main")!.className).not.toContain("5rem");
+		expect(document.querySelector("footer")!.className).toContain("max-sm:pb-[calc(5rem+env(safe-area-inset-bottom))]");
+	});
+});
+
+describe("AccountMenu", () => {
+	beforeEach(() => localStorage.clear());
+
+	it("avatarSrc takes only https URLs; avatarInitial falls back to ?", () => {
+		expect(avatarSrc("https://a.example/x.png")).toBe("https://a.example/x.png");
+		expect(avatarSrc("http://a.example/x.png")).toBeNull();
+		expect(avatarSrc("javascript:alert(1)")).toBeNull();
+		expect(avatarSrc(null)).toBeNull();
+		expect(avatarInitial(" ada")).toBe("A");
+		expect(avatarInitial("")).toBe("?");
+	});
+
+	it("on wide screens is an avatar-and-name button opening a dropdown", async () => {
+		const onsignout = vi.fn();
+		app = mount(FrameFixture, {
+			target: document.body,
+			props: { links: [{ href: "/whats-new", label: "What's new", icon: Folder, meta: "v1.2" }], onsignout },
+		});
+		flushSync();
+		const wide = document.querySelector("[data-slot=account-menu]")!;
+		expect(wide.className).toContain("max-sm:hidden");
+		const trigger = wide.querySelector<HTMLButtonElement>("button")!;
+		expect(trigger.getAttribute("aria-label")).toBe("Account: Ada Lovelace");
+		expect(trigger.textContent).toContain("A");
+		trigger.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerType: "mouse" }));
+		flushSync();
+		await tick();
+		const menu = document.querySelector<HTMLElement>("[role=menu]")!;
+		expect(menu.textContent).toContain("ada@example.com");
+		const link = menu.querySelector<HTMLAnchorElement>("a[href='/whats-new']")!;
+		expect(link.textContent).toContain("v1.2");
+		const signOut = [...menu.querySelectorAll<HTMLElement>("[role=menuitem]")].find((el) => el.textContent?.includes("Sign out"))!;
+		signOut.click();
+		flushSync();
+		expect(onsignout).toHaveBeenCalledOnce();
+	});
+
+	it("on phones is an avatar button opening a bottom sheet with the same rows, the theme and Sign out", async () => {
+		const onsignout = vi.fn();
+		let theme: ReturnType<typeof createTheme> | undefined;
+		const cleanup = $effect.root(() => {
+			theme = createTheme({ key: "frame.theme" });
+		});
+		app = mount(FrameFixture, {
+			target: document.body,
+			props: {
+				user: { name: "Ada", avatarUrl: "https://a.example/a.png" },
+				links: [{ href: "/account/apps", label: "Connected apps", icon: Folder }],
+				theme,
+				onsignout,
+			},
+		});
+		flushSync();
+		const trigger = document.querySelector<HTMLButtonElement>("button[aria-label='Account: Ada'].sm\\:hidden")!;
+		expect(trigger.querySelector("img")?.getAttribute("src")).toBe("https://a.example/a.png");
+		trigger.click();
+		flushSync();
+		await tick();
+		const sheet = document.querySelector<HTMLElement>("[data-phone-sheet]")!;
+		expect(sheet.textContent).toContain("Ada");
+		expect(sheet.querySelector("a[href='/account/apps']")?.textContent).toContain("Connected apps");
+		expect(sheet.querySelector("[data-slot=theme-switch]")).not.toBeNull();
+		const signOut = [...sheet.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.includes("Sign out"))!;
+		signOut.click();
+		flushSync();
+		expect(onsignout).toHaveBeenCalledOnce();
+		cleanup();
+	});
+});

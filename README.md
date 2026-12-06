@@ -283,6 +283,37 @@ the package's file.
 A product whose tokens use `light-dark()` (SKF) declares `@custom-variant dark (&:where(.dark, .dark *));`
 so Tailwind's `dark:` follows the class, and its tokens follow the `color-scheme` the kit sets.
 
+The app frame (`web/v0.6.0`): entries `/app-shell` and `/account-menu`. Arrangement only; the org
+and project menus, the bell and start-up logic (who is signed in, which project) stay in the product.
+
+| Entry | What it is |
+|---|---|
+| `/app-shell` | `AppShell`: skip link, header (snippets `brand`, `context` for the org and project menus, `actions` for the bell, `account`), page navigation, `<main id="content">`, optional `footer`. Props `nav` (`NavItem[]`: `href`, `label`, `icon`, `short?`), `pathname`, `isCurrent?`, `barMax` (5), `width` (`5xl`, `6xl`, `full`). Below 640 px the header is one sticky row. Also `AppNav` alone, `splitNav`, `isCurrentPath`, `BAR_MAX`. |
+| `/account-menu` | `AccountMenu`: `user` (`name`, `detail?`, `avatarUrl?`, https only, initial as fallback), `links` (`href`, `label`, `icon`, `meta?`), `extra` snippet (called with `"menu"` or `"sheet"`), `theme` (shows `ThemeSwitch`), `onsignout`. An avatar-and-name dropdown from 640 px, an avatar button and bottom sheet below. Also `avatarSrc`, `avatarInitial`. |
+
+`AppNav` is SKF's: a row of tabs under the header from 640 px; below, a bottom tab bar (icon over
+label, never scrolling, the first four and "More" past five, safe-area padding). With no items it
+renders nothing (Deploybot). `main` gets bottom padding for the bar on phones.
+
+```svelte
+<script lang="ts">
+	import { page } from '$app/state';
+	import { AppShell } from '@more-than-code/product-kit-web/app-shell';
+	import { AccountMenu } from '@more-than-code/product-kit-web/account-menu';
+	import { createTheme } from '@more-than-code/product-kit-web/theme';
+	const theme = createTheme({ key: 'product.theme' });
+</script>
+
+{#snippet brand()}<a href="/">…</a>{/snippet}
+{#snippet context()}<OrgMenu /><ProjectMenu />{/snippet}
+{#snippet actions()}<NotificationsBell />{/snippet}
+{#snippet account()}<AccountMenu user={me} {links} {theme} onsignout={signOut} />{/snippet}
+
+<AppShell {brand} {context} {actions} {account} nav={pages} pathname={page.url.pathname} width="6xl">
+	{@render children()}
+</AppShell>
+```
+
 Each primitive has its own entry point (`/alert`, `/alert-dialog`, `/badge`, `/button`, `/card`,
 `/checkbox`, `/dropdown-menu`, `/input`, `/label`, `/popover`, `/select`, `/separator`, `/sheet`,
 `/skeleton`, `/sonner`, `/switch`, `/table`, `/tabs`, `/toggle`, `/toggle-group`, `/tooltip`) with

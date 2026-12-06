@@ -65,7 +65,9 @@ describe("package layout", () => {
 	it("ships the agreed primitives", () => {
 		expect(names.sort()).toEqual(
 			[
+				"account-menu",
 				"alert",
+				"app-shell",
 				"alert-dialog",
 				"badge",
 				"bottom-sheet",
