@@ -130,6 +130,17 @@ import { Button } from '@more-than-code/product-kit-web/button';
 import * as Table from '@more-than-code/product-kit-web/table';
 ```
 
+The main entry also has the CSRF helper for writes to the product's own API. The header name is
+the product's (`X-Deploybot-Console`, `X-DD-CSRF`, `X-SKF-Console`); writes (any method but GET and
+HEAD) get `header: 1`, and reads are left alone. Response handling stays in each product.
+
+```ts
+import { csrfFetch, withCsrf } from '@more-than-code/product-kit-web';
+
+const apiFetch = csrfFetch('X-DD-CSRF');           // wraps the global fetch, or pass a load's fetch
+const res = await fetch('/api/x', withCsrf('X-DD-CSRF', { method: 'POST', body }));
+```
+
 Each primitive has its own entry point (`/alert`, `/alert-dialog`, `/badge`, `/button`, `/card`,
 `/checkbox`, `/dropdown-menu`, `/input`, `/label`, `/popover`, `/select`, `/separator`, `/sheet`,
 `/skeleton`, `/sonner`, `/switch`, `/table`, `/tabs`, `/toggle`, `/toggle-group`, `/tooltip`) with
