@@ -176,6 +176,15 @@ JSONResponse: true, DisableLocalhostProtection: true}`. Both answer 401 with
 `WWW-Authenticate: Bearer resource_metadata="..."`. Deploybot (`mcp/run.go`) uses the same
 options but one shared server, since auth happens in front of it.
 
+Extracted as `server/mcpkit` (`server/v0.4.0`) from DD's `internal/mcp/server.go` (`NewHandler`)
+and `internal/mcp/calllog.go` at `dev` ffab49b, following the approved design "Design: shared MCP
+wiring and MCP OAuth server" (2026-12-06). The kit fixes the SDK options and the schema cache;
+`Options` carries what differed (implementation name, instructions, the body cap: DD 28 MiB, SKF
+64 KiB; DD's `openOutputSchemas` middleware). DD's call log moved whole and now hands the
+product a `Call` record instead of a formatted line, so DD keeps its `mcp: method=...` line and
+SKF writes the same fields through `slog` (gaining status, sizes, finer outcomes and the slow-call
+warning). Deploybot adopts nothing. Read at SKF `dev` 3cd33da.
+
 ### Sign-in and sessions: divergent provider, near-identical session handling
 
 - Provider: Deploybot and DD sign in with Google OIDC through `go-oidc`
