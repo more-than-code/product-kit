@@ -270,8 +270,8 @@ Later, once the products converge: the CSRF fetch wrapper, the theme switch, and
 
 ## Open questions for Joe
 
-1. ~~**UI distribution.**~~ Decided 2026-12-06: products install `ui/` from git at a `ui/vX.Y.Z`
-   tag (pnpm `github:` dependency with a `path`, as the README describes); npm publishing only if
-   outside users appear, and only after Joe decides it.
+1. **UI distribution.** Open. Recommended: products install `ui/` from git at a `ui/vX.Y.Z` tag
+   (pnpm `github:` dependency with a `path`, as the README describes), which needs no registry
+   account; publish to npm under a scope later if outside users appear.
 2. ~~**shadcn ownership.**~~ Decided 2026-12-06: shared primitives live in product-kit; each
    product owns its styling and customisation.
