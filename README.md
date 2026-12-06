@@ -37,6 +37,10 @@ its own.
 | Package | What it holds | Since |
 |---|---|---|
 | `server/token` | Bearer tokens: `New(prefix)`, `NewHashed`, `Hash` (raw SHA-256) and `HashHex` (hex), constant-time `Equal`, `WellFormed(t, prefixes...)`, `HasPrefix` | `server/v0.2.0` |
+| `server/oauth/redirect` | MCP OAuth redirect-URI rules: `ClaudeCallback`, `Valid(uri)` for client registration, `Matches(registered, requested)` (loopback: any port) | `server/v0.3.0` |
+| `server/signin` | Browser sign-in plumbing: `SetCookie` and `ClearCookie` (Path=/, Secure, HttpOnly, SameSite=Lax, for `__Host-` names), `SafeNext(next)` | `server/v0.3.0` |
+| `server/role` | Organization role names `Owner`, `Admin`, `Member`; `Rank`, `AtLeast(role, min)`, `Valid` | `server/v0.3.0` |
+| `server/console` | The embedded console handler: `Handler(fsys, Options{Header, Pages, PageCacheControl, Page})` | `server/v0.3.0` |
 
 ## Versions and tags
 
@@ -79,6 +83,32 @@ ok := token.Equal(token.Hash(presented), stored)
 
 `Hash` returns raw bytes and `HashHex` lower-case hex; use the form the product already stores,
 so adopting the package changes no stored value.
+
+```go
+import (
+	"github.com/more-than-code/product-kit/server/console"
+	"github.com/more-than-code/product-kit/server/oauth/redirect"
+	"github.com/more-than-code/product-kit/server/role"
+	"github.com/more-than-code/product-kit/server/signin"
+)
+
+if !redirect.Valid(uri) { /* 400 invalid_redirect_uri at registration */ }
+if !redirect.Matches(client.RedirectURIs, req.RedirectURI) { /* refuse the authorization */ }
+
+signin.SetCookie(w, "__Host-dd_session", plain, 7*24*time.Hour)
+http.Redirect(w, r, signin.SafeNext(state.Next), http.StatusSeeOther)
+
+if !role.AtLeast(member.Role, role.Admin) { /* 403; the rule itself stays in the product */ }
+
+mux.Handle("/", console.Handler(build, console.Options{
+	Header: http.Header{"Content-Security-Policy": {csp}, "Referrer-Policy": {"no-referrer"}},
+}))
+```
+
+`console.Handler` serves `_app/immutable/` for a year, revalidates other files and the page,
+answers 404 for a missing file under `_app/`, never serves a dot file, and answers every other
+path with the page. Products pass their own policy headers; `Page` lets a product rewrite the page
+per request (Defect Drainer's link previews).
 
 The module's `go` directive stays at or below the lowest product's, so adopting it never forces
 a Go upgrade.

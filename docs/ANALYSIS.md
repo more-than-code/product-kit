@@ -291,6 +291,35 @@ primitive through a product-kit PR, and keeps `shadcn-svelte add` for primitives
 Later, once the products converge: the CSRF fetch wrapper, the theme switch, and the app shell
 (header, phone account sheet, page header).
 
+### `server/`: redirect rules, sign-in helpers, roles, console handler
+
+Extracted for `server/v0.3.0` after re-reading the products on 2026-12-06 at Deploybot `dev`
+68e2064, DD `dev` 54be820 and SKF `dev` c85957f:
+
+- `server/oauth/redirect` from DD `internal/oauthsrv/redirect.go` and SKF
+  `api/internal/oauth/redirect.go`, still identical apart from package name and comments, with DD's
+  tests. `validRedirect` and `redirectMatches` become `Valid` and `Matches`. Deploybot keeps its own
+  MCP OAuth design (Joe, 2026-12-06).
+- `server/signin`: `SetCookie` and `ClearCookie` from DD `internal/auth/service.go` and SKF
+  `api/internal/httpapi/console.go` (same attributes; DD takes seconds, SKF a duration, the kit a
+  duration). `SafeNext` is DD's `auth.SafeNext` unchanged; it is also the first stage of
+  Deploybot's `safeNext` (`api/internal/api/console.go`), which then decodes and resolves the path
+  and refuses its own routes, so Deploybot keeps those extra steps after the shared check (and its
+  `bot_session` cookie, whose `Secure` comes from config). SKF's `signInNext` allows only the
+  consent page and stays in SKF.
+- `server/role`: the org role names all three use, with DD's rank (`internal/api/roles.go`
+  `roleRank`) as `Rank` and `AtLeast`. Deploybot's project roles and DD's `project` role stay in the
+  products; every role check stays in the product.
+- `server/console`: one handler for the three SPA handlers. The shared rules (GET and HEAD only,
+  `_app/immutable/` for a year, other files `no-cache`, a missing file under `_app/` is 404, no dot
+  file is served) are the kit's; the differences are options: policy headers (`Header`), page file
+  names (`Pages`, Deploybot `200.html` first), the page's `Cache-Control` (Deploybot `no-store`)
+  and a per-request page hook (`Page`, DD's link previews). Where the products disagreed the kit
+  takes the majority: a path with a dot segment gets the page (Deploybot, SKF; DD answered 404), and
+  Content-Type comes from a fixed table (Deploybot's) so slim images give the same types. SKF
+  gains the method check and the `_app/` 404, and loses its JSON "not built" answer (now 404).
+  SKF's CSP built from the page's inline-script hashes stays in SKF and goes in `Header`.
+
 ## Open questions for Joe
 
 1. ~~**UI distribution.**~~ Decided (Joe, 2026-12-06, in the project's standing rules): products
