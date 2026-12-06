@@ -41,6 +41,7 @@ its own.
 | `server/signin` | Browser sign-in plumbing: `SetCookie` and `ClearCookie` (Path=/, Secure, HttpOnly, SameSite=Lax, for `__Host-` names), `SafeNext(next)` | `server/v0.3.0` |
 | `server/role` | Organization role names `Owner`, `Admin`, `Member`; `Rank`, `AtLeast(role, min)`, `Valid` | `server/v0.3.0` |
 | `server/console` | The embedded console handler: `Handler(fsys, Options{Header, Pages, PageCacheControl, Page})` | `server/v0.3.0` |
+| `server/mcpkit` | The `/mcp` endpoint: `NewHandler(Options, Bind)` (go-sdk Streamable HTTP, stateless, JSON responses, a fresh server per request, one schema cache) and its call log, one `Call` record per request | `server/v0.4.0` |
 
 ## Versions and tags
 
@@ -109,6 +110,38 @@ mux.Handle("/", console.Handler(build, console.Options{
 answers 404 for a missing file under `_app/`, never serves a dot file, and answers every other
 path with the page. Products pass their own policy headers; `Page` lets a product rewrite the page
 per request (Defect Drainer's link previews).
+
+`mcpkit` builds the `/mcp` handler behind the product's own guard. `Bind` adds the caller's
+tools to that request's server; the product keeps its tools, instructions, guard and log format.
+
+```go
+import (
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/more-than-code/product-kit/server/mcpkit"
+)
+
+h := mcpkit.NewHandler(mcpkit.Options{
+	Implementation: &sdk.Implementation{Name: "defect-drainer", Title: "Defect Drainer", Version: release},
+	Instructions:   instructions,
+	MaxBodyBytes:   28 << 20,                         // 0: the SDK default, 4 MiB
+	Middleware:     []sdk.Middleware{openOutputSchemas}, // runs inside the call log
+	Log: func(c mcpkit.Call) {                        // never arguments, results or headers
+		if c.Slow { /* still running after 90 s */ }
+		logf("mcp: method=%s tool=%s outcome=%s status=%d ms=%d", c.Method, c.Tool, c.Outcome, c.Status, c.Duration.Milliseconds())
+	},
+}, func(r *http.Request, s *sdk.Server) (mcpkit.Caller, bool) {
+	g := grantOf(r.Context()) // set by the product's guard
+	if g == nil {
+		return mcpkit.Caller{}, false // no server: 400
+	}
+	addTools(s, g)
+	return mcpkit.Caller{UserID: g.UserID, ClientID: g.ClientID}, true
+})
+mux.Handle("/mcp", guard(h)) // only on the MCP host: the SDK's localhost check is off
+```
+
+`mcpkit` brings `github.com/modelcontextprotocol/go-sdk` (v1.8.0 or newer, the products' pin) into
+the module; a product that does not import `mcpkit` does not compile it.
 
 The module's `go` directive stays at or below the lowest product's, so adopting it never forces
 a Go upgrade.
