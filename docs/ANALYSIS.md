@@ -971,9 +971,10 @@ plan, counts, estimated, cost), a three-method `Store` each product implements o
 the windows, `Check` (allowance first, then the breaker, as both do) and `Summary` (whole percent
 rounded down, not capped). A chat turn is priced call by call from the new `agent.Outcome.Calls`,
 which is how Anthropic bills and what Haiku 5.5's long-prompt price needs. A call cut off by Stop,
-the deadline or an error pays its input and an estimate of its output (one token per 3 bytes
-streamed), marked estimated (Joe's choice, 2026-12-07); Briefed today bills only what the provider
-reported. The agent counts the streamed bytes from the stream itself, so the estimate works with
+the deadline or an error pays what the provider reported (its input exactly) and at least an
+estimate of its output (one token per 3 bytes streamed), marked estimated (Joe's choice,
+2026-12-07), even when it was cut off before any visible byte; Briefed today bills only what the
+provider reported. The agent counts the streamed bytes from the stream itself, so the estimate works with
 any `agent.Model`.
 
 Not taken: plans, their limits and prices, the HTTP bodies (Tutored's `limitCredits`, Briefed's

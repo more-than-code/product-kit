@@ -181,6 +181,7 @@ type ModelCall struct {
 	CutOff bool
 	// Bytes is the bytes of text, reasoning and tool input the call
 	// streamed, from which a cut-off call's output can be estimated.
+	// Reasoning the provider does not show (omitted thinking) is not in it.
 	Bytes int64
 }
 
