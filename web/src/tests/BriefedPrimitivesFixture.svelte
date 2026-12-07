@@ -35,6 +35,11 @@
 	<InputGroup.Addon align="inline-end"><InputGroup.Button>Go</InputGroup.Button></InputGroup.Addon>
 </InputGroup.Root>
 
+<InputGroup.Root data-testid="search-group">
+	<InputGroup.Input placeholder="search" />
+	<InputGroup.Addon align="inline-end"><InputGroup.Button size="icon-xs" aria-label="Clear">x</InputGroup.Button></InputGroup.Addon>
+</InputGroup.Root>
+
 <InputGroup.Root>
 	<InputGroup.Textarea bind:value={note} placeholder="note" />
 </InputGroup.Root>
