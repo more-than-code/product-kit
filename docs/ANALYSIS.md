@@ -231,8 +231,9 @@ product.
 DD `internal/httpx/httpx.go` and SKF `api/internal/httpapi/server.go` both write
 `{"error": msg}` with the same `writeJSON`; Deploybot writes a `{code, msg, payload}` envelope
 (`api/internal/api/write.go`) with `nosniff` and `no-store` on every response and rejects unknown
-fields. The response shape is each product's public API contract, so it is not a candidate. The
-`writeJSON` body is three lines; sharing it saves nothing.
+fields. The response shape is each product's public API contract. First judged not a candidate;
+since `server/v0.12.0` the kit holds the shared writer and the family's answer convention (see
+"`server/`: answer shape, request id and access log" below), and Deploybot is exempt.
 
 ### Embedded console: near-identical job
 
@@ -925,6 +926,28 @@ Second batch:
   semibold. Tutored's `PageHeader` is a phone back bar and is not this.
 - `sheet-resize`: DD's `jobs/SheetResize.svelte` mechanism (two-way width, pointer and keys) in
   place of Deploybot's `DrawerResize.svelte`; where the width is saved stays in each product.
+
+### `server/`: answer shape, request id and access log (`server/v0.12.0`)
+
+Product Kit items `w06f` and `wty2` (Joe, 2026-12-07, "Approve all as recommended"), in
+`server/httpx` beside the `Recorder` they use. Read at Deploybot dev 76614cb, DD 800caae, SKF
+d00fbd8 and Tutored's ttd-backend dev; Briefed has no Go server yet.
+
+- `WriteJSON`, `WriteError`: DD `internal/httpx/httpx.go` and SKF `api/internal/httpapi/server.go`
+  hold the same `writeJSON` and `writeError` (**identical** but for the charset). The kit's
+  `WriteError` takes a `snake_case` code and extra fields, not a sentence, per the convention in
+  [api-answers.md](api-answers.md). Deploybot's `{code, msg, payload}` stays its own (exempt).
+- `AccessLog`: the same line in four places: SKF `logRequests` (method, `r.Pattern`, status, ms),
+  Deploybot's `route` wrapper (`api/internal/api/server.go`, the same four), DD `withRequestLog`
+  (`internal/api/requestlog.go`, plus client IP and database counts, which become
+  `LogOptions.Fields`) and Tutored's `go/internal/shell` (plus the request id). The keys are
+  `method`, `route`, `status`, `ms`, `request_id`; SKF logs the pattern as `path` and Deploybot as
+  `pattern` today, so their log queries change when they adopt.
+- `RequestID`: Tutored's `go/internal/shell` (a server-made UUIDv4, the client's id ignored).
+  Opt-in; no console sends one today.
+- Not taken: the panic recovery and 500 answer (each product's own: Deploybot's envelope, Tutored's
+  error store), Tutored's route table and switch back to Node (port bridge code), and CORS (rule 6:
+  built when a product has a lasting cross-origin browser client).
 
 ## Open questions for Joe
 
