@@ -96,6 +96,7 @@ describe("package layout", () => {
 				"filter-bar",
 				"input",
 				"label",
+				"native-select",
 				"popover",
 				"select",
 				"separator",
