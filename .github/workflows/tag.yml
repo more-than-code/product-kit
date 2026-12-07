@@ -55,7 +55,7 @@ jobs:
           fi
           major="${VERSION%%.*}"
           if [[ "$PACKAGE" != web && "$major" -ge 2 ]]; then
-            echo "::error::server/v$VERSION needs a /v$major module path first; tag it by hand once that change is in."
+            echo "::error::$PACKAGE/v$VERSION needs a /v$major module path first; tag it by hand once that change is in."
             exit 1
           fi
           tag="$PACKAGE/v$VERSION"
