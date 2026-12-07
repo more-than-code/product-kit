@@ -79,6 +79,7 @@ describe("package layout", () => {
 				"dialog",
 				"input-group",
 				"radio-group",
+				"release-notes",
 				"textarea",
 				"data-table",
 				"dropdown-menu",

@@ -550,6 +550,27 @@ adopts those with it.
 install it). Its `Toaster` follows the `dark` class on `<html>`; pass `theme` to override. Primitives only one product uses stay in that
 product, added with `shadcn-svelte add` as before.
 
+Release notes (`web/v0.12.0`), entry `/release-notes`: the same changelog format and rules as
+`server/release` in TypeScript (`parseChangelog`, `parseChangelogSet`, `latestRelease`,
+`isUnseen`, `releaseTitle`, `releaseAnchor`, `inlineParts`), and `ReleaseList`, the What's new
+list: one section per release with its id (`v0.2.56`, `release-2026-12-06c`, `unreleased`, so a
+bell row can link to it), an `h2`, the date in a `<time>` and the changes with code spans. Its
+words are props (`unreleasedLabel`, `emptyText`, `formatDate`); the page title and header are the
+product's. The parser throws on a file that does not fit, so parse it in a test too.
+
+```svelte
+<script lang="ts">
+	import changelog from '../../../CHANGELOG.md?raw'; // or the notes from the product's API
+	import { ReleaseList, parseChangelog } from '@more-than-code/product-kit-web/release-notes';
+	const releases = parseChangelog(changelog);
+</script>
+
+<ReleaseList {releases} unreleasedLabel="On dev, not released yet" />
+```
+
+Where a person's "seen" release is kept (this browser, the account) stays the product's;
+`isUnseen(seen, releases)` is the rule for the dot.
+
 The guard (`web/v0.11.0`), entry `/guard`, is one test every product runs so the freeze rule
 holds the same way everywhere. `checkKitGuard` reports a local copy of a component the installed
 kit ships (a folder or file `src/lib/components/ui/<name>`) and a colour literal in a `.svelte`
