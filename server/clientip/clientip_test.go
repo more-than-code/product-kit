@@ -80,6 +80,8 @@ func TestPlatformHeader(t *testing.T) {
 		{"with Trusted, an untrusted peer is not believed", clientip.Resolver{Header: h, Trusted: trusted}, "192.0.2.1:1", []string{"6.6.6.6"}, "", "192.0.2.1"},
 		{"with Trusted, a trusted peer is believed", clientip.Resolver{Header: h, Trusted: trusted}, "10.0.0.2:1", []string{"198.51.100.7"}, "", "198.51.100.7"},
 		{"with Trusted, a bad header falls back to the hops", clientip.Resolver{Header: h, Trusted: trusted}, "10.0.0.2:1", []string{"junk"}, "198.51.100.8", "198.51.100.8"},
+		{"nothing trusted: believed whatever the peer is", clientip.Resolver{Header: h}, "@", []string{"198.51.100.7"}, "", "198.51.100.7"},
+		{"with Trusted, an unparsable peer is not believed", clientip.Resolver{Header: h, Trusted: trusted}, "@", []string{"198.51.100.7"}, "", "invalid IP"},
 		{"no Header set: the header is ignored", clientip.Resolver{}, "192.0.2.1:1", []string{"6.6.6.6"}, "", "192.0.2.1"},
 	} {
 		r := httptest.NewRequest("GET", "/", nil)
@@ -92,6 +94,22 @@ func TestPlatformHeader(t *testing.T) {
 		}
 		if got := c.v.Addr(r).String(); got != c.want {
 			t.Errorf("%s: got %s, want %s", c.name, got, c.want)
+		}
+	}
+}
+
+// A trusted range written in IPv4-mapped form matches, parsed or built by hand.
+func TestMappedTrustedPrefix(t *testing.T) {
+	parsed, _ := clientip.ParsePrefixes("::ffff:10.0.0.0/104")
+	for name, trusted := range map[string][]netip.Prefix{
+		"parsed": parsed,
+		"built":  {netip.MustParsePrefix("::ffff:10.0.0.0/104")},
+	} {
+		r := httptest.NewRequest("GET", "/", nil)
+		r.RemoteAddr = "10.0.0.2:1"
+		r.Header.Set("X-Forwarded-For", "198.51.100.1")
+		if got := (clientip.Resolver{Trusted: trusted}).Addr(r).String(); got != "198.51.100.1" {
+			t.Errorf("%s: got %s", name, got)
 		}
 	}
 }
@@ -114,11 +132,11 @@ func TestKey(t *testing.T) {
 }
 
 func TestParsePrefixes(t *testing.T) {
-	got, err := clientip.ParsePrefixes(" 10.0.0.0/8 ,, 192.0.2.7, 2001:db8::1, 10.1.2.3/16 ")
+	got, err := clientip.ParsePrefixes(" 10.0.0.0/8 ,, 192.0.2.7, 2001:db8::1, 10.1.2.3/16, ::ffff:172.16.0.0/108, ::ffff:192.0.2.9 ")
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"10.0.0.0/8", "192.0.2.7/32", "2001:db8::1/128", "10.1.0.0/16"}
+	want := []string{"10.0.0.0/8", "192.0.2.7/32", "2001:db8::1/128", "10.1.0.0/16", "172.16.0.0/12", "192.0.2.9/32"}
 	if len(got) != len(want) {
 		t.Fatalf("got %v", got)
 	}

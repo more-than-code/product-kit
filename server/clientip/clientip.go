@@ -19,7 +19,8 @@ import (
 type Resolver struct {
 	// Trusted are the proxies the product runs or sits behind (its reverse
 	// proxy, a CDN's published ranges). With a chain of proxies list every
-	// one, so the hops they added are skipped.
+	// one, so the hops they added are skipped. An IPv4 range written in
+	// IPv4-mapped form ("::ffff:10.0.0.0/104") counts as its IPv4 range.
 	Trusted []netip.Prefix
 	// Header names a header the hosting platform itself overwrites with the
 	// caller's address and never passes through from the client, such as
@@ -30,7 +31,9 @@ type Resolver struct {
 }
 
 // Addr is the caller's address, unmapped and without a zone. It is the zero
-// Addr only when the connection's peer address cannot be parsed.
+// Addr when the connection's peer address cannot be parsed, unless Header is
+// set with nothing in Trusted: then the platform's header is believed
+// whatever the peer is.
 func (v Resolver) Addr(r *http.Request) netip.Addr {
 	peer := peerAddr(r)
 	trustedPeer := peer.IsValid() && contains(v.Trusted, peer)
@@ -100,9 +103,18 @@ func ParsePrefixes(list string) ([]netip.Prefix, error) {
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, p.Masked())
+		out = append(out, unmapPrefix(p).Masked())
 	}
 	return out, nil
+}
+
+// unmapPrefix is an IPv4-mapped IPv6 prefix as its IPv4 prefix, since every
+// address here is compared unmapped; any other prefix as it is.
+func unmapPrefix(p netip.Prefix) netip.Prefix {
+	if a := p.Addr(); a.Is4In6() && p.Bits() >= 96 {
+		return netip.PrefixFrom(a.Unmap(), p.Bits()-96)
+	}
+	return p
 }
 
 func peerAddr(r *http.Request) netip.Addr {
@@ -124,7 +136,7 @@ func parse(s string) (netip.Addr, bool) {
 
 func contains(ps []netip.Prefix, a netip.Addr) bool {
 	for _, p := range ps {
-		if p.Contains(a) {
+		if unmapPrefix(p).Contains(a) {
 			return true
 		}
 	}

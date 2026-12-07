@@ -28,9 +28,20 @@ import (
 // Rule is one fixed-window limit.
 type Rule struct {
 	// Kind names the limit in the bucket, such as "auth-login".
-	Kind   string
+	Kind string
+	// Window is the window's length, at most PruneAfter. Windows are counted
+	// from the Unix epoch: the window of time t starts at
+	// floor(t / Window) * Window, the same in every instance and in the
+	// apps' SQL.
 	Window time.Duration
 	Limit  int
+}
+
+func (r Rule) check() error {
+	if r.Kind == "" || r.Window <= 0 || r.Window > PruneAfter || r.Limit <= 0 {
+		return errors.New("ratelimit: a rule needs a kind, a window of at most 24 hours and a limit")
+	}
+	return nil
 }
 
 // Store is the product's count of each bucket's current window: one row per
@@ -80,13 +91,20 @@ func New(store Store, now func() time.Time) (*Limiter, error) {
 // The bucket is "<kind>:<key>". Pass a key that is safe to store: Hash an
 // address before it reaches a database.
 func (l *Limiter) Allow(ctx context.Context, rule Rule, key string) (ok bool, retryAfter time.Duration, err error) {
-	if rule.Kind == "" || rule.Window <= 0 || rule.Window > PruneAfter || rule.Limit <= 0 {
-		return false, 0, errors.New("ratelimit: a rule needs a kind, a window of at most 24 hours and a limit")
+	if err := rule.check(); err != nil {
+		return false, 0, err
 	}
 	now := l.now()
 	l.prune(ctx, now)
-	start := now.Truncate(rule.Window)
-	ok, err = l.store.Take(ctx, rule.Kind+":"+key, start, rule.Limit)
+	// From the Unix epoch, not time.Truncate's year 1: the two differ for a
+	// window that does not divide a day.
+	ns := now.UnixNano()
+	start := time.Unix(0, ns-ns%int64(rule.Window)).UTC()
+	if m, isMem := l.store.(*MemStore); isMem {
+		ok = m.takeWindow(rule.Kind+":"+key, now, start, rule.Window, rule.Limit)
+	} else {
+		ok, err = l.store.Take(ctx, rule.Kind+":"+key, start, rule.Limit)
+	}
 	if err != nil || ok {
 		return ok, 0, err
 	}
@@ -131,7 +149,16 @@ func RetryAfter(d time.Duration) string {
 //
 // The address is the bucket key as it is: with a database Store, call Allow
 // with a Hash instead.
+//
+// PerIP panics on a nil Limiter, a nil refuse or a rule Allow would refuse,
+// so a wiring mistake fails at start and not on a request.
 func PerIP(l *Limiter, rule Rule, who clientip.Resolver, refuse func(w http.ResponseWriter, r *http.Request, retryAfter time.Duration)) func(http.Handler) http.Handler {
+	if l == nil || refuse == nil {
+		panic("ratelimit: PerIP needs a Limiter and a refuse function")
+	}
+	if err := rule.check(); err != nil {
+		panic(err.Error())
+	}
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			ok, wait, err := l.Allow(r.Context(), rule, "ip:"+clientip.Key(who.Addr(r)))

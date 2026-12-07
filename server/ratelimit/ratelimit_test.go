@@ -52,7 +52,7 @@ func newLimiter(t *testing.T, store ratelimit.Store, c *clock) *ratelimit.Limite
 
 func TestAllowCountsInClockWindows(t *testing.T) {
 	c := &clock{t: at("2026-01-02T03:04:10Z")}
-	l := newLimiter(t, ratelimit.NewMemStore(time.Hour), c)
+	l := newLimiter(t, ratelimit.NewMemStore(0), c)
 	rule := ratelimit.Rule{Kind: "login", Window: time.Minute, Limit: 3}
 	ctx := context.Background()
 
@@ -142,33 +142,124 @@ func TestStoreErrorsAndPruning(t *testing.T) {
 	}
 }
 
-func TestMemStorePrunesAndBoundsMemory(t *testing.T) {
+func TestMemStorePrune(t *testing.T) {
 	ctx := context.Background()
-	m := ratelimit.NewMemStore(time.Hour)
+	m := ratelimit.NewMemStore(0)
 	t0 := at("2026-01-02T03:00:00Z")
 	m.Take(ctx, "old", t0, 5)
 	m.Take(ctx, "new", t0.Add(2*time.Hour), 5)
 	if err := m.Prune(ctx, t0.Add(time.Hour)); err != nil || m.Len() != 1 {
 		t.Fatalf("after Prune: %d buckets, %v", m.Len(), err)
 	}
-
-	// Past MaxBuckets, a new key sweeps the buckets whose window has ended,
-	// and only those: live counts survive a flood of fresh keys.
-	m = ratelimit.NewMemStore(time.Minute)
-	m.Take(ctx, "live", t0.Add(10*time.Minute), 1)
-	for i := range ratelimit.MaxBuckets {
-		m.Take(ctx, fmt.Sprintf("flood-%d", i), t0, 1)
-	}
-	m.Take(ctx, "fresh", t0.Add(10*time.Minute), 1)
-	if m.Len() != 2 {
-		t.Errorf("%d buckets after the sweep, want 2", m.Len())
-	}
-	if ok, _ := m.Take(ctx, "live", t0.Add(10*time.Minute), 1); ok {
-		t.Error("the sweep reset a live count")
-	}
 	// A zero limit never takes.
 	if ok, _ := m.Take(ctx, "zero", t0, 0); ok {
 		t.Error("a zero limit took a slot")
+	}
+}
+
+// A flood of fresh keys on a one-minute rule, beside an hour rule in the
+// same store: the store never holds more than its cap, a bucket is dropped
+// once its own window has ended (not an hour later), live counts are never
+// reset, and while the store is full of live buckets a new key is refused.
+func TestMemStoreStaysBoundedUnderAFlood(t *testing.T) {
+	const max = 500
+	ctx := context.Background()
+	c := &clock{t: at("2026-01-02T03:00:10Z")}
+	store := ratelimit.NewMemStore(max)
+	l := newLimiter(t, store, c)
+	minute := ratelimit.Rule{Kind: "token", Window: time.Minute, Limit: 2}
+	hour := ratelimit.Rule{Kind: "register", Window: time.Hour, Limit: 1}
+
+	// One caller at each limit.
+	l.Allow(ctx, hour, "caller")
+	l.Allow(ctx, minute, "caller")
+	l.Allow(ctx, minute, "caller")
+
+	refused := 0
+	for min := range 59 {
+		for i := range 3 * max {
+			// Each key twice within a second, then a second later: the sweep
+			// is rated by time, so the cap must hold between sweeps too.
+			c.set(at("2026-01-02T03:00:10Z").Add(time.Duration(min)*time.Minute + time.Duration(i%2)*time.Second))
+			ok, _, err := l.Allow(ctx, minute, fmt.Sprintf("flood-%d-%d", min, i))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !ok {
+				refused++
+			}
+			if n := store.Len(); n > max {
+				t.Fatalf("minute %d: %d buckets, cap %d", min, n, max)
+			}
+		}
+	}
+	// Each minute admits about the cap and refuses the rest of the 3x flood.
+	if refused < 59*max || refused > 59*2*max+max {
+		t.Errorf("%d flood keys refused of %d", refused, 59*3*max)
+	}
+	// The hour count survived 59 minutes of flood.
+	c.set(at("2026-01-02T03:59:30Z"))
+	if ok, wait, _ := l.Allow(ctx, hour, "caller"); ok || wait != 30*time.Second {
+		t.Errorf("the hour limit was reset: %v %v", ok, wait)
+	}
+	// In the next hour everything from before has ended: one sweep and the
+	// store is nearly empty again, and the caller may take a slot.
+	c.set(at("2026-01-02T04:00:01Z"))
+	if ok, _, _ := l.Allow(ctx, minute, "after"); !ok {
+		t.Error("a new key was refused although every window had ended")
+	}
+	if n := store.Len(); n > 2 {
+		t.Errorf("%d buckets after every window ended", n)
+	}
+	if ok, _, _ := l.Allow(ctx, hour, "caller"); !ok {
+		t.Error("the next hour refused the caller")
+	}
+}
+
+// Over the cap, the map is rescanned at most once a second however many
+// rules of different windows share the store.
+func TestMemStoreSweepIsRatedByTime(t *testing.T) {
+	const max = 20000
+	ctx := context.Background()
+	c := &clock{t: at("2026-01-02T03:00:10Z")}
+	store := ratelimit.NewMemStore(max)
+	l := newLimiter(t, store, c)
+	minute := ratelimit.Rule{Kind: "a", Window: time.Minute, Limit: 1}
+	hour := ratelimit.Rule{Kind: "b", Window: time.Hour, Limit: 1}
+	for i := range max {
+		l.Allow(ctx, hour, fmt.Sprintf("fill-%d", i))
+	}
+	start := time.Now()
+	for i := range 20000 {
+		rule := minute
+		if i%2 == 1 {
+			rule = hour
+		}
+		if ok, _, _ := l.Allow(ctx, rule, fmt.Sprintf("more-%d", i)); ok {
+			t.Fatal("a new key got into a full store")
+		}
+	}
+	// 20,000 rescans of 20,000 buckets would take seconds; one does not.
+	if d := time.Since(start); d > 2*time.Second {
+		t.Errorf("20,000 refused takes took %v", d)
+	}
+}
+
+// Windows count from the Unix epoch, also when they do not divide a day.
+func TestWindowsCountFromTheUnixEpoch(t *testing.T) {
+	c := &clock{}
+	l := newLimiter(t, ratelimit.NewMemStore(0), c)
+	rule := ratelimit.Rule{Kind: "odd", Window: 7 * time.Hour, Limit: 1}
+	// floor(t / 7h) * 7h: a boundary falls on Unix second 7*3600*68000.
+	edge := time.Unix(7*3600*68000, 0)
+	c.set(edge.Add(-time.Second))
+	l.Allow(context.Background(), rule, "a")
+	if ok, wait, _ := l.Allow(context.Background(), rule, "a"); ok || wait != time.Second {
+		t.Errorf("before the boundary: %v %v, want a 1 s wait", ok, wait)
+	}
+	c.set(edge)
+	if ok, _, _ := l.Allow(context.Background(), rule, "a"); !ok {
+		t.Error("the window did not start on the epoch boundary")
 	}
 }
 
@@ -212,7 +303,7 @@ func TestRetryAfter(t *testing.T) {
 
 func TestPerIP(t *testing.T) {
 	c := &clock{t: at("2026-01-02T03:04:30Z")}
-	l := newLimiter(t, ratelimit.NewMemStore(time.Minute), c)
+	l := newLimiter(t, ratelimit.NewMemStore(0), c)
 	who := clientip.Resolver{Trusted: []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}}
 	h := ratelimit.PerIP(l, ratelimit.Rule{Kind: "token", Window: time.Minute, Limit: 2}, who,
 		func(w http.ResponseWriter, _ *http.Request, _ time.Duration) {
@@ -259,11 +350,32 @@ func TestPerIP(t *testing.T) {
 	// A Store error is a bare 503 and the handler does not run.
 	bad, _ := ratelimit.New(&failingStore{}, c.now)
 	ran := false
-	hb := ratelimit.PerIP(bad, ratelimit.Rule{Kind: "k", Window: time.Minute, Limit: 1}, who, nil)(
+	hb := ratelimit.PerIP(bad, ratelimit.Rule{Kind: "k", Window: time.Minute, Limit: 1}, who, func(http.ResponseWriter, *http.Request, time.Duration) {})(
 		http.HandlerFunc(func(http.ResponseWriter, *http.Request) { ran = true }))
 	rec := httptest.NewRecorder()
 	hb.ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
 	if rec.Code != http.StatusServiceUnavailable || ran {
 		t.Errorf("store error: %d, handler ran %v", rec.Code, ran)
+	}
+}
+
+// A wiring mistake fails when PerIP is called, not on a request.
+func TestPerIPPanicsOnBadWiring(t *testing.T) {
+	l, _ := ratelimit.New(ratelimit.NewMemStore(0), nil)
+	refuse := func(http.ResponseWriter, *http.Request, time.Duration) {}
+	good := ratelimit.Rule{Kind: "k", Window: time.Minute, Limit: 1}
+	for name, f := range map[string]func(){
+		"nil limiter": func() { ratelimit.PerIP(nil, good, clientip.Resolver{}, refuse) },
+		"nil refuse":  func() { ratelimit.PerIP(l, good, clientip.Resolver{}, nil) },
+		"bad rule":    func() { ratelimit.PerIP(l, ratelimit.Rule{Kind: "k"}, clientip.Resolver{}, refuse) },
+	} {
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Errorf("%s: no panic", name)
+				}
+			}()
+			f()
+		}()
 	}
 }
