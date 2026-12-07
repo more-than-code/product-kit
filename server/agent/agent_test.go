@@ -335,7 +335,15 @@ func TestToolPanicIsAFailedCall(t *testing.T) {
 		calls(Call{ID: "1", Name: "boom", Input: json.RawMessage(`{}`)}),
 		text("t", "Sorry."),
 	}}
-	out, got, _ := run(t, context.Background(), m, []Tool{boom}, Options{})
+	var tool string
+	var value any
+	var stack []byte
+	out, got, _ := run(t, context.Background(), m, []Tool{boom}, Options{OnToolPanic: func(n string, v any, s []byte) {
+		tool, value, stack = n, v, s
+	}})
+	if tool != "boom" || value != "secret detail" || !strings.Contains(string(stack), "agent_test.go") {
+		t.Fatalf("OnToolPanic got %q, %v, %d stack bytes", tool, value, len(stack))
+	}
 	if out.End != EndFinish {
 		t.Fatalf("outcome = %+v", out)
 	}
