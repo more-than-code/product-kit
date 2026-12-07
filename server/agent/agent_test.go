@@ -190,6 +190,9 @@ func TestFinalStepRunsNoTool(t *testing.T) {
 	if !ran || strings.Count(got, "tool-output-available") != 1 {
 		t.Fatalf("the final step's call ran:\n%s", got)
 	}
+	if !strings.Contains(got, `{"type":"tool-output-error","toolCallId":"1","errorText":"not run: the turn ended"}`+"\n\ndata: {\"type\":\"finish-step\"}") {
+		t.Fatalf("the unrun call's part was not closed:\n%s", got)
+	}
 }
 
 func TestPauseContinues(t *testing.T) {
@@ -322,5 +325,25 @@ func TestStopThroughTurnsFromAnotherInstance(t *testing.T) {
 	out, got, _ := run(t, ctx, m, nil, Options{})
 	if out.End != EndStopped || !strings.HasSuffix(got, "data: {\"type\":\"abort\",\"reason\":\"stopped\"}\n\ndata: [DONE]\n\n") {
 		t.Fatalf("outcome %+v\n%s", out, got)
+	}
+}
+
+// A tool that panics fails as a call; the turn ends normally.
+func TestToolPanicIsAFailedCall(t *testing.T) {
+	boom := Tool{Name: "boom", Run: func(context.Context, json.RawMessage) (any, error) { panic("secret detail") }}
+	m := &script{steps: []func(context.Context, Request, *uistream.Writer) (Step, error){
+		calls(Call{ID: "1", Name: "boom", Input: json.RawMessage(`{}`)}),
+		text("t", "Sorry."),
+	}}
+	out, got, _ := run(t, context.Background(), m, []Tool{boom}, Options{})
+	if out.End != EndFinish {
+		t.Fatalf("outcome = %+v", out)
+	}
+	r := m.results[0][0]
+	if !r.IsError || r.Output != ToolPanicText || strings.Contains(got, "secret detail") {
+		t.Fatalf("result %+v\n%s", r, got)
+	}
+	if !strings.HasSuffix(got, "data: [DONE]\n\n") {
+		t.Fatalf("stream end:\n%s", got)
 	}
 }

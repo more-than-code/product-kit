@@ -5,7 +5,7 @@
 // sends Stop for that id (for example POST /api/chat/turns/{id}/stop). A
 // client that goes away is not a stop: the turn runs on and is stored.
 // Turns are keyed by user and id, so a stop only reaches the requester's own
-// turn.
+// turn. A turn id is used once: a flag stays recorded after its turn ends.
 //
 // Stop cancels the turn at once when it runs in this process, and always
 // records a flag in the product's Store. A running turn asks the Store once a
@@ -39,6 +39,9 @@ import (
 // ErrStopped is the cause of a stopped turn's context (context.Cause).
 var ErrStopped = errors.New("stopped by the user")
 
+// ErrBadTurnID is Stop's answer to an id that is not a UUID.
+var ErrBadTurnID = errors.New("turn id is not a UUID")
+
 // DefaultInterval is how often a running turn asks the Store.
 const DefaultInterval = time.Second
 
@@ -71,8 +74,10 @@ type Registry struct {
 	OnError func(err error)
 
 	mu      sync.Mutex
-	running map[key]context.CancelCauseFunc
+	running map[key]*entry
 }
+
+type entry struct{ cancel context.CancelCauseFunc }
 
 type key struct{ user, turn string }
 
@@ -80,16 +85,21 @@ func keyOf(user, turn string) key { return key{user, strings.ToLower(turn)} }
 
 // Start registers the user's turn and returns its context, which Stop
 // cancels with cause ErrStopped, here or from another instance. parent must
-// not be the request's context (use context.WithoutCancel). Call done when
-// the turn has ended: it stops the checks and forgets the turn.
+// not be the request's context (use context.WithoutCancel), and turn must
+// have passed IsTurnID. Call done when the turn has ended: it stops the
+// checks and forgets the turn.
 func (r *Registry) Start(parent context.Context, user, turn string) (ctx context.Context, done func()) {
+	if r.Store == nil {
+		panic("turns: Registry.Store is nil")
+	}
 	ctx, cancel := context.WithCancelCause(parent)
 	k := keyOf(user, turn)
+	e := &entry{cancel: cancel}
 	r.mu.Lock()
 	if r.running == nil {
-		r.running = map[key]context.CancelCauseFunc{}
+		r.running = map[key]*entry{}
 	}
-	r.running[k] = cancel
+	r.running[k] = e
 	r.mu.Unlock()
 
 	interval := r.Interval
@@ -102,7 +112,9 @@ func (r *Registry) Start(parent context.Context, user, turn string) (ctx context
 	return ctx, func() {
 		once.Do(func() {
 			r.mu.Lock()
-			delete(r.running, k)
+			if r.running[k] == e {
+				delete(r.running, k)
+			}
 			r.mu.Unlock()
 			close(finished)
 			cancel(nil)
@@ -111,11 +123,15 @@ func (r *Registry) Start(parent context.Context, user, turn string) (ctx context
 }
 
 // watch asks the Store at once, then every interval, until the turn ends.
+// Each check may take one interval, so a hung query is reported and tried
+// again instead of ending the checks.
 func (r *Registry) watch(ctx context.Context, k key, interval time.Duration, cancel context.CancelCauseFunc, finished <-chan struct{}) {
 	t := time.NewTicker(interval)
 	defer t.Stop()
 	for {
-		stopped, err := r.Store.Stopped(ctx, k.user, k.turn)
+		check, end := context.WithTimeout(ctx, interval)
+		stopped, err := r.Store.Stopped(check, k.user, k.turn)
+		end()
 		if err != nil && ctx.Err() == nil && r.OnError != nil {
 			r.OnError(err)
 		}
@@ -136,15 +152,19 @@ func (r *Registry) watch(ctx context.Context, k key, interval time.Duration, can
 // Stop stops the user's turn. It cancels the turn at once when it runs in
 // this process (here is true), and always records the flag, so a turn on
 // another instance, or one not started yet, stops too. A turn that already
-// ended is not affected. err is the Store's; the turn is cancelled here even
+// ended is not affected. An id that is not a UUID is refused with
+// ErrBadTurnID. Otherwise err is the Store's; the turn is cancelled here even
 // when recording fails.
 func (r *Registry) Stop(ctx context.Context, user, turn string) (here bool, err error) {
+	if !IsTurnID(turn) {
+		return false, ErrBadTurnID
+	}
 	k := keyOf(user, turn)
 	r.mu.Lock()
-	cancel, here := r.running[k]
+	e, here := r.running[k]
 	r.mu.Unlock()
 	if here {
-		cancel(ErrStopped)
+		e.cancel(ErrStopped)
 	}
 	return here, r.Store.RecordStop(ctx, k.user, k.turn)
 }

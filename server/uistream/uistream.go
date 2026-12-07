@@ -70,9 +70,8 @@ func (s *Writer) flush() {
 	}
 }
 
-func (s *Writer) raw(line string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+// write sends one line; s.mu must be held.
+func (s *Writer) write(line string) {
 	if s.err != nil {
 		return
 	}
@@ -93,9 +92,9 @@ func (s *Writer) Chunk(c any) error {
 		return err
 	}
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	s.record = append(s.record, c)
-	s.mu.Unlock()
-	s.raw("data: " + string(b) + "\n\n")
+	s.write("data: " + string(b) + "\n\n")
 	return nil
 }
 
@@ -108,7 +107,11 @@ func (s *Writer) Chunks() []any {
 }
 
 // Done writes the closing [DONE] line.
-func (s *Writer) Done() { s.raw("data: [DONE]\n\n") }
+func (s *Writer) Done() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.write("data: [DONE]\n\n")
+}
 
 // Chunk types, with fields in the order the TypeScript SDK writes them.
 

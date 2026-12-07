@@ -185,3 +185,73 @@ func (f *flakyStore) Stopped(ctx context.Context, user, turn string) (bool, erro
 	}
 	return f.Store.Stopped(ctx, user, turn)
 }
+
+// A check that hangs is cut off after one interval, reported, and tried
+// again, so a later stop is still seen.
+func TestHungCheckTimesOut(t *testing.T) {
+	var errs atomic.Int32
+	hung := &hangingStore{Store: NewMemoryStore()}
+	hung.hang.Store(true)
+	r := &Registry{Store: hung, Interval: 10 * time.Millisecond, OnError: func(err error) {
+		if errors.Is(err, context.DeadlineExceeded) {
+			errs.Add(1)
+		}
+	}}
+	ctx, done := r.Start(context.Background(), "u1", turnA)
+	defer done()
+	time.Sleep(50 * time.Millisecond)
+	if errs.Load() == 0 {
+		t.Fatal("no timeout reported")
+	}
+	hung.hang.Store(false)
+	if _, err := (&Registry{Store: hung}).Stop(context.Background(), "u1", turnA); err != nil {
+		t.Fatal(err)
+	}
+	waitStopped(t, ctx, time.Second)
+}
+
+func TestStopRefusesBadID(t *testing.T) {
+	store := NewMemoryStore()
+	r := &Registry{Store: store}
+	if _, err := r.Stop(context.Background(), "u1", "../x"); !errors.Is(err, ErrBadTurnID) {
+		t.Fatalf("err = %v", err)
+	}
+	if len(store.flags) != 0 {
+		t.Fatal("a bad id reached the store")
+	}
+}
+
+// done of an earlier Start of the same turn does not forget a later one.
+func TestDoneForgetsOnlyItsOwnTurn(t *testing.T) {
+	r := &Registry{Store: NewMemoryStore(), Interval: time.Hour}
+	_, done1 := r.Start(context.Background(), "u1", turnA)
+	ctx2, done2 := r.Start(context.Background(), "u1", turnA)
+	defer done2()
+	done1()
+	if here, _ := r.Stop(context.Background(), "u1", turnA); !here {
+		t.Fatal("the later turn was forgotten")
+	}
+	waitStopped(t, ctx2, 100*time.Millisecond)
+}
+
+func TestStartWithoutStorePanics(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Fatal("no panic")
+		}
+	}()
+	(&Registry{}).Start(context.Background(), "u1", turnA)
+}
+
+type hangingStore struct {
+	Store
+	hang atomic.Bool
+}
+
+func (h *hangingStore) Stopped(ctx context.Context, user, turn string) (bool, error) {
+	if h.hang.Load() {
+		<-ctx.Done()
+		return false, ctx.Err()
+	}
+	return h.Store.Stopped(ctx, user, turn)
+}
