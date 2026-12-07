@@ -245,7 +245,11 @@ n, err := sessions.RevokeOthers(ctx, s.UserID, s.ID)
 header at all, so an MCP or API token is never taken for a session, and it refuses the cookie on
 an unsafe request another site started. `Verify` reads the hashes Node's `crypto.scrypt` wrote, so
 existing passwords carry over. `Start` sets the cookie with `signin.SetCookie`; an app that needs
-other cookie attributes calls `Issue` and sets its own. The store passes `sessiontest.Run`:
+other cookie attributes calls `Issue` and sets its own. A token is the prefix and 43 base64url
+characters, as `token.New` mints it; any other shape is a guest before the lookup, so tests seed
+sessions with `token.New(prefix)`, not a hand-written value. An `Origin` of the app's own host
+passes the cross-site check only over https (or loopback to loopback); a deployment on plain http
+lists its origin in `Config.Origins`. The store passes `sessiontest.Run`:
 
 ```go
 func TestSessionStoreContract(t *testing.T) {

@@ -10,7 +10,12 @@
 //
 // The product keeps its table (through Store), its routes, and its cookie
 // name and lifetime. The kit ships no schema; a table needs the columns of
-// Session plus the token hash, unique.
+// Session plus the token hash, unique, and an index on the expiry.
+//
+// A token is the prefix and 43 base64url characters (32 random bytes), as
+// package token mints it. Anything else is refused before the lookup, so
+// rows seeded by hand with another shape (a test fixture's "ttk_test-user-1")
+// never resolve: seed them with token.New.
 package session
 
 import (
@@ -70,8 +75,10 @@ type Create struct {
 // It receives the token's SHA-256 (token.Hash), never the token.
 type Store interface {
 	// Create stores a session and returns its id. It also deletes every
-	// session, of any user, that expired before c.CreatedAt. A token hash
-	// already stored is an error.
+	// session, of any user, that expired before c.CreatedAt, so the expiry
+	// column wants an index. A zero c.ExpiresAt means no expiry: store it
+	// as NULL, read it back as the zero time, and never prune it. A token
+	// hash already stored is an error.
 	Create(ctx context.Context, c Create) (id string, err error)
 	// ByTokenHash returns the session with this token hash, or nil when
 	// there is none. It may return an expired one: the caller checks.
@@ -200,7 +207,8 @@ func (m *Manager) End(ctx context.Context, w http.ResponseWriter, s *Session) er
 // ErrCrossSite before any lookup.
 //
 // An unknown, revoked or expired token is a guest, not an error. Resolve
-// writes LastUsedAt when it is more than an hour old.
+// writes LastUsedAt when it is more than an hour old; if that write fails,
+// Resolve fails with the store's error rather than returning the session.
 func (m *Manager) Resolve(ctx context.Context, r *http.Request) (*Session, error) {
 	if auth := r.Header.Get("Authorization"); auth != "" {
 		plain, ok := m.bearer(auth)
@@ -307,9 +315,12 @@ func (m *Manager) RevokeOthers(ctx context.Context, userID, keepID string) (int,
 //
 // A request with no Origin header is allowed: native clients and server-side
 // fetches send none. A present Origin must be a Config.Origins entry, the
-// host the browser used (Config.Host, else r.Host), or loopback to loopback
-// on any ports for local development. "Origin: null" and anything unparsable
-// are never ours.
+// host the browser used (Config.Host, else r.Host) over https, or loopback
+// to loopback on any scheme and ports for local development. An http origin
+// of our own host is another site: anyone on the network path can serve it.
+// "Origin: null" and anything unparsable are never ours. A deployment served
+// over plain http on a name that is not loopback lists its origin in
+// Config.Origins.
 func (m *Manager) CrossSiteWrite(r *http.Request) bool {
 	switch r.Method {
 	case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
@@ -327,7 +338,7 @@ func (m *Manager) CrossSiteWrite(r *http.Request) bool {
 	if slices.Contains(m.c.Origins, origin) {
 		return false
 	}
-	originHost := hostOf(origin)
+	originHost, secure := hostOf(origin)
 	if originHost == "" {
 		return true
 	}
@@ -336,28 +347,28 @@ func (m *Manager) CrossSiteWrite(r *http.Request) bool {
 		host = m.c.Host(r)
 	}
 	host = strings.ToLower(strings.TrimSpace(host))
-	if originHost == host {
+	if loopback(originHost) && loopback(host) {
 		return false
 	}
-	return !(loopback(originHost) && loopback(host))
+	return !(secure && originHost == host)
 }
 
 // hostOf is an origin's host[:port] in lower case, without the scheme's
-// default port, as a browser writes the Host header; "" when origin is not
-// an absolute URL with a host.
-func hostOf(origin string) string {
+// default port, as a browser writes the Host header, and whether its scheme
+// is https; "" when origin is not an absolute URL with a host.
+func hostOf(origin string) (host string, secure bool) {
 	u, err := url.Parse(origin)
 	if err != nil || u.Scheme == "" || u.Host == "" {
-		return ""
+		return "", false
 	}
-	host := strings.ToLower(u.Host)
+	host = strings.ToLower(u.Host)
 	switch {
 	case u.Scheme == "https" && u.Port() == "443":
 		host = strings.TrimSuffix(host, ":443")
 	case u.Scheme == "http" && u.Port() == "80":
 		host = strings.TrimSuffix(host, ":80")
 	}
-	return host
+	return host, u.Scheme == "https"
 }
 
 func loopback(hostport string) bool {

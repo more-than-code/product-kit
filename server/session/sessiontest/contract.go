@@ -23,7 +23,9 @@ type Fixture struct {
 //
 // It checks: a session is stored and read back by its token hash, and an
 // unknown hash is nil; a repeated token hash is refused; Create deletes
-// sessions that expired earlier and keeps the rest; Touch sets LastUsedAt;
+// sessions that expired earlier and keeps the rest, and a session with no
+// expiry reads back with a zero ExpiresAt and is never pruned; Touch sets
+// LastUsedAt;
 // Delete removes only the named user's session; DeleteOthers keeps keepID
 // and other users' sessions, and with no keepID removes all; List returns
 // only that user's sessions, newest first.
@@ -96,6 +98,22 @@ func Run(t *testing.T, newFixture func(t *testing.T) Fixture) {
 		}
 		if get(t, f, long) == nil {
 			t.Error("a live session was pruned")
+		}
+	})
+
+	t.Run("a session with no expiry is kept", func(t *testing.T) {
+		f := newFixture(t)
+		hash := token.Hash(token.New("tst_"))
+		if _, err := f.Store.Create(ctx, session.Create{UserID: f.UserID, TokenHash: hash, CreatedAt: t0}); err != nil {
+			t.Fatalf("Create with no expiry: %v", err)
+		}
+		create(t, f, f.UserID, t0.Add(365*24*time.Hour), time.Hour)
+		s := get(t, f, hash)
+		if s == nil {
+			t.Fatal("a session with no expiry was pruned")
+		}
+		if !s.ExpiresAt.IsZero() {
+			t.Errorf("no expiry read back as %v, want the zero time", s.ExpiresAt)
 		}
 	})
 

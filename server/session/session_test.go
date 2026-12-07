@@ -295,7 +295,7 @@ func TestCrossSiteWrite(t *testing.T) {
 		return r.Host
 	}
 	m, _, _ := setup(t, func(c *session.Config) {
-		c.Origins = []string{"https://partner.example"}
+		c.Origins = []string{"https://partner.example", "http://devbox:3000"}
 		c.Host = forwarded
 	})
 	plain := issue(t, m, "u1")
@@ -314,6 +314,11 @@ func TestCrossSiteWrite(t *testing.T) {
 		{name: "another site through the front end", method: "POST", host: "api.tutored.test", origin: []string{"https://evil.example"}, forwarded: "app.tutored.test", cross: true},
 		{name: "no Origin (native client, server fetch)", method: "POST", host: "api.tutored.test"},
 		{name: "same host", method: "DELETE", host: "api.tutored.test", origin: []string{"https://api.tutored.test"}},
+		{name: "same host over http", method: "POST", host: "api.tutored.test", origin: []string{"http://api.tutored.test"}, cross: true},
+		{name: "same host over http, forwarded by the front end", method: "POST", host: "api.tutored.test", origin: []string{"http://app.tutored.test"}, forwarded: "app.tutored.test", cross: true},
+		{name: "same host on another scheme", method: "POST", host: "api.tutored.test", origin: []string{"ftp://api.tutored.test"}, cross: true},
+		{name: "a listed http origin", method: "POST", host: "devbox:3000", origin: []string{"http://devbox:3000"}},
+		{name: "same loopback host over http", method: "POST", host: "localhost:3000", origin: []string{"http://localhost:3000"}},
 		{name: "same host, default port and upper case", method: "PUT", host: "api.tutored.test", origin: []string{"https://API.tutored.test:443"}},
 		{name: "same host, another port", method: "PATCH", host: "api.tutored.test", origin: []string{"https://api.tutored.test:8443"}, cross: true},
 		{name: "a subdomain of ours", method: "POST", host: "tutored.test", origin: []string{"https://evil.tutored.test"}, cross: true},

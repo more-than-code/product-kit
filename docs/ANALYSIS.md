@@ -553,8 +553,10 @@ b1m1, parent hecf). Four packages, built in order: `password` and `session` (thi
   store the token as issued and cannot be converted, so Briefed users sign in once more at its
   port. Changes from Tutored: the table is behind a `Store` (ids are strings), expiry is checked
   against the kit's clock, the Bearer scheme is read in any case, the cross-site check applies to
-  every path (Tutored's applied under `/api/`), drops the origin's default port before comparing
-  and refuses two Origin headers; the allowed-origins list and the forwarded-host reader are
+  every path (Tutored's applied under `/api/`), drops the origin's default port before comparing,
+  refuses two Origin headers and an http origin of the app's own host (loopback to loopback
+  excepted); only the 43-character token body resolves, so Tutored's hand-seeded test tokens
+  (`ttk_test-user-N`) must be minted with `token.New` at the port; the allowed-origins list and the forwarded-host reader are
   options. Not lifted: Tutored's refusal of an MCP bearer on `/api/` with `invalid_token` (a route
   rule; in the kit any other Authorization value is a guest) and its cookie attributes from
   deployment config (`Start` uses `signin.SetCookie`; `Issue` leaves the cookie to the app).
