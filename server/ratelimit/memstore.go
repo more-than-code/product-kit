@@ -2,6 +2,7 @@ package ratelimit
 
 import (
 	"context"
+	"math/rand/v2"
 	"sync"
 	"time"
 )
@@ -10,18 +11,22 @@ import (
 // restart forgets every window. Safe for concurrent use.
 //
 // It keeps one entry per bucket, the bucket's current window, and its
-// memory is bounded: at the cap it drops every bucket whose own window has
-// ended (at most once a second, so a flood does not rescan it on every
-// request), and while it is still full it refuses a bucket it does not hold
-// yet. Counts already held are never dropped early, so a flood of fresh
-// keys cannot reset anyone's limit; what it can do, with more live keys
-// than the cap, is get new callers refused until windows end. Size the cap
-// for the product, and give a route with a long window its own MemStore if
-// that matters.
+// memory is bounded. At the cap it first drops every bucket whose own window
+// has ended (at most once a second, so a flood does not rescan it on every
+// request). While it is still full of live buckets it makes room for a
+// caller it has not seen by giving up one bucket it holds: of a few picked
+// at random, one that is under its limit before one that is at it, then the
+// one with the fewest hits, then the one that ends soonest. So a flood of
+// fresh keys never gets other callers refused, and it does not reopen the
+// door for a caller the limit is holding back; what a caller can gain from
+// it is a few hits it had already used. A flood larger than the cap is not
+// held to the limit as a whole (each of its keys still is): size the cap
+// for the product, and put a stricter guard in front if that matters.
 type MemStore struct {
 	mu        sync.Mutex
 	max       int
 	hits      map[string]memHit
+	keys      []string // every bucket held, in no order: what a full store picks from
 	lastSweep time.Time
 }
 
@@ -29,7 +34,14 @@ type memHit struct {
 	start time.Time
 	end   time.Time
 	n     int
+	full  bool // n reached the rule's limit: the bucket is refusing its caller
+	idx   int  // where the bucket is in keys
 }
+
+// evictSample is how many buckets a full store looks at to choose the one
+// it gives up. They are picked evenly at random from keys, not by the map's
+// iteration order, which keeps old buckets next to each other.
+const evictSample = 8
 
 // DefaultMaxBuckets is the cap of a MemStore made with NewMemStore(0): a few
 // tens of megabytes at most.
@@ -63,6 +75,7 @@ func (m *MemStore) takeWindow(bucket string, now, windowStart time.Time, window 
 			return false
 		}
 		h.n++
+		h.full = h.n >= limit
 		m.hits[bucket] = h
 		return true
 	}
@@ -74,16 +87,60 @@ func (m *MemStore) takeWindow(bucket string, now, windowStart time.Time, window 
 			m.lastSweep = now
 			for k, e := range m.hits {
 				if !e.end.After(now) {
-					delete(m.hits, k)
+					m.remove(k)
 				}
 			}
 		}
 		if len(m.hits) >= m.max {
-			return false
+			m.evictOne()
 		}
 	}
-	m.hits[bucket] = memHit{start: windowStart, end: windowStart.Add(window), n: 1}
+	idx := len(m.keys)
+	if ok {
+		idx = h.idx // the bucket's earlier window is replaced
+	} else {
+		m.keys = append(m.keys, bucket)
+	}
+	m.hits[bucket] = memHit{start: windowStart, end: windowStart.Add(window), n: 1, full: limit <= 1, idx: idx}
 	return true
+}
+
+// evictOne drops the bucket that costs least to forget among evictSample of
+// them. Called with the lock held and at least one bucket.
+func (m *MemStore) evictOne() {
+	victim := m.keys[rand.IntN(len(m.keys))]
+	for range evictSample - 1 {
+		if k := m.keys[rand.IntN(len(m.keys))]; cheaper(m.hits[k], m.hits[victim]) {
+			victim = k
+		}
+	}
+	m.remove(victim)
+}
+
+// remove forgets one bucket. Called with the lock held.
+func (m *MemStore) remove(bucket string) {
+	h, ok := m.hits[bucket]
+	if !ok {
+		return
+	}
+	last := m.keys[len(m.keys)-1]
+	m.keys[h.idx] = last
+	moved := m.hits[last]
+	moved.idx = h.idx
+	m.hits[last] = moved
+	m.keys = m.keys[:len(m.keys)-1]
+	delete(m.hits, bucket)
+}
+
+// cheaper reports whether forgetting a costs less than forgetting b.
+func cheaper(a, b memHit) bool {
+	if a.full != b.full {
+		return !a.full
+	}
+	if a.n != b.n {
+		return a.n < b.n
+	}
+	return a.end.Before(b.end)
 }
 
 // Prune is the Store method.
@@ -92,7 +149,7 @@ func (m *MemStore) Prune(_ context.Context, before time.Time) error {
 	defer m.mu.Unlock()
 	for k, h := range m.hits {
 		if h.start.Before(before) {
-			delete(m.hits, k)
+			m.remove(k)
 		}
 	}
 	return nil

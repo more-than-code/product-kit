@@ -57,10 +57,11 @@
 		return typeof prop === "string" ? prop : undefined;
 	}
 
-	function run(tooltipClick: unknown, event: MouseEvent) {
+	/** A click stops here, so it never reaches the row; a disabled action only passes it to the tooltip. */
+	function run(tooltipClick: unknown, event: MouseEvent, act = true) {
 		event.stopPropagation();
 		if (typeof tooltipClick === "function") tooltipClick(event);
-		onclick?.(event);
+		if (act) onclick?.(event);
 	}
 
 	const reasonId = $props.id();
@@ -73,7 +74,12 @@
 		<Tooltip.Trigger>
 			{#snippet child({ props })}
 				{#if disabled}
-					<span {...props} class={cn("inline-flex", tooltipClass(props.class))} title={hover}>
+					<span
+						{...props}
+						class={cn("inline-flex", tooltipClass(props.class))}
+						title={hover}
+						onclick={(event: MouseEvent) => run(props.onclick, event, false)}
+					>
 						<Button type="button" disabled aria-disabled="true" variant="ghost" size="icon-sm" class="pointer-events-none" aria-label={label}>
 							<Icon class="size-4" />
 						</Button>
