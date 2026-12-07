@@ -159,8 +159,9 @@ func TestMemStorePrune(t *testing.T) {
 
 // A flood of fresh keys on a one-minute rule, beside an hour rule in the
 // same store: the store never holds more than its cap, a bucket is dropped
-// once its own window has ended (not an hour later), live counts are never
-// reset, and while the store is full of live buckets a new key is refused.
+// once its own window has ended (not an hour later), and a caller at its
+// limit stays refused. (Until item q06c this test also expected a full
+// store to refuse new keys; that was the defect.)
 func TestMemStoreStaysBoundedUnderAFlood(t *testing.T) {
 	const max = 500
 	ctx := context.Background()
@@ -175,7 +176,6 @@ func TestMemStoreStaysBoundedUnderAFlood(t *testing.T) {
 	l.Allow(ctx, minute, "caller")
 	l.Allow(ctx, minute, "caller")
 
-	refused := 0
 	for min := range 59 {
 		for i := range 3 * max {
 			// Each key twice within a second, then a second later: the sweep
@@ -186,16 +186,12 @@ func TestMemStoreStaysBoundedUnderAFlood(t *testing.T) {
 				t.Fatal(err)
 			}
 			if !ok {
-				refused++
+				t.Fatalf("minute %d: flood key %d refused", min, i)
 			}
 			if n := store.Len(); n > max {
 				t.Fatalf("minute %d: %d buckets, cap %d", min, n, max)
 			}
 		}
-	}
-	// Each minute admits about the cap and refuses the rest of the 3x flood.
-	if refused < 59*max || refused > 59*2*max+max {
-		t.Errorf("%d flood keys refused of %d", refused, 59*3*max)
 	}
 	// The hour count survived 59 minutes of flood.
 	c.set(at("2026-01-02T03:59:30Z"))
@@ -213,6 +209,85 @@ func TestMemStoreStaysBoundedUnderAFlood(t *testing.T) {
 	}
 	if ok, _, _ := l.Allow(ctx, hour, "caller"); !ok {
 		t.Error("the next hour refused the caller")
+	}
+}
+
+// Product Kit item q06c: a store full of live buckets must not refuse a
+// caller it has not seen. A flood of distinct keys on one rule fills the
+// store; a new caller on that rule and on another one is still let in, the
+// store stays at its cap, and callers at their limit stay refused.
+func TestMemStoreFullOfLiveBucketsLetsNewCallersIn(t *testing.T) {
+	const max = 500
+	ctx := context.Background()
+	c := &clock{t: at("2026-01-02T03:00:10Z")}
+	store := ratelimit.NewMemStore(max)
+	l := newLimiter(t, store, c)
+	register := ratelimit.Rule{Kind: "register", Window: time.Hour, Limit: 3}
+	login := ratelimit.Rule{Kind: "login", Window: time.Minute, Limit: 5}
+
+	// Ten callers at their login limit, then a flood of register keys.
+	for i := range 10 {
+		for range 5 {
+			l.Allow(ctx, login, fmt.Sprintf("blocked-%d", i))
+		}
+	}
+	for i := range 4 * max {
+		if ok, _, err := l.Allow(ctx, register, fmt.Sprintf("flood-%d", i)); !ok || err != nil {
+			t.Fatalf("flood key %d: %v %v", i, ok, err)
+		}
+		if n := store.Len(); n > max {
+			t.Fatalf("%d buckets, cap %d", n, max)
+		}
+	}
+	// Five minutes on (the reported case; the login windows are over, the
+	// register ones are not): new callers of both rules get in.
+	c.set(at("2026-01-02T03:05:10Z"))
+	if ok, _, _ := l.Allow(ctx, login, "someone-new"); !ok {
+		t.Error("a new login caller was refused by a full store")
+	}
+	if ok, _, _ := l.Allow(ctx, register, "someone-new"); !ok {
+		t.Error("a new register caller was refused by a full store")
+	}
+	// A caller under its limit keeps counting to it.
+	for i := range 5 {
+		if ok, _, _ := l.Allow(ctx, login, "regular"); !ok {
+			t.Fatalf("regular caller refused at request %d", i+1)
+		}
+	}
+	if ok, _, _ := l.Allow(ctx, login, "regular"); ok {
+		t.Error("regular caller got a sixth login in one minute")
+	}
+}
+
+// When a full store makes room, it gives up a bucket that is under its
+// limit before one that is at it, so a flood of fresh keys does not reopen
+// the door for callers the limit is holding back.
+func TestMemStoreKeepsBucketsAtTheirLimit(t *testing.T) {
+	const max = 500
+	ctx := context.Background()
+	c := &clock{t: at("2026-01-02T03:00:10Z")}
+	store := ratelimit.NewMemStore(max)
+	l := newLimiter(t, store, c)
+	login := ratelimit.Rule{Kind: "login", Window: time.Hour, Limit: 5}
+	other := ratelimit.Rule{Kind: "other", Window: time.Hour, Limit: 100}
+
+	for i := range 20 {
+		for range 5 {
+			l.Allow(ctx, login, fmt.Sprintf("blocked-%d", i))
+		}
+	}
+	for i := range 20 * max {
+		if ok, _, _ := l.Allow(ctx, other, fmt.Sprintf("flood-%d", i)); !ok {
+			t.Fatalf("flood key %d refused", i)
+		}
+	}
+	for i := range 20 {
+		if ok, _, _ := l.Allow(ctx, login, fmt.Sprintf("blocked-%d", i)); ok {
+			t.Errorf("blocked-%d was let in again after the flood", i)
+		}
+	}
+	if n := store.Len(); n > max {
+		t.Errorf("%d buckets, cap %d", n, max)
 	}
 }
 
@@ -235,13 +310,16 @@ func TestMemStoreSweepIsRatedByTime(t *testing.T) {
 		if i%2 == 1 {
 			rule = hour
 		}
-		if ok, _, _ := l.Allow(ctx, rule, fmt.Sprintf("more-%d", i)); ok {
-			t.Fatal("a new key got into a full store")
+		if ok, _, _ := l.Allow(ctx, rule, fmt.Sprintf("more-%d", i)); !ok {
+			t.Fatal("a new key was refused by a full store")
 		}
 	}
 	// 20,000 rescans of 20,000 buckets would take seconds; one does not.
 	if d := time.Since(start); d > 2*time.Second {
-		t.Errorf("20,000 refused takes took %v", d)
+		t.Errorf("20,000 takes on a full store took %v", d)
+	}
+	if n := store.Len(); n > max {
+		t.Errorf("%d buckets, cap %d", n, max)
 	}
 }
 
