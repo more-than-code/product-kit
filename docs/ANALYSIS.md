@@ -785,6 +785,7 @@ unnoticed (phase 4 item 1). SKF, Briefed and Tutored have no such test. The two 
   `dropdown-menu`, `sonner`) and 12 colour literals (its Mermaid theme and the Google logo);
   Tutored 362 colour literals in its own components.
 
+
 ### Release notes, `server/release` (`server/v0.10.0`) and `web` `/release-notes`
 
 Phase 4 item 4 (DD l64h). All five products keep release notes for the same uses, in five forms,
@@ -807,6 +808,17 @@ for Tutored. Deploybot's own file parses unchanged. Code spans stay in the text 
 (agents read it) and are split in the page. Each product keeps its `whats_new` answer shape and
 where "seen" is stored; `IsUnseen` holds the rule (a version not in the notes is unseen, unless
 it is newer than the latest).
+
+### Release notes on the web, `/release-notes` (`web/v0.12.0`)
+
+The web half of phase 4 item 4 (DD l64h); the server half and the evidence are in
+`server/release` (PR 34). The page code is **near-identical** where it exists: Deploybot
+5918aed `console/src/routes/whats-new/+page.svelte` with `console/src/lib/changelog.ts` (code
+spans as parts, no Markdown library), DD ff97af7 `console/src/routes/whats-new/+page.svelte`
+(an "On dev, not released yet" heading, `#version` anchors), Briefed and Tutored
+`src/routes/settings/whats-new`. The kit takes Deploybot's parts approach and DD's Unreleased
+label as a prop, and the anchors both consoles use today. The "seen" dot's storage differs
+(Briefed's browser, Tutored's account) and stays in each app; the rule is `isUnseen`.
 
 ## Open questions for Joe
 
