@@ -12,7 +12,9 @@
       "frontend-engineering": "^0.3.2",
       "ui-portability-baseline": "^0.2.1",
       "contract-change": "^0.1.0",
-      "review-checklist": "^0.1.2"
+      "review-checklist": "^0.1.2",
+      "llm-integration": "^0.1.0",
+      "phone-usability": "^0.2.1"
     },
     "shims": [
       "claude-code"

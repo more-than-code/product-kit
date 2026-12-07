@@ -32,6 +32,16 @@
       "integrity": "sha256-n3yx4LscM6/Pi67+o7JFZbQWtyFVNZiVY67Bic4rG6M=",
       "source": "registry"
     },
+    "llm-integration": {
+      "version": "0.1.0",
+      "integrity": "sha256-hke/XWo9kPnBocXeb8Dnfdjp1pI9O1Axs0qM1Mcz1go=",
+      "source": "registry"
+    },
+    "phone-usability": {
+      "version": "0.2.1",
+      "integrity": "sha256-8n3nVPha94HVUZtPRPOqujj1wK8mJyVSLGmNQat7WVQ=",
+      "source": "registry"
+    },
     "product-family-stack": {
       "version": "0.2.0",
       "integrity": "sha256-yQBDrHlgHFnq5T9gPUkZeHhiqKdZSLrVGnIj1MsY3+c=",
