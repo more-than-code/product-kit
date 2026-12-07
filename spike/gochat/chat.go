@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	aoption "github.com/anthropics/anthropic-sdk-go/v2/option"
 	"log"
 	"net/http"
 	"os"
@@ -75,11 +76,12 @@ func model(req chatRequest) (agent.Model, error) {
 		words := min(max(req.FakeWords, 1), 3400)
 		return &agent.Fake{Words: words, Every: 250 * time.Millisecond, CallAdd: true}, nil
 	case "", "anthropic":
-		if os.Getenv("ANTHROPIC_API_KEY") == "" {
-			return nil, errors.New("ANTHROPIC_API_KEY is not set")
+		key := envOr("KIT_ANTHROPIC_API_KEY", os.Getenv("ANTHROPIC_API_KEY"))
+		if key == "" {
+			return nil, errors.New("KIT_ANTHROPIC_API_KEY is not set")
 		}
 		a := &agent.Anthropic{
-			Client:           anthropic.NewClient(),
+			Client:           anthropic.NewClient(aoption.WithAPIKey(key)),
 			ModelID:          envOr("ANTHROPIC_MODEL", "claude-haiku-5-5"),
 			System:           systemPrompt,
 			Effort:           anthropic.OutputConfigEffort(effortOr(req.Effort, "low")),
