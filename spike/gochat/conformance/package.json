@@ -1,0 +1,10 @@
+{
+  "name": "gochat-conformance",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "ai77": "npm:ai@7.0.77",
+    "ai14": "npm:ai@7.0.14",
+    "zod": "4.1.12"
+  }
+}
