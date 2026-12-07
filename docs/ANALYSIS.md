@@ -961,6 +961,20 @@ d00fbd8 and Tutored's ttd-backend dev; Briefed has no Go server yet.
 - Not taken: the panic recovery and 500 answer (each product's own: Deploybot's envelope, Tutored's
   error store), Tutored's route table and switch back to Node (port bridge code), and CORS (rule 6:
   built when a product has a lasting cross-origin browser client).
+### `web/`: native select (`web/v0.15.0`)
+
+Product Kit item `4v2d` (Joe, 2026-12-07, "Approve all as recommended"). Hand-styled native
+`<select>` elements in three products: SKF `console/src/lib/components/Select.svelte` (d00fbd8,
+an `options` list, the Input's look), Briefed (10 files, such as `CvPhoneSelect`,
+`DocumentSelect`, `LibraryAddDialog`) and Tutored (5 files, such as settings and login); Deploybot
+and DD use none.
+
+- Base: shadcn-svelte's `native-select` (registry `main`, nova style, which is the kit input's look)
+  with its `Option` and `OptGroup`, plus the kit's phone rule (44 px, 16 px text below 640 px).
+- Options are children, as in shadcn-svelte; no `options` prop. SKF's wrapper maps its list to
+  `Option` children.
+- Not taken: SKF's `data-slot="select"` (the kit's is `native-select`, so it does not look like the
+  popover `select`).
 
 ## Open questions for Joe
 
