@@ -101,6 +101,11 @@ func NewLimiter(store LimitStore, salt []byte, now func() time.Time) (*Limiter, 
 // IP takes a slot for the client address. It returns nil when allowed and a
 // *RateLimited when not. IPv6 counts by /64, since one site usually holds a
 // whole /64; IPv4-mapped IPv6 counts as its IPv4.
+//
+// The product passes the client address it trusts (the one its front end
+// forwards, never a header the client can set). An empty or unparsable
+// value is counted as it is, so every request without an address shares one
+// bucket: that fails closed, and limits all such callers together.
 func (l *Limiter) IP(ctx context.Context, r Rule, ip string) error {
 	return l.take(ctx, r, "ip:"+l.mac(ipKey(ip)))
 }

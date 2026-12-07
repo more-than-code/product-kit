@@ -965,3 +965,31 @@ func TestStoreFailuresAreErrorsNotRefusals(t *testing.T) {
 		t.Errorf("RateLimited.Error() = %q", got)
 	}
 }
+
+// A verify link issued a moment after the owner confirmed (the registration
+// read the account as unverified first) must not touch the verified account.
+func TestVerifyLinkIssuedAfterConfirmationDoesNothing(t *testing.T) {
+	e := setup(t, nil)
+	id := e.verified("ada@example.com")
+	sess := e.session(id)
+	for name, pending := range map[string]*account.Pending{
+		"a stranger's registration": {PasswordHash: fakeHash("the stranger's password"), Name: "Stranger"},
+		"a resent link":             nil,
+	} {
+		plain, hash := token.NewHashed("tte_")
+		err := e.store.IssueLink(ctx, account.NewLink{
+			UserID: id, Purpose: account.PurposeVerify, TokenHash: hash, Email: "ada@example.com",
+			Pending: pending, CreatedAt: e.now, ExpiresAt: e.now.Add(account.VerifyTTL),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = e.svc.ConfirmLink(ctx, plain, ip)
+		if !errors.Is(err, account.ErrInvalidToken) {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if u := e.user("ada@example.com"); u.PasswordHash != fakeHash(goodPass) || !u.Verified || e.live(sess) == nil {
+			t.Fatalf("%s changed the verified account: %+v", name, u)
+		}
+	}
+}
