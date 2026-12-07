@@ -550,6 +550,37 @@ adopts those with it.
 install it). Its `Toaster` follows the `dark` class on `<html>`; pass `theme` to override. Primitives only one product uses stay in that
 product, added with `shadcn-svelte add` as before.
 
+The guard (`web/v0.11.0`), entry `/guard`, is one test every product runs so the freeze rule
+holds the same way everywhere. `checkKitGuard` reports a local copy of a component the installed
+kit ships (a folder or file `src/lib/components/ui/<name>`) and a colour literal in a `.svelte`
+file outside `src/lib/components/ui/` (hex, `rgb()`, `hsl()`, `oklch()` and the like, a
+`color-mix()` of anything but `var(--token)`s, Tailwind palette classes such as `bg-red-500`).
+Comments, `href`, `id` and `for` values, Svelte blocks and HTML entities are not colours. The list
+of kit components comes from the installed package, so taking a new kit tag needs no test edit.
+Each exception names its reason; one that matches nothing is reported, so it gets removed. It
+reads files, so it runs only in Node: under Vitest, in a file marked `// @vitest-environment node`.
+
+```ts
+// tests/kit-guard.test.ts (node --test or Vitest)
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { checkKitGuard, formatViolations } from '@more-than-code/product-kit-web/guard';
+
+test('no local copies of kit components, no colour literals', () => {
+	const violations = checkKitGuard({
+		root: new URL('..', import.meta.url), // the folder that holds src/
+		allow: {
+			'ui/command': 'not in the kit yet',
+			'src/lib/components/GoogleLogo.svelte': "Google's brand colours",
+		},
+	});
+	assert.deepEqual(violations, [], formatViolations(violations));
+});
+```
+
+A product keeps its own rules beyond these two (raw `<table>` or `<button>` in routes, runes only,
+data through `$lib/api`) in its own test.
+
 The UI package lists Svelte and SvelteKit (and, as components arrive, Tailwind, bits-ui and the
 other UI libraries) as peer dependencies at the versions the products pin, so a product keeps one
 copy of each. The tarball holds the built `dist` and runs no script on install, so the product
