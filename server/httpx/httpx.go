@@ -74,16 +74,18 @@ type Recorder struct {
 // NewRecorder wraps w.
 func NewRecorder(w http.ResponseWriter) *Recorder { return &Recorder{ResponseWriter: w} }
 
-// Status is the status sent: the first WriteHeader's, 200 once the body is
-// written without one, and 0 while nothing has been written.
+// Status is the status sent: the first WriteHeader's of 200 or more, 200
+// once the body is written without one, and 0 while nothing has been
+// written.
 func (w *Recorder) Status() int { return w.status }
 
 // Bytes is the number of body bytes written.
 func (w *Recorder) Bytes() int64 { return w.bytes }
 
-// WriteHeader records the first status and passes every call on.
+// WriteHeader records the first final status and passes every call on. An
+// informational status sent first (103 Early Hints) is not the response's.
 func (w *Recorder) WriteHeader(code int) {
-	if w.status == 0 {
+	if w.status == 0 && code >= 200 {
 		w.status = code
 	}
 	w.ResponseWriter.WriteHeader(code)
