@@ -31,10 +31,11 @@ const (
 // the first failed write it stops writing and remembers the error, so a turn
 // whose client has gone keeps running to its end.
 type Writer struct {
-	mu  sync.Mutex
-	w   http.ResponseWriter
-	f   http.Flusher
-	err error
+	mu     sync.Mutex
+	w      http.ResponseWriter
+	f      http.Flusher
+	err    error
+	record []any
 }
 
 // New sets the stream headers and status 200 on w and returns a Writer.
@@ -78,6 +79,9 @@ func (s *Writer) raw(line string) {
 // Chunk writes one chunk. Chunk values are the structs below, or any value
 // whose JSON has a "type" the client schema accepts (for example a data- part).
 func (s *Writer) Chunk(c any) {
+	s.mu.Lock()
+	s.record = append(s.record, c)
+	s.mu.Unlock()
 	b, err := json.Marshal(c)
 	if err != nil {
 		s.mu.Lock()
@@ -88,6 +92,14 @@ func (s *Writer) Chunk(c any) {
 		return
 	}
 	s.raw("data: " + string(b) + "\n\n")
+}
+
+// Chunks returns every chunk written, including those after the client left,
+// so the turn can be stored as if the client had stayed.
+func (s *Writer) Chunks() []any {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]any(nil), s.record...)
 }
 
 // Done writes the closing [DONE] line.

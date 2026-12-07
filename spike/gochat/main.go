@@ -23,7 +23,9 @@ func main() {
 		fmt.Fprintln(w, "ok")
 	})
 	mux.HandleFunc("GET /stream", stream)
-	log.Printf("listening on :%s", port)
+	mux.HandleFunc("POST /api/chat", chat)
+	mux.HandleFunc("POST /api/chat/turns/{turn}/stop", stop)
+	log.Printf("listening on :%s, instance %s", port, instance)
 	log.Fatal(http.ListenAndServe(":"+port, mux))
 }
 

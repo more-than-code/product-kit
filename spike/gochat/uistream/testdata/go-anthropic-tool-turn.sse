@@ -1,0 +1,42 @@
+data: {"type":"start"}
+
+data: {"type":"start-step"}
+
+data: {"type":"reasoning-start","id":"s0-0"}
+
+data: {"type":"reasoning-delta","id":"s0-0","delta":"Need the sum."}
+
+data: {"type":"reasoning-end","id":"s0-0"}
+
+data: {"type":"text-start","id":"s0-1"}
+
+data: {"type":"text-delta","id":"s0-1","delta":"Adding."}
+
+data: {"type":"text-end","id":"s0-1"}
+
+data: {"type":"tool-input-start","toolCallId":"toolu_1","toolName":"add"}
+
+data: {"type":"tool-input-delta","toolCallId":"toolu_1","inputTextDelta":"{\"a\":1,"}
+
+data: {"type":"tool-input-delta","toolCallId":"toolu_1","inputTextDelta":"\"b\":2}"}
+
+data: {"type":"tool-input-available","toolCallId":"toolu_1","toolName":"add","input":{"a":1,"b":2}}
+
+data: {"type":"tool-output-available","toolCallId":"toolu_1","output":{"sum":3}}
+
+data: {"type":"finish-step"}
+
+data: {"type":"start-step"}
+
+data: {"type":"text-start","id":"s1-0"}
+
+data: {"type":"text-delta","id":"s1-0","delta":"It is 3."}
+
+data: {"type":"text-end","id":"s1-0"}
+
+data: {"type":"finish-step"}
+
+data: {"type":"finish","finishReason":"stop"}
+
+data: [DONE]
+

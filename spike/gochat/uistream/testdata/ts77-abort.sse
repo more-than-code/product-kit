@@ -1,0 +1,12 @@
+data: {"type":"start"}
+
+data: {"type":"start-step"}
+
+data: {"type":"text-start","id":"t1"}
+
+data: {"type":"text-delta","id":"t1","delta":"Partial "}
+
+data: {"type":"abort","reason":"AbortError: This operation was aborted"}
+
+data: [DONE]
+
