@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/more-than-code/product-kit/spike/gochat/uistream"
@@ -121,6 +122,16 @@ func (a *Anthropic) Stream(ctx context.Context, step int, tools []Tool, w *uistr
 				}
 				_ = json.Unmarshal([]byte(cb.RawJSON()), &raw)
 				w.Chunk(uistream.ToolOutputAvailable{Type: "tool-output-available", ToolCallID: cb.ToolUseID, Output: webResults(raw.Content, w), ProviderExecuted: true})
+			default:
+				// Other server tool results (web search's code execution step,
+				// web fetch): pass the content on so the tool part completes.
+				if strings.HasSuffix(string(cb.Type), "_tool_result") && cb.ToolUseID != "" {
+					var raw struct {
+						Content json.RawMessage `json:"content"`
+					}
+					_ = json.Unmarshal([]byte(cb.RawJSON()), &raw)
+					w.Chunk(uistream.ToolOutputAvailable{Type: "tool-output-available", ToolCallID: cb.ToolUseID, Output: raw.Content, ProviderExecuted: true})
+				}
 			}
 		case "content_block_delta":
 			b := blocks[ev.Index]
