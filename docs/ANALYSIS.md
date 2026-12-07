@@ -926,6 +926,21 @@ Second batch:
 - `sheet-resize`: DD's `jobs/SheetResize.svelte` mechanism (two-way width, pointer and keys) in
   place of Deploybot's `DrawerResize.svelte`; where the width is saved stays in each product.
 
+### `web/`: native select (`web/v0.15.0`)
+
+Product Kit item `4v2d` (Joe, 2026-12-07, "Approve all as recommended"). Hand-styled native
+`<select>` elements in three products: SKF `console/src/lib/components/Select.svelte` (d00fbd8,
+an `options` list, the Input's look), Briefed (10 files, such as `CvPhoneSelect`,
+`DocumentSelect`, `LibraryAddDialog`) and Tutored (5 files, such as settings and login); Deploybot
+and DD use none.
+
+- Base: shadcn-svelte's `native-select` (registry `main`, nova style, which is the kit input's look)
+  with its `Option` and `OptGroup`, plus the kit's phone rule (44 px, 16 px text below 640 px).
+- Options are children, as in shadcn-svelte; no `options` prop. SKF's wrapper maps its list to
+  `Option` children.
+- Not taken: SKF's `data-slot="select"` (the kit's is `native-select`, so it does not look like the
+  popover `select`).
+
 ## Open questions for Joe
 
 1. ~~**UI distribution.**~~ Decided (Joe, 2026-12-06, in the project's standing rules): products

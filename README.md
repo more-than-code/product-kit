@@ -590,6 +590,14 @@ dialog and sheet close buttons, the sidebar trigger and `InputGroup.Button` (who
 is then 44 px tall) meet the touch-target size without product CSS. Wider screens keep the
 desktop sizes. The filter bar's clear button stays 40 px, inside its 44 px field.
 
+`/native-select` (`web/v0.15.0`) is shadcn-svelte's native select, a real `<select>` for forms: the
+phone's own picker, the keyboard and form validation come from the browser, with no popover. It
+has the kit input's look, and below 640 px it is 44 px tall with 16 px text. Exports `Root`,
+`Option` and `OptGroup` (also as `NativeSelect`, `NativeSelectOption`, `NativeSelectOptGroup`);
+`bind:value` is a string, options are children, `size` is `default` or `sm`, and `class` goes on
+the wrapper (`w-fit` by default; pass `class="w-full"` in a form). Use `/select` for a styled
+popover list.
+
 More generally, the primitives use shadcn-svelte's `data-*` shorthand variants (`data-open:`,
 `data-closed:`, `data-checked:` and the like) for bits-ui's `data-state`; the product's CSS defines
 them, as `shadcn-svelte/tailwind.css` does.
