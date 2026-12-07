@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"net"
+	"net/netip"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -90,5 +92,37 @@ func TestNewGuardsByDefault(t *testing.T) {
 	case <-accepted:
 		t.Error("the loopback listener was reached")
 	case <-time.After(100 * time.Millisecond):
+	}
+}
+
+type fixedResolver []netip.Addr
+
+func (r fixedResolver) LookupNetIP(context.Context, string, string) ([]netip.Addr, error) {
+	return r, nil
+}
+
+// One timeout covers the lookup and every address tried: a host with many
+// dead addresses holds the caller for one timeout, not one each.
+func TestDialContextSharesOneTimeout(t *testing.T) {
+	var dials atomic.Int32
+	g := &guard{
+		timeout:  100 * time.Millisecond,
+		resolver: fixedResolver{netip.MustParseAddr("93.184.216.10"), netip.MustParseAddr("93.184.216.11"), netip.MustParseAddr("93.184.216.12"), netip.MustParseAddr("93.184.216.13")},
+		dial: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			dials.Add(1)
+			<-ctx.Done()
+			return nil, ctx.Err()
+		},
+	}
+	start := time.Now()
+	_, err := g.dialContext(context.Background(), "tcp", "slow.example.com:443")
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("err = %v, want deadline exceeded", err)
+	}
+	if d := time.Since(start); d > 300*time.Millisecond {
+		t.Errorf("held for %v, want about one timeout", d)
+	}
+	if n := dials.Load(); n != 1 {
+		t.Errorf("dialled %d addresses after the timeout, want 1", n)
 	}
 }

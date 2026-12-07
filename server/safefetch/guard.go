@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 )
 
 // blockedRanges are refused on top of the netip predicates in Blocked: the
@@ -24,6 +25,7 @@ var blockedRanges = prefixes(
 	"240.0.0.0/4",      // reserved, including broadcast
 	"168.63.129.16/32", // Azure's host address
 	"::/96",            // IPv4-compatible (deprecated)
+	"::ffff:0:0:0/96",  // IPv4-translated (SIIT): embeds an IPv4 address
 	"64:ff9b::/96",     // NAT64: reaches any IPv4 address
 	"64:ff9b:1::/48",   // local NAT64
 	"100::/64",         // discard
@@ -74,6 +76,7 @@ type guard struct {
 	allowHTTP    bool
 	allowPrivate bool
 	allowHost    func(host string) bool
+	timeout      time.Duration // bounds one dialContext, lookup and every dial together; 0 is no bound
 	resolver     Resolver
 	dial         func(ctx context.Context, network, addr string) (net.Conn, error)
 }
@@ -115,8 +118,14 @@ func (g *guard) portAllowed(port string) bool {
 // dialContext resolves the host, refuses it when any of its addresses is
 // blocked (whoever answers the lookup chooses their order), and dials the
 // checked addresses by IP in order, so the address checked is the address
-// connected.
+// connected. The lookup and all the dials share one timeout, so a host with
+// many dead addresses cannot hold a caller for a timeout each.
 func (g *guard) dialContext(ctx context.Context, network, addr string) (net.Conn, error) {
+	if g.timeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, g.timeout)
+		defer cancel()
+	}
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
 		return nil, &Error{Code: CodeInvalidURL}
@@ -147,6 +156,9 @@ func (g *guard) dialContext(ctx context.Context, network, addr string) (net.Conn
 			return conn, nil
 		}
 		lastErr = err
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
 	}
 	return nil, lastErr
 }

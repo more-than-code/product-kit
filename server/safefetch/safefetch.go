@@ -75,14 +75,16 @@ const (
 // https only, five redirects, ten seconds, 2 MiB, any content type, any
 // public host.
 type Options struct {
-	// AllowHTTP also allows http URLs, on port 80.
+	// AllowHTTP also allows http URLs, on port 80. That includes a redirect
+	// from an https page down to http.
 	AllowHTTP bool
 	// MaxRedirects is the most redirects one request follows; 0 means
 	// DefaultMaxRedirects, a negative value refuses every redirect.
 	MaxRedirects int
 	// Timeout bounds one Get from the first lookup to the last body byte,
-	// and each wait for a connection or for response headers on HTTP's
-	// client; 0 means DefaultTimeout.
+	// and each wait for a connection (the lookup and every address tried,
+	// together) or for response headers on HTTP's client; 0 means
+	// DefaultTimeout.
 	Timeout time.Duration
 	// MaxBytes caps the body Get reads, after decompression; 0 means
 	// DefaultMaxBytes.
@@ -132,7 +134,7 @@ func New(opts Options) *Client {
 	if opts.MaxBytes <= 0 {
 		opts.MaxBytes = DefaultMaxBytes
 	}
-	g := &guard{allowHTTP: opts.AllowHTTP, allowPrivate: opts.AllowPrivate, allowHost: opts.AllowHost, resolver: opts.Resolver, dial: opts.Dial}
+	g := &guard{allowHTTP: opts.AllowHTTP, allowPrivate: opts.AllowPrivate, allowHost: opts.AllowHost, resolver: opts.Resolver, dial: opts.Dial, timeout: opts.Timeout}
 	if g.resolver == nil {
 		g.resolver = net.DefaultResolver
 	}
