@@ -509,6 +509,19 @@ f9dd357). Tutored's Go API is their first user, then Briefed's.
 Left open until Tutored's chat route is ported: a hook for Tutored's refusal reply and a wrapper
 for its model logging and budget checks.
 
+### `server/llm`: the Claude adapter (`server/llm/v0.1.0`)
+
+A module of its own (design choice 1): the consoles never call a model and should not carry the
+Anthropic SDK (`github.com/anthropics/anthropic-sdk-go/v2` v2.18.0, `go 1.25`, so the module stays
+at `go 1.25.0`). It holds only `anthropic`: Joe chose Claude for every chat (2026-12-07); OpenAI
+is used for speech only, so the spike's OpenAI adapter is not lifted, and `agent.Model` leaves
+room for another provider as one more package. Changes from the spike: the app sets `Messages`
+directly (it owns the request body), the final step sends `tool_choice` none, the tool schema
+keeps every keyword, and `ServerToolOutput` lets the app shape provider tool output (Briefed reads
+`{sources: [...]}`); web search's code execution results complete their parts (spike 7630294).
+Until `server/v0.6.0` is tagged the module points at `../` with a `replace`, which must be gone
+(and `server` required at its tag) before `server/llm` is tagged.
+
 ## Open questions for Joe
 
 1. ~~**UI distribution.**~~ Decided (Joe, 2026-12-06, in the project's standing rules): products

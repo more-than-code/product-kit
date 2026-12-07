@@ -46,6 +46,7 @@ its own.
 | `server/uistream` | Writer for the AI SDK UI message stream v1: headers, typed chunks, `[DONE]`, and every chunk written (`Chunks`), so a turn whose client left can still be stored | `server/v0.6.0` |
 | `server/agent` | One chat turn: the `Model` interface, `Tool`, `Run` with a step cap, a 780 s deadline, an `abort` part on Stop or deadline, a last step that may not call tools, tools in order, and an `Outcome` with token usage | `server/v0.6.0` |
 | `server/turns` | Stop for a chat turn on any instance: `IsTurnID`, `Registry` (`Start`, `Stop`) over the product's two-method stop-flag `Store`, polled once a second; `MemoryStore` for tests | `server/v0.6.0` |
+| `server/llm/anthropic` (module `server/llm`) | The `agent.Model` for Claude on the Messages API (official Go SDK): adaptive thinking with summarized reasoning, effort, cached system prompt and conversation, eager tool input, web search 20260318 with its code execution step, `tool_choice` none on the final step; the app shapes provider tool output with `ServerToolOutput` | `server/llm/v0.1.0` |
 
 ## Versions and tags
 
@@ -54,6 +55,8 @@ Each package has its own semver tags, prefixed with its folder:
 - `server/v0.2.0`, ... for the Go module. Go requires this prefix for a module in a
   subfolder, so `go get github.com/more-than-code/product-kit/server@v0.2.0` resolves the
   `server/v0.2.0` tag.
+- `server/llm/v0.1.0`, ... for the model adapter module `server/llm`, released after the
+  `server` version it needs, with no `replace` in its `go.mod`.
 - `web/v0.2.0`, ... for the UI package. From `web/v0.2.1` each tag has a GitHub release with
   the built package attached as `more-than-code-product-kit-web-X.Y.Z.tgz`.
 
@@ -222,6 +225,31 @@ saveTurn(userID, turnID, sw.Chunks(), out)                 // out.UsagePartial: 
 
 // POST /api/chat/turns/{turn}/stop
 here, err := registry.Stop(r.Context(), userID, turn) // cancels here, flags for other instances
+```
+
+The Claude adapter is its own module, so only an app that talks to a model carries the SDK:
+
+```
+go get github.com/more-than-code/product-kit/server/llm@v0.1.0
+```
+
+```go
+import (
+	sdk "github.com/anthropics/anthropic-sdk-go/v2"
+	"github.com/more-than-code/product-kit/server/llm/anthropic"
+)
+
+model := &anthropic.Model{
+	Client: client, ModelID: "claude-haiku-5-5", System: system, Effort: sdk.OutputConfigEffortLow,
+	MaxTokens: 16000, WebSearchMaxUses: 2,
+	Messages: history, // the app maps its own request body to []sdk.MessageParam
+	ServerToolOutput: func(r anthropic.ServerToolResult) any { // optional: the client's shape
+		if res, ok := anthropic.WebSearchResults(r.Content); ok && r.Type == "web_search_tool_result" {
+			return map[string]any{"sources": res}
+		}
+		return anthropic.DefaultServerToolOutput(r)
+	},
+}
 ```
 
 A client that leaves does not end a turn, so `Run` must get a context cut loose from the request.
