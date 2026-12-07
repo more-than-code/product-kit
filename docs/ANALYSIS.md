@@ -650,6 +650,9 @@ safety headers and the safe outbound fetch follow).
   and move to fixed windows when they adopt it (Joe's choice: one rule everywhere). `MemStore`
   serves the three consoles, one process each; the two apps keep their Postgres table behind
   `Store`. `PerIP` leaves the 429 body to the product, because answer shapes differ.
+  From `server/v0.10.1` a `MemStore` that is full of live buckets no longer refuses a caller it
+  has not seen (DD's review of its adoption found that a flood of distinct keys locked everyone
+  else out): it gives up one bucket instead, one under its limit before one at it.
 - `account` now counts through `ratelimit`: `account.Rule` and `account.LimitStore` are aliases, and
   the buckets and waits are unchanged. Not breaking; `go vet` asks for named fields in a
   `Rule{...}` literal written outside the kit.
