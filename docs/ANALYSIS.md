@@ -447,6 +447,29 @@ fix), `input` types `files` as `FileList | null`, and Briefed's `button` grows i
 44 px below 768 px, which the kit's does not (an adoption difference to file as a kit item if
 Briefed wants to keep it).
 
+### `web/`: detail rows in `data-table` (`web/v0.9.0`)
+
+Deploybot's Catalog & services table (bot-control-plane `dev` d77c6f7:
+`console/src/routes/projects/[id]/CatalogSection.svelte`, `CatalogEntryRow.svelte`,
+`console/src/lib/catalog-open.ts`) was the last table on Deploybot's local `DataTable`, because
+the kit rendered one row per item. The kit takes its shape:
+
+- A leading arrow button (`aria-expanded`, `aria-controls`) and a click on the row's background
+  (Deploybot's `rowClickToggles` and `ROW_CLICK_IGNORE`, plus `summary`, `[role=button]` and
+  `[role=checkbox]`) toggle a detail row under the row. `onrowclick`, where given, keeps the row
+  click; the arrow still toggles.
+- The detail row stays in the page, `hidden`, while closed, so `aria-controls` always names it;
+  the snippet renders only while open.
+- When columns hide below 640 px (Deploybot's `hideBelowSm`, now a kit column option), the detail
+  row has a wide cell and a phone cell, each spanning the columns on view, so neither adds empty
+  columns; the detail renders in the one on view (`phone.current`).
+- Open rows are a set of row keys, bindable like `selected`; `ontoggle` hands them to the page
+  instead, for Deploybot's open rules (rows forced open by a search or a logs link, Expand all).
+  Paging and search count rows, never details.
+
+Deploybot's own phone layout of the catalog (columns hidden, name cell carrying kind and command)
+is kept with `stack={false}`; stacked tables get the arrow at the row's top left.
+
 ## Open questions for Joe
 
 1. ~~**UI distribution.**~~ Decided (Joe, 2026-12-06, in the project's standing rules): products
