@@ -597,6 +597,35 @@ Changes from the sources:
   and running without a limiter salt in development (the limiter needs one; tests use
   `accounttest.MemStore`). `SkipVerification` covers local sign-up with no mail.
 
+### `server/`: personal sign-in, `signin/google` (`server/v0.7.0`)
+
+The kit runs the Google handshake itself (design choice 3): Better Auth, which both apps use for
+it (ttd-backend f9dd357 `src/lib/better-auth.ts` and `src/routes/auth-google.ts`, bfd-backend
+7947625 `src/lib/auth.ts`), is a TypeScript library. The Go code is Defect Drainer's
+(defect-drainer-control-plane 5799574 `internal/auth/service.go`: `GoogleStart`, `GoogleCallback`,
+the signed state cookie; its fake issuer in `internal/auth/oidc_test.go`), which Deploybot's
+`api/internal/auth/auth.go` matches in shape. Both consoles can adopt the package later, each as
+its own cutover item.
+
+- Kept from DD: state, nonce and PKCE S256 in an HMAC-signed, ten-minute cookie set with
+  `signin.SetCookie`; the cookie cleared by every callback; the ID token checked by go-oidc and
+  the nonce compared in constant time; the identity keyed by a constant provider name, not the
+  token's issuer string.
+- Changes from DD: it returns an `account.Identity` (subject, address, verified flag, name,
+  picture) instead of upserting a user, and reports an unverified address rather than refusing it,
+  since `account.SignInWithIdentity` decides; the state parameter is checked before Google's
+  `error` parameter; a `Data` note for the app rides in the signed state (Briefed carried its age
+  box in the OAuth state, Tutored in a cookie of its own); `prompt=select_account`, as both apps
+  ask; the signature covers the cookie name; the picture is kept only as an https URL.
+- The redirect URI stays `/api/auth/callback/google`, so nothing changes in Google Cloud, and
+  existing users keep working: both apps store Google's `sub` per account
+  (`auth_accounts.provider_id` and `account_id`), which is what `Store.UserByIdentity` looks up.
+- New dependencies: `github.com/coreos/go-oidc/v3` v3.21.0 (DD's version; `go 1.25.0`) with
+  `github.com/go-jose/go-jose/v4` v4.1.4, and `golang.org/x/oauth2` moves from v0.35.0 (indirect)
+  to v0.36.0 (DD's version; Deploybot is on v0.35.0 and moves up when it takes this tag).
+- Not built: Google sign-in in the mobile app, which would be a second entry that accepts an ID
+  token from the phone.
+
 ## Open questions for Joe
 
 1. ~~**UI distribution.**~~ Decided (Joe, 2026-12-06, in the project's standing rules): products
