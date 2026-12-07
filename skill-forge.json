@@ -3,7 +3,7 @@
   "extends": [],
   "skills": {
     "dependencies": {
-      "product-family-stack": "^0.1.0",
+      "product-family-stack": "^0.2.0",
       "coding-discipline": "^0.3.3",
       "defect-drainer-workflow": "^0.3.0",
       "security-baseline": "^0.1.0",
