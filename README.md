@@ -140,17 +140,22 @@ hosts from one build:
 ```go
 app := console.Handler(build, console.Options{Pages: []string{"200.html"}, Header: appHeaders})
 toApp, err := console.Redirect("https://app.example.com") // fixed origin, checked at start
-site := console.Handler(build, console.Options{Prerendered: true, NotFound: toApp, Header: siteHeaders})
+site := console.Handler(build, console.Options{Pages: []string{"200.html"}, Prerendered: true,
+	NotFound: toApp, Header: siteHeaders})
 
 mux.Handle("/", app) // after /api, /mcp and the other app routes
-root := console.ByHost(map[string]http.Handler{"example.com": site}, mux)
+root := console.ByHost(map[string]http.Handler{"example.com": site, "www.example.com": site}, mux)
 ```
 
 `Prerendered` serves `/privacy` from `privacy.html` or `privacy/index.html` and `/` from
 `index.html`; without it those paths get the app's page, so `/` on the app host is the app.
-`NotFound` replaces the fallback page, so on the apex every old app address answers 308 to the
-same path and query on the app host. `ByHost` compares the request's host in lower case without
-its port; any host not listed (a preview address) gets the second handler. Behind a CDN that
+`NotFound` replaces the fallback page, so on the apex every old app address answers 308
+(`no-cache`, so it can be withdrawn) to the same path and query on the app host. Both handlers
+name the app's fallback file in `Pages`, which keeps `200.html` from being served on the apex.
+`ByHost` matches the request's host exactly, in lower case without its port: list every name of
+the site (`www` too), because any host not listed (a preview address) gets the second handler.
+The app host still serves a built page's file by its full name (`/privacy.html`); those pages are
+public. Behind a CDN that
 caches a server's answer only on `s-maxage` (Vercel), set `ImmutableCacheControl` to
 `public, max-age=31536000, s-maxage=31536000, immutable` so the hashed files are kept at the edge.
 

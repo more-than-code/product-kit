@@ -270,6 +270,55 @@ func TestNotFound(t *testing.T) {
 	}
 }
 
+// TestApexAsDocumented builds the two handlers exactly as the README shows.
+func TestApexAsDocumented(t *testing.T) {
+	fsys := site()
+	app := Handler(fsys, Options{Pages: []string{"200.html"}, Header: policy})
+	toApp, err := Redirect("https://app.example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	apex := Handler(fsys, Options{Pages: []string{"200.html"}, Prerendered: true, NotFound: toApp, Header: policy})
+	root := ByHost(map[string]http.Handler{"example.com": apex, "www.example.com": apex}, app)
+	get := func(host, target string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, target, nil)
+		req.Host = host
+		rec := httptest.NewRecorder()
+		root.ServeHTTP(rec, req)
+		return rec
+	}
+	for _, host := range []string{"example.com", "www.example.com"} {
+		if rec := get(host, "/"); rec.Code != 200 || !strings.Contains(rec.Body.String(), "<title>landing</title>") {
+			t.Errorf("%s /: %d %q", host, rec.Code, rec.Body)
+		}
+		if rec := get(host, "/privacy"); rec.Code != 200 || !strings.Contains(rec.Body.String(), "<title>privacy</title>") {
+			t.Errorf("%s /privacy: %d %q", host, rec.Code, rec.Body)
+		}
+		// The app's fallback file is never served on the apex.
+		for _, p := range []string{"/200.html", "/200", "/chats"} {
+			rec := get(host, p)
+			if rec.Code != http.StatusPermanentRedirect || rec.Header().Get("Location") != "https://app.example.com"+p {
+				t.Errorf("%s %s: %d %q %q", host, p, rec.Code, rec.Header().Get("Location"), rec.Body)
+			}
+		}
+	}
+	for _, p := range []string{"/", "/chats", "/200.html", "/200"} {
+		if rec := get("app.example.com", p); rec.Code != 200 || !strings.Contains(rec.Body.String(), "<title>app</title>") {
+			t.Errorf("app %s: %d %q", p, rec.Code, rec.Body)
+		}
+	}
+}
+
+// With Pages left nil, index.html is still the page for / on a host with no
+// app: only a file the product listed is kept from being a prerendered page.
+func TestPrerenderedRootWithDefaultPages(t *testing.T) {
+	toApp, _ := Redirect("https://app.example.com")
+	h := Handler(site(), Options{Prerendered: true, NotFound: toApp})
+	if rec := serve(t, h, http.MethodGet, "/"); rec.Code != 200 || !strings.Contains(rec.Body.String(), "<title>landing</title>") {
+		t.Errorf("/: %d %q", rec.Code, rec.Body)
+	}
+}
+
 func TestImmutableCacheControl(t *testing.T) {
 	const shared = "public, max-age=31536000, s-maxage=31536000, immutable"
 	h := Handler(build(), Options{ImmutableCacheControl: shared})
@@ -313,7 +362,19 @@ func TestRedirect(t *testing.T) {
 		if rec.Code != http.StatusPermanentRedirect || rec.Header().Get("Location") != want {
 			t.Errorf("%s: %d %q, want 308 %q", target, rec.Code, rec.Header().Get("Location"), want)
 		}
+		if got := rec.Header().Get("Cache-Control"); got != "no-cache" {
+			t.Errorf("%s: cache-control %q", target, got)
+		}
 	}
+}
+
+func TestByHostNeedsOther(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Error("ByHost(nil other) did not panic")
+		}
+	}()
+	ByHost(nil, nil)
 }
 
 func TestByHost(t *testing.T) {

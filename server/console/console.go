@@ -60,8 +60,10 @@ type Options struct {
 	Page func(r *http.Request, page []byte) []byte
 	// Prerendered serves a page the build wrote as HTML: /privacy gets
 	// privacy.html or privacy/index.html, and / gets index.html, when the
-	// file exists and is not one of Pages. It is sent with PageCacheControl;
-	// the Page hook is not applied.
+	// file exists and is not listed in Pages. It is sent with
+	// PageCacheControl; the Page hook is not applied. Set Pages to the app's
+	// fallback file (200.html) on every handler of a build that has one, so
+	// that file is never served as a file or as a prerendered page.
 	Prerendered bool
 	// NotFound, when set, answers a path that is neither a file nor a
 	// prerendered page, in place of the fallback page: for a host with no
@@ -111,6 +113,16 @@ func Handler(fsys fs.FS, opt Options) http.Handler {
 	if immutable == "" {
 		immutable = cacheImmutable
 	}
+	// listed is true for a file the product named in Pages. The default
+	// index.html is not listed: with Prerendered it is the page for /.
+	listed := func(name string) bool {
+		for _, p := range opt.Pages {
+			if name == p {
+				return true
+			}
+		}
+		return false
+	}
 	isPage := func(name string) bool {
 		for _, p := range pages {
 			if name == p {
@@ -150,7 +162,7 @@ func Handler(fsys fs.FS, opt Options) http.Handler {
 		}
 		if opt.Prerendered && !dotted {
 			for _, p := range prerendered(name) {
-				if isPage(p) {
+				if listed(p) {
 					continue
 				}
 				if body, ok := readFile(fsys, p); ok {
@@ -227,6 +239,8 @@ func serveFile(w http.ResponseWriter, r *http.Request, fsys fs.FS, name, immutab
 
 // Redirect answers every request with 308 to origin plus the request's path
 // and query: the app's old addresses on a host that no longer serves it.
+// The answer is sent no-cache, so a browser asks again and the redirect can
+// be changed or withdrawn.
 // origin is "https://host" or "http://host" with an optional port and
 // nothing else, so the target host never comes from the request.
 func Redirect(origin string) (http.Handler, error) {
@@ -243,14 +257,20 @@ func Redirect(origin string) (http.Handler, error) {
 			target += "?" + r.URL.RawQuery
 		}
 		w.Header().Set("Location", target)
+		w.Header().Set("Cache-Control", "no-cache")
 		w.WriteHeader(http.StatusPermanentRedirect)
 	}), nil
 }
 
 // ByHost sends a request to the handler listed for its Host and any other
 // host to other. Keys are host names without a port; the request's host is
-// compared in lower case with its port and a trailing dot dropped.
+// compared in lower case with its port and a trailing dot dropped. Matching
+// is exact: list every name a handler serves (www too). ByHost panics if
+// other is nil.
 func ByHost(hosts map[string]http.Handler, other http.Handler) http.Handler {
+	if other == nil {
+		panic("console: ByHost needs a handler for other hosts")
+	}
 	byName := make(map[string]http.Handler, len(hosts))
 	for name, h := range hosts {
 		byName[strings.ToLower(name)] = h
