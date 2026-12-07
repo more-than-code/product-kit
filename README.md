@@ -324,6 +324,9 @@ the same exports as the shadcn-svelte copy it replaces, so adopting one is an im
 so a product that adopts them drops its local copies of those too. `/radio-group` styles the
 checked item with Tailwind's `data-checked:` variant, like `/checkbox`: the product's CSS supplies
 it (shadcn-svelte's `tailwind.css`, or `@custom-variant data-checked (&[data-state=checked]);`).
+More generally, the primitives use shadcn-svelte's `data-*` shorthand variants (`data-open:`,
+`data-closed:`, `data-checked:` and the like) for bits-ui's `data-state`; the product's CSS defines
+them, as `shadcn-svelte/tailwind.css` does.
 
 `/sidebar` (`web/v0.8.0`, from Briefed) is shadcn-svelte's sidebar for a personal app's frame
 (Briefed, Tutored); a console uses `/app-shell` instead, and the two never share a page. Below
