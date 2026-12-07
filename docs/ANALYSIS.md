@@ -835,6 +835,21 @@ Phase 4 item 5 (DD j0db, which absorbs j8sd), built from the approved design (pr
 - `state`: DD's `LoadingState` and `ErrorState` (with Briefed's retry as `onretry`), Briefed's
   `EmptyState` on the shadcn `empty` primitive (bfd-webapp c632eff), which the kit gains.
 
+Second batch:
+
+- `row-menu`: Deploybot's `RowMenu.svelte` behaviour (5918aed: dropdown from 640 px, bottom
+  sheet on phones, the action after close, `phoneOnly`, the sheet dropping the row's name) with
+  DD's plain item shape (`RowMenu.svelte`, ff97af7) and `href` items. Deploybot's `row-menu.ts`
+  (which items a catalog row gets) stays in Deploybot. DD's row menus become bottom sheets on
+  phones.
+- `row-action`: Deploybot's `RowAction.svelte` (`blockedReason`, dialog `trigger`, form submit)
+  plus DD's `href` (DD `RowAction.svelte`). **Near-identical**.
+- `page-header`: Deploybot's `PageHeader.svelte` layout with DD's help, count (`meta`) and filter
+  row slots. DD's `primaryAction` becomes a `Button` in `actions`; DD's titles go from bold to
+  semibold. Tutored's `PageHeader` is a phone back bar and is not this.
+- `sheet-resize`: DD's `jobs/SheetResize.svelte` mechanism (two-way width, pointer and keys) in
+  place of Deploybot's `DrawerResize.svelte`; where the width is saved stays in each product.
+
 ## Open questions for Joe
 
 1. ~~**UI distribution.**~~ Decided (Joe, 2026-12-06, in the project's standing rules): products
