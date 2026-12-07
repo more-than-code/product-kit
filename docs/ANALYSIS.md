@@ -926,6 +926,21 @@ Second batch:
 - `sheet-resize`: DD's `jobs/SheetResize.svelte` mechanism (two-way width, pointer and keys) in
   place of Deploybot's `DrawerResize.svelte`; where the width is saved stays in each product.
 
+### `web/`: `sheet-resize` steps and reset (`web/v0.16.0`)
+
+Product Kit item `8uc2` (Joe, 2026-12-07, "Approve all as recommended"). Deploybot's
+`DrawerResize.svelte` and `drawer-width.ts` (76614cb) differ from the kit's `SheetResize` (DD's,
+whose `JobDrawer` already uses it) in three ways; SKF, Briefed and Tutored have no resizable drawer.
+
+- Key steps: Deploybot 16 and 64 px, the kit 20 and 80. Now the props `step` and `largeStep`, the
+  kit's numbers as defaults.
+- Double-click: Deploybot restores the drawer type's default width and clears the saved one. Now
+  `onreset`, which the product implements; no callback, no double-click behaviour.
+- Home and End: Deploybot has Home widest, End narrowest. Decided for the family: the kit's Home
+  narrowest, End widest (the ARIA window-splitter rule, and what `aria-valuenow` reports), with no
+  option to flip it. Deploybot takes the kit's keys and updates its resizable-drawer spec when it
+  swaps `DrawerResize` for the kit's.
+
 ## Open questions for Joe
 
 1. ~~**UI distribution.**~~ Decided (Joe, 2026-12-06, in the project's standing rules): products

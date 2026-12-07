@@ -195,6 +195,35 @@ describe("SheetResize", () => {
 		expect(oncommit).toHaveBeenCalledTimes(4);
 	});
 
+	it("takes the product's key steps, and End gives the widest width", () => {
+		const oncommit = vi.fn();
+		app = mount(ResizeFixture, { target: document.body, props: { oncommit, max: 900, step: 16, largeStep: 64 } });
+		const handle = document.querySelector('[role="separator"]')!;
+		key(handle, "ArrowLeft");
+		key(handle, "ArrowLeft", true);
+		key(handle, "ArrowRight");
+		key(handle, "End");
+		flushSync();
+		expect(oncommit.mock.calls.map((c) => c[0])).toEqual([616, 680, 664, 900]);
+		expect(document.querySelector("output")?.textContent).toBe("900");
+	});
+
+	it("calls onreset on a double-click, and does nothing without it", () => {
+		const onreset = vi.fn();
+		app = mount(ResizeFixture, { target: document.body, props: { onreset } });
+		const handle = document.querySelector('[role="separator"]')!;
+		handle.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+		expect(onreset).toHaveBeenCalledTimes(1);
+		unmount(app);
+		document.body.innerHTML = "";
+		const oncommit = vi.fn();
+		app = mount(ResizeFixture, { target: document.body, props: { oncommit } });
+		document.querySelector('[role="separator"]')!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+		flushSync();
+		expect(document.querySelector("output")?.textContent).toBe("600");
+		expect(oncommit).not.toHaveBeenCalled();
+	});
+
 	it("follows a pointer drag and commits once at the end", () => {
 		const oncommit = vi.fn();
 		Object.defineProperty(window, "innerWidth", { configurable: true, value: 1400 });

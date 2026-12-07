@@ -2,9 +2,12 @@
 	import { cn } from "../../utils.js";
 
 	/**
-	 * The drag handle on a right-hand drawer's left edge (DD's): pointer drag or ←/→ (Shift for
-	 * bigger steps) changes `width`, kept between `min` and `max` (default: the window less 48 px);
+	 * The drag handle on a right-hand drawer's left edge (DD's): pointer drag or ←/→ (`step` px, or
+	 * `largeStep` with Shift) changes `width`, kept between `min` and `max` (default: the window
+	 * less 48 px); Home gives the narrowest width and End the widest (the window-splitter rule).
 	 * `oncommit` runs when a change ends, for the product to save the width where it chooses.
+	 * `onreset` runs on a double-click of the handle, for the product to set its default width and
+	 * forget the saved one; without it a double-click does nothing.
 	 * Render it through the kit sheet's `after` snippet and set the drawer's width from `width`.
 	 * Hidden below 768 px, where the drawer keeps its own width.
 	 */
@@ -13,7 +16,10 @@
 		min = 320,
 		max,
 		label = "Resize drawer",
+		step = 20,
+		largeStep = 80,
 		oncommit,
+		onreset,
 		class: className,
 	}: {
 		width: number;
@@ -21,7 +27,13 @@
 		/** Default: the window's width less 48 px, never below `min`. */
 		max?: number;
 		label?: string;
+		/** Pixels an arrow key moves the edge. Default 20. */
+		step?: number;
+		/** Pixels Shift with an arrow key moves the edge. Default 80. */
+		largeStep?: number;
 		oncommit?: (width: number) => void;
+		/** Called on a double-click of the handle. */
+		onreset?: () => void;
 		class?: string;
 	} = $props();
 
@@ -56,9 +68,9 @@
 	}
 
 	function onkeydown(e: KeyboardEvent) {
-		const step = e.shiftKey ? 80 : 20;
-		if (e.key === "ArrowLeft") width = clamp(width + step);
-		else if (e.key === "ArrowRight") width = clamp(width - step);
+		const by = e.shiftKey ? largeStep : step;
+		if (e.key === "ArrowLeft") width = clamp(width + by);
+		else if (e.key === "ArrowRight") width = clamp(width - by);
 		else if (e.key === "Home") width = clamp(min);
 		else if (e.key === "End") width = clamp(upper());
 		else return;
@@ -87,4 +99,5 @@
 	{onpointerup}
 	onpointercancel={onpointerup}
 	{onkeydown}
+	ondblclick={onreset ? () => onreset() : undefined}
 ></div>
