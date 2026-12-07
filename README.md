@@ -53,9 +53,9 @@ its own.
 | `server/mail` | One account mail through a provider: `Message`, the one-method `Sender`, `NewResend(Config)` (Resend over net/http, 10 s timeout, `ErrNotConfigured` when the key or sender is missing, `*StatusError` with the status only, no retry, never logs); `mailtest.Recorder` for tests. The mail text stays in the product | `server/v0.8.0` |
 | `server/release` | Release notes from one Markdown changelog format (`## vX.Y.Z — YYYY-MM-DD` or `## name — YYYY-MM-DD`, `## Unreleased` first, `- ` changes): `Release`, `Parse`, `ParseSet` (one file per language, same releases), `Latest`, `Released`, `Highlights` (the MCP instructions line), `IsUnseen`, `Anchor` | `server/v0.10.0` |
 | `server/clientip` | The caller's address behind proxies: `Resolver{Trusted, Header}.Addr(r)` (the peer, or the nearest `X-Forwarded-For` hop that is not a trusted proxy; `Header` for a platform that sets the address itself, such as Vercel), `Key(addr)` (the address, or the /64 for IPv6) and `ParsePrefixes` | `server/v0.9.0` |
-| `server/ratelimit` | Fixed clock-aligned windows behind a product `Store`: `Rule`, `Limiter.Allow(ctx, rule, key)` with the wait for `Retry-After`, `MemStore` for a one-process server, `Hash(salt, value)` for keys that reach a table, and the `PerIP` middleware (the product writes its own 429) | `server/v0.9.0` |
+| `server/ratelimit` | Fixed clock-aligned windows behind a product `Store`: `Rule`, `Limiter.Allow(ctx, rule, key)` with the wait for `Retry-After`, `MemStore` for a one-process server (bounded; when full it forgets a low bucket and never refuses a new caller, from `server/v0.10.1`), `Hash(salt, value)` for keys that reach a table, and the `PerIP` middleware (the product writes its own 429) | `server/v0.9.0` |
 | `server/writecheck` | Whether a browser's write came from the product's own page: `Policy{Header, Origins, SameHost, Host, SameOriginOnly, NoOrigin}.Allowed(r)` (the console's own header, exactly one known `Origin`, `Sec-Fetch-Site: same-origin` when sent); `session.CrossSiteWrite` runs on it | `server/v0.9.0` |
-| `server/httpx` | `Headers{Referrer, NoStore, Private}.Wrap(h)` (nosniff, frame DENY, referrer policy, `no-store` on the API paths) and `Recorder`, a response writer that records status and bytes and keeps streaming working | `server/v0.9.0` |
+| `server/httpx` | `Headers{Referrer, NoStore, Private}.Wrap(h)` (nosniff, frame DENY, referrer policy, `no-store` on the API paths) and `Recorder`, a response writer that records status and bytes and keeps streaming working (`server/v0.9.0`); `AccessLog(logger, LogOptions)` (one line per request: method, route pattern, status, ms, request id), the opt-in `RequestID` (a new UUID per request as `X-Request-Id` and in the context, `RequestIDFrom`), and `WriteJSON` and `WriteError(w, status, code, fields)`, the answer shape of [docs/api-answers.md](docs/api-answers.md) | `server/v0.12.0` |
 | `server/safefetch` | Fetch a user-given web address without reaching anything but the public internet: `New(Options)`, `Client.Get` (https only, default port, a deadline, a size cap, a content-type list, redirects checked hop by hop, an `*Error` with a stable code), `Client.HTTP()` (the guarded `*http.Client` for a caller's own protocol) and `Blocked(addr)`; a host is refused when any of its addresses is not public, and the check is at connect time | `server/v0.9.0` |
 | `server/llm/anthropic` (module `server/llm`) | The `agent.Model` for Claude on the Messages API (official Go SDK): adaptive thinking with summarized reasoning, effort, cached system prompt and conversation, eager tool input, web search 20260318 with its code execution step, `tool_choice` none on the final step; the app shapes provider tool output with `ServerToolOutput` | `server/llm/v0.1.0` |
 
@@ -126,6 +126,16 @@ if !role.AtLeast(member.Role, role.Admin) { /* 403; the rule itself stays in the
 mux.Handle("/", console.Handler(build, console.Options{
 	Header: http.Header{"Content-Security-Policy": {csp}, "Referrer-Policy": {"no-referrer"}},
 }))
+```
+
+A product's JSON API answers in the family's shape ([docs/api-answers.md](docs/api-answers.md)),
+with a request id and one access-log line per request:
+
+```go
+import "github.com/more-than-code/product-kit/server/httpx"
+
+h := httpx.RequestID(httpx.AccessLog(logger, httpx.LogOptions{})(mux)) // RequestID is opt-in
+httpx.WriteError(w, http.StatusNotFound, "not_found", nil)            // {"error":"not_found"}
 ```
 
 `console.Handler` serves `_app/immutable/` for a year, revalidates other files and the page,
