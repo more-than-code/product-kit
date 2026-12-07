@@ -81,7 +81,7 @@
 			{@render actions?.()}
 			<SheetPrimitive.Close data-slot="sheet-close">
 				{#snippet child({ props })}
-					<Button variant="ghost" size="icon" class="shrink-0 max-sm:size-11" {...props}>
+					<Button variant="ghost" size="icon" class="shrink-0" {...props}>
 						<XIcon />
 						<span class="sr-only">Close</span>
 					</Button>

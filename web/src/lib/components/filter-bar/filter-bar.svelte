@@ -77,7 +77,7 @@
 				<Button
 					variant="ghost"
 					size="icon-sm"
-					class="absolute top-1/2 right-0.5 -translate-y-1/2 max-sm:size-10"
+					class="absolute top-1/2 right-0.5 -translate-y-1/2 max-sm:size-10 max-sm:min-h-10 max-sm:min-w-10"
 					aria-label="Clear search"
 					onclick={() => {
 						query = "";

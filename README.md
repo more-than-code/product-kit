@@ -324,6 +324,12 @@ the same exports as the shadcn-svelte copy it replaces, so adopting one is an im
 so a product that adopts them drops its local copies of those too. `/radio-group` styles the
 checked item with Tailwind's `data-checked:` variant, like `/checkbox`: the product's CSS supplies
 it (shadcn-svelte's `tailwind.css`, or `@custom-variant data-checked (&[data-state=checked]);`).
+Touch targets (`web/v0.10.0`): below 640 px (`max-sm:`) every kit `Button` is at least 44 px
+tall and wide, and its icon sizes (`icon`, `icon-xs`, `icon-sm`, `icon-lg`) are 44 x 44, so the
+dialog and sheet close buttons, the sidebar trigger and `InputGroup.Button` (whose `InputGroup`
+is then 44 px tall) meet the touch-target size without product CSS. Wider screens keep the
+desktop sizes. The filter bar's clear button stays 40 px, inside its 44 px field.
+
 More generally, the primitives use shadcn-svelte's `data-*` shorthand variants (`data-open:`,
 `data-closed:`, `data-checked:` and the like) for bits-ui's `data-state`; the product's CSS defines
 them, as `shadcn-svelte/tailwind.css` does.

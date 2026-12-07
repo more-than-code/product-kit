@@ -366,7 +366,6 @@
 									type="button"
 									variant="ghost"
 									size="icon-sm"
-									class="max-sm:size-11"
 									aria-expanded={isOpen}
 									aria-controls={detailId}
 									aria-label={expandLabel?.(row) ?? `Details of ${rowLabel?.(row) ?? key}`}
@@ -473,7 +472,6 @@
 				<Button
 					variant="ghost"
 					size="icon-sm"
-					class="max-sm:size-11"
 					aria-label="Previous page"
 					disabled={paged.page <= 1}
 					onclick={() => (page = paged.page - 1)}
@@ -483,7 +481,6 @@
 				<Button
 					variant="ghost"
 					size="icon-sm"
-					class="max-sm:size-11"
 					aria-label="Next page"
 					disabled={paged.page >= paged.pages}
 					onclick={() => (page = paged.page + 1)}

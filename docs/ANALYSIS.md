@@ -444,8 +444,7 @@ SKF has one. They differ in 8 lines, each answered without product text in the k
 The hook moved into the sidebar folder (`is-mobile.svelte.ts`), the only user. Kit copies of
 the pieces it uses differ from Briefed's: `sheet` adds `after`, `tooltip` wraps the arrow (DD's
 fix), `input` types `files` as `FileList | null`, and Briefed's `button` grows icon sizes to
-44 px below 768 px, which the kit's does not (an adoption difference to file as a kit item if
-Briefed wants to keep it).
+44 px below 768 px (the kit's does the same below 640 px from `web/v0.10.0`).
 
 ### `web/`: detail rows in `data-table` (`web/v0.9.0`)
 
@@ -469,6 +468,21 @@ the kit rendered one row per item. The kit takes its shape:
 
 Deploybot's own phone layout of the catalog (columns hidden, name cell carrying kind and command)
 is kept with `stack={false}`; stacked tables get the arrow at the row's top left.
+
+### `web/`: 44 px phone touch targets (`web/v0.10.0`)
+
+Briefed (bfd-webapp be4dee4, `src/lib/components/ui/button/button.svelte`) grows its button to
+44 px below 768 px in the variants: `min-h-11` on the base, `size-11` on every icon size.
+Deploybot (bot-control-plane `console/src/app.css`) and SKF Cloud (skill-forge-platform
+`console/src/app.css`) do the same below 640 px in product CSS (`min-height` and `min-width`
+2.75rem on buttons); Defect Drainer gives coarse pointers an invisible 44 px `::before` instead.
+Joe chose the kit button (DD items dsmp and view, 2026-12-07), at the kit's 640 px boundary:
+
+- `button`: base `max-sm:min-h-11 max-sm:min-w-11`, icon sizes `max-sm:size-11`.
+- `input-group`: `max-sm:min-h-11` on the group, `max-sm:size-11` on the icon button sizes, and
+  no vertical padding on an inline addon that holds a button, so the button fits the group.
+- The `max-sm:size-11` classes that `data-table` and `bottom-sheet` passed to their buttons came
+  out (the button now has them); `filter-bar` keeps its 40 px clear button inside the field.
 
 ## Open questions for Joe
 
