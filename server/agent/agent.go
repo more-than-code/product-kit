@@ -70,8 +70,11 @@ type Usage struct {
 	OutputTokens     int64 `json:"outputTokens"`
 	CacheReadTokens  int64 `json:"cacheReadTokens"`
 	CacheWriteTokens int64 `json:"cacheWriteTokens"`
-	ReasoningTokens  int64 `json:"reasoningTokens"`
-	WebSearches      int64 `json:"webSearches"`
+	// CacheWrite1hTokens is the part of CacheWriteTokens written to the
+	// 1-hour cache, which costs more; the rest went to the 5-minute cache.
+	CacheWrite1hTokens int64 `json:"cacheWrite1hTokens,omitempty"`
+	ReasoningTokens    int64 `json:"reasoningTokens"`
+	WebSearches        int64 `json:"webSearches"`
 }
 
 func (u *Usage) add(o Usage) {
@@ -79,6 +82,7 @@ func (u *Usage) add(o Usage) {
 	u.OutputTokens += o.OutputTokens
 	u.CacheReadTokens += o.CacheReadTokens
 	u.CacheWriteTokens += o.CacheWriteTokens
+	u.CacheWrite1hTokens += o.CacheWrite1hTokens
 	u.ReasoningTokens += o.ReasoningTokens
 	u.WebSearches += o.WebSearches
 }
@@ -93,6 +97,9 @@ type Step struct {
 	// loop calls it again without tool results.
 	Continue bool
 	Usage    Usage
+	// Model is the model that answered, as the provider reported it (a
+	// refusal fallback can answer from another model); empty when unknown.
+	Model string
 }
 
 // Request is what one model call gets.
@@ -154,9 +161,27 @@ type Outcome struct {
 	// deadline or an error) before the provider sent its final count, so
 	// Usage under-counts that call's output.
 	UsagePartial bool
+	// Calls lists each model call of the turn in order, so the turn can be
+	// priced call by call, as providers bill it. Their usage adds up to
+	// Usage.
+	Calls []ModelCall
 	// Err is the model call's error when End is EndError.
 	Err      error
 	Duration time.Duration
+}
+
+// ModelCall is one model call of a turn.
+type ModelCall struct {
+	// Model is Step.Model: the answering model, or empty when the Model
+	// did not say.
+	Model string
+	Usage Usage
+	// CutOff is set when the call ended by Stop, the deadline or an error,
+	// so its output count is missing or short.
+	CutOff bool
+	// Bytes is the bytes of text, reasoning and tool input the call
+	// streamed, from which a cut-off call's output can be estimated.
+	Bytes int64
 }
 
 // Run runs a turn to its end and writes it to w. ctx must not be the
@@ -206,8 +231,10 @@ func Run(ctx context.Context, m Model, tools []Tool, w *uistream.Writer, opt Opt
 		out.Steps = step + 1
 		w.StartStep()
 		final := step == opt.MaxSteps-1
+		before := len(w.Chunks())
 		res, err := m.Stream(ctx, Request{Step: step, Tools: tools, Final: final}, w)
 		out.Usage.add(res.Usage)
+		out.Calls = append(out.Calls, ModelCall{Model: res.Model, Usage: res.Usage, CutOff: err != nil, Bytes: streamed(w.Chunks()[before:])})
 		if err != nil {
 			out.UsagePartial = true
 		}
@@ -253,6 +280,20 @@ func Run(ctx context.Context, m Model, tools []Tool, w *uistream.Writer, opt Opt
 	w.Finish(uistream.FinishOther, nil)
 	w.Done()
 	return end(EndFinish)
+}
+
+// streamed counts the bytes of text, reasoning and tool input in chunks.
+func streamed(chunks []any) int64 {
+	var n int64
+	for _, c := range chunks {
+		switch c := c.(type) {
+		case uistream.Delta:
+			n += int64(len(c.Delta))
+		case uistream.ToolInputDelta:
+			n += int64(len(c.InputTextDelta))
+		}
+	}
+	return n
 }
 
 // ToolPanicText is the result of a tool whose Run panicked. The panic value

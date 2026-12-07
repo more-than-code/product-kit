@@ -355,3 +355,52 @@ func TestToolPanicIsAFailedCall(t *testing.T) {
 		t.Fatalf("stream end:\n%s", got)
 	}
 }
+
+func TestCallsListEachModelCall(t *testing.T) {
+	m := &script{steps: []func(context.Context, Request, *uistream.Writer) (Step, error){
+		func(ctx context.Context, req Request, w *uistream.Writer) (Step, error) {
+			w.ReasoningStart("r")
+			w.ReasoningDelta("r", "think")
+			w.ReasoningEnd("r")
+			w.Chunk(uistream.ToolInputDelta{Type: "tool-input-delta", ToolCallID: "c1", InputTextDelta: `{"a":1,"b":2}`})
+			st, err := calls(Call{ID: "c1", Name: "add", Input: json.RawMessage(`{"a":1,"b":2}`)})(ctx, req, w)
+			st.Model = "claude-sonnet-5-5"
+			st.Usage.CacheWriteTokens, st.Usage.CacheWrite1hTokens = 7, 2
+			return st, err
+		},
+		text("s1-0", "It is 3."),
+	}}
+	out, _, _ := run(t, context.Background(), m, []Tool{add}, Options{})
+	want := []ModelCall{
+		{Model: "claude-sonnet-5-5", Usage: Usage{InputTokens: 10, OutputTokens: 3, CacheWriteTokens: 7, CacheWrite1hTokens: 2}, Bytes: 5 + 13},
+		{Usage: Usage{InputTokens: 10, OutputTokens: 5}, Bytes: 8},
+	}
+	if fmt.Sprint(out.Calls) != fmt.Sprint(want) {
+		t.Fatalf("calls = %+v, want %+v", out.Calls, want)
+	}
+	if out.Usage.CacheWrite1hTokens != 2 || out.Usage.CacheWriteTokens != 7 {
+		t.Errorf("usage = %+v", out.Usage)
+	}
+}
+
+func TestCutOffCallIsMarked(t *testing.T) {
+	boom := errors.New("cut")
+	m := &script{steps: []func(context.Context, Request, *uistream.Writer) (Step, error){
+		calls(Call{ID: "c1", Name: "add", Input: json.RawMessage(`{"a":1,"b":2}`)}),
+		func(_ context.Context, _ Request, w *uistream.Writer) (Step, error) {
+			w.TextStart("t1")
+			w.TextDelta("t1", "Partial ")
+			return Step{Usage: Usage{InputTokens: 40}}, boom
+		},
+	}}
+	out, _, _ := run(t, context.Background(), m, []Tool{add}, Options{})
+	if out.End != EndError || len(out.Calls) != 2 {
+		t.Fatalf("outcome = %+v", out)
+	}
+	if c := out.Calls[0]; c.CutOff {
+		t.Errorf("finished call marked cut off: %+v", c)
+	}
+	if c := out.Calls[1]; !c.CutOff || c.Bytes != 8 || c.Usage.InputTokens != 40 {
+		t.Errorf("cut-off call = %+v", c)
+	}
+}

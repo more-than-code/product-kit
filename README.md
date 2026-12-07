@@ -44,7 +44,7 @@ its own.
 | `server/mcpkit` | The `/mcp` endpoint: `NewHandler(Options, Bind)` (go-sdk Streamable HTTP, stateless, JSON responses, a fresh server per request, one schema cache) and its call log, one `Call` record per request | `server/v0.4.0` |
 | `server/oauth/authserver` | The MCP host's OAuth 2.1 server behind a product `Store[R]`: metadata, client registration, authorize, token (PKCE S256, rotation, reuse revokes), `Bearer`, `AccessHash`, `SetChallenge`; `authservertest` has an in-memory store and `Run`, the Store contract suite | `server/v0.5.0` |
 | `server/uistream` | Writer for the AI SDK UI message stream v1: headers, typed chunks, `[DONE]`, and every chunk written (`Chunks`), so a turn whose client left can still be stored | `server/v0.6.0` |
-| `server/agent` | One chat turn: the `Model` interface, `Tool`, `Run` with a step cap, a 780 s deadline, an `abort` part on Stop or deadline, a last step that may not call tools, tools in order, and an `Outcome` with token usage | `server/v0.6.0` |
+| `server/agent` | One chat turn: the `Model` interface, `Tool`, `Run` with a step cap, a 780 s deadline, an `abort` part on Stop or deadline, a last step that may not call tools, tools in order, and an `Outcome` with token usage; since `server/v0.13.0` `Outcome.Calls` lists each model call (answering model, usage with 1-hour cache writes apart, cut off or not, bytes streamed) | `server/v0.6.0` |
 | `server/turns` | Stop for a chat turn on any instance: `IsTurnID`, `Registry` (`Start`, `Stop`) over the product's two-method stop-flag `Store`, polled once a second; `MemoryStore` for tests | `server/v0.6.0` |
 | `server/password` | Personal-account passwords in the apps' stored scrypt format (`saltHex:hashHex`, N=16384, r=8, p=1, 64-byte key): `Hash`, `Verify` (one scrypt whatever is stored, constant-time compare), `DummyHash`, `MinLength`, `MaxLength`, `Len` | `server/v0.7.0` |
 | `server/session` | Personal-account sessions behind a product `Store`: one opaque prefixed token for the web cookie and the mobile bearer, only its SHA-256 stored; `Manager` with `Issue`, `Start`, `End`, `Resolve`, `List` (the devices list), `Revoke`, `RevokeOthers`, `CrossSiteWrite`; `sessiontest` has an in-memory store and `Run`, the Store contract suite | `server/v0.7.0` |
@@ -58,6 +58,7 @@ its own.
 | `server/httpx` | `Headers{Referrer, NoStore, Private}.Wrap(h)` (nosniff, frame DENY, referrer policy, `no-store` on the API paths) and `Recorder`, a response writer that records status and bytes and keeps streaming working | `server/v0.9.0` |
 | `server/safefetch` | Fetch a user-given web address without reaching anything but the public internet: `New(Options)`, `Client.Get` (https only, default port, a deadline, a size cap, a content-type list, redirects checked hop by hop, an `*Error` with a stable code), `Client.HTTP()` (the guarded `*http.Client` for a caller's own protocol) and `Blocked(addr)`; a host is refused when any of its addresses is not public, and the check is at connect time | `server/v0.9.0` |
 | `server/usage/price` | What an AI call cost, from dated price rows: `Row` (tokens, characters or minutes; an optional long-prompt tier), `Counts`, `New(lists...)` (a model in a later list replaces the earlier list's rows), `Lookup`, `Cost` (reports: an unknown model is unpriced), `Meter` (allowances: an unknown model is charged at the row that makes the call dearest, from its line such as `claude-haiku`, else its family, else the table), `Normalize` (drops a dated suffix and a `[1m]` marker), and `Claude()`, Anthropic's list prices. Whole micro-USD, rounded up | `server/v0.13.0` |
+| `server/usage` | Metered AI usage over the product's own table: `Row`, the three-method `Store`, `Meter` with `Record` (prices from `usage/price`, never fails the request), `TurnRows` and `RecordTurn` (a chat turn call by call; a cut-off call's output estimated at one token per 3 bytes streamed, marked `Estimated`), `Check` (`Allowed`, `AllowanceUsed`, `Busy` for the plan group's UTC-day budget; no reservation) and `Summary`; windows `Cycle` (30 days from the anchor), `Window` (with a reset) and `Day`; `usagetest` has an in-memory store and `Run`, the Store contract suite | `server/v0.13.0` |
 | `server/llm/anthropic` (module `server/llm`) | The `agent.Model` for Claude on the Messages API (official Go SDK): adaptive thinking with summarized reasoning, effort, cached system prompt and conversation, eager tool input, web search 20260318 with its code execution step, `tool_choice` none on the final step; the app shapes provider tool output with `ServerToolOutput` | `server/llm/v0.1.0` |
 
 ## Versions and tags
@@ -430,6 +431,33 @@ micro, used, exact := prices.Meter(model, c, at)
 if !exact {
 	slog.Warn("usage: no price for model", "model", model, "charged_as", used.Model)
 }
+```
+
+`usage` meters what each account's AI calls cost and checks the allowance before the next call
+(Tutored and Briefed). The product implements `Store` on its own usage table (the kit ships no
+schema; a table whose input column includes cache reads and writes stores their sum there), keeps
+its plans, limits and HTTP answers, and shows amounts as it likes (credits, percent).
+
+```go
+import "github.com/more-than-code/product-kit/server/usage"
+
+meter := &usage.Meter{Store: usageStore, Prices: prices}
+acct := usage.Account{ID: userID, Plan: plan, Anchor: billingAnchor, CountedFrom: countedFrom}
+
+// Before an AI call.
+d, err := meter.Check(ctx, acct, usage.Limits{Allowance: planMicroUSD, Breaker: plan == "free", DayBudget: freeDayMicroUSD})
+switch {
+case err != nil: // 500
+case d.Verdict == usage.AllowanceUsed: // the product's 402 body, with d.ResetsAt
+case d.Verdict == usage.Busy: // 429 with Retry-After: d.RetryAfter
+}
+
+// After a chat turn: one row per model call, Stop and the deadline included.
+out := agent.Run(turnCtx, model, tools, w, agent.Options{})
+meter.RecordTurn(turnCtx, usage.Row{Account: userID, Plan: plan, Model: modelID, Action: "chat_turn", RunKey: requestID}, out)
+
+// Speech and transcription.
+meter.Record(ctx, usage.Row{Account: userID, Plan: plan, Surface: usage.SurfaceTTS, Model: "gpt-4o-mini-tts", Counts: price.Counts{Chars: n}})
 ```
 
 `uistream`, `agent` and `turns` run an app's chat turn; the app keeps its request body, prompts,
