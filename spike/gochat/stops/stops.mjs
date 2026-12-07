@@ -1,5 +1,5 @@
 // The stop measurement: how many stops reach the instance holding the turn.
-// node stops.mjs <base> <mode: burst|spaced> [n=50]
+// node stops.mjs <base> <mode: spaced|ramp|burst> [n=50]
 // Env COOKIE: the deployment's _vercel_jwt cookie line.
 const [base, mode = 'spaced', n = '50'] = process.argv.slice(2);
 const headers = { 'content-type': 'application/json', cookie: process.env.COOKIE ?? '' };
@@ -47,6 +47,15 @@ if (mode === 'burst') {
 	turns.push(...(await Promise.all(Array.from({ length: +n }, turn))));
 	await new Promise((r) => setTimeout(r, 2000));
 	await Promise.all(turns.map(stop));
+} else if (mode === 'ramp') {
+	// One new turn a second, each stopped 3 s after its first chunk: up to ~50 turns running at once.
+	await Promise.all(Array.from({ length: +n }, async (_, i) => {
+		await new Promise((r) => setTimeout(r, i * 1000));
+		const t = await turn();
+		await new Promise((r) => setTimeout(r, 3000));
+		await stop(t);
+		turns.push(t);
+	}));
 } else {
 	for (let i = 0; i < +n; i++) {
 		const t = await turn();
