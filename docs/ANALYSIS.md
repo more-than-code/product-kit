@@ -744,6 +744,25 @@ Items marked Open wait for Tutored's Go port to reach them.
 Left where it is: console sessions (stored forms differ; revisit after item 6), config and secret
 loading, migrations, audit logs, the MCP organization tools, and the sign-in pages.
 
+### `server/`: account mail sender, `mail` (`server/v0.8.0`)
+
+Phase 4 item 10 (DD dw7w). Briefed and Tutored send their account mail (verify, reset, change
+address) through Resend with a plain HTTP call and no SDK: `bfd-backend` aacb565
+`src/lib/email-verification.ts` and `ttd-backend` 8c26087 `src/lib/account-email.ts`. The two
+senders are **near-identical**: the same endpoint, `{from, to: [to], reply_to?, subject, text,
+html}` body, Bearer key, on only when `RESEND_API_KEY` and `EMAIL_FROM` are set, `EMAIL_REPLY_TO`
+optional, one log line with the status on failure and no retry. The mail text differs (Tutored's is
+translated, `src/lib/account-email-copy.ts`) and stays in each app. The consoles send no mail.
+
+- In the kit: `Message`, the one-method `Sender` interface, `NewResend(Config)` with
+  `ErrNotConfigured` for a missing key or sender (the app refuses before it calls `account`), a
+  10 s timeout, `*StatusError` that carries the status only, and `mailtest.Recorder`.
+- Changes from the apps: the kit never logs, and no error carries the address, the link or the
+  key (the apps logged the kind and status; the app still can). A message with no address, two
+  addresses, a line break in the address or subject, or no text is refused before any call.
+- Left in the apps: the text and HTML, the "send after the answer" step (`account.Later`; on
+  Vercel `waitUntil`), and Tutored's local-development mail log.
+
 ## Open questions for Joe
 
 1. ~~**UI distribution.**~~ Decided (Joe, 2026-12-06, in the project's standing rules): products
