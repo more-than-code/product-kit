@@ -395,6 +395,22 @@ Deploybot `dev` 4494216, DD `dev` 5799574 and SKF `dev` 0a09a88:
   Deploybot's tables that hide columns themselves. `empty` may be a snippet (Deploybot's
   `emptyExtra`).
 
+### `web/`: the app frame (Phase 3, `web/v0.6.0`)
+
+From the same design (choices B1 and C1), at the same product heads:
+
+- `AppShell` takes Deploybot's header (`console/src/routes/+layout.svelte`: skip link, brand, org
+  and project menus, bell, account; one sticky row below 640 px) as an arrangement with snippets.
+  `HeaderNav`, `NotificationsBell` and every product's start-up logic stay in the products.
+- `AppNav` is SKF's page navigation (`console/src/routes/+layout.svelte`, `lib/nav.ts`
+  `BAR_MAX`, the `.tab` and `.pill` rules in `app.css` as classes): tabs under the header, a
+  bottom tab bar with "More" on phones. DD's header page buttons and phone side sheet
+  (`MobileMenu.svelte`) are replaced by it on adoption.
+- `AccountMenu` is Deploybot's avatar dropdown and `AccountSheet.svelte` (`lib/avatar.ts`
+  `avatarSrc`, `avatarInitial`), with Sign out as a callback instead of Deploybot's form post and
+  the desktop-notifications row as the product's `extra` snippet. SKF's "signed in as" line and
+  account sheet are replaced by it.
+
 ## Open questions for Joe
 
 1. ~~**UI distribution.**~~ Decided (Joe, 2026-12-06, in the project's standing rules): products

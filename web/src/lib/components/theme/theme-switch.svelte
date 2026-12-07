@@ -61,7 +61,8 @@
 						</ToggleGroup.Item>
 					{/snippet}
 				</Tooltip.Trigger>
-				<Tooltip.Content>{name(choice)}</Tooltip.Content>
+				<!-- From lg the name shows beside the icon, so the tooltip would repeat it. -->
+				<Tooltip.Content class="lg:hidden">{name(choice)}</Tooltip.Content>
 			</Tooltip.Root>
 		{/each}
 	</ToggleGroup.Root>

@@ -190,6 +190,9 @@ describe("DataTable paging", () => {
 		flushSync();
 		const label = bodyRows()[0].querySelector("td label")!;
 		expect(label.className).toContain("max-sm:size-11");
+		const page = [...document.querySelectorAll("label")].find((l) => l.textContent?.includes("Select page"))!;
+		expect(page.className).toContain("min-h-11");
+		expect(page.querySelector("button[role=checkbox]")).not.toBeNull();
 	});
 
 	it("keeps a page from the URL while the rows are still loading", () => {
