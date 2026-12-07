@@ -532,6 +532,11 @@ and a block cut off by `max_tokens` gets no `content_block_stop`, so the adapter
 block still open at the end of a message. Refusal, context-window and paused streams cannot be
 asked for on purpose and stay hand-written.
 
+Since `server/llm/v0.2.0` (usage meter, item qqcy) each step reports the model that answered
+(`Step.Model`; a refusal fallback can answer from another) and the 1-hour cache writes apart
+(`Usage.CacheWrite1hTokens`, from `message_start`'s breakdown, capped at the final count), so
+`server/usage` prices a turn call by call as Anthropic bills it. Additive.
+
 ### `server/`: personal sign-in, `password` and `session` (`server/v0.7.0`)
 
 "Personal sign-in" is accounts for individual people (Tutored learners, Briefed job seekers), as
