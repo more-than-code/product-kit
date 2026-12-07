@@ -316,14 +316,31 @@ renders nothing (Deploybot). `main` gets bottom padding for the bar on phones.
 
 Each primitive has its own entry point (`/alert`, `/alert-dialog`, `/badge`, `/button`, `/card`,
 `/checkbox`, `/collapsible`, `/dialog`, `/dropdown-menu`, `/input`, `/input-group`, `/label`,
-`/popover`, `/radio-group`, `/select`, `/separator`, `/sheet`, `/skeleton`, `/sonner`, `/switch`,
-`/table`, `/tabs`, `/textarea`, `/toggle`, `/toggle-group`, `/tooltip`) with
+`/popover`, `/radio-group`, `/select`, `/separator`, `/sheet`, `/sidebar`, `/skeleton`, `/sonner`,
+`/switch`, `/table`, `/tabs`, `/textarea`, `/toggle`, `/toggle-group`, `/tooltip`) with
 the same exports as the shadcn-svelte copy it replaces, so adopting one is an import change.
 `/dialog`, `/textarea`, `/input-group`, `/collapsible` and `/radio-group` arrived in `web/v0.7.0`
 (from Briefed); `/dialog` and `/input-group` use the kit's own `button`, `input` and `textarea`,
 so a product that adopts them drops its local copies of those too. `/radio-group` styles the
 checked item with Tailwind's `data-checked:` variant, like `/checkbox`: the product's CSS supplies
 it (shadcn-svelte's `tailwind.css`, or `@custom-variant data-checked (&[data-state=checked]);`).
+More generally, the primitives use shadcn-svelte's `data-*` shorthand variants (`data-open:`,
+`data-closed:`, `data-checked:` and the like) for bits-ui's `data-state`; the product's CSS defines
+them, as `shadcn-svelte/tailwind.css` does.
+
+`/sidebar` (`web/v0.8.0`, from Briefed) is shadcn-svelte's sidebar for a personal app's frame
+(Briefed, Tutored); a console uses `/app-shell` instead, and the two never share a page. Below
+768 px it opens as a sheet; that breakpoint is the two apps' own and differs on purpose from the
+kit's 640 px phone helpers. From 768 px it stays expanded (as in Briefed): `setOpen` does nothing
+there, so `collapsible`, `Sidebar.Trigger` and `Sidebar.Rail` only act on phones; show the
+trigger below `md` only (`class="md:hidden"`). Two props beyond shadcn-svelte's, on
+`Sidebar.Root`: `menuLabel` (required; the phone sheet's accessible title, in the product's
+words) and `showCloseButton` (passed to the sheet). The sheet keeps shadcn's `[&>button]:hidden`,
+so its own close button never shows: with `true` it is in the DOM but `display: none` (Briefed
+today), with `false` it is left out (Tutored, which renders its own translated close). The width is
+16rem; a product sets its own with `style="--sidebar-width: 16.5rem"` on `Sidebar.Provider`. It
+uses the kit's `sheet`, `tooltip`, `skeleton`, `separator`, `input` and `button`, so a product
+adopts those with it.
 `/sonner` needs `svelte-sonner` (an optional peer dependency; only products that show toasts
 install it). Its `Toaster` follows the `dark` class on `<html>`; pass `theme` to override. Primitives only one product uses stay in that
 product, added with `shadcn-svelte add` as before.

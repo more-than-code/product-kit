@@ -430,6 +430,23 @@ The kit copies are Briefed's with imports pointing at the kit's own `button`, `i
 `textarea` and `cn()`. Overlay colour `bg-black/10` is the same as the kit's `sheet` and
 `alert-dialog`. `command`, `avatar`, `progress` and `empty` stay in the products.
 
+### `web/`: sidebar (`web/v0.8.0`)
+
+Briefed (`bfd-webapp` be4dee4) and Tutored (`ttd-webapp` 9a3207e) hold the same 26-file
+shadcn-svelte sidebar and the same 9-line `is-mobile` hook (768 px); none of DD, Deploybot or
+SKF has one. They differ in 8 lines, each answered without product text in the kit:
+
+- Phone sheet title ("Briefed menu" vs Tutored's translated `nav_menu`): a required `menuLabel`.
+- Tutored hides the sheet's close button (`showCloseButton={false}`) and renders its own
+  translated one: `showCloseButton` passed through to the kit's sheet.
+- Width (16rem vs 16.5rem): no change; a product overrides `--sidebar-width` on the provider.
+
+The hook moved into the sidebar folder (`is-mobile.svelte.ts`), the only user. Kit copies of
+the pieces it uses differ from Briefed's: `sheet` adds `after`, `tooltip` wraps the arrow (DD's
+fix), `input` types `files` as `FileList | null`, and Briefed's `button` grows icon sizes to
+44 px below 768 px, which the kit's does not (an adoption difference to file as a kit item if
+Briefed wants to keep it).
+
 ## Open questions for Joe
 
 1. ~~**UI distribution.**~~ Decided (Joe, 2026-12-06, in the project's standing rules): products
