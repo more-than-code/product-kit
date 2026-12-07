@@ -51,6 +51,7 @@ its own.
 | `server/account` | Personal-account sign-in rules as flows over a product `Store`: `Register`, `ConfirmLink`, `ResendVerification`, `SignIn`, `Forgot`, `InspectReset`, `Reset`, `ChangePassword`, `ChangeEmail`, `CancelEmailChange`, `SignInWithIdentity` (the linking rule); typed `Refusal`s and `*RateLimited`; `Limiter` (fixed windows, HMAC keys) over a `LimitStore`; `NormalEmail`; `accounttest` has an in-memory store and `Run`, the Store contract suite | `server/v0.7.0` |
 | `server/signin/google` | The Google sign-in handshake (go-oidc, x/oauth2): `Handshake.Start` (state, nonce and PKCE S256 in a signed, ten-minute state cookie; `prompt=select_account`) and `Callback` (state, code exchange, ID token signature, issuer, audience, expiry and nonce checked), returning an `account.Identity`, `Next` and `Data`; typed `Error`s | `server/v0.7.0` |
 | `server/mail` | One account mail through a provider: `Message`, the one-method `Sender`, `NewResend(Config)` (Resend over net/http, 10 s timeout, `ErrNotConfigured` when the key or sender is missing, `*StatusError` with the status only, no retry, never logs); `mailtest.Recorder` for tests. The mail text stays in the product | `server/v0.8.0` |
+| `server/release` | Release notes from one Markdown changelog format (`## vX.Y.Z — YYYY-MM-DD` or `## name — YYYY-MM-DD`, `## Unreleased` first, `- ` changes): `Release`, `Parse`, `ParseSet` (one file per language, same releases), `Latest`, `Released`, `Highlights` (the MCP instructions line), `IsUnseen`, `Anchor` | `server/v0.10.0` |
 | `server/clientip` | The caller's address behind proxies: `Resolver{Trusted, Header}.Addr(r)` (the peer, or the nearest `X-Forwarded-For` hop that is not a trusted proxy; `Header` for a platform that sets the address itself, such as Vercel), `Key(addr)` (the address, or the /64 for IPv6) and `ParsePrefixes` | `server/v0.9.0` |
 | `server/ratelimit` | Fixed clock-aligned windows behind a product `Store`: `Rule`, `Limiter.Allow(ctx, rule, key)` with the wait for `Retry-After`, `MemStore` for a one-process server, `Hash(salt, value)` for keys that reach a table, and the `PerIP` middleware (the product writes its own 429) | `server/v0.9.0` |
 | `server/llm/anthropic` (module `server/llm`) | The `agent.Model` for Claude on the Messages API (official Go SDK): adaptive thinking with summarized reasoning, effort, cached system prompt and conversation, eager tool input, web search 20260318 with its code execution step, `tool_choice` none on the final step; the app shapes provider tool output with `ServerToolOutput` | `server/llm/v0.1.0` |
@@ -370,6 +371,34 @@ go func() {
 `Send` does not retry, since a second try can deliver a second link. Tests use
 `mailtest.Recorder`, which keeps each message so a test can read the link from it.
 
+`release` reads the product's release notes, kept in one changelog format in every product, for
+its What's new page, its MCP `whats_new` tool and its MCP instructions. The product keeps its own
+notes, its `whats_new` answer shape and where a person's "seen" release is stored.
+
+```go
+//go:embed CHANGELOG.md
+var changelog string
+
+var releases = must(release.Parse(changelog)) // a test fails on a malformed file
+
+latest, _ := release.Latest(releases)
+instructions := fmt.Sprintf("... Server v%s (%s). New in this release: %s. Call whats_new for the full list.",
+	latest.Version, latest.Date, release.Highlights(latest, 3))
+
+// Notes in several languages: CHANGELOG.md, CHANGELOG.ja.md, ... must list the same releases.
+byLang, err := release.ParseSet(map[string]string{"en": en, "ja": ja}, "en")
+
+// The "new release" dot: seen is the version the person last opened ("" for never).
+dot := release.IsUnseen(seen, releases)
+```
+
+The format: an optional `# ` title and prose, then releases newest first. Each starts with
+`## vX.Y.Z — YYYY-MM-DD` (stored as `X.Y.Z`) or `## name — YYYY-MM-DD` for a product that names
+its releases (`release-2026-12-06c`), and `## Unreleased` may come first, with no date. Under each,
+one `- ` line per change; inline `` `code` `` is the only markup and stays in the text. Dates
+never go up, versions go strictly down, and a release has at least one change. `Anchor(version)`
+is the page's id for a release (`v0.2.56`, `release-2026-12-06c`, `unreleased`).
+
 `uistream`, `agent` and `turns` run an app's chat turn; the app keeps its request body, prompts,
 tools, model choice and stored format, and its own routes. The model adapter is a separate
 module, `server/llm`, so that a console that never talks to a model does not carry a model SDK.
@@ -578,6 +607,58 @@ adopts those with it.
 `/sonner` needs `svelte-sonner` (an optional peer dependency; only products that show toasts
 install it). Its `Toaster` follows the `dark` class on `<html>`; pass `theme` to override. Primitives only one product uses stay in that
 product, added with `shadcn-svelte add` as before.
+
+Release notes (`web/v0.12.0`), entry `/release-notes`: the same changelog format and rules as
+`server/release` in TypeScript (`parseChangelog`, `parseChangelogSet`, `latestRelease`,
+`isUnseen`, `releaseTitle`, `releaseAnchor`, `inlineParts`), and `ReleaseList`, the What's new
+list: one section per release with its id (`v0.2.56`, `release-2026-12-06c`, `unreleased`, so a
+bell row can link to it), an `h2`, the date in a `<time>` and the changes with code spans. Its
+words are props (`unreleasedLabel`, `emptyText`, `formatDate`); the page title and header are the
+product's. The parser throws on a file that does not fit, so parse it in a test too.
+
+```svelte
+<script lang="ts">
+	import changelog from '../../../CHANGELOG.md?raw'; // or the notes from the product's API
+	import { ReleaseList, parseChangelog } from '@more-than-code/product-kit-web/release-notes';
+	const releases = parseChangelog(changelog);
+</script>
+
+<ReleaseList {releases} unreleasedLabel="On dev, not released yet" />
+```
+
+Where a person's "seen" release is kept (this browser, the account) stays the product's;
+`isUnseen(seen, releases)` is the rule for the dot.
+
+The guard (`web/v0.11.0`), entry `/guard`, is one test every product runs so the freeze rule
+holds the same way everywhere. `checkKitGuard` reports a local copy of a component the installed
+kit ships (a folder or file `src/lib/components/ui/<name>`) and a colour literal in a `.svelte`
+file outside `src/lib/components/ui/` (hex, `rgb()`, `hsl()`, `oklch()` and the like, a
+`color-mix()` of anything but `var(--token)`s, Tailwind palette classes such as `bg-red-500`).
+Comments, `href`, `id` and `for` values, Svelte blocks and HTML entities are not colours. The list
+of kit components comes from the installed package, so taking a new kit tag needs no test edit.
+Each exception names its reason; one that matches nothing is reported, so it gets removed. It
+reads files, so it runs only in Node: under Vitest, in a file marked `// @vitest-environment node`.
+
+```ts
+// tests/kit-guard.test.ts (node --test or Vitest)
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { checkKitGuard, formatViolations } from '@more-than-code/product-kit-web/guard';
+
+test('no local copies of kit components, no colour literals', () => {
+	const violations = checkKitGuard({
+		root: new URL('..', import.meta.url), // the folder that holds src/
+		allow: {
+			'ui/command': 'not in the kit yet',
+			'src/lib/components/GoogleLogo.svelte': "Google's brand colours",
+		},
+	});
+	assert.deepEqual(violations, [], formatViolations(violations));
+});
+```
+
+A product keeps its own rules beyond these two (raw `<table>` or `<button>` in routes, runes only,
+data through `$lib/api`) in its own test.
 
 The UI package lists Svelte and SvelteKit (and, as components arrive, Tailwind, bits-ui and the
 other UI libraries) as peer dependencies at the versions the products pin, so a product keeps one

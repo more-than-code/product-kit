@@ -793,6 +793,63 @@ translated, `src/lib/account-email-copy.ts`) and stays in each app. The consoles
 - Left in the apps: the text and HTML, the "send after the answer" step (`account.Later`; on
   Vercel `waitUntil`), and Tutored's local-development mail log.
 
+### `web/`: the kit guard (`web/v0.11.0`)
+
+Phase 4 item 2 (DD g008). Deploybot (`console/tests/components-reuse.test.ts`, its colour and
+portal rules) and DD (`console/tests/reuse-guard.test.ts`) each wrote a test that fails on a
+colour literal; neither checks for a local copy of a kit component, so leftover copies went
+unnoticed (phase 4 item 1). SKF, Briefed and Tutored have no such test. The two tests are
+**divergent** in detail: Deploybot flags hex, `rgb(`, `oklch(` and `color-mix(in oklch`; DD adds
+`hsl`, `oklab`, `lab`, `lch` and Tailwind palette classes. The kit takes the union, and lets a
+`color-mix()` of tokens pass (the kit's own button mixes `--secondary` with `--foreground`).
+
+- In the kit: `checkKitGuard({ root, allow })`, `findColourLiterals`, `kitComponents`,
+  `formatViolations`, as an importable function the product's own runner calls (node --test in
+  Deploybot and DD, Vitest in SKF, Briefed and Tutored), not a bin.
+- Left in the products: their other rules (raw tables and buttons in routes, runes only, `fetch`
+  through `$lib/api`, DataTable column widths, row-action labels, `forceMount`).
+- Dry run on the products' `dev` heads (Deploybot 5918aed, DD ff97af7, SKF f9c0c3b, bfd-webapp
+  c632eff, ttd-webapp da9e691) against the kit's components: Deploybot 1 local copy (`dialog`);
+  DD 5 (`collapsible`, `dialog`, `input-group`, `radio-group`, `textarea`); SKF 1 colour literal
+  (`aria-pressed:text-amber-500` in `routes/skills`); Briefed 3 local copies (`button`,
+  `dropdown-menu`, `sonner`) and 12 colour literals (its Mermaid theme and the Google logo);
+  Tutored 362 colour literals in its own components.
+
+
+### Release notes, `server/release` (`server/v0.10.0`) and `web` `/release-notes`
+
+Phase 4 item 4 (DD l64h). All five products keep release notes for the same uses, in five forms,
+so the reading and showing is **divergent** code for one job:
+
+- Deploybot 5918aed: `CHANGELOG.md` embedded and parsed by `changelog.go` (`## vX.Y.Z — date`,
+  `- ` bullets, strict, newest first), the console's own parser `console/src/lib/changelog.ts`
+  (code spans), the What's new page, the bell row, MCP `whats_new` and the instructions line.
+- DD ff97af7: a Go list in `internal/mcp/whatsnew.go` named by release (`release-2026-12-06c`)
+  with an `unreleased` first entry; `GET /api/whats-new`; the page; the bell; MCP `whats_new`.
+- SKF f9c0c3b: one version and a list of strings in `api/internal/httpapi/mcp_tools.go`.
+- Briefed c632eff: `src/lib/release-notes.ts` (semver list), the "new release" dot with the seen
+  version in the browser (`src/lib/whats-new.svelte.ts`), Settings → What's new.
+- Tutored (ttd-backend 8c26087, ttd-webapp da9e691): a list with five languages served by
+  `GET /api/release-notes`, the seen version per account (`GET|PUT /api/me/whats-new`), the dot.
+
+Joe chose one storage form (2026-12-07, "Build all three as planned"): Deploybot's changelog
+format, widened so DD keeps its release names and its Unreleased entry, with one file per language
+for Tutored. Deploybot's own file parses unchanged. Code spans stay in the text on the server
+(agents read it) and are split in the page. Each product keeps its `whats_new` answer shape and
+where "seen" is stored; `IsUnseen` holds the rule (a version not in the notes is unseen, unless
+it is newer than the latest).
+
+### Release notes on the web, `/release-notes` (`web/v0.12.0`)
+
+The web half of phase 4 item 4 (DD l64h); the server half and the evidence are in
+`server/release` (PR 34). The page code is **near-identical** where it exists: Deploybot
+5918aed `console/src/routes/whats-new/+page.svelte` with `console/src/lib/changelog.ts` (code
+spans as parts, no Markdown library), DD ff97af7 `console/src/routes/whats-new/+page.svelte`
+(an "On dev, not released yet" heading, `#version` anchors), Briefed and Tutored
+`src/routes/settings/whats-new`. The kit takes Deploybot's parts approach and DD's Unreleased
+label as a prop, and the anchors both consoles use today. The "seen" dot's storage differs
+(Briefed's browser, Tutored's account) and stays in each app; the rule is `isUnseen`.
+
 ## Open questions for Joe
 
 1. ~~**UI distribution.**~~ Decided (Joe, 2026-12-06, in the project's standing rules): products
