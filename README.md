@@ -461,7 +461,7 @@ The module's `go` directive stays at or below the lowest product's, so adopting 
 a Go upgrade.
 
 UI, installed from the built tarball on the tag's GitHub release (no package registry, no git
-and no build step needed; works with pnpm 10 and 12):
+and no build step needed; works with pnpm 10 and later, with one setting from pnpm 11 below):
 
 ```
 pnpm add https://github.com/more-than-code/product-kit/releases/download/web/v0.2.1/more-than-code-product-kit-web-0.2.1.tgz
@@ -470,6 +470,25 @@ pnpm add https://github.com/more-than-code/product-kit/releases/download/web/v0.
 pnpm records the URL and an integrity hash in the lockfile, so `pnpm install --frozen-lockfile`
 works in CI and in image builds that have only Node and pnpm. To upgrade, change both version
 numbers in the URL.
+
+Two install settings to check:
+
+- **pnpm 11 and later, `minimumReleaseAge`.** pnpm 11 checks every package's release age against
+  the npm registry, where the kit is not published, so a frozen install fails with
+  `ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION` (registry 404). Exclude the kit in the product's
+  `pnpm-workspace.yaml`; pnpm 10 ignores the setting:
+
+  ```yaml
+  minimumReleaseAgeExclude:
+    - '@more-than-code/product-kit-web'
+  ```
+
+- **No git URL in the lockfile.** Install the release tarball as above, never the git form
+  (`github:more-than-code/product-kit#…`). Where SSH to GitHub works, pnpm can lock the git form as
+  `repo: git@github.com:more-than-code/product-kit.git`, and a CI runner without GitHub SSH then
+  fails the frozen install with "Host key verification failed". After adding or upgrading the
+  kit, `grep -n 'product-kit' pnpm-lock.yaml` should show only the
+  `https://github.com/more-than-code/product-kit/releases/download/…` tarball URL.
 
 ```ts
 import { cn } from '@more-than-code/product-kit-web';
@@ -495,7 +514,7 @@ List pages and confirms (`web/v0.4.0`), each its own entry point, styled with to
 |---|---|
 | `/bottom-sheet` | `BottomSheet`: a bottom sheet (85% high at most, safe-area padding, 44 px close button). `trigger` snippet optional; without it bind `open`. |
 | `/confirm` | `Confirm`: asks before a destructive action. `open` (bindable), `title`, `message`, `details`, `confirmLabel`, `onconfirm` (buttons wait while it runs; the caller closes it), `busy`, `confirmDisabled`, `focusCancel`, `holdOutside`, `oncancel`. A centred dialog, pinned to the bottom below 640 px. |
-| `/data-table` | `DataTable`: columns (`key`, `label`, `value`, `sortable`, `compare`, `firstDir`, `numeric`, `srLabel`, `phoneTitle`, `class`, `searchable`, `searchValue`, `interactive`), `rows` (already filtered by the page), `rowKey`, `label`, `cell` snippet, bindable `sort` with `defaultSort`, `empty` (text or snippet)/`emptyFiltered`/`total`. Header buttons with `aria-sort`; below 640 px rows stack and a Sort button opens a bottom sheet (`stack={false}` keeps the table). From `web/v0.5.0`, all optional: paging (`pageSize`, `pageSizes` for "Rows per page", bindable `page` from 1, back to 1 when the sort, the page size or `resetOn` (the page's search and filter values) changes; a refresh of the rows keeps the page, shown clamped into range), selection (`selectable`, bindable `selected` set of row keys; the header checkbox covers the page) and row click (`onrowclick`, `rowLabel`, `activeKey`; Enter and Space too). From `web/v0.9.0`: detail rows under a row (`detail` snippet, bindable `expanded` set of row keys, or `ontoggle` to keep the open rows yourself; `expandable`, `expandLabel`): a leading arrow with `aria-expanded`/`aria-controls` toggles it, and so does a click on the row background when there is no `onrowclick`; the closed detail row stays in the page, `hidden`; the pager counts rows, not details. Column `hideBelowSm` hides a column below 640 px (for `stack={false}`); the detail then spans the columns on view. Also `sortRows`, `nextSort`, `ariaSort`, `stackKinds`, `searchRows` (every word must match), `pageRows`, `rangeLabel`, `toggleKey`, `setPage`, `pageState`, `rowClickToggles`, `detailSpans`. |
+| `/data-table` | `DataTable`: columns (`key`, `label`, `value`, `sortable`, `compare`, `firstDir`, `numeric`, `srLabel`, `phoneTitle`, `class`, `searchable`, `searchValue`, `interactive`), `rows` (already filtered by the page), `rowKey`, `label`, `cell` snippet, bindable `sort` with `defaultSort`, `empty` (text or snippet)/`emptyFiltered`/`total`. Header buttons with `aria-sort`; below 640 px rows stack and a Sort button opens a bottom sheet (`stack={false}` keeps the table). From `web/v0.5.0`, all optional: paging (`pageSize`, `pageSizes` for "Rows per page", bindable `page` from 1, back to 1 when the sort, the page size or `resetOn` (the page's search and filter values) changes; a refresh of the rows keeps the page, shown clamped into range), selection (`selectable`, bindable `selected` set of row keys; the header checkbox covers the page) and row click (`onrowclick`, `rowLabel`, `activeKey`; Enter and Space too). From `web/v0.9.0`: detail rows under a row (`detail` snippet, bindable `expanded` set of row keys, or `ontoggle` to keep the open rows yourself; `expandable`, `expandLabel`): a leading arrow with `aria-expanded`/`aria-controls` toggles it, and so does a click on the row background when there is no `onrowclick`; the closed detail row stays in the page, `hidden`; the pager counts rows, not details. Column `hideBelowSm` hides a column below 640 px (for `stack={false}`); the detail then spans the columns on view. From `web/v0.14.0`: `stack={false}` keeps the phone Sort button, listing the hidden columns too; `rowOpenLabel` names a clickable row apart from `rowLabel` (which still names its checkbox, "Select …", and arrow); stacked rows keep an `interactive` field whose value is blank, give links in the title and fields a 44 px tap height, and let `truncate` text wrap. Also `sortRows`, `nextSort`, `ariaSort`, `stackKinds`, `searchRows` (every word must match), `pageRows`, `rangeLabel`, `toggleKey`, `setPage`, `pageState`, `rowClickToggles`, `detailSpans`. |
 | `/filter-bar` | `FilterBar`: bindable `query`, `searchLabel`, `toggles` and `fields` snippets, `changed`, `count`/`total` (a live "N of M"), `active` + `onclear`. Below 640 px the fields move into a "Filters (n)" bottom sheet. |
 | `/star-toggle` | `StarToggle`: bindable `pressed`, `onchange`, `labelOff`/`labelOn`; filled star when on. The product stores the star. |
 | `/url-filters` | `urlFilters(defaults, { prefix?, debounce? })`: filter values kept in the URL (defaults left out, other params kept, written with `goto` replaceState, keepFocus, noScroll, debounced 250 ms). Also `readParams`, `writeParams`, `parseSort`, `formatSort`. The only entry that imports `$app/*`. |
@@ -630,7 +649,7 @@ Page pieces (`web/v0.13.0`), each its own entry; every word is a prop with an En
 | `/notice` | `Notice` (`tone` info, warning, error or success, `text` or children, `onclose`, `closeLabel`): an icon per tone; errors are `role="alert"`, the rest `role="status"` |
 | `/state` | `LoadingState` (`label`), `ErrorState` (`message`, `title`, `onretry`, `retryLabel`), `EmptyState` (`title`, `description`, `icon`, `action`, a dashed card) |
 | `/row-menu` | `RowMenu` (`id`, `label`, `items`, `subject`, `drop`, `disabled`, `keepSlot`): a row's ⋯ menu, a dropdown from 640 px up and a bottom sheet on phones; an item is `{ key, label, icon, onselect, href, destructive, disabledReason, phoneOnly }` or `"separator"`; the action runs after the menu closes, `href` items are links, and a click never reaches the row |
-| `/row-action` | `RowAction` (`label`, `icon`, `tip`, `destructive`, `onclick`, `href`, `blockedReason`, `trigger`, `type`, `name`, `value`): an icon button with a tooltip; a blocked action stays focusable and says why |
+| `/row-action` | `RowAction` (`label`, `icon`, `tip`, `destructive`, `onclick`, `href`, `blockedReason`, `trigger`, `type`, `name`, `value`): an icon button with a tooltip; a blocked action stays focusable and says why; a click, on a `disabled` action too, never reaches the row |
 | `/page-header` | `PageHeader` (`title`, `headingId`, `subtitle`, `meta`; snippets `before` for breadcrumbs, `help` beside the title, `actions` on the right, `children` for a filter row under it) |
 | `/sheet-resize` | `SheetResize` (`bind:width`, `min`, `max`, `label`, `oncommit(width)`): the drag handle for a side sheet's `after` slot; pointer drag and arrow keys (Shift for bigger steps, Home, End), hidden below 768 px; the product saves the width |
 

@@ -41,7 +41,8 @@
 	 * choice; the pager hides while every row fits on the smallest page), selection by row key
 	 * (`selectable`, bind `selected`; the header checkbox covers the page) and row click
 	 * (`onrowclick`; Enter and Space open the row too, a click in an `interactive` column does not).
-	 * `stack={false}` keeps the table layout below 640 px, for a table that hides columns itself.
+	 * `stack={false}` keeps the table layout below 640 px, for a table that hides columns itself;
+	 * the Sort button still shows there, listing the columns hidden below 640 px too.
 	 *
 	 * Optional, from Deploybot's catalog: a detail row under a row (`detail`). A leading arrow
 	 * button toggles it (`aria-expanded`, `aria-controls`), and so does a click on the row's
@@ -68,6 +69,7 @@
 		selected = $bindable(new Set<string>()),
 		onrowclick,
 		rowLabel,
+		rowOpenLabel,
 		activeKey = null,
 		stack = true,
 		resetOn,
@@ -110,11 +112,13 @@
 		selected?: Set<string>;
 		/** Makes each row open something (a detail sheet, a page). */
 		onrowclick?: (row: Row) => void;
-		/** A clickable row's accessible name; default its key. */
+		/** The row's name, in its checkbox's ("Select …") and arrow's ("Details of …") names too; default its key. */
 		rowLabel?: (row: Row) => string;
+		/** A clickable row's own accessible name (`onrowclick`), such as "Open DEF-1"; default `rowLabel`. */
+		rowOpenLabel?: (row: Row) => string;
 		/** The key of the row whose detail is open; that row is highlighted. */
 		activeKey?: string | null;
-		/** Default true: rows stack below 640 px. */
+		/** Default true: rows stack below 640 px. False keeps the table there, with the Sort button above it. */
 		stack?: boolean;
 		/** What the page's search and filters are made of (`[query, status]`): a new value starts again at page 1. */
 		resetOn?: unknown;
@@ -209,15 +213,23 @@
 		return value == null ? "" : String(value);
 	}
 
-	/** A field with no value: hidden in the stacked layout. Only known when there is no `cell` snippet to decide. */
+	/**
+	 * A field with no value: hidden in the stacked layout. Only known when there is no `cell` snippet to decide.
+	 * An `interactive` field stays: its cell holds a control (a picker for a blank value, say).
+	 */
 	function blank(row: Row, column: Column<Row>): boolean {
-		return column.value !== undefined && text(row, column).trim() === "";
+		return !column.interactive && column.value !== undefined && text(row, column).trim() === "";
 	}
 
-	const CELL = "max-sm:block max-sm:min-w-0 max-sm:max-w-full max-sm:p-0 max-sm:text-left max-sm:whitespace-normal max-sm:[overflow-wrap:anywhere]";
+	// Stacked, the row has room for a cell's whole text: content cut with `truncate` wraps instead.
+	const UNCUT =
+		"max-sm:[&_.truncate]:max-w-none max-sm:[&_.truncate]:overflow-visible max-sm:[&_.truncate]:whitespace-normal max-sm:[&_.truncate]:[text-overflow:clip] max-sm:[&_.truncate]:[overflow-wrap:anywhere]";
+	const CELL = `max-sm:block max-sm:min-w-0 max-sm:max-w-full max-sm:p-0 max-sm:text-left max-sm:whitespace-normal max-sm:[overflow-wrap:anywhere] ${UNCUT}`;
+	/** A link in a stacked title or field: 44 px tall to tap. */
+	const LINK = "max-sm:[&_a]:inline-flex max-sm:[&_a]:min-h-11 max-sm:[&_a]:items-center";
 	const KIND = {
-		title: "max-sm:order-first max-sm:basis-full max-sm:text-base max-sm:font-medium",
-		field: "max-sm:before:content-[attr(data-label)] max-sm:before:text-muted-foreground max-sm:before:mr-1 max-sm:before:text-xs",
+		title: `max-sm:order-first max-sm:basis-full max-sm:text-base max-sm:font-medium ${LINK}`,
+		field: `max-sm:before:content-[attr(data-label)] max-sm:before:text-muted-foreground max-sm:before:mr-1 max-sm:before:text-xs ${LINK}`,
 		actions: "max-sm:order-last max-sm:ml-auto",
 	};
 </script>
@@ -243,9 +255,9 @@
 		{/if}
 	</div>
 {:else}
-	{#if stack && (sortable.length > 0 || selectable)}
+	{#if sortable.length > 0 || (stack && selectable)}
 		<div class="flex flex-wrap items-center gap-3 sm:hidden">
-			{#if selectable}
+			{#if stack && selectable}
 				<label class="text-muted-foreground flex min-h-11 items-center gap-2 text-sm">
 					<Checkbox
 						checked={headerState === "all"}
@@ -340,7 +352,7 @@
 					data-active={activeKey === key ? "" : undefined}
 					aria-current={activeKey === key ? "true" : undefined}
 					tabindex={onrowclick ? 0 : undefined}
-					aria-label={onrowclick ? (rowLabel?.(row) ?? key) : undefined}
+					aria-label={onrowclick ? (rowOpenLabel?.(row) ?? rowLabel?.(row) ?? key) : undefined}
 					data-expanded={opens ? String(isOpen) : undefined}
 					onclick={onrowclick ? () => onrowclick(row) : opens ? (event: MouseEvent) => rowClick(event, row) : undefined}
 					onkeydown={onrowclick ? (event: KeyboardEvent) => open(event, row) : undefined}
