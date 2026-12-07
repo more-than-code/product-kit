@@ -42,7 +42,7 @@ product.
 | Safe `next` redirect after sign-in | `safeNext` | `auth.SafeNext` | `signInNext` | **Near-identical** rules, different depth |
 | Roles | org owner/admin/member; project owner/admin/viewer | org owner/admin/member + project-only | org owner/admin/member | **Near-identical** names, different rules |
 | JSON responses | `{code,msg,payload}` envelope | `{"error": msg}` | `{"error": msg}` | **Divergent** public contract |
-| Embedded SPA handler | `handleConsoleFile` | `internal/ui/handler.go` | `serveUI` | **Near-identical** job, different policies |
+| Embedded SPA handler | `handleConsoleFile` | `internal/ui/handler.go` | `serveUI` | **Near-identical** job, different policies; all three now call the kit's `server/console` and keep only their `embed` package and headers (read 2026-12-07: Deploybot `dev` 76614cb, DD `dev` 800caae, SKF `dev` d00fbd8) |
 | Config and secrets | `BOT_*`, `_FILE` secrets | `DEFECT_DRAINER_*`, unset after load | `SKFCLOUD_*`, unset after load | **Divergent** |
 | Migrations | embedded, own runner | embedded, own runner + lock | embedded in store | **Divergent** |
 
@@ -685,6 +685,16 @@ Phase 4 item 3, second of three parts.
 - `httpx.Headers`: DD `withSecurityHeaders` (`internal/api/httpsec.go`), Deploybot's console headers
   (`api/internal/api/console.go`) and SKF's `logRequests` set the same three headers and mark API
   answers `no-store`; the referrer policy and the path lists are the product's.
+- `server/console`, host options (`server/v0.11.0`, DD item ixq6): for Briefed and Tutored, whose
+  web apps become static builds served by their Go servers with the public pages on the apex and
+  the app on `app.` (ttd-webapp `main`: `src/routes/+page.svelte`, `plans/`, `privacy/`, `terms/`;
+  bfd-webapp `/`, `/privacy`, `/terms`). Added: `Prerendered` (pages built as HTML),
+  `NotFound` with `Redirect` (the apex sends old app addresses to the app host) and `ByHost`.
+  Both apps deploy on Vercel, whose CDN caches a function's answer only on `s-maxage`, hence
+  `ImmutableCacheControl`; the default stays `public, max-age=31536000, immutable` because
+  Deploybot's contract (`docs/contracts/api-v1.md`) and Deploybot's and DD's tests pin it. Not
+  taken: a per-path header hook (every header in the plan is per host), DD's `routeHosts` and
+  SKF's MCP host switch (they route API hosts, not builds, and stay in the products).
 - `httpx.Recorder`: the status-recording writer copied in DD (`internal/api/requestlog.go`), SKF
   (`api/internal/httpapi/server.go`), Deploybot (`api/internal/api/server.go`, `mcp/access.go`) and
   privately in the kit's `mcpkit`, which now uses this one.
@@ -1011,6 +1021,20 @@ d00fbd8 and Tutored's ttd-backend dev; Briefed has no Go server yet.
 - Not taken: the panic recovery and 500 answer (each product's own: Deploybot's envelope, Tutored's
   error store), Tutored's route table and switch back to Node (port bridge code), and CORS (rule 6:
   built when a product has a lasting cross-origin browser client).
+### `web/`: native select (`web/v0.15.0`)
+
+Product Kit item `4v2d` (Joe, 2026-12-07, "Approve all as recommended"). Hand-styled native
+`<select>` elements in three products: SKF `console/src/lib/components/Select.svelte` (d00fbd8,
+an `options` list, the Input's look), Briefed (10 files, such as `CvPhoneSelect`,
+`DocumentSelect`, `LibraryAddDialog`) and Tutored (5 files, such as settings and login); Deploybot
+and DD use none.
+
+- Base: shadcn-svelte's `native-select` (registry `main`, nova style, which is the kit input's look)
+  with its `Option` and `OptGroup`, plus the kit's phone rule (44 px, 16 px text below 640 px).
+- Options are children, as in shadcn-svelte; no `options` prop. SKF's wrapper maps its list to
+  `Option` children.
+- Not taken: SKF's `data-slot="select"` (the kit's is `native-select`, so it does not look like the
+  popover `select`).
 
 ## Open questions for Joe
 

@@ -43,7 +43,7 @@ func TestAccessLog(t *testing.T) {
 	h := httpx.RequestID(httpx.AccessLog(logger, httpx.LogOptions{})(testMux()))
 
 	w := httptest.NewRecorder()
-	req := httptest.NewRequest("GET", "/api/items/secret-id?token=abc", nil)
+	req := httptest.NewRequest("GET", "/api/items/secret-id?token=qwerty-zz", nil)
 	req.Header.Set("Cookie", "s=cookie-value")
 	h.ServeHTTP(w, req)
 	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("POST", "/api/items", nil))
@@ -62,7 +62,7 @@ func TestAccessLog(t *testing.T) {
 	if _, ok := first["ms"].(float64); !ok {
 		t.Errorf("ms missing: %v", first)
 	}
-	for _, leak := range []string{"secret-id", "token", "abc", "cookie-value"} {
+	for _, leak := range []string{"secret-id", "token", "qwerty-zz", "cookie-value"} {
 		if strings.Contains(buf.String(), leak) {
 			t.Errorf("log holds %q: %s", leak, buf.String())
 		}
