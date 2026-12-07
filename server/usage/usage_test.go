@@ -66,6 +66,14 @@ func TestRecordUnknownModelIsNotFree(t *testing.T) {
 	}
 }
 
+func TestRecordWithNoPriceInTheUnit(t *testing.T) {
+	m, logs := newMeter(t, &usagetest.MemStore{})
+	got := m.Record(context.Background(), usage.Row{Model: "tts-9", Surface: usage.SurfaceTTS, Counts: price.Counts{Chars: 100}})
+	if got.CostMicroUSD != 0 || !strings.Contains(logs.String(), "level=ERROR") || !strings.Contains(logs.String(), "no price in this unit") {
+		t.Errorf("row = %+v, log = %s", got, logs)
+	}
+}
+
 func TestRecordNeverFails(t *testing.T) {
 	s := &usagetest.MemStore{Err: errors.New("pq: secret detail")}
 	m, logs := newMeter(t, s)
@@ -114,13 +122,16 @@ func TestTurnRows(t *testing.T) {
 		{},
 		// Cut off after streaming 10 bytes: output estimated as 4 tokens.
 		{Usage: agent.Usage{InputTokens: 200, OutputTokens: 1}, CutOff: true, Bytes: 10},
-		// Cut off before streaming anything: not billed.
-		{Usage: agent.Usage{InputTokens: 300}, CutOff: true},
+		// Cut off before streaming anything (thinking not shown): its
+		// reported input is billed, marked estimated.
+		{Usage: agent.Usage{InputTokens: 300, CacheReadTokens: 150_000}, CutOff: true},
+		// Cut off before the provider reported anything: not billed.
+		{CutOff: true},
 		// Cut off, the provider's count already above the estimate.
 		{Usage: agent.Usage{InputTokens: 5, OutputTokens: 9}, CutOff: true, Bytes: 3},
 	}}
 	rows := usage.TurnRows(base, out)
-	if len(rows) != 3 {
+	if len(rows) != 4 {
 		t.Fatalf("rows = %+v", rows)
 	}
 	want0 := price.Counts{Input: 10, CacheRead: 100, CacheWrite5m: 30, CacheWrite1h: 20, Output: 30, WebSearches: 1}
@@ -130,14 +141,17 @@ func TestTurnRows(t *testing.T) {
 	if r := rows[1]; r.Model != "claude-sonnet-5-5" || r.Counts != (price.Counts{Input: 200, Output: 4}) || !r.Estimated {
 		t.Errorf("row 1 = %+v", r)
 	}
-	if r := rows[2]; r.Counts.Output != 9 || !r.Estimated {
+	if r := rows[2]; r.Counts != (price.Counts{Input: 300, CacheRead: 150_000}) || !r.Estimated {
 		t.Errorf("row 2 = %+v", r)
+	}
+	if r := rows[3]; r.Counts.Output != 9 || !r.Estimated {
+		t.Errorf("row 3 = %+v", r)
 	}
 
 	m, _ := newMeter(t, &usagetest.MemStore{})
 	priced := m.RecordTurn(context.Background(), base, out)
 	// Sonnet 5: 10*2 + 100*0.20 + 30*2.50 + 20*4 + 30*10 + 1 search = 10495.
-	if len(priced) != 3 || priced[0].CostMicroUSD != 10495 || priced[1].CostMicroUSD != 200*2+4*10 {
+	if len(priced) != 4 || priced[0].CostMicroUSD != 10495 || priced[1].CostMicroUSD != 200*2+4*10 {
 		t.Errorf("priced = %+v", priced)
 	}
 }

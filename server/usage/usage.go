@@ -22,10 +22,11 @@
 //     not the plan: once the group passes it, the group's requests wait for
 //     the next day.
 //   - A turn is priced call by call. A call cut off by Stop, the deadline or
-//     an error pays its input exactly and an estimate of its output (one
-//     token per 3 bytes streamed, rounded up), marked Estimated, so pressing
-//     Stop is never cheaper than letting the answer finish. A call cut off
-//     before it streamed a byte is not billed.
+//     an error pays what the provider reported (its input exactly) and at
+//     least an estimate of its output (one token per 3 bytes streamed,
+//     rounded up), marked Estimated, so pressing Stop is never cheaper than
+//     letting the answer finish. A call that reported and streamed nothing
+//     is not billed.
 package usage
 
 import (
@@ -86,8 +87,8 @@ type Store interface {
 	GroupSpentSince(ctx context.Context, plan string, since time.Time) (int64, error)
 }
 
-// Meter records and checks usage. Its methods are safe for concurrent use
-// when the Store's are.
+// Meter records and checks usage. Store and Prices are required. Its
+// methods are safe for concurrent use when the Store's are.
 type Meter struct {
 	Store  Store
 	Prices *price.Table
@@ -116,13 +117,17 @@ func (m *Meter) log() *slog.Logger {
 // model is never free, sets At when it is zero, and stores it. It never
 // fails: a store error is logged with its kind only (the error text can
 // carry data), and the row is returned as priced either way. It stores the
-// row even when ctx has been cancelled.
+// row even when ctx has been cancelled, so ctx's deadline is dropped too:
+// Store.Record must bound its own time.
 func (m *Meter) Record(ctx context.Context, r Row) Row {
 	if r.At.IsZero() {
 		r.At = m.now()
 	}
 	cost, used, exact := m.Prices.Meter(r.Model, r.Counts, r.At)
-	if !exact {
+	switch {
+	case !exact && used.Model == "" && r.Counts != (price.Counts{}):
+		m.log().Error("usage: no price in this unit at all, recorded at 0", "model", r.Model, "surface", r.Surface)
+	case !exact && used.Model != "":
 		m.log().Warn("usage: no price for model, charged at the dearest row", "model", r.Model, "charged_as", used.Model)
 	}
 	r.CostMicroUSD = cost
@@ -148,20 +153,16 @@ const EstimateBytesPerToken = 3
 
 // TurnRows are the rows of a chat turn, one per model call, from base (the
 // account, plan, action and the rest). A call's Model, when the provider
-// named it, replaces base.Model. A cut-off call that streamed nothing is
-// left out, and so is a call that used nothing; a cut-off call that
-// streamed pays at least one token per EstimateBytesPerToken bytes of
-// output and is marked Estimated. The rows are not priced: pass each to
-// Record.
+// named it, replaces base.Model. A cut-off call pays what the provider
+// reported and at least one output token per EstimateBytesPerToken bytes
+// streamed, and is marked Estimated; a call that used nothing is left out.
+// The rows are not priced: pass each to Record.
 func TurnRows(base Row, out agent.Outcome) []Row {
 	if base.Surface == "" {
 		base.Surface = SurfaceLLM
 	}
 	var rows []Row
 	for _, c := range out.Calls {
-		if c.CutOff && c.Bytes <= 0 {
-			continue
-		}
 		r := base
 		if c.Model != "" {
 			r.Model = c.Model
