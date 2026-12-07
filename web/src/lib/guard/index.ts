@@ -1,0 +1,193 @@
+/**
+ * The kit guard: one check every product runs in its own tests, so the freeze rule holds the same
+ * way everywhere. It fails when the product
+ *
+ * - keeps a local copy of a component the installed kit ships (`local-copy`: a folder or file
+ *   `src/lib/components/ui/<name>` with a kit component's name), or
+ * - writes a colour literal in a `.svelte` file outside `src/lib/components/ui/` (`colour`: hex,
+ *   `rgb()`/`hsl()`/`oklch()`/`oklab()`/`lab()`/`lch()`, a `color-mix()` of anything but tokens, or a
+ *   Tailwind palette class such as `bg-red-500`). Colours are tokens in the product's `app.css`.
+ *
+ * The list of kit components is read from the installed package, so a new kit release needs no
+ * product edit. Exceptions are listed with a reason; one that no longer matches anything is
+ * reported too, so it gets removed. Node only (it reads files): call it from a test, never a page;
+ * under Vitest, in a file marked `// @vitest-environment node`.
+ *
+ * ```ts
+ * import { checkKitGuard, formatViolations } from '@more-than-code/product-kit-web/guard';
+ * const violations = checkKitGuard({ root: new URL('..', import.meta.url), allow: {
+ *   'ui/command': 'not in the kit yet (DD j0db)',
+ * } });
+ * assert.deepEqual(violations, [], formatViolations(violations));
+ * ```
+ */
+import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { dirname, join, relative, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+
+export type GuardRule = "local-copy" | "colour" | "unused-allow" | "bad-allow";
+
+export type GuardViolation = {
+	rule: GuardRule;
+	/** Relative to `root`, with `/` separators. */
+	file: string;
+	/** 1-based, for `colour`. */
+	line?: number;
+	detail: string;
+};
+
+export type GuardOptions = {
+	/** The folder that holds `src/`: `console/` in a console, the repository root in a web app. */
+	root: string | URL;
+	/**
+	 * Exceptions, each with its reason: `ui/<name>` allows that local copy, a file path relative to
+	 * `root` (such as `src/routes/brand/+page.svelte`) allows colour literals in that file.
+	 */
+	allow?: Record<string, string>;
+	/** The kit's component names; defaults to those of the installed package (`kitComponents()`). */
+	components?: readonly string[];
+};
+
+const UI_DIR = "src/lib/components/ui";
+
+/** The component entry points of the installed kit, such as `button` and `data-table`. */
+export function kitComponents(): string[] {
+	const dir = join(dirname(fileURLToPath(import.meta.url)), "..", "components");
+	return readdirSync(dir)
+		.filter((name) => statSync(join(dir, name)).isDirectory())
+		.sort();
+}
+
+const PALETTE =
+	"red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|slate|gray|zinc|neutral|stone";
+const UTILITY = "bg|text|border|ring|fill|stroke|outline|from|to|via|divide|placeholder|caret|accent|decoration|shadow";
+const COLOUR = new RegExp(
+	[
+		// #fff, #ffffff, #ffffff80 (not an id or a Svelte block such as {#each})
+		"(?<![\\w&{])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})(?![\\w-])",
+		"\\b(?:rgba?|hsla?|hwb|oklch|oklab|lab|lch)\\(",
+		`(?<![\\w-])(?:[a-z0-9-]+:)*(?:${UTILITY})-(?:${PALETTE})-\\d{2,3}\\b`,
+	].join("|"),
+);
+
+/** Blanks comments and link targets, keeping line breaks, so documentation and `href="#top"` pass. */
+function code(source: string): string {
+	const blank = (s: string) => s.replace(/[^\n]/g, " ");
+	return source
+		.replace(/<!--[\s\S]*?-->/g, blank)
+		.replace(/\/\*[\s\S]*?\*\//g, blank)
+		.replace(/(^|[^:'"`\\])\/\/[^\n]*/g, (m, lead: string) => lead + blank(m.slice(lead.length)))
+		.replace(/\b(href|id|for|aria-[a-z]+)=("[^"]*"|'[^']*')/g, (m) => blank(m));
+}
+
+/** A colour argument that is a token: `var(--x)`, `transparent` or `currentColor`, with an optional share. */
+const TOKEN_ARG = /^(?:var\(--[\w-]+\)|transparent|currentcolor)(?:\s+\d+(?:\.\d+)?%)?$|^\d+(?:\.\d+)?%\s+(?:var\(--[\w-]+\)|transparent|currentcolor)$/i;
+
+/** The first `color-mix(...)` on a line that mixes anything but tokens (Tailwind writes `_` for spaces). */
+function literalColorMix(text: string): string | null {
+	for (const m of text.matchAll(/\bcolor-mix\(/g)) {
+		const start = m.index + m[0].length;
+		let depth = 1;
+		let end = start;
+		while (end < text.length && depth > 0) {
+			if (text[end] === "(") depth++;
+			else if (text[end] === ")") depth--;
+			end++;
+		}
+		const args = text.slice(start, end - 1).replace(/_/g, " ").split(",").slice(1);
+		if (depth > 0 || args.length === 0 || !args.every((a) => TOKEN_ARG.test(a.trim()))) return m[0];
+	}
+	return null;
+}
+
+/** Colour literals in one source, with their 1-based line numbers. */
+export function findColourLiterals(source: string): { line: number; match: string }[] {
+	const found: { line: number; match: string }[] = [];
+	code(source)
+		.split("\n")
+		.forEach((text, i) => {
+			const match = COLOUR.exec(text)?.[0] ?? literalColorMix(text);
+			if (match) found.push({ line: i + 1, match });
+		});
+	return found;
+}
+
+function svelteFiles(dir: string): string[] {
+	const out: string[] = [];
+	for (const name of readdirSync(dir)) {
+		if (name === "node_modules" || name.startsWith(".")) continue;
+		const p = join(dir, name);
+		// lstat: a symlinked folder is not followed, so a link cycle cannot loop.
+		const st = lstatSync(p);
+		if (st.isDirectory()) out.push(...svelteFiles(p));
+		else if (st.isFile() && name.endsWith(".svelte")) out.push(p);
+	}
+	return out;
+}
+
+/** Runs both rules and returns every violation, sorted by file and line. Throws when `root` has no `src/`. */
+export function checkKitGuard(options: GuardOptions): GuardViolation[] {
+	const root = typeof options.root === "string" ? options.root : fileURLToPath(options.root);
+	const src = join(root, "src");
+	if (!existsSync(src) || !statSync(src).isDirectory()) {
+		throw new Error(`kit guard: no src/ folder in ${root}`);
+	}
+	const kit = new Set(options.components ?? kitComponents());
+	const allow = options.allow ?? {};
+	const used = new Set<string>();
+	const out: GuardViolation[] = [];
+	const rel = (p: string) => relative(root, p).split(sep).join("/");
+
+	for (const [key, reason] of Object.entries(allow)) {
+		if (typeof reason !== "string" || reason.trim() === "") {
+			out.push({ rule: "bad-allow", file: key, detail: "an exception needs a reason" });
+			used.add(key);
+		}
+	}
+
+	const ui = join(root, UI_DIR);
+	if (existsSync(ui)) {
+		for (const entry of readdirSync(ui)) {
+			const name = entry.replace(/\.svelte$/, "");
+			if (!kit.has(name)) continue;
+			const key = `ui/${name}`;
+			if (key in allow) {
+				used.add(key);
+				continue;
+			}
+			out.push({
+				rule: "local-copy",
+				file: `${UI_DIR}/${entry}`,
+				detail: `the kit ships ${name}: import @more-than-code/product-kit-web/${name} and delete the local copy`,
+			});
+		}
+	}
+
+	const files = svelteFiles(src);
+	if (files.length === 0) throw new Error(`kit guard: no .svelte files under ${src}`);
+	for (const path of files) {
+		const file = rel(path);
+		if (file.startsWith(`${UI_DIR}/`)) continue;
+		const hits = findColourLiterals(readFileSync(path, "utf8"));
+		if (hits.length === 0) continue;
+		if (file in allow) {
+			used.add(file);
+			continue;
+		}
+		for (const hit of hits) {
+			out.push({ rule: "colour", file, line: hit.line, detail: `colour literal ${hit.match}: use a token from app.css` });
+		}
+	}
+
+	for (const key of Object.keys(allow)) {
+		if (!used.has(key)) out.push({ rule: "unused-allow", file: key, detail: "this exception matches nothing: remove it" });
+	}
+	return out.sort((a, b) => a.file.localeCompare(b.file) || (a.line ?? 0) - (b.line ?? 0));
+}
+
+/** One line per violation, for a test's failure message. */
+export function formatViolations(violations: readonly GuardViolation[]): string {
+	return violations
+		.map((v) => `${v.file}${v.line ? `:${v.line}` : ""} ${v.rule}: ${v.detail}`)
+		.join("\n");
+}
