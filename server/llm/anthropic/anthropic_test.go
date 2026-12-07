@@ -118,7 +118,7 @@ func TestToolTurn(t *testing.T) {
 	if out.End != agent.EndFinish || out.Finish != uistream.FinishStop || out.Steps != 2 || out.UsagePartial {
 		t.Fatalf("outcome = %+v", out)
 	}
-	want := agent.Usage{InputTokens: 120, OutputTokens: 35, CacheReadTokens: 260, CacheWriteTokens: 20}
+	want := agent.Usage{InputTokens: 918, OutputTokens: 107}
 	if out.Usage != want {
 		t.Errorf("usage = %+v, want %+v", out.Usage, want)
 	}
@@ -141,15 +141,58 @@ func TestToolTurn(t *testing.T) {
 	if strings.Contains(first, "tool_choice") || strings.Contains(first, "web_search") {
 		t.Errorf("first request has tool_choice or web search:\n%s", first)
 	}
-	// The second call carries the thinking block back unchanged, and the result.
+	// The second call carries the call and its result.
 	second := jsonOf(p.bodies[1]["messages"])
-	for _, want := range []string{`"signature":"sig"`, `"type":"thinking"`, `"tool_use_id":"toolu_1"`, `"text":"{\"sum\":3}"`} {
+	for _, want := range []string{`"id":"toolu_015qSNgRy7xgHM2kzkit92XL"`, `"tool_use_id":"toolu_015qSNgRy7xgHM2kzkit92XL"`, `"text":"{\"sum\":42}"`} {
 		if !strings.Contains(second, want) {
 			t.Errorf("second request lacks %s:\n%s", want, second)
 		}
 	}
 	if len(m.Messages) != 4 {
 		t.Errorf("conversation has %d messages, want 4", len(m.Messages))
+	}
+}
+
+// A step that thought before its call (hand-written stream: the recorded
+// tool step did not think) sends the thinking block back unchanged.
+func TestThinkingGoesBack(t *testing.T) {
+	p := &provider{files: []string{"tool-call-thinking", "answer"}}
+	m := newModel(t, p)
+	out, _ := turn(t, m, []agent.Tool{add}, agent.Options{})
+	if out.End != agent.EndFinish || out.Steps != 2 {
+		t.Fatalf("outcome = %+v", out)
+	}
+	second := jsonOf(p.bodies[1]["messages"])
+	for _, want := range []string{`"signature":"sig"`, `"type":"thinking"`, `"thinking":"Need the sum."`, `"tool_use_id":"toolu_1"`} {
+		if !strings.Contains(second, want) {
+			t.Errorf("second request lacks %s:\n%s", want, second)
+		}
+	}
+}
+
+// Recorded: two searches in one step, their results, summarized thinking
+// and cited text.
+func TestWebSearchTurn(t *testing.T) {
+	p := &provider{files: []string{"web-search"}}
+	m := newModel(t, p)
+	m.WebSearchMaxUses = 2
+	out, got := turn(t, m, nil, agent.Options{})
+	if out.End != agent.EndFinish || out.Finish != uistream.FinishStop || out.Steps != 1 {
+		t.Fatalf("outcome = %+v", out)
+	}
+	want := agent.Usage{InputTokens: 6, OutputTokens: 421, CacheReadTokens: 12268, CacheWriteTokens: 16047, ReasoningTokens: 217, WebSearches: 2}
+	if out.Usage != want {
+		t.Errorf("usage = %+v, want %+v", out.Usage, want)
+	}
+	golden(t, "web-search-turn.sse", got)
+	if n := strings.Count(got, `"type":"tool-output-available"`); n != 2 {
+		t.Errorf("%d tool outputs, want 2 (one per search)", n)
+	}
+	if n := strings.Count(got, `"type":"source-url"`); n != 18 {
+		t.Errorf("%d source-url parts, want 18", n)
+	}
+	if !strings.Contains(got, `"delta":"Go 1.27, released on"`) || strings.Contains(got, "encrypted_content") {
+		t.Errorf("stream:\n%s", got)
 	}
 }
 
@@ -173,18 +216,18 @@ func TestFinalStepForbidsToolCalls(t *testing.T) {
 	}
 }
 
-// Web search 20260318 runs its searches from a code execution step: both
-// result blocks complete their tool parts, and the search's results become
-// source-url parts.
-func TestWebSearchTurn(t *testing.T) {
-	p := &provider{files: []string{"web-search"}}
+// Web search 20260318 may run its searches from a code execution step
+// (hand-written stream): both result blocks complete their tool parts, and
+// the search's results become source-url parts.
+func TestWebSearchCodeExecutionTurn(t *testing.T) {
+	p := &provider{files: []string{"web-search-code-execution"}}
 	m := newModel(t, p)
 	m.WebSearchMaxUses = 2
 	out, got := turn(t, m, nil, agent.Options{})
 	if out.End != agent.EndFinish || out.Usage.WebSearches != 1 {
 		t.Fatalf("outcome = %+v", out)
 	}
-	golden(t, "web-search-turn.sse", got)
+	golden(t, "web-search-code-execution-turn.sse", got)
 	if n := strings.Count(got, `"type":"tool-output-available"`); n != 2 {
 		t.Errorf("%d tool outputs, want 2 (search and code execution)", n)
 	}
@@ -198,7 +241,7 @@ func TestWebSearchTurn(t *testing.T) {
 
 // The app shapes a provider tool's output (Briefed reads {sources: [...]}).
 func TestServerToolOutputHook(t *testing.T) {
-	p := &provider{files: []string{"web-search"}}
+	p := &provider{files: []string{"web-search-code-execution"}}
 	m := newModel(t, p)
 	m.WebSearchMaxUses = 2
 	var seen []string
@@ -230,11 +273,11 @@ func TestMaxTokensRunsNoTool(t *testing.T) {
 		t.Fatalf("ran %v, outcome %+v", ran, out)
 	}
 	// The cut-off input is shown as a string, so the chunk stays valid JSON.
-	if !strings.Contains(got, `"input":"{\"a\":1,"`) {
+	if !strings.Contains(got, `"input":"{\"a\": 123456789.123456789"`) {
 		t.Errorf("cut-off input not shown as a string:\n%s", got)
 	}
 	// Its part is closed, so no client shows it running.
-	if !strings.Contains(got, `{"type":"tool-output-error","toolCallId":"toolu_9","errorText":"not run: the answer was cut off"}`) {
+	if !strings.Contains(got, `{"type":"tool-output-error","toolCallId":"toolu_01AuYu6LoNYSZMjNhELcLfBm","errorText":"not run: the answer was cut off"}`) {
 		t.Errorf("dropped call left open:\n%s", got)
 	}
 }
@@ -321,11 +364,11 @@ func TestStopMidStream(t *testing.T) {
 		cancel(errors.New("stopped by the user"))
 	}()
 	out := agent.Run(ctx, m, nil, uistream.New(rec), agent.Options{})
-	if out.End != agent.EndStopped || !out.UsagePartial || out.Usage.InputTokens != 20 {
+	if out.End != agent.EndStopped || !out.UsagePartial || out.Usage.InputTokens != 498 {
 		t.Fatalf("outcome = %+v", out)
 	}
 	got := rec.Body.String()
-	if !strings.Contains(got, `"delta":"It is 3."`) || !strings.HasSuffix(got, "data: {\"type\":\"abort\",\"reason\":\"stopped\"}\n\ndata: [DONE]\n\n") {
+	if !strings.Contains(got, `"delta":"The sum is 42."`) || !strings.HasSuffix(got, "data: {\"type\":\"abort\",\"reason\":\"stopped\"}\n\ndata: [DONE]\n\n") {
 		t.Fatalf("stream:\n%s", got)
 	}
 }

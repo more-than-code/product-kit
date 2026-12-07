@@ -1,0 +1,36 @@
+data: {"type":"start"}
+
+data: {"type":"start-step"}
+
+data: {"type":"tool-input-start","toolCallId":"srvtoolu_1","toolName":"web_search","providerExecuted":true}
+
+data: {"type":"tool-input-delta","toolCallId":"srvtoolu_1","inputTextDelta":"{\"query\":\"latest go release\"}"}
+
+data: {"type":"tool-input-available","toolCallId":"srvtoolu_1","toolName":"web_search","input":{"query":"latest go release"},"providerExecuted":true}
+
+data: {"type":"tool-output-available","toolCallId":"srvtoolu_1","output":[{"url":"https://go.dev/doc/devel/release","title":"Release History"},{"url":"https://go.dev/blog/","title":"The Go Blog"}],"providerExecuted":true}
+
+data: {"type":"source-url","sourceId":"srvtoolu_1-0","url":"https://go.dev/doc/devel/release","title":"Release History"}
+
+data: {"type":"source-url","sourceId":"srvtoolu_1-1","url":"https://go.dev/blog/","title":"The Go Blog"}
+
+data: {"type":"tool-input-start","toolCallId":"srvtoolu_2","toolName":"code_execution","providerExecuted":true}
+
+data: {"type":"tool-input-delta","toolCallId":"srvtoolu_2","inputTextDelta":"{\"code\":\"print(1)\"}"}
+
+data: {"type":"tool-input-available","toolCallId":"srvtoolu_2","toolName":"code_execution","input":{"code":"print(1)"},"providerExecuted":true}
+
+data: {"type":"tool-output-available","toolCallId":"srvtoolu_2","output":{"type":"code_execution_result","stdout":"1\n","stderr":"","return_code":0,"content":[]},"providerExecuted":true}
+
+data: {"type":"text-start","id":"s0-4"}
+
+data: {"type":"text-delta","id":"s0-4","delta":"Go 1.27 is the latest."}
+
+data: {"type":"text-end","id":"s0-4"}
+
+data: {"type":"finish-step"}
+
+data: {"type":"finish","finishReason":"stop"}
+
+data: [DONE]
+

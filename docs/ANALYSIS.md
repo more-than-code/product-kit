@@ -522,6 +522,15 @@ keeps every keyword, and `ServerToolOutput` lets the app shape provider tool out
 It requires `server` v0.6.0 (the first tag with `agent` and `uistream`); the `replace ../` it was
 built with is gone.
 
+Its tests replay recorded Claude streams (claude-haiku-5-5, 2026-12-07): a tool turn, a web
+search turn and a cut-off tool call, from `anthropic/internal/record`, its own module, run on a
+preview deployment that holds the key (data lines compacted, opaque values shortened). The
+recordings showed two things the hand-written streams had wrong: `web_search_20260318` here ran
+its searches directly (no code execution step; that path stays covered by a hand-written stream),
+and a block cut off by `max_tokens` gets no `content_block_stop`, so the adapter now closes every
+block still open at the end of a message. Refusal, context-window and paused streams cannot be
+asked for on purpose and stay hand-written.
+
 ## Open questions for Joe
 
 1. ~~**UI distribution.**~~ Decided (Joe, 2026-12-06, in the project's standing rules): products
