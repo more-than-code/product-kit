@@ -4,7 +4,7 @@ go 1.25.0
 
 require (
 	github.com/anthropics/anthropic-sdk-go/v2 v2.18.0
-	github.com/more-than-code/product-kit/server v0.5.0
+	github.com/more-than-code/product-kit/server v0.6.0
 )
 
 require (
@@ -26,7 +26,3 @@ require (
 	go.yaml.in/yaml/v4 v4.0.0-rc.2 // indirect
 	golang.org/x/sync v0.20.0 // indirect
 )
-
-// Until server/v0.6.0 (agent, uistream) is tagged. Before tagging server/llm,
-// drop this line and require the server version it needs.
-replace github.com/more-than-code/product-kit/server => ../
