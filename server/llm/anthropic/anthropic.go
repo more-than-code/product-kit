@@ -20,6 +20,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	sdk "github.com/anthropics/anthropic-sdk-go/v2"
@@ -201,6 +202,35 @@ func (m *Model) Stream(ctx context.Context, req agent.Request, w *uistream.Write
 	msg := sdk.Message{}
 	blocks := map[int64]*open{}
 	var res agent.Step
+	// closeBlock ends a block's part. A tool call's whole input is shown,
+	// and a call of the app's tools is kept to run.
+	closeBlock := func(b *open) {
+		switch b.kind {
+		case "text":
+			w.TextEnd(b.partID)
+		case "reasoning":
+			w.ReasoningEnd(b.partID)
+		case "tool", "server-tool":
+			input := b.input
+			if len(input) == 0 {
+				input = []byte("{}")
+			}
+			avail := uistream.ToolInputAvailable{Type: "tool-input-available", ToolCallID: b.callID, ToolName: b.name, ProviderExecuted: b.kind == "server-tool"}
+			if json.Valid(input) {
+				avail.Input = json.RawMessage(input)
+			} else {
+				// Eager input streaming does not validate: a cut-off
+				// input is shown as a string, and the loop answers the
+				// call with INVALID_JSON.
+				q, _ := json.Marshal(string(input))
+				avail.Input = q
+			}
+			w.Chunk(avail)
+			if b.kind == "tool" {
+				res.Calls = append(res.Calls, agent.Call{ID: b.callID, Name: b.name, Input: input})
+			}
+		}
+	}
 	for stream.Next() {
 		ev := stream.Current()
 		if err := msg.Accumulate(ev); err != nil {
@@ -264,41 +294,30 @@ func (m *Model) Stream(ctx context.Context, req agent.Request, w *uistream.Write
 				}
 			}
 		case "content_block_stop":
-			b := blocks[ev.Index]
-			if b == nil {
-				continue
-			}
-			delete(blocks, ev.Index)
-			switch b.kind {
-			case "text":
-				w.TextEnd(b.partID)
-			case "reasoning":
-				w.ReasoningEnd(b.partID)
-			case "tool", "server-tool":
-				input := b.input
-				if len(input) == 0 {
-					input = []byte("{}")
-				}
-				avail := uistream.ToolInputAvailable{Type: "tool-input-available", ToolCallID: b.callID, ToolName: b.name, ProviderExecuted: b.kind == "server-tool"}
-				if json.Valid(input) {
-					avail.Input = json.RawMessage(input)
-				} else {
-					// Eager input streaming does not validate: a cut-off
-					// input is shown as a string, and the loop answers the
-					// call with INVALID_JSON.
-					q, _ := json.Marshal(string(input))
-					avail.Input = q
-				}
-				w.Chunk(avail)
-				if b.kind == "tool" {
-					res.Calls = append(res.Calls, agent.Call{ID: b.callID, Name: b.name, Input: input})
-				}
+			if b := blocks[ev.Index]; b != nil {
+				delete(blocks, ev.Index)
+				closeBlock(b)
 			}
 		}
 	}
 	res.Usage = usage(msg.Usage)
 	if err := stream.Err(); err != nil {
 		return res, err
+	}
+	// A block cut off by max_tokens gets no content_block_stop (recorded in
+	// testdata/anthropic/max-tokens.sse): close what is still open, in
+	// order, so no part is left running.
+	left := make([]int64, 0, len(blocks))
+	for i := range blocks {
+		left = append(left, i)
+	}
+	slices.Sort(left)
+	for _, i := range left {
+		b := blocks[i]
+		closeBlock(b)
+		if b.kind == "server-tool" {
+			w.Chunk(uistream.ToolOutputError{Type: "tool-output-error", ToolCallID: b.callID, ErrorText: "not run: the answer was cut off", ProviderExecuted: true})
+		}
 	}
 	m.Messages = append(m.Messages, msg.ToParam())
 	if msg.Container.ID != "" {

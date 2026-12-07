@@ -1,47 +1,278 @@
 event: message_start
-data: {"type":"message_start","message":{"id":"msg_3","type":"message","role":"assistant","model":"claude-haiku-5-5","content":[],"stop_reason":null,"usage":{"input_tokens":50,"output_tokens":0}}}
+data: {"type":"message_start","message":{"model":"claude-haiku-5-5","id":"msg_011ChmnhsyC1up588F1SEvLL","type":"message","role":"assistant","content":[],"container":null,"stop_reason":null,"stop_sequence":null,"stop_details":null,"usage":{"input_tokens":4,"cache_creation_input_tokens":0,"cache_read_input_tokens":6134,"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":0},"output_tokens":16,"service_tier":"standard","inference_geo":"global","speed":"standard"},"diagnostics":null}}
 
 event: content_block_start
-data: {"type":"content_block_start","index":0,"content_block":{"type":"server_tool_use","id":"srvtoolu_1","name":"web_search","input":{}}}
+data: {"type":"content_block_start","index":0,"content_block":{"type":"server_tool_use","id":"srvtoolu_01UkxyJW57P5YHvPAmq4CpKm","name":"web_search","input":{}}}
+
+event: ping
+data: {"type":"ping"}
 
 event: content_block_delta
-data: {"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"query\":\"latest go release\"}"}}
+data: {"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":""}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"query"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"\": \"lat"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"est Go "}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"release"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":" golang"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"\"}"}}
 
 event: content_block_stop
 data: {"type":"content_block_stop","index":0}
 
 event: content_block_start
-data: {"type":"content_block_start","index":1,"content_block":{"type":"web_search_tool_result","tool_use_id":"srvtoolu_1","content":[{"type":"web_search_result","url":"https://go.dev/doc/devel/release","title":"Release History","encrypted_content":"enc1","page_age":null},{"type":"web_search_result","url":"https://go.dev/blog/","title":"The Go Blog","encrypted_content":"enc2","page_age":null}]}}
+data: {"type":"content_block_start","index":1,"content_block":{"type":"server_tool_use","id":"srvtoolu_01JM1xQNr6Gf1uSeMvqcP54N","name":"web_search","input":{}}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":""}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\"query"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"\": \"Go "}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"program"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"ming la"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"nguage "}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"new ver"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"sion re"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"leased\"}"}}
 
 event: content_block_stop
 data: {"type":"content_block_stop","index":1}
 
 event: content_block_start
-data: {"type":"content_block_start","index":2,"content_block":{"type":"server_tool_use","id":"srvtoolu_2","name":"code_execution","input":{}}}
-
-event: content_block_delta
-data: {"type":"content_block_delta","index":2,"delta":{"type":"input_json_delta","partial_json":"{\"code\":\"print(1)\"}"}}
+data: {"type":"content_block_start","index":2,"content_block":{"type":"web_search_tool_result","tool_use_id":"srvtoolu_01UkxyJW57P5YHvPAmq4CpKm","content":[{"type":"web_search_result","title":"Go Versions, Release History & EOL Dates","url":"https://tecadmin.net/software/go/","encrypted_content":"opaque","page_age":"19 days ago"},{"type":"web_search_result","title":"Go 1.25 Release Notes - The Go Programming Language","url":"https://go.dev/doc/go1.25","encrypted_content":"opaque","page_age":null},{"type":"web_search_result","title":"Go 1.27 Release Notes - The Go Programming Language","url":"https://go.dev/doc/go1.27","encrypted_content":"opaque","page_age":"46 days ago"},{"type":"web_search_result","title":"Go releases, versions & end-of-life (EOL) dates","url":"https://www.versio.io/en/product-release-end-of-life-eol-google-go.html","encrypted_content":"opaque","page_age":"27 days ago"},{"type":"web_search_result","title":"Go (programming language)","url":"https://en.wikipedia.org/wiki/Go_(programming_language)","encrypted_content":"opaque","page_age":null},{"type":"web_search_result","title":"Go! (programming language)","url":"https://en.wikipedia.org/wiki/Go!_(programming_language)","encrypted_content":"opaque","page_age":null},{"type":"web_search_result","title":"Go 1.26 is released - The Go Programming Language","url":"https://go.dev/blog/go1.26","encrypted_content":"opaque","page_age":"300 days ago"},{"type":"web_search_result","title":"Go 1.27 is released - The Go Programming Language","url":"https://go.dev/blog/go1.27","encrypted_content":"opaque","page_age":"110 days ago"},{"type":"web_search_result","title":"Go Latest Version - Support Lifecycle & EOL — VersionLog","url":"https://versionlog.com/golang/","encrypted_content":"opaque","page_age":"53 days ago"}],"caller":{"type":"direct"}}}
 
 event: content_block_stop
 data: {"type":"content_block_stop","index":2}
 
 event: content_block_start
-data: {"type":"content_block_start","index":3,"content_block":{"type":"code_execution_tool_result","tool_use_id":"srvtoolu_2","content":{"type":"code_execution_result","stdout":"1\n","stderr":"","return_code":0,"content":[]}}}
+data: {"type":"content_block_start","index":3,"content_block":{"type":"web_search_tool_result","tool_use_id":"srvtoolu_01JM1xQNr6Gf1uSeMvqcP54N","content":[{"type":"web_search_result","title":"Go 1.26 is released - The Go Programming Language","url":"https://go.dev/blog/go1.26","encrypted_content":"opaque","page_age":"300 days ago"},{"type":"web_search_result","title":"Go 1.26 Release Notes - The Go Programming Language","url":"https://go.dev/doc/go1.26","encrypted_content":"opaque","page_age":"296 days ago"},{"type":"web_search_result","title":"Go 1.24 is released! - The Go Programming Language","url":"https://go.dev/blog/go1.24","encrypted_content":"opaque","page_age":"664 days ago"},{"type":"web_search_result","title":"Go 1.25 Release Notes - The Go Programming Language","url":"https://tip.golang.org/doc/go1.25","encrypted_content":"opaque","page_age":"478 days ago"},{"type":"web_search_result","title":"Go 1.27 is released - The Go Programming Language","url":"https://go.dev/blog/go1.27","encrypted_content":"opaque","page_age":"110 days ago"},{"type":"web_search_result","title":"Go 1.25 is released - The Go Programming Language","url":"https://go.dev/blog/go1.25","encrypted_content":"opaque","page_age":"482 days ago"},{"type":"web_search_result","title":"Go 1.27 released - Linux News","url":"https://www.linuxnews.net/articles/go-1-27-released","encrypted_content":"opaque","page_age":"109 days ago"},{"type":"web_search_result","title":"What's new in Go 1.27: the changes developers should know · Vesper","url":"https://www.vespernews.com/en/articles/tech/b3216f42-3fac-418a-bb05-69590f0cadbc","encrypted_content":"opaque","page_age":"108 days ago"},{"type":"web_search_result","title":"Go Version History — Every Release of the Go Programming Language","url":"https://mungomash.com/software/go/versions/","encrypted_content":"opaque","page_age":null}],"caller":{"type":"direct"}}}
 
 event: content_block_stop
 data: {"type":"content_block_stop","index":3}
 
 event: content_block_start
-data: {"type":"content_block_start","index":4,"content_block":{"type":"text","text":""}}
+data: {"type":"content_block_start","index":4,"content_block":{"type":"thinking","thinking":"","signature":""}}
 
 event: content_block_delta
-data: {"type":"content_block_delta","index":4,"delta":{"type":"text_delta","text":"Go 1.27 is the latest."}}
+data: {"type":"content_block_delta","index":4,"delta":{"type":"thinking_delta","thinking":"I'm checking the s"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":4,"delta":{"type":"thinking_delta","thinking":"ources,"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":4,"delta":{"type":"thinking_delta","thinking":" which ag"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":4,"delta":{"type":"thinking_delta","thinking":"ree that Go 1.27"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":4,"delta":{"type":"thinking_delta","thinking":" is the latest release"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":4,"delta":{"type":"thinking_delta","thinking":", with pat"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":4,"delta":{"type":"thinking_delta","thinking":"ch 1.27.4 "}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":4,"delta":{"type":"thinking_delta","thinking":"out on 10 November 2"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":4,"delta":{"type":"thinking_delta","thinking":"026. I want"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":4,"delta":{"type":"thinking_delta","thinking":" my"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":4,"delta":{"type":"thinking_delta","thinking":" own w"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":4,"delta":{"type":"thinking_delta","thinking":"ording r"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":4,"delta":{"type":"thinking_delta","thinking":"ather than l"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":4,"delta":{"type":"thinking_delta","thinking":"ifted"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":4,"delta":{"type":"thinking_delta","thinking":" clauses, and I'll"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":4,"delta":{"type":"thinking_delta","thinking":" c"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":4,"delta":{"type":"thinking_delta","thinking":"ite the claim,"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":4,"delta":{"type":"thinking_delta","thinking":" keeping the"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":4,"delta":{"type":"thinking_delta","thinking":" s"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":4,"delta":{"type":"thinking_delta","thinking":"entence short."}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":4,"delta":{"type":"thinking_delta","thinking":"\n\n"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":4,"delta":{"type":"thinking_delta","thinking":"I'm we"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":4,"delta":{"type":"thinking_delta","thinking":"ighing where"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":4,"delta":{"type":"thinking_delta","thinking":" to put the citations"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":4,"delta":{"type":"thinking_delta","thinking":" and"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":4,"delta":{"type":"thinking_delta","thinking":" how to phrase the sent"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":4,"delta":{"type":"thinking_delta","thinking":"ence so"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":4,"delta":{"type":"thinking_delta","thinking":" it doesn't copy the"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":4,"delta":{"type":"thinking_delta","thinking":" s"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":4,"delta":{"type":"thinking_delta","thinking":"ources,"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":4,"delta":{"type":"thinking_delta","thinking":" and I'm consid"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":4,"delta":{"type":"thinking_delta","thinking":"ering whether cit"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":4,"delta":{"type":"thinking_delta","thinking":"ing 1-9 and "}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":4,"delta":{"type":"thinking_delta","thinking":"4-2 would"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":4,"delta":{"type":"thinking_delta","thinking":" cover the"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":4,"delta":{"type":"thinking_delta","thinking":" claim."}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":4,"delta":{"type":"thinking_delta","thinking":"\n\n"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":4,"delta":{"type":"signature_delta","signature":"opaque"}}
 
 event: content_block_stop
 data: {"type":"content_block_stop","index":4}
 
+event: content_block_start
+data: {"type":"content_block_start","index":5,"content_block":{"type":"text","text":""}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":5,"delta":{"type":"text_delta","text":"The newest major"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":5,"delta":{"type":"text_delta","text":" Go line is "}}
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":5}
+
+event: content_block_start
+data: {"type":"content_block_start","index":6,"content_block":{"citations":[],"type":"text","text":""}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":6,"delta":{"type":"citations_delta","citation":{"type":"web_search_result_location","cited_text":"The newest Go release is Go 1.27, released on 19 Aug 2026. ","url":"https://tecadmin.net/software/go/","title":"Go Versions, Release History & EOL Dates","encrypted_index":"opaque"}}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":6,"delta":{"type":"text_delta","text":"Go 1.27, released on"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":6,"delta":{"type":"text_delta","text":" 19 Aug 2"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":6,"delta":{"type":"text_delta","text":"026"}}
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":6}
+
+event: content_block_start
+data: {"type":"content_block_start","index":7,"content_block":{"type":"text","text":""}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":7,"delta":{"type":"text_delta","text":", and"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":7,"delta":{"type":"text_delta","text":" its lat"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":7,"delta":{"type":"text_delta","text":"est patch is "}}
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":7}
+
+event: content_block_start
+data: {"type":"content_block_start","index":8,"content_block":{"citations":[],"type":"text","text":""}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":8,"delta":{"type":"citations_delta","citation":{"type":"web_search_result_location","cited_text":"… **The latest version of Go is 1.27.4**, released as part of the 1.27 release on 10 November 2026. ","url":"https://www.versio.io/en/product-release-end-of-life-eol-google-go.html","title":"Go releases, versions & end-of-life (EOL) dates","encrypted_index":"opaque"}}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":8,"delta":{"type":"text_delta","text":"1.27.4,"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":8,"delta":{"type":"text_delta","text":" released as part of the 1."}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":8,"delta":{"type":"text_delta","text":"27 release on 10 November"}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":8,"delta":{"type":"text_delta","text":" 2026"}}
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":8}
+
+event: content_block_start
+data: {"type":"content_block_start","index":9,"content_block":{"type":"text","text":""}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":9,"delta":{"type":"text_delta","text":"."}}
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":9}
+
 event: message_delta
-data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":40,"server_tool_use":{"web_search_requests":1}}}
+data: {"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null,"stop_details":null,"container":null},"usage":{"input_tokens":6,"cache_creation_input_tokens":16047,"cache_read_input_tokens":12268,"output_tokens":421,"output_tokens_details":{"thinking_tokens":217},"server_tool_use":{"web_search_requests":2,"web_fetch_requests":0}}}
 
 event: message_stop
 data: {"type":"message_stop"}

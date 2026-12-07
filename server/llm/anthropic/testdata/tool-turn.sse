@@ -2,27 +2,17 @@ data: {"type":"start"}
 
 data: {"type":"start-step"}
 
-data: {"type":"reasoning-start","id":"s0-0"}
+data: {"type":"tool-input-start","toolCallId":"toolu_015qSNgRy7xgHM2kzkit92XL","toolName":"add"}
 
-data: {"type":"reasoning-delta","id":"s0-0","delta":"Need the sum."}
+data: {"type":"tool-input-delta","toolCallId":"toolu_015qSNgRy7xgHM2kzkit92XL","inputTextDelta":"{\"a\": 17"}
 
-data: {"type":"reasoning-end","id":"s0-0"}
+data: {"type":"tool-input-delta","toolCallId":"toolu_015qSNgRy7xgHM2kzkit92XL","inputTextDelta":", \"b\": 25"}
 
-data: {"type":"text-start","id":"s0-1"}
+data: {"type":"tool-input-delta","toolCallId":"toolu_015qSNgRy7xgHM2kzkit92XL","inputTextDelta":"}"}
 
-data: {"type":"text-delta","id":"s0-1","delta":"Adding."}
+data: {"type":"tool-input-available","toolCallId":"toolu_015qSNgRy7xgHM2kzkit92XL","toolName":"add","input":{"a":17,"b":25}}
 
-data: {"type":"text-end","id":"s0-1"}
-
-data: {"type":"tool-input-start","toolCallId":"toolu_1","toolName":"add"}
-
-data: {"type":"tool-input-delta","toolCallId":"toolu_1","inputTextDelta":"{\"a\":1,"}
-
-data: {"type":"tool-input-delta","toolCallId":"toolu_1","inputTextDelta":"\"b\":2}"}
-
-data: {"type":"tool-input-available","toolCallId":"toolu_1","toolName":"add","input":{"a":1,"b":2}}
-
-data: {"type":"tool-output-available","toolCallId":"toolu_1","output":{"sum":3}}
+data: {"type":"tool-output-available","toolCallId":"toolu_015qSNgRy7xgHM2kzkit92XL","output":{"sum":42}}
 
 data: {"type":"finish-step"}
 
@@ -30,7 +20,21 @@ data: {"type":"start-step"}
 
 data: {"type":"text-start","id":"s1-0"}
 
-data: {"type":"text-delta","id":"s1-0","delta":"It is 3."}
+data: {"type":"text-delta","id":"s1-0","delta":"The sum is 42."}
+
+data: {"type":"text-delta","id":"s1-0","delta":" It"}
+
+data: {"type":"text-delta","id":"s1-0","delta":" is not prime, because"}
+
+data: {"type":"text-delta","id":"s1-0","delta":" it"}
+
+data: {"type":"text-delta","id":"s1-0","delta":" is divisible by 2,"}
+
+data: {"type":"text-delta","id":"s1-0","delta":" 3, 6, "}
+
+data: {"type":"text-delta","id":"s1-0","delta":"7, "}
+
+data: {"type":"text-delta","id":"s1-0","delta":"14, and 21."}
 
 data: {"type":"text-end","id":"s1-0"}
 

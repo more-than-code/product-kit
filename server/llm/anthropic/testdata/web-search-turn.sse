@@ -2,31 +2,205 @@ data: {"type":"start"}
 
 data: {"type":"start-step"}
 
-data: {"type":"tool-input-start","toolCallId":"srvtoolu_1","toolName":"web_search","providerExecuted":true}
+data: {"type":"tool-input-start","toolCallId":"srvtoolu_01UkxyJW57P5YHvPAmq4CpKm","toolName":"web_search","providerExecuted":true}
 
-data: {"type":"tool-input-delta","toolCallId":"srvtoolu_1","inputTextDelta":"{\"query\":\"latest go release\"}"}
+data: {"type":"tool-input-delta","toolCallId":"srvtoolu_01UkxyJW57P5YHvPAmq4CpKm","inputTextDelta":"{\"query"}
 
-data: {"type":"tool-input-available","toolCallId":"srvtoolu_1","toolName":"web_search","input":{"query":"latest go release"},"providerExecuted":true}
+data: {"type":"tool-input-delta","toolCallId":"srvtoolu_01UkxyJW57P5YHvPAmq4CpKm","inputTextDelta":"\": \"lat"}
 
-data: {"type":"tool-output-available","toolCallId":"srvtoolu_1","output":[{"url":"https://go.dev/doc/devel/release","title":"Release History"},{"url":"https://go.dev/blog/","title":"The Go Blog"}],"providerExecuted":true}
+data: {"type":"tool-input-delta","toolCallId":"srvtoolu_01UkxyJW57P5YHvPAmq4CpKm","inputTextDelta":"est Go "}
 
-data: {"type":"source-url","sourceId":"srvtoolu_1-0","url":"https://go.dev/doc/devel/release","title":"Release History"}
+data: {"type":"tool-input-delta","toolCallId":"srvtoolu_01UkxyJW57P5YHvPAmq4CpKm","inputTextDelta":"release"}
 
-data: {"type":"source-url","sourceId":"srvtoolu_1-1","url":"https://go.dev/blog/","title":"The Go Blog"}
+data: {"type":"tool-input-delta","toolCallId":"srvtoolu_01UkxyJW57P5YHvPAmq4CpKm","inputTextDelta":" golang"}
 
-data: {"type":"tool-input-start","toolCallId":"srvtoolu_2","toolName":"code_execution","providerExecuted":true}
+data: {"type":"tool-input-delta","toolCallId":"srvtoolu_01UkxyJW57P5YHvPAmq4CpKm","inputTextDelta":"\"}"}
 
-data: {"type":"tool-input-delta","toolCallId":"srvtoolu_2","inputTextDelta":"{\"code\":\"print(1)\"}"}
+data: {"type":"tool-input-available","toolCallId":"srvtoolu_01UkxyJW57P5YHvPAmq4CpKm","toolName":"web_search","input":{"query":"latest Go release golang"},"providerExecuted":true}
 
-data: {"type":"tool-input-available","toolCallId":"srvtoolu_2","toolName":"code_execution","input":{"code":"print(1)"},"providerExecuted":true}
+data: {"type":"tool-input-start","toolCallId":"srvtoolu_01JM1xQNr6Gf1uSeMvqcP54N","toolName":"web_search","providerExecuted":true}
 
-data: {"type":"tool-output-available","toolCallId":"srvtoolu_2","output":{"type":"code_execution_result","stdout":"1\n","stderr":"","return_code":0,"content":[]},"providerExecuted":true}
+data: {"type":"tool-input-delta","toolCallId":"srvtoolu_01JM1xQNr6Gf1uSeMvqcP54N","inputTextDelta":"{\"query"}
 
-data: {"type":"text-start","id":"s0-4"}
+data: {"type":"tool-input-delta","toolCallId":"srvtoolu_01JM1xQNr6Gf1uSeMvqcP54N","inputTextDelta":"\": \"Go "}
 
-data: {"type":"text-delta","id":"s0-4","delta":"Go 1.27 is the latest."}
+data: {"type":"tool-input-delta","toolCallId":"srvtoolu_01JM1xQNr6Gf1uSeMvqcP54N","inputTextDelta":"program"}
 
-data: {"type":"text-end","id":"s0-4"}
+data: {"type":"tool-input-delta","toolCallId":"srvtoolu_01JM1xQNr6Gf1uSeMvqcP54N","inputTextDelta":"ming la"}
+
+data: {"type":"tool-input-delta","toolCallId":"srvtoolu_01JM1xQNr6Gf1uSeMvqcP54N","inputTextDelta":"nguage "}
+
+data: {"type":"tool-input-delta","toolCallId":"srvtoolu_01JM1xQNr6Gf1uSeMvqcP54N","inputTextDelta":"new ver"}
+
+data: {"type":"tool-input-delta","toolCallId":"srvtoolu_01JM1xQNr6Gf1uSeMvqcP54N","inputTextDelta":"sion re"}
+
+data: {"type":"tool-input-delta","toolCallId":"srvtoolu_01JM1xQNr6Gf1uSeMvqcP54N","inputTextDelta":"leased\"}"}
+
+data: {"type":"tool-input-available","toolCallId":"srvtoolu_01JM1xQNr6Gf1uSeMvqcP54N","toolName":"web_search","input":{"query":"Go programming language new version released"},"providerExecuted":true}
+
+data: {"type":"tool-output-available","toolCallId":"srvtoolu_01UkxyJW57P5YHvPAmq4CpKm","output":[{"url":"https://tecadmin.net/software/go/","title":"Go Versions, Release History \u0026 EOL Dates"},{"url":"https://go.dev/doc/go1.25","title":"Go 1.25 Release Notes - The Go Programming Language"},{"url":"https://go.dev/doc/go1.27","title":"Go 1.27 Release Notes - The Go Programming Language"},{"url":"https://www.versio.io/en/product-release-end-of-life-eol-google-go.html","title":"Go releases, versions \u0026 end-of-life (EOL) dates"},{"url":"https://en.wikipedia.org/wiki/Go_(programming_language)","title":"Go (programming language)"},{"url":"https://en.wikipedia.org/wiki/Go!_(programming_language)","title":"Go! (programming language)"},{"url":"https://go.dev/blog/go1.26","title":"Go 1.26 is released - The Go Programming Language"},{"url":"https://go.dev/blog/go1.27","title":"Go 1.27 is released - The Go Programming Language"},{"url":"https://versionlog.com/golang/","title":"Go Latest Version - Support Lifecycle \u0026 EOL — VersionLog"}],"providerExecuted":true}
+
+data: {"type":"source-url","sourceId":"srvtoolu_01UkxyJW57P5YHvPAmq4CpKm-0","url":"https://tecadmin.net/software/go/","title":"Go Versions, Release History \u0026 EOL Dates"}
+
+data: {"type":"source-url","sourceId":"srvtoolu_01UkxyJW57P5YHvPAmq4CpKm-1","url":"https://go.dev/doc/go1.25","title":"Go 1.25 Release Notes - The Go Programming Language"}
+
+data: {"type":"source-url","sourceId":"srvtoolu_01UkxyJW57P5YHvPAmq4CpKm-2","url":"https://go.dev/doc/go1.27","title":"Go 1.27 Release Notes - The Go Programming Language"}
+
+data: {"type":"source-url","sourceId":"srvtoolu_01UkxyJW57P5YHvPAmq4CpKm-3","url":"https://www.versio.io/en/product-release-end-of-life-eol-google-go.html","title":"Go releases, versions \u0026 end-of-life (EOL) dates"}
+
+data: {"type":"source-url","sourceId":"srvtoolu_01UkxyJW57P5YHvPAmq4CpKm-4","url":"https://en.wikipedia.org/wiki/Go_(programming_language)","title":"Go (programming language)"}
+
+data: {"type":"source-url","sourceId":"srvtoolu_01UkxyJW57P5YHvPAmq4CpKm-5","url":"https://en.wikipedia.org/wiki/Go!_(programming_language)","title":"Go! (programming language)"}
+
+data: {"type":"source-url","sourceId":"srvtoolu_01UkxyJW57P5YHvPAmq4CpKm-6","url":"https://go.dev/blog/go1.26","title":"Go 1.26 is released - The Go Programming Language"}
+
+data: {"type":"source-url","sourceId":"srvtoolu_01UkxyJW57P5YHvPAmq4CpKm-7","url":"https://go.dev/blog/go1.27","title":"Go 1.27 is released - The Go Programming Language"}
+
+data: {"type":"source-url","sourceId":"srvtoolu_01UkxyJW57P5YHvPAmq4CpKm-8","url":"https://versionlog.com/golang/","title":"Go Latest Version - Support Lifecycle \u0026 EOL — VersionLog"}
+
+data: {"type":"tool-output-available","toolCallId":"srvtoolu_01JM1xQNr6Gf1uSeMvqcP54N","output":[{"url":"https://go.dev/blog/go1.26","title":"Go 1.26 is released - The Go Programming Language"},{"url":"https://go.dev/doc/go1.26","title":"Go 1.26 Release Notes - The Go Programming Language"},{"url":"https://go.dev/blog/go1.24","title":"Go 1.24 is released! - The Go Programming Language"},{"url":"https://tip.golang.org/doc/go1.25","title":"Go 1.25 Release Notes - The Go Programming Language"},{"url":"https://go.dev/blog/go1.27","title":"Go 1.27 is released - The Go Programming Language"},{"url":"https://go.dev/blog/go1.25","title":"Go 1.25 is released - The Go Programming Language"},{"url":"https://www.linuxnews.net/articles/go-1-27-released","title":"Go 1.27 released - Linux News"},{"url":"https://www.vespernews.com/en/articles/tech/b3216f42-3fac-418a-bb05-69590f0cadbc","title":"What's new in Go 1.27: the changes developers should know · Vesper"},{"url":"https://mungomash.com/software/go/versions/","title":"Go Version History — Every Release of the Go Programming Language"}],"providerExecuted":true}
+
+data: {"type":"source-url","sourceId":"srvtoolu_01JM1xQNr6Gf1uSeMvqcP54N-0","url":"https://go.dev/blog/go1.26","title":"Go 1.26 is released - The Go Programming Language"}
+
+data: {"type":"source-url","sourceId":"srvtoolu_01JM1xQNr6Gf1uSeMvqcP54N-1","url":"https://go.dev/doc/go1.26","title":"Go 1.26 Release Notes - The Go Programming Language"}
+
+data: {"type":"source-url","sourceId":"srvtoolu_01JM1xQNr6Gf1uSeMvqcP54N-2","url":"https://go.dev/blog/go1.24","title":"Go 1.24 is released! - The Go Programming Language"}
+
+data: {"type":"source-url","sourceId":"srvtoolu_01JM1xQNr6Gf1uSeMvqcP54N-3","url":"https://tip.golang.org/doc/go1.25","title":"Go 1.25 Release Notes - The Go Programming Language"}
+
+data: {"type":"source-url","sourceId":"srvtoolu_01JM1xQNr6Gf1uSeMvqcP54N-4","url":"https://go.dev/blog/go1.27","title":"Go 1.27 is released - The Go Programming Language"}
+
+data: {"type":"source-url","sourceId":"srvtoolu_01JM1xQNr6Gf1uSeMvqcP54N-5","url":"https://go.dev/blog/go1.25","title":"Go 1.25 is released - The Go Programming Language"}
+
+data: {"type":"source-url","sourceId":"srvtoolu_01JM1xQNr6Gf1uSeMvqcP54N-6","url":"https://www.linuxnews.net/articles/go-1-27-released","title":"Go 1.27 released - Linux News"}
+
+data: {"type":"source-url","sourceId":"srvtoolu_01JM1xQNr6Gf1uSeMvqcP54N-7","url":"https://www.vespernews.com/en/articles/tech/b3216f42-3fac-418a-bb05-69590f0cadbc","title":"What's new in Go 1.27: the changes developers should know · Vesper"}
+
+data: {"type":"source-url","sourceId":"srvtoolu_01JM1xQNr6Gf1uSeMvqcP54N-8","url":"https://mungomash.com/software/go/versions/","title":"Go Version History — Every Release of the Go Programming Language"}
+
+data: {"type":"reasoning-start","id":"s0-4"}
+
+data: {"type":"reasoning-delta","id":"s0-4","delta":"I'm checking the s"}
+
+data: {"type":"reasoning-delta","id":"s0-4","delta":"ources,"}
+
+data: {"type":"reasoning-delta","id":"s0-4","delta":" which ag"}
+
+data: {"type":"reasoning-delta","id":"s0-4","delta":"ree that Go 1.27"}
+
+data: {"type":"reasoning-delta","id":"s0-4","delta":" is the latest release"}
+
+data: {"type":"reasoning-delta","id":"s0-4","delta":", with pat"}
+
+data: {"type":"reasoning-delta","id":"s0-4","delta":"ch 1.27.4 "}
+
+data: {"type":"reasoning-delta","id":"s0-4","delta":"out on 10 November 2"}
+
+data: {"type":"reasoning-delta","id":"s0-4","delta":"026. I want"}
+
+data: {"type":"reasoning-delta","id":"s0-4","delta":" my"}
+
+data: {"type":"reasoning-delta","id":"s0-4","delta":" own w"}
+
+data: {"type":"reasoning-delta","id":"s0-4","delta":"ording r"}
+
+data: {"type":"reasoning-delta","id":"s0-4","delta":"ather than l"}
+
+data: {"type":"reasoning-delta","id":"s0-4","delta":"ifted"}
+
+data: {"type":"reasoning-delta","id":"s0-4","delta":" clauses, and I'll"}
+
+data: {"type":"reasoning-delta","id":"s0-4","delta":" c"}
+
+data: {"type":"reasoning-delta","id":"s0-4","delta":"ite the claim,"}
+
+data: {"type":"reasoning-delta","id":"s0-4","delta":" keeping the"}
+
+data: {"type":"reasoning-delta","id":"s0-4","delta":" s"}
+
+data: {"type":"reasoning-delta","id":"s0-4","delta":"entence short."}
+
+data: {"type":"reasoning-delta","id":"s0-4","delta":"\n\n"}
+
+data: {"type":"reasoning-delta","id":"s0-4","delta":"I'm we"}
+
+data: {"type":"reasoning-delta","id":"s0-4","delta":"ighing where"}
+
+data: {"type":"reasoning-delta","id":"s0-4","delta":" to put the citations"}
+
+data: {"type":"reasoning-delta","id":"s0-4","delta":" and"}
+
+data: {"type":"reasoning-delta","id":"s0-4","delta":" how to phrase the sent"}
+
+data: {"type":"reasoning-delta","id":"s0-4","delta":"ence so"}
+
+data: {"type":"reasoning-delta","id":"s0-4","delta":" it doesn't copy the"}
+
+data: {"type":"reasoning-delta","id":"s0-4","delta":" s"}
+
+data: {"type":"reasoning-delta","id":"s0-4","delta":"ources,"}
+
+data: {"type":"reasoning-delta","id":"s0-4","delta":" and I'm consid"}
+
+data: {"type":"reasoning-delta","id":"s0-4","delta":"ering whether cit"}
+
+data: {"type":"reasoning-delta","id":"s0-4","delta":"ing 1-9 and "}
+
+data: {"type":"reasoning-delta","id":"s0-4","delta":"4-2 would"}
+
+data: {"type":"reasoning-delta","id":"s0-4","delta":" cover the"}
+
+data: {"type":"reasoning-delta","id":"s0-4","delta":" claim."}
+
+data: {"type":"reasoning-delta","id":"s0-4","delta":"\n\n"}
+
+data: {"type":"reasoning-end","id":"s0-4"}
+
+data: {"type":"text-start","id":"s0-5"}
+
+data: {"type":"text-delta","id":"s0-5","delta":"The newest major"}
+
+data: {"type":"text-delta","id":"s0-5","delta":" Go line is "}
+
+data: {"type":"text-end","id":"s0-5"}
+
+data: {"type":"text-start","id":"s0-6"}
+
+data: {"type":"text-delta","id":"s0-6","delta":"Go 1.27, released on"}
+
+data: {"type":"text-delta","id":"s0-6","delta":" 19 Aug 2"}
+
+data: {"type":"text-delta","id":"s0-6","delta":"026"}
+
+data: {"type":"text-end","id":"s0-6"}
+
+data: {"type":"text-start","id":"s0-7"}
+
+data: {"type":"text-delta","id":"s0-7","delta":", and"}
+
+data: {"type":"text-delta","id":"s0-7","delta":" its lat"}
+
+data: {"type":"text-delta","id":"s0-7","delta":"est patch is "}
+
+data: {"type":"text-end","id":"s0-7"}
+
+data: {"type":"text-start","id":"s0-8"}
+
+data: {"type":"text-delta","id":"s0-8","delta":"1.27.4,"}
+
+data: {"type":"text-delta","id":"s0-8","delta":" released as part of the 1."}
+
+data: {"type":"text-delta","id":"s0-8","delta":"27 release on 10 November"}
+
+data: {"type":"text-delta","id":"s0-8","delta":" 2026"}
+
+data: {"type":"text-end","id":"s0-8"}
+
+data: {"type":"text-start","id":"s0-9"}
+
+data: {"type":"text-delta","id":"s0-9","delta":"."}
+
+data: {"type":"text-end","id":"s0-9"}
 
 data: {"type":"finish-step"}
 
