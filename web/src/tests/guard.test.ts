@@ -1,6 +1,6 @@
 // @vitest-environment node
 // The kit guard (DD g008): one check for local copies of kit components and colour literals.
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -152,6 +152,12 @@ describe("checkKitGuard", () => {
 			"src/node_modules/x/x.svelte": '<i class="bg-red-500"></i>',
 			"src/.svelte-kit/x.svelte": '<i class="bg-red-500"></i>',
 		});
+		expect(checkKitGuard({ root, components })).toEqual([]);
+	});
+
+	it("does not follow symlinked folders, so a link cycle cannot loop", () => {
+		const root = product({ "src/routes/+page.svelte": page });
+		symlinkSync(join(root, "src"), join(root, "src/routes/loop"), "dir");
 		expect(checkKitGuard({ root, components })).toEqual([]);
 	});
 

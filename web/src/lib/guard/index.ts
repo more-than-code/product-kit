@@ -21,7 +21,7 @@
  * assert.deepEqual(violations, [], formatViolations(violations));
  * ```
  */
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -117,8 +117,10 @@ function svelteFiles(dir: string): string[] {
 	for (const name of readdirSync(dir)) {
 		if (name === "node_modules" || name.startsWith(".")) continue;
 		const p = join(dir, name);
-		if (statSync(p).isDirectory()) out.push(...svelteFiles(p));
-		else if (name.endsWith(".svelte")) out.push(p);
+		// lstat: a symlinked folder is not followed, so a link cycle cannot loop.
+		const st = lstatSync(p);
+		if (st.isDirectory()) out.push(...svelteFiles(p));
+		else if (st.isFile() && name.endsWith(".svelte")) out.push(p);
 	}
 	return out;
 }
