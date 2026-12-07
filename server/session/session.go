@@ -22,13 +22,13 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"net/url"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/more-than-code/product-kit/server/signin"
 	"github.com/more-than-code/product-kit/server/token"
+	"github.com/more-than-code/product-kit/server/writecheck"
 )
 
 // WebLabel is the label Start gives a browser's session.
@@ -327,60 +327,7 @@ func (m *Manager) CrossSiteWrite(r *http.Request) bool {
 	default:
 		return false
 	}
-	origins := r.Header.Values("Origin")
-	if len(origins) == 0 {
-		return false
-	}
-	if len(origins) > 1 {
-		return true
-	}
-	origin := origins[0]
-	if slices.Contains(m.c.Origins, origin) {
-		return false
-	}
-	originHost, secure := hostOf(origin)
-	if originHost == "" {
-		return true
-	}
-	host := r.Host
-	if m.c.Host != nil {
-		host = m.c.Host(r)
-	}
-	host = strings.ToLower(strings.TrimSpace(host))
-	if loopback(originHost) && loopback(host) {
-		return false
-	}
-	return !(secure && originHost == host)
-}
-
-// hostOf is an origin's host[:port] in lower case, without the scheme's
-// default port, as a browser writes the Host header, and whether its scheme
-// is https; "" when origin is not an absolute URL with a host.
-func hostOf(origin string) (host string, secure bool) {
-	u, err := url.Parse(origin)
-	if err != nil || u.Scheme == "" || u.Host == "" {
-		return "", false
-	}
-	host = strings.ToLower(u.Host)
-	switch {
-	case u.Scheme == "https" && u.Port() == "443":
-		host = strings.TrimSuffix(host, ":443")
-	case u.Scheme == "http" && u.Port() == "80":
-		host = strings.TrimSuffix(host, ":80")
-	}
-	return host, u.Scheme == "https"
-}
-
-func loopback(hostport string) bool {
-	host := hostport
-	if i := strings.LastIndexByte(hostport, ':'); i >= 0 && !strings.HasSuffix(hostport, "]") {
-		port := hostport[i+1:]
-		if len(port) < 1 || len(port) > 5 || strings.Trim(port, "0123456789") != "" {
-			return false
-		}
-		host = hostport[:i]
-	}
-	return host == "localhost" || host == "127.0.0.1" || host == "[::1]"
+	return !writecheck.Policy{Origins: m.c.Origins, SameHost: true, Host: m.c.Host, NoOrigin: true}.Allowed(r)
 }
 
 // UserAgent is the request's User-Agent for the devices list: trimmed, cut

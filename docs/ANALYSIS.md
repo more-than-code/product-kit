@@ -658,6 +658,30 @@ safety headers and the safe outbound fetch follow).
 
 Adoption is each product's own change, filed in its project once the tag exists.
 
+### `server/`: request safety, `writecheck` and `httpx` (`server/v0.9.0`)
+
+Phase 4 item 3, second of three parts.
+
+- `writecheck`: the three consoles each check a write the same way, a header only their own script
+  sets and the `Origin` of their one public address: Deploybot `consoleWriteAllowed`
+  (`api/internal/api/console.go`, `X-Deploybot-Console`, plus `Sec-Fetch-Site`), DD `csrfOK`
+  (`internal/api/principal.go`, `X-DD-CSRF`, `Origin` or `Referer`), SKF `consoleAuth`
+  (`api/internal/httpapi/console.go`, `X-SKF-Console`). The kit's own `session.CrossSiteWrite` (listed
+  origins, the request's own host over https, loopback pairs, no `Origin` allowed) is the fourth.
+  `Policy` covers all four; `session.CrossSiteWrite` now runs on it with its behaviour kept (its
+  tests are unchanged), except that a listed origin now matches in any letter case. A console
+  passes `Header`, its origin in `Origins` and `SameOriginOnly`. Stricter for DD when it adopts:
+  `Referer` no longer stands in for `Origin`; DD and SKF gain the `Sec-Fetch-Site` check. The
+  header's web side, `withCsrf`, is already in `web/`.
+- `httpx.Headers`: DD `withSecurityHeaders` (`internal/api/httpsec.go`), Deploybot's console headers
+  (`api/internal/api/console.go`) and SKF's `logRequests` set the same three headers and mark API
+  answers `no-store`; the referrer policy and the path lists are the product's.
+- `httpx.Recorder`: the status-recording writer copied in DD (`internal/api/requestlog.go`), SKF
+  (`api/internal/httpapi/server.go`), Deploybot (`api/internal/api/server.go`, `mcp/access.go`) and
+  privately in the kit's `mcpkit`, which now uses this one.
+- Not taken: each product's refusal answer and audit row, and the page's Content-Security-Policy
+  (`server/console`).
+
 ### After phase 3: what is still shared (phase 4)
 
 A re-scan on 2026-12-07 of all five products against the kit at `dev` 47e7059 (`server/v0.7.0`,
