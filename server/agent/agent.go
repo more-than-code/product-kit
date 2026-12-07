@@ -24,6 +24,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"runtime/debug"
 	"time"
 
 	"github.com/more-than-code/product-kit/server/uistream"
@@ -127,6 +128,10 @@ type Options struct {
 	// ErrorText is the error part's text when a model call fails
 	// (DefaultErrorText when empty). The cause stays in Outcome.Err.
 	ErrorText string
+	// OnToolPanic, when set, is told of a tool whose Run panicked, with the
+	// panic value and the stack, for the product's log. They never reach
+	// the stream or the model.
+	OnToolPanic func(tool string, value any, stack []byte)
 }
 
 // How a turn ended: Outcome.End.
@@ -238,7 +243,7 @@ func Run(ctx context.Context, m Model, tools []Tool, w *uistream.Writer, opt Opt
 			if o, ok := interrupted(); ok {
 				return o
 			}
-			results = append(results, runTool(ctx, byName, c, w))
+			results = append(results, runTool(ctx, byName, c, w, opt.OnToolPanic))
 		}
 		m.AddResults(results)
 		w.FinishStep()
@@ -254,7 +259,7 @@ func Run(ctx context.Context, m Model, tools []Tool, w *uistream.Writer, opt Opt
 // stays out of the stream and the model's view.
 const ToolPanicText = "the tool failed"
 
-func runTool(ctx context.Context, byName map[string]Tool, c Call, w *uistream.Writer) Result {
+func runTool(ctx context.Context, byName map[string]Tool, c Call, w *uistream.Writer, onPanic func(string, any, []byte)) Result {
 	fail := func(msg string) Result {
 		w.Chunk(uistream.ToolOutputError{Type: "tool-output-error", ToolCallID: c.ID, ErrorText: msg})
 		return Result{CallID: c.ID, Output: msg, IsError: true}
@@ -266,7 +271,7 @@ func runTool(ctx context.Context, byName map[string]Tool, c Call, w *uistream.Wr
 	if !json.Valid(c.Input) {
 		return fail("INVALID_JSON: the tool input was not complete JSON; call the tool again")
 	}
-	v, err, panicked := call(ctx, t, c.Input)
+	v, err, panicked := call(ctx, t, c.Input, onPanic)
 	if panicked {
 		return fail(ToolPanicText)
 	}
@@ -283,9 +288,12 @@ func runTool(ctx context.Context, byName map[string]Tool, c Call, w *uistream.Wr
 
 // call runs a tool, turning a panic into a failed call so the turn still
 // ends with finish and [DONE] and is stored.
-func call(ctx context.Context, t Tool, input json.RawMessage) (v any, err error, panicked bool) {
+func call(ctx context.Context, t Tool, input json.RawMessage, onPanic func(string, any, []byte)) (v any, err error, panicked bool) {
 	defer func() {
-		if recover() != nil {
+		if p := recover(); p != nil {
+			if onPanic != nil {
+				onPanic(t.Name, p, debug.Stack())
+			}
 			v, err, panicked = nil, nil, true
 		}
 	}()
