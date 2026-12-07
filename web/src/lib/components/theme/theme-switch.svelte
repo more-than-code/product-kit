@@ -10,7 +10,8 @@
 
 	/**
 	 * System, Light and Dark as a toggle group of three, from Deploybot's console. Icons only below
-	 * 1024 px, with each name in a tooltip; the names show from `lg`. Pass the `createTheme` object.
+	 * 1024 px, with each name in a tooltip; the names show from `lg`. Each choice is 44 x 44 px to
+	 * tap below 640 px. Pass the `createTheme` object.
 	 */
 	let {
 		theme,
@@ -55,6 +56,7 @@
 							value={choice}
 							aria-label={name(choice)}
 							aria-current={choice === theme.choice ? "true" : undefined}
+							class="max-sm:min-h-11 max-sm:min-w-11"
 						>
 							<Icon class="size-4" aria-hidden="true" />
 							<span class="max-lg:hidden">{name(choice)}</span>
