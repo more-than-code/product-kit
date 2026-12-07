@@ -744,28 +744,24 @@ Items marked Open wait for Tutored's Go port to reach them.
 Left where it is: console sessions (stored forms differ; revisit after item 6), config and secret
 loading, migrations, audit logs, the MCP organization tools, and the sign-in pages.
 
-### Release notes, `server/release` (`server/v0.10.0`) and `web` `/release-notes`
+### `server/`: account mail sender, `mail` (`server/v0.8.0`)
 
-Phase 4 item 4 (DD l64h). All five products keep release notes for the same uses, in five forms,
-so the reading and showing is **divergent** code for one job:
+Phase 4 item 10 (DD dw7w). Briefed and Tutored send their account mail (verify, reset, change
+address) through Resend with a plain HTTP call and no SDK: `bfd-backend` aacb565
+`src/lib/email-verification.ts` and `ttd-backend` 8c26087 `src/lib/account-email.ts`. The two
+senders are **near-identical**: the same endpoint, `{from, to: [to], reply_to?, subject, text,
+html}` body, Bearer key, on only when `RESEND_API_KEY` and `EMAIL_FROM` are set, `EMAIL_REPLY_TO`
+optional, one log line with the status on failure and no retry. The mail text differs (Tutored's is
+translated, `src/lib/account-email-copy.ts`) and stays in each app. The consoles send no mail.
 
-- Deploybot 5918aed: `CHANGELOG.md` embedded and parsed by `changelog.go` (`## vX.Y.Z — date`,
-  `- ` bullets, strict, newest first), the console's own parser `console/src/lib/changelog.ts`
-  (code spans), the What's new page, the bell row, MCP `whats_new` and the instructions line.
-- DD ff97af7: a Go list in `internal/mcp/whatsnew.go` named by release (`release-2026-12-06c`)
-  with an `unreleased` first entry; `GET /api/whats-new`; the page; the bell; MCP `whats_new`.
-- SKF f9c0c3b: one version and a list of strings in `api/internal/httpapi/mcp_tools.go`.
-- Briefed c632eff: `src/lib/release-notes.ts` (semver list), the "new release" dot with the seen
-  version in the browser (`src/lib/whats-new.svelte.ts`), Settings → What's new.
-- Tutored (ttd-backend 8c26087, ttd-webapp da9e691): a list with five languages served by
-  `GET /api/release-notes`, the seen version per account (`GET|PUT /api/me/whats-new`), the dot.
-
-Joe chose one storage form (2026-12-07, "Build all three as planned"): Deploybot's changelog
-format, widened so DD keeps its release names and its Unreleased entry, with one file per language
-for Tutored. Deploybot's own file parses unchanged. Code spans stay in the text on the server
-(agents read it) and are split in the page. Each product keeps its `whats_new` answer shape and
-where "seen" is stored; `IsUnseen` holds the rule (a version not in the notes is unseen, unless
-it is newer than the latest).
+- In the kit: `Message`, the one-method `Sender` interface, `NewResend(Config)` with
+  `ErrNotConfigured` for a missing key or sender (the app refuses before it calls `account`), a
+  10 s timeout, `*StatusError` that carries the status only, and `mailtest.Recorder`.
+- Changes from the apps: the kit never logs, and no error carries the address, the link or the
+  key (the apps logged the kind and status; the app still can). A message with no address, two
+  addresses, a line break in the address or subject, or no text is refused before any call.
+- Left in the apps: the text and HTML, the "send after the answer" step (`account.Later`; on
+  Vercel `waitUntil`), and Tutored's local-development mail log.
 
 ### `web/`: the kit guard (`web/v0.11.0`)
 
@@ -788,6 +784,30 @@ unnoticed (phase 4 item 1). SKF, Briefed and Tutored have no such test. The two 
   (`aria-pressed:text-amber-500` in `routes/skills`); Briefed 3 local copies (`button`,
   `dropdown-menu`, `sonner`) and 12 colour literals (its Mermaid theme and the Google logo);
   Tutored 362 colour literals in its own components.
+
+
+### Release notes, `server/release` (`server/v0.10.0`) and `web` `/release-notes`
+
+Phase 4 item 4 (DD l64h). All five products keep release notes for the same uses, in five forms,
+so the reading and showing is **divergent** code for one job:
+
+- Deploybot 5918aed: `CHANGELOG.md` embedded and parsed by `changelog.go` (`## vX.Y.Z — date`,
+  `- ` bullets, strict, newest first), the console's own parser `console/src/lib/changelog.ts`
+  (code spans), the What's new page, the bell row, MCP `whats_new` and the instructions line.
+- DD ff97af7: a Go list in `internal/mcp/whatsnew.go` named by release (`release-2026-12-06c`)
+  with an `unreleased` first entry; `GET /api/whats-new`; the page; the bell; MCP `whats_new`.
+- SKF f9c0c3b: one version and a list of strings in `api/internal/httpapi/mcp_tools.go`.
+- Briefed c632eff: `src/lib/release-notes.ts` (semver list), the "new release" dot with the seen
+  version in the browser (`src/lib/whats-new.svelte.ts`), Settings → What's new.
+- Tutored (ttd-backend 8c26087, ttd-webapp da9e691): a list with five languages served by
+  `GET /api/release-notes`, the seen version per account (`GET|PUT /api/me/whats-new`), the dot.
+
+Joe chose one storage form (2026-12-07, "Build all three as planned"): Deploybot's changelog
+format, widened so DD keeps its release names and its Unreleased entry, with one file per language
+for Tutored. Deploybot's own file parses unchanged. Code spans stay in the text on the server
+(agents read it) and are split in the page. Each product keeps its `whats_new` answer shape and
+where "seen" is stored; `IsUnseen` holds the rule (a version not in the notes is unseen, unless
+it is newer than the latest).
 
 ### Release notes on the web, `/release-notes` (`web/v0.12.0`)
 
