@@ -139,6 +139,7 @@ func chat(w http.ResponseWriter, r *http.Request) {
 		defer cancel(nil)
 		defer registry.Finish(user, turnID)
 	}
+	w.Header().Set("X-Spike-Instance", instance) // lets the stop measurement match a turn to its instance
 	sw := uistream.New(w)
 	out := agent.Run(ctx, m, agent.ToyTools(), sw, agent.Options{MaxSteps: 6, Deadline: turnDeadline()})
 	save(turnID, req.Provider, sw, out)
@@ -189,7 +190,7 @@ func stop(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	stopped := registry.Stop("anon", turn, agent.ErrStopped)
-	log.Printf(`{"event":"chat.stop","instance":%q,"stopped":%t}`, instance, stopped)
+	log.Printf(`{"event":"chat.stop","instance":%q,"turn":%q,"stopped":%t}`, instance, turn, stopped)
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]any{"stopped": stopped, "instance": instance})
 }
