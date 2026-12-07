@@ -629,6 +629,121 @@ its own cutover item.
 - Not built: Google sign-in in the mobile app, which would be a second entry that accepts an ID
   token from the phone.
 
+### After phase 3: what is still shared (phase 4)
+
+A re-scan on 2026-12-07 of all five products against the kit at `dev` 47e7059 (`server/v0.7.0`,
+`web/v0.10.0`): Deploybot `dev` 3f3947d, DD `dev` ff97af7, SKF `dev` f9c0c3b, Briefed
+(`bfd-webapp` be4dee4, `bfd-backend` 7947625) and Tutored (`ttd-webapp` 56f9fea, `ttd-backend`
+bfa9bdb). From here on every scan covers the five products (Joe, 2026-12-07). Already planned work
+is left out (the `web/v0.10.0` bumps, the static-build handler, the answer-shape convention, the
+phone-table fixes), and so is what Joe decided Deploybot keeps (its MCP/OAuth design and session
+cookie). Joe chose items 1 to 5 as phase 4, then added items 10 and 11; nothing here is extracted yet.
+Items marked Open wait for Tutored's Go port to reach them.
+
+| # | Candidate | In | Verdict | Phase 4 |
+|---|---|---|---|---|
+| 1 | Local copies of components the kit has | DD, Deploybot | **Identical** to the kit's (import paths aside) | Yes |
+| 2 | "No local copies" guard test | Deploybot, DD | **Divergent**: same job, two tests; none in SKF, Briefed, Tutored | Yes |
+| 3 | Request safety helpers | all five | **Near-identical** jobs, drifted rules | Yes, design first |
+| 4 | Release notes ("What's new") | all five | **Divergent** storage, same uses | Yes |
+| 5 | Small page pieces | all five, each for some | **Divergent**: same names, different code | Yes, design first |
+| 6 | Console Google sign-in | DD, Deploybot | DD **identical** in design to `signin/google`; Deploybot divergent | Later |
+| 7 | Notifications bell | Deploybot, DD | **Near-identical** job, different code | Later |
+| 8 | Consent page and connected agents | DD, SKF, Briefed, Tutored | **Near-identical** job, different grants | Later |
+| 9 | Organization screens | Deploybot, DD, SKF | **Divergent** invite models | No |
+| 10 | Account mail sender | Briefed, Tutored | **Near-identical** | Yes |
+| 11 | Safe outbound fetch | Tutored, Briefed, Deploybot | **Near-identical** job, different code | Yes, with item 3 |
+| 12 | Personal sign-in pages | Briefed, Tutored | **Near-identical** job, different code | Open |
+| 13 | File storage and signed upload links | Briefed, Tutored, DD | **Divergent** stores, same job | Open |
+| 14 | Markdown display | Briefed, Tutored, DD | **Near-identical** job, different code | Open |
+| 15 | Voice input | Briefed, Tutored | **Near-identical** (same API) | With the chat composer |
+| 16 | Confirm step and retry keys for agent writes | Deploybot, Tutored, Briefed | **Divergent** | Later |
+
+1. **Local copies.** The products are on `web/v0.6.0` and still hold components the kit has had
+   since `web/v0.7.0`, under `console/src/lib/components/ui/`: DD `dialog` (14 importing files),
+   `textarea` (13), `radio-group` (4), `collapsible` (2), `input-group` (1); Deploybot `dialog`
+   (21 importing files, 16 lines apart from the kit's). They go when each product takes
+   `web/v0.10.0`. Deploybot's `breadcrumb` and `combobox` have one product and stay. `command` is
+   now in DD and Tutored and joins item 5. Briefed's local copies are covered by its adoption of
+   the kit.
+2. **Guard test.** Deploybot `console/tests/components-reuse.test.ts` and `kit-tables.test.ts`,
+   DD `console/tests/reuse-guard.test.ts`. One check from the kit (no local copy of a component
+   the installed kit exports, no colour literal in a page) replaces both and gives the other three
+   products one.
+3. **Request safety helpers.**
+   - The caller's address behind a proxy: Deploybot `api/internal/api/auth_http.go` `clientIP`
+     (one trusted proxy), DD `internal/auth/clientip.go` (rightmost forwarded address), SKF
+     `api/internal/oauth/limits.go` `ClientIP` (skips every trusted hop). On Vercel the platform
+     sets the forwarded address and the web app hands the caller's to the API (`bfd-backend`
+     `src/lib/bff-trust.ts`, `ttd-backend` `src/lib/guest-allowance.ts`).
+   - Rate limiter: in memory in Deploybot (`api/internal/registry/limit.go`,
+     `api/internal/auth/auth.go` `hitIP`), DD (`internal/api/httpsec.go`) and SKF
+     (`api/internal/httpapi/server.go`, `api/internal/oauth/limits.go`); in Postgres in Briefed and
+     Tutored (`src/lib/oauth/rate-limit.ts`, `src/lib/rate-limit.ts`, the same fixed-window
+     upsert), because memory does not hold across serverless instances. The kit's
+     `account.Limiter` already counts through a store.
+   - The check on console writes (a custom header plus `Origin`): Deploybot `consoleWriteAllowed`
+     (also `Sec-Fetch-Site`), DD `csrfOK` (falls back to `Referer`), SKF `console.go`; the kit's
+     `session.CrossSiteWrite` is a fourth version.
+   - Security headers on every answer and the request log's `statusWriter`: one copy in each
+     console.
+4. **Release notes.** Deploybot parses an embedded `CHANGELOG.md` (`changelog.go`), DD keeps a Go
+   list (`internal/mcp/whatsnew.go`), SKF a list of strings (`api/internal/httpapi/mcp_tools.go`);
+   each feeds the MCP `whats_new` tool and the server instructions, and in Deploybot and DD a
+   console page and a bell row. Briefed and Tutored have a notes list (`src/lib/release-notes.ts`),
+   a Settings page and a "new release" dot (`src/lib/whats-new.svelte.ts`, 64 lines apart);
+   Tutored serves the notes from its API, translated, and remembers the seen release per account.
+   Each product's `whats_new` answer is its own contract and keeps its shape.
+5. **Small page pieces.** Copy button and "shown once" secret card (Deploybot `CopyButton.svelte`,
+   DD `settings/SecretOnce.svelte`, SKF `routes/tokens/+page.svelte`, inline in Briefed and
+   Tutored); row menu (Deploybot's opens as a bottom sheet below 640 px, DD's does not; Briefed
+   `RecordMenu`); page header (Deploybot, DD, Tutored); notice; loading, error and empty states
+   (DD, Briefed); relative and local time (Deploybot `lib/format.ts`, DD `lib/relativeTime.ts`,
+   Tutored `lib/datetime.ts`); the drawer resize handle (Deploybot `DrawerResize.svelte`, DD
+   `jobs/SheetResize.svelte`, Briefed `chat/ChatPaneResizer.svelte`). Each needs a base chosen
+   first. The status badge stays out: Deploybot's maps its own status words.
+6. **Console Google sign-in.** `server/signin/google` was lifted from DD's
+   `internal/auth/service.go`, which DD still holds. Deploybot's `api/internal/auth/auth.go` keeps
+   its state on the server and is tied to the cookie it keeps.
+7. **Notifications bell.** DD's `NotificationsBell.svelte` was written after Deploybot's: unread
+   dot, popover (a bottom sheet on phones in Deploybot), Mark all read, the desktop-notifications
+   switch. What a notification is stays in each product.
+8. **Consent page and connected agents.** DD and SKF both run `oauth/authserver` and each has its
+   own `console/src/routes/oauth/consent/+page.svelte` and agents list; DD's page handles several
+   organizations, SKF's one. Briefed and Tutored each have one as well
+   (`src/routes/oauth/consent/+page.svelte`, `src/lib/oauth-consent.ts`) and move to
+   `oauth/authserver` at their Go port.
+9. **Organization screens.** Switcher, new-organization dialog, members and invites exist in all
+   three consoles with the same roles, but SKF invites a GitHub login, DD an email or a link, and
+   Deploybot a link. Sharing the screens needs one invite model first, which is a product
+   decision.
+10. **Account mail sender.** Verify, reset and change-address mail through Resend with a plain
+    HTTP call: `bfd-backend` `src/lib/email-verification.ts`, `ttd-backend`
+    `src/lib/account-email.ts`. `account` left mail to the app, so each Go port would write the
+    same sender. The mail text stays in each app.
+11. **Safe outbound fetch.** Fetching an address a user or agent supplied without reaching
+    private networks: `ttd-backend` `src/lib/safe-fetch.ts`, `bfd-backend` `src/lib/jd-source.ts`
+    and `src/lib/ats-boards.ts`, Deploybot `api/internal/registry/guard.go`. The outbound half of
+    item 3.
+12. **Personal sign-in pages.** Sign-in form, forgot and reset password, verify email, change
+    email and password, signed-in devices, in both apps (Briefed `SignInForm.svelte` and
+    `components/account/`; Tutored `routes/login` and `routes/settings/devices`, `password`,
+    `email`; both `forgot-password`, `reset-password`, `verify-email`). The server half is
+    `password`, `session` and `account`.
+13. **File storage and signed upload links.** Supabase Storage in Briefed
+    (`src/lib/file-store.ts`) and Tutored (`src/storage/`, `src/lib/signed-upload.ts`); an S3-style
+    bucket and one-time upload links in DD (`internal/objstore`, `internal/mcp/uploads.go`).
+14. **Markdown display.** `marked` in all three: Briefed `Markdown.svelte` (with Mermaid), Tutored
+    `Markdown.svelte` and DD `MarkdownBody.svelte` with `lib/markdown.ts` (both with DOMPurify).
+15. **Voice input.** `src/lib/speech-input.ts` in both apps, the same API; it rides with the chat
+    composer's extraction.
+16. **Confirm step and retry keys for agent writes.** Deploybot's MCP `confirm` tool, Tutored's
+    plan-then-confirm (`src/plugins/mcp/confirmations.ts`), Briefed's retry keys
+    (`src/mcp/tools/once.ts`).
+
+Left where it is: console sessions (stored forms differ; revisit after item 6), config and secret
+loading, migrations, audit logs, the MCP organization tools, and the sign-in pages.
+
 ### `server/`: account mail sender, `mail` (`server/v0.8.0`)
 
 Phase 4 item 10 (DD dw7w). Briefed and Tutored send their account mail (verify, reset, change

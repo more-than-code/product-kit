@@ -65,7 +65,7 @@ func (m Message) Valid() error {
 	to := strings.TrimSpace(m.To)
 	switch {
 	case to == "" || len(to) > maxField,
-		strings.ContainsAny(to, "\r\n,; \t"),
+		strings.ContainsAny(to, "\r\n,; \t<>\"()"),
 		strings.Count(to, "@") != 1,
 		strings.TrimSpace(m.Subject) == "" || len(m.Subject) > maxField,
 		strings.ContainsAny(m.Subject, "\r\n"),

@@ -160,6 +160,8 @@ func TestInvalidMessagesAreNotSent(t *testing.T) {
 		func(m *mail.Message) { m.To = "a@example.com\r\nBcc: b@example.com" },
 		func(m *mail.Message) { m.To = "Name <a@example.com>" },
 		func(m *mail.Message) { m.To = "no-at-sign" },
+		func(m *mail.Message) { m.To = "<a@example.com>" },
+		func(m *mail.Message) { m.To = "\"a\"@example.com" },
 		func(m *mail.Message) { m.To = strings.Repeat("a", 1000) + "@example.com" },
 		func(m *mail.Message) { m.Subject = " " },
 		func(m *mail.Message) { m.Subject = "Hi\nBcc: x@example.com" },
