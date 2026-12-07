@@ -13,6 +13,8 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/more-than-code/product-kit/server/httpx"
 )
 
 // Call is one /mcp request's log record. It never holds arguments, results or
@@ -101,7 +103,7 @@ func withCallLog(log func(Call), next http.Handler) http.Handler {
 		body := &countingBody{ReadCloser: r.Body}
 		r.Body = body
 		r = r.WithContext(context.WithValue(r.Context(), callLogKey{}, cl))
-		cw := &countingWriter{ResponseWriter: w}
+		cw := httpx.NewRecorder(w)
 		slow := time.AfterFunc(slowCallAfter, func() {
 			m, t, _, u, c := cl.names()
 			if m == listenMethod {
@@ -121,12 +123,12 @@ func withCallLog(log func(Call), next http.Handler) http.Handler {
 		if m == listenMethod && o == "cancelled" {
 			o = "stream_closed"
 		}
-		status := cw.status
+		status := cw.Status()
 		if status == 0 {
 			status = http.StatusOK
 		}
 		log(Call{Method: m, Tool: t, Outcome: o, Status: status, Duration: time.Since(start),
-			RequestBytes: body.n.Load(), ResponseBytes: cw.n, UserID: u, ClientID: c})
+			RequestBytes: body.n.Load(), ResponseBytes: cw.Bytes(), UserID: u, ClientID: c})
 	})
 }
 
@@ -173,36 +175,4 @@ func (b *countingBody) Read(p []byte) (int, error) {
 	n, err := b.ReadCloser.Read(p)
 	b.n.Add(int64(n))
 	return n, err
-}
-
-// countingWriter records the status and counts the response bytes.
-type countingWriter struct {
-	http.ResponseWriter
-	status int
-	n      int64
-}
-
-func (w *countingWriter) WriteHeader(code int) {
-	if w.status == 0 {
-		w.status = code
-	}
-	w.ResponseWriter.WriteHeader(code)
-}
-
-func (w *countingWriter) Write(b []byte) (int, error) {
-	if w.status == 0 {
-		w.status = http.StatusOK
-	}
-	n, err := w.ResponseWriter.Write(b)
-	w.n += int64(n)
-	return n, err
-}
-
-// Unwrap lets http.ResponseController reach the underlying writer.
-func (w *countingWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
-
-func (w *countingWriter) Flush() {
-	if f, ok := w.ResponseWriter.(http.Flusher); ok {
-		f.Flush()
-	}
 }
