@@ -48,6 +48,7 @@ its own.
 | `server/turns` | Stop for a chat turn on any instance: `IsTurnID`, `Registry` (`Start`, `Stop`) over the product's two-method stop-flag `Store`, polled once a second; `MemoryStore` for tests | `server/v0.6.0` |
 | `server/password` | Personal-account passwords in the apps' stored scrypt format (`saltHex:hashHex`, N=16384, r=8, p=1, 64-byte key): `Hash`, `Verify` (one scrypt whatever is stored, constant-time compare), `DummyHash`, `MinLength`, `MaxLength`, `Len` | `server/v0.7.0` |
 | `server/session` | Personal-account sessions behind a product `Store`: one opaque prefixed token for the web cookie and the mobile bearer, only its SHA-256 stored; `Manager` with `Issue`, `Start`, `End`, `Resolve`, `List` (the devices list), `Revoke`, `RevokeOthers`, `CrossSiteWrite`; `sessiontest` has an in-memory store and `Run`, the Store contract suite | `server/v0.7.0` |
+| `server/account` | Personal-account sign-in rules as flows over a product `Store`: `Register`, `ConfirmLink`, `ResendVerification`, `SignIn`, `Forgot`, `InspectReset`, `Reset`, `ChangePassword`, `ChangeEmail`, `CancelEmailChange`, `SignInWithIdentity` (the linking rule); typed `Refusal`s and `*RateLimited`; `Limiter` (fixed windows, HMAC keys) over a `LimitStore`; `NormalEmail`; `accounttest` has an in-memory store and `Run`, the Store contract suite | `server/v0.7.0` |
 | `server/llm/anthropic` (module `server/llm`) | The `agent.Model` for Claude on the Messages API (official Go SDK): adaptive thinking with summarized reasoning, effort, cached system prompt and conversation, eager tool input, web search 20260318 with its code execution step, `tool_choice` none on the final step; the app shapes provider tool output with `ServerToolOutput` | `server/llm/v0.1.0` |
 
 ## Versions and tags
@@ -256,6 +257,60 @@ func TestSessionStoreContract(t *testing.T) {
 	sessiontest.Run(t, func(t *testing.T) sessiontest.Fixture {
 		db := freshDB(t) // with two users
 		return sessiontest.Fixture{Store: newSessionStore(db), UserID: "1", OtherUserID: "2"}
+	})
+}
+```
+
+`account` holds the rules of personal sign-in; the app calls a flow from its own route, turns a
+refusal into its own code and status, sends the mail and opens the session.
+
+```go
+limiter, err := account.NewLimiter(limitStore, saltFromConfig, nil) // the salt is a secret, 16 bytes or more
+accounts, err := account.New(account.Config{
+	Store:      accountStore, // the product's users, links and sessions; passes accounttest.Run
+	Limiter:    limiter,
+	LinkPrefix: "tte_",       // differs from the session prefix
+})
+
+// POST /api/login
+userID, err := accounts.SignIn(ctx, body.Email, body.Password, clientIP)
+var limited *account.RateLimited
+switch {
+case errors.As(err, &limited): // 429, Retry-After: limited.RetryAfter
+case errors.Is(err, account.ErrInvalidCredentials): // 401: no account and wrong password alike
+case errors.Is(err, account.ErrEmailUnverified):    // 403: only after the password matched
+case err != nil: // ErrInvalid is a 400; anything that is not a Refusal is a 500
+default:
+	err = sessions.Start(ctx, w, r, userID, 30*24*time.Hour)
+}
+
+// POST /api/register, after the app's own checks (the age box, that mail can be sent)
+reg, err := accounts.Register(ctx, body.Email, body.Password, body.Name, clientIP)
+if err == nil && reg.Mail != nil { /* send reg.Mail.Token in a link to the app's verify page, now */ }
+
+// POST /api/password/forgot: the same answer whatever the address, the work after it
+later, err := accounts.Forgot(ctx, body.Email, clientIP)
+if err == nil {
+	writeOK(w)
+	go func() { if mail, err := later(context.WithoutCancel(ctx)); err == nil && mail != nil { send(mail) } }()
+}
+
+// Google, after signin/google checked the ID token
+res, err := accounts.SignInWithIdentity(ctx, identity, ageBoxTicked)
+```
+
+The emailed link opens a page of the app, and the page posts the token to the route that calls
+`ConfirmLink` or `Reset`, so a mail scanner that opens the link does not use it up. Never log a
+`Mail.Token`. The client IP is the address the app trusts (its front end's header, not a
+client-supplied one). `SkipVerification` is for local development and tests only. The store must
+delete from the session table in the same transaction as the step that signs devices out; its
+contract test takes both stores:
+
+```go
+func TestAccountStoreContract(t *testing.T) {
+	accounttest.Run(t, func(t *testing.T) accounttest.Fixture {
+		db := freshDB(t)
+		return accounttest.Fixture{Store: newAccountStore(db), Sessions: newSessionStore(db), Limits: newLimitStore(db)}
 	})
 }
 ```

@@ -561,6 +561,42 @@ b1m1, parent hecf). Four packages, built in order: `password` and `session` (thi
   rule; in the kit any other Authorization value is a guest) and its cookie attributes from
   deployment config (`Start` uses `signin.SetCookie`; `Issue` leaves the cookie to the app).
 
+### `server/`: personal sign-in, `account` (`server/v0.7.0`)
+
+The flows as functions over a product `Store` (design choice 1): the kit holds the rules, and each
+app keeps its routes, bodies, error codes, tables and mail. Read from ttd-backend f9dd357:
+`src/lib/sign-in.ts` (sign-in rules, the email check), `src/lib/email-tokens.ts` (links),
+`src/lib/auth-limits.ts` and `src/lib/rate-limit.ts` (limits, the /64 rule), `src/routes/account.ts`
+(register, verify, resend, forgot, inspect, reset, change password, change email),
+`src/lib/better-auth.ts` (the Google linking hooks); and from bfd-backend 7947625 `src/lib/auth.ts`
+(the same linking rule, which Tutored copied, and the same limits for reset and change).
+
+Kept as they are: one scrypt on every sign-in path and one refusal for "no account", "no password"
+and "wrong password"; `email_unverified` only after the password matched; limits that count every
+address, with IPs and addresses stored as an HMAC and IPv6 counted by /64; `tte_` link tokens stored
+as SHA-256, single use, 24 h, 1 h and 24 h; a newer reset or change-email link voids the older while
+verify links each carry their own registration; a re-registration of an unverified address changes
+nothing until its own link is confirmed; a resent link clears the stored password; a reset signs
+every device out and voids every link; a Google sign-in that links to an unverified account removes
+its password, sessions and links; Tutored's limit numbers are `DefaultLimits`.
+
+Changes from the sources:
+
+- The multi-statement steps (`ConfirmRegistration`, `ConfirmEmailChange`, `ResetPassword`,
+  `ChangePassword`, `LinkIdentity`) are single `Store` methods, each one transaction, and delete
+  from the session table themselves. "The account still has the address the link was sent to" is
+  checked inside `ConfirmRegistration` and `ResetPassword` rather than by a read before them.
+- Forgot and resend return the lookup and the link as a `Later` for the app to run after its
+  answer, where Tutored ran them in the background itself.
+- `SignInWithIdentity` replaces Better Auth's linking: an identity is found by provider and
+  subject; a new one needs the provider's verified-address claim both to create and to link. New
+  rule: an account already linked to another subject of the same provider is not linked again
+  (`ErrIdentityConflict`), since an address can pass to another person at the provider.
+- Not lifted: the age box, mail sending and its text, "mail is not configured" (the app refuses
+  before calling), Tutored's MCP disconnect on reset (its store does it inside `ResetPassword`),
+  and running without a limiter salt in development (the limiter needs one; tests use
+  `accounttest.MemStore`). `SkipVerification` covers local sign-up with no mail.
+
 ## Open questions for Joe
 
 1. ~~**UI distribution.**~~ Decided (Joe, 2026-12-06, in the project's standing rules): products
