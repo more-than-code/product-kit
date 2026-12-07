@@ -1,0 +1,38 @@
+data: {"type":"start"}
+
+data: {"type":"start-step"}
+
+data: {"type":"text-start","id":"s0-text"}
+
+data: {"type":"text-delta","id":"s0-text","delta":"Adding."}
+
+data: {"type":"tool-input-start","toolCallId":"call_1","toolName":"add"}
+
+data: {"type":"tool-input-delta","toolCallId":"call_1","inputTextDelta":"{\"a\":1,"}
+
+data: {"type":"tool-input-delta","toolCallId":"call_1","inputTextDelta":"\"b\":2}"}
+
+data: {"type":"text-end","id":"s0-text"}
+
+data: {"type":"tool-input-available","toolCallId":"call_1","toolName":"add","input":{"a":1,"b":2}}
+
+data: {"type":"tool-output-available","toolCallId":"call_1","output":{"sum":3}}
+
+data: {"type":"finish-step"}
+
+data: {"type":"start-step"}
+
+data: {"type":"text-start","id":"s1-text"}
+
+data: {"type":"text-delta","id":"s1-text","delta":"It is "}
+
+data: {"type":"text-delta","id":"s1-text","delta":"3."}
+
+data: {"type":"text-end","id":"s1-text"}
+
+data: {"type":"finish-step"}
+
+data: {"type":"finish","finishReason":"stop"}
+
+data: [DONE]
+

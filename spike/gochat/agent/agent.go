@@ -210,3 +210,10 @@ func runTool(ctx context.Context, byName map[string]Tool, c Call, w *uistream.Wr
 	w.Chunk(uistream.ToolOutputAvailable{Type: "tool-output-available", ToolCallID: c.ID, Output: json.RawMessage(b)})
 	return Result{CallID: c.ID, Output: string(b)}
 }
+
+func jsonValid(b []byte) bool { return json.Valid(b) }
+
+func quoted(b []byte) json.RawMessage {
+	q, _ := json.Marshal(string(b))
+	return q
+}
