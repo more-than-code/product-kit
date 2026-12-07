@@ -1,0 +1,15 @@
+{
+  "name": "uistream-conformance",
+  "private": true,
+  "type": "module",
+  "description": "Reads the server/ golden UI message streams with each ai version an app pins (check.mjs), and records the TypeScript reference streams (ref/). Add an app's ai version here (as aiNN) before the app raises it.",
+  "packageManager": "pnpm@10.28.0",
+  "scripts": {
+    "check": "node check.mjs"
+  },
+  "dependencies": {
+    "ai77": "npm:ai@7.0.77",
+    "ai14": "npm:ai@7.0.14",
+    "zod": "4.6.7"
+  }
+}

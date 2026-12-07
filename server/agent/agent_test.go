@@ -1,0 +1,357 @@
+package agent
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/more-than-code/product-kit/server/turns"
+	"github.com/more-than-code/product-kit/server/uistream"
+)
+
+var update = flag.Bool("update", false, "rewrite the golden streams in testdata")
+
+// script is a Model that plays one scripted step per call.
+type script struct {
+	steps    []func(ctx context.Context, req Request, w *uistream.Writer) (Step, error)
+	requests []Request
+	results  [][]Result
+}
+
+func (s *script) Stream(ctx context.Context, req Request, w *uistream.Writer) (Step, error) {
+	s.requests = append(s.requests, req)
+	return s.steps[req.Step](ctx, req, w)
+}
+
+func (s *script) AddResults(r []Result) { s.results = append(s.results, r) }
+
+func text(id, t string) func(context.Context, Request, *uistream.Writer) (Step, error) {
+	return func(_ context.Context, _ Request, w *uistream.Writer) (Step, error) {
+		w.TextStart(id)
+		w.TextDelta(id, t)
+		w.TextEnd(id)
+		return Step{Finish: uistream.FinishStop, Usage: Usage{InputTokens: 10, OutputTokens: 5}}, nil
+	}
+}
+
+func calls(cs ...Call) func(context.Context, Request, *uistream.Writer) (Step, error) {
+	return func(_ context.Context, _ Request, w *uistream.Writer) (Step, error) {
+		for _, c := range cs {
+			w.Chunk(uistream.ToolInputStart{Type: "tool-input-start", ToolCallID: c.ID, ToolName: c.Name})
+			in := c.Input
+			if !json.Valid(in) {
+				in, _ = json.Marshal(string(in))
+			}
+			w.Chunk(uistream.ToolInputAvailable{Type: "tool-input-available", ToolCallID: c.ID, ToolName: c.Name, Input: in})
+		}
+		return Step{Finish: uistream.FinishToolCalls, Calls: cs, Usage: Usage{InputTokens: 10, OutputTokens: 3}}, nil
+	}
+}
+
+// slowText writes a word every 20 ms until ctx ends, then fails as a
+// provider stream does when its request is cancelled. after, when set, runs
+// after each word with the number written.
+func slowText(id string, after func(n int)) func(context.Context, Request, *uistream.Writer) (Step, error) {
+	return func(ctx context.Context, _ Request, w *uistream.Writer) (Step, error) {
+		w.TextStart(id)
+		for i := 0; ; i++ {
+			select {
+			case <-ctx.Done():
+				return Step{Usage: Usage{InputTokens: 10, OutputTokens: 1}}, ctx.Err()
+			case <-time.After(20 * time.Millisecond):
+				w.TextDelta(id, strings.Repeat("x", 1+i%3)+" ")
+				if after != nil {
+					after(i + 1)
+				}
+			}
+		}
+	}
+}
+
+var add = Tool{
+	Name:   "add",
+	Schema: map[string]any{"type": "object"},
+	Run: func(_ context.Context, in json.RawMessage) (any, error) {
+		var v struct{ A, B int }
+		if err := json.Unmarshal(in, &v); err != nil {
+			return nil, err
+		}
+		return map[string]int{"sum": v.A + v.B}, nil
+	},
+}
+
+func run(t *testing.T, ctx context.Context, m Model, tools []Tool, opt Options) (Outcome, string, *uistream.Writer) {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	w := uistream.New(rec)
+	out := Run(ctx, m, tools, w, opt)
+	return out, rec.Body.String(), w
+}
+
+func golden(t *testing.T, name, got string) {
+	t.Helper()
+	path := "testdata/" + name
+	if *update {
+		if err := os.WriteFile(path, []byte(got), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != string(want) {
+		t.Errorf("stream differs from %s\n--- got\n%s\n--- want\n%s", path, got, want)
+	}
+}
+
+func TestToolTurn(t *testing.T) {
+	m := &script{steps: []func(context.Context, Request, *uistream.Writer) (Step, error){
+		calls(Call{ID: "c1", Name: "add", Input: json.RawMessage(`{"a":1,"b":2}`)}),
+		text("s1-0", "It is 3."),
+	}}
+	out, got, _ := run(t, context.Background(), m, []Tool{add}, Options{})
+	if out.End != EndFinish || out.Finish != uistream.FinishStop || out.Steps != 2 || out.UsagePartial {
+		t.Fatalf("outcome = %+v", out)
+	}
+	if out.Usage.InputTokens != 20 || out.Usage.OutputTokens != 8 {
+		t.Errorf("usage = %+v", out.Usage)
+	}
+	if len(m.results) != 1 || m.results[0][0].Output != `{"sum":3}` || m.results[0][0].IsError {
+		t.Errorf("results = %+v", m.results)
+	}
+	if m.requests[0].Final || m.requests[1].Final || len(m.requests[1].Tools) != 1 {
+		t.Errorf("requests = %+v", m.requests)
+	}
+	golden(t, "tool-turn.sse", got)
+}
+
+func TestToolsRunInOrderAndFailuresGoBack(t *testing.T) {
+	var order []string
+	rec := func(name string) Tool {
+		return Tool{Name: name, Run: func(context.Context, json.RawMessage) (any, error) {
+			order = append(order, name)
+			if name == "b" {
+				return nil, errors.New("b failed")
+			}
+			return name, nil
+		}}
+	}
+	m := &script{steps: []func(context.Context, Request, *uistream.Writer) (Step, error){
+		calls(
+			Call{ID: "1", Name: "a", Input: json.RawMessage(`{}`)},
+			Call{ID: "2", Name: "b", Input: json.RawMessage(`{}`)},
+			Call{ID: "3", Name: "c", Input: json.RawMessage(`{}`)},
+			Call{ID: "4", Name: "nope", Input: json.RawMessage(`{}`)},
+			Call{ID: "5", Name: "a", Input: json.RawMessage(`{"x":`)},
+		),
+		text("t", "done"),
+	}}
+	_, got, _ := run(t, context.Background(), m, []Tool{rec("a"), rec("b"), rec("c")}, Options{})
+	if strings.Join(order, ",") != "a,b,c" {
+		t.Fatalf("order = %v", order)
+	}
+	r := m.results[0]
+	if len(r) != 5 || r[0].IsError || !r[1].IsError || r[1].Output != "b failed" || r[2].IsError || !r[3].IsError || !r[4].IsError {
+		t.Fatalf("results = %+v", r)
+	}
+	if !strings.HasPrefix(r[4].Output, "INVALID_JSON") {
+		t.Errorf("cut-off input answered %q", r[4].Output)
+	}
+	for _, want := range []string{
+		`{"type":"tool-output-error","toolCallId":"2","errorText":"b failed"}`,
+		`{"type":"tool-output-error","toolCallId":"4","errorText":"unknown tool \"nope\""}`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %s", want)
+		}
+	}
+}
+
+func TestFinalStepRunsNoTool(t *testing.T) {
+	ran := false
+	tool := Tool{Name: "t", Run: func(context.Context, json.RawMessage) (any, error) { ran = true; return nil, nil }}
+	c := Call{ID: "1", Name: "t", Input: json.RawMessage(`{}`)}
+	m := &script{steps: []func(context.Context, Request, *uistream.Writer) (Step, error){calls(c), calls(c)}}
+	out, got, _ := run(t, context.Background(), m, []Tool{tool}, Options{MaxSteps: 2})
+	if !m.requests[1].Final || m.requests[0].Final {
+		t.Fatalf("Final flags: %+v", m.requests)
+	}
+	if len(m.results) != 1 || out.End != EndFinish || out.Steps != 2 {
+		t.Fatalf("outcome %+v, results %d", out, len(m.results))
+	}
+	if !ran || strings.Count(got, "tool-output-available") != 1 {
+		t.Fatalf("the final step's call ran:\n%s", got)
+	}
+	if !strings.Contains(got, `{"type":"tool-output-error","toolCallId":"1","errorText":"not run: the turn ended"}`+"\n\ndata: {\"type\":\"finish-step\"}") {
+		t.Fatalf("the unrun call's part was not closed:\n%s", got)
+	}
+}
+
+func TestPauseContinues(t *testing.T) {
+	m := &script{steps: []func(context.Context, Request, *uistream.Writer) (Step, error){
+		func(context.Context, Request, *uistream.Writer) (Step, error) { return Step{Continue: true}, nil },
+		text("t", "ok"),
+	}}
+	out, _, _ := run(t, context.Background(), m, nil, Options{})
+	if out.End != EndFinish || out.Steps != 2 || len(m.results) != 0 {
+		t.Fatalf("outcome = %+v", out)
+	}
+}
+
+func TestStopEndsTurnWithAbort(t *testing.T) {
+	ctx, cancel := context.WithCancelCause(context.Background())
+	m := &script{steps: []func(context.Context, Request, *uistream.Writer) (Step, error){
+		calls(Call{ID: "c1", Name: "add", Input: json.RawMessage(`{"a":1,"b":2}`)}),
+		slowText("s1-0", func(n int) {
+			if n == 2 {
+				cancel(errors.New("stopped by the user"))
+			}
+		}),
+	}}
+	out, got, _ := run(t, ctx, m, []Tool{add}, Options{})
+	if out.End != EndStopped || !out.UsagePartial || out.Err != nil {
+		t.Fatalf("outcome = %+v", out)
+	}
+	if !strings.HasSuffix(got, "data: {\"type\":\"abort\",\"reason\":\"stopped\"}\n\ndata: [DONE]\n\n") {
+		t.Fatalf("stream end:\n%s", got)
+	}
+	golden(t, "stopped.sse", got)
+}
+
+func TestNoToolRunsAfterStop(t *testing.T) {
+	ctx, cancel := context.WithCancelCause(context.Background())
+	var ran []string
+	tool := func(name string) Tool {
+		return Tool{Name: name, Run: func(context.Context, json.RawMessage) (any, error) {
+			ran = append(ran, name)
+			cancel(errors.New("stop"))
+			return "ok", nil
+		}}
+	}
+	m := &script{steps: []func(context.Context, Request, *uistream.Writer) (Step, error){
+		calls(Call{ID: "1", Name: "a", Input: json.RawMessage(`{}`)}, Call{ID: "2", Name: "b", Input: json.RawMessage(`{}`)}),
+	}}
+	out, _, _ := run(t, ctx, m, []Tool{tool("a"), tool("b")}, Options{})
+	if out.End != EndStopped || strings.Join(ran, ",") != "a" || out.UsagePartial {
+		t.Fatalf("outcome %+v, ran %v", out, ran)
+	}
+}
+
+func TestDeadlineEndsTurn(t *testing.T) {
+	m := &script{steps: []func(context.Context, Request, *uistream.Writer) (Step, error){slowText("t", nil)}}
+	start := time.Now()
+	out, got, _ := run(t, context.Background(), m, nil, Options{Deadline: 100 * time.Millisecond})
+	if d := time.Since(start); d < 100*time.Millisecond || d > 2*time.Second {
+		t.Fatalf("turn took %s", d)
+	}
+	if out.End != EndDeadline || !out.UsagePartial {
+		t.Fatalf("outcome = %+v", out)
+	}
+	if !strings.HasSuffix(got, "data: {\"type\":\"abort\",\"reason\":\"deadline\"}\n\ndata: [DONE]\n\n") {
+		t.Fatalf("stream end:\n%s", got)
+	}
+}
+
+func TestModelErrorEndsTurn(t *testing.T) {
+	boom := errors.New("provider said no: internal detail")
+	m := &script{steps: []func(context.Context, Request, *uistream.Writer) (Step, error){
+		func(_ context.Context, _ Request, w *uistream.Writer) (Step, error) {
+			w.TextStart("t1")
+			w.TextDelta("t1", "Partial ")
+			return Step{}, boom
+		},
+	}}
+	out, got, _ := run(t, context.Background(), m, nil, Options{ErrorText: "An error occurred."})
+	if out.End != EndError || !errors.Is(out.Err, boom) || !out.UsagePartial {
+		t.Fatalf("outcome = %+v", out)
+	}
+	if strings.Contains(got, "internal detail") {
+		t.Fatal("the cause reached the stream")
+	}
+	// Byte-identical to the TypeScript SDK's stream for this case.
+	want, err := os.ReadFile("../uistream/testdata/ts77-error.sse")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != string(want) {
+		t.Errorf("stream differs from ts77-error.sse\n--- got\n%s\n--- want\n%s", got, want)
+	}
+}
+
+// A client that leaves does not end the turn: writes fail, the turn runs
+// on, and every chunk is kept for storing.
+func TestGoneClientKeepsTurn(t *testing.T) {
+	m := &script{steps: []func(context.Context, Request, *uistream.Writer) (Step, error){
+		calls(Call{ID: "c1", Name: "add", Input: json.RawMessage(`{"a":1,"b":2}`)}),
+		text("s1-0", "It is 3."),
+	}}
+	w := uistream.New(gone{httptest.NewRecorder()})
+	out := Run(context.Background(), m, []Tool{add}, w, Options{})
+	if out.End != EndFinish || len(m.results) != 1 || w.Err() == nil {
+		t.Fatalf("outcome %+v, err %v", out, w.Err())
+	}
+	if n := len(w.Chunks()); n != 12 {
+		t.Fatalf("kept %d chunks, want 12", n)
+	}
+}
+
+type gone struct{ *httptest.ResponseRecorder }
+
+func (gone) Write([]byte) (int, error) { return 0, fmt.Errorf("broken pipe") }
+
+// Stop from another instance, through package turns, ends a running turn.
+func TestStopThroughTurnsFromAnotherInstance(t *testing.T) {
+	store := turns.NewMemoryStore()
+	here := &turns.Registry{Store: store, Interval: 10 * time.Millisecond}
+	there := &turns.Registry{Store: store}
+	const id = "0d4b3a7e-1c2f-4e5a-9b8c-7d6e5f4a3b2c"
+	m := &script{steps: []func(context.Context, Request, *uistream.Writer) (Step, error){
+		slowText("t", func(n int) {
+			if n == 1 {
+				_, _ = there.Stop(context.Background(), "u1", id)
+			}
+		}),
+	}}
+	ctx, done := here.Start(context.Background(), "u1", id)
+	defer done()
+	out, got, _ := run(t, ctx, m, nil, Options{})
+	if out.End != EndStopped || !strings.HasSuffix(got, "data: {\"type\":\"abort\",\"reason\":\"stopped\"}\n\ndata: [DONE]\n\n") {
+		t.Fatalf("outcome %+v\n%s", out, got)
+	}
+}
+
+// A tool that panics fails as a call; the turn ends normally.
+func TestToolPanicIsAFailedCall(t *testing.T) {
+	boom := Tool{Name: "boom", Run: func(context.Context, json.RawMessage) (any, error) { panic("secret detail") }}
+	m := &script{steps: []func(context.Context, Request, *uistream.Writer) (Step, error){
+		calls(Call{ID: "1", Name: "boom", Input: json.RawMessage(`{}`)}),
+		text("t", "Sorry."),
+	}}
+	var tool string
+	var value any
+	var stack []byte
+	out, got, _ := run(t, context.Background(), m, []Tool{boom}, Options{OnToolPanic: func(n string, v any, s []byte) {
+		tool, value, stack = n, v, s
+	}})
+	if tool != "boom" || value != "secret detail" || !strings.Contains(string(stack), "agent_test.go") {
+		t.Fatalf("OnToolPanic got %q, %v, %d stack bytes", tool, value, len(stack))
+	}
+	if out.End != EndFinish {
+		t.Fatalf("outcome = %+v", out)
+	}
+	r := m.results[0][0]
+	if !r.IsError || r.Output != ToolPanicText || strings.Contains(got, "secret detail") {
+		t.Fatalf("result %+v\n%s", r, got)
+	}
+	if !strings.HasSuffix(got, "data: [DONE]\n\n") {
+		t.Fatalf("stream end:\n%s", got)
+	}
+}

@@ -26,6 +26,19 @@ jobs:
           set -o pipefail
           go test -race -count=1 -v ./... | tee test.log
           ! grep -q -- '--- SKIP' test.log
+      # The golden UI message streams must read cleanly with every ai version
+      # an app pins (scripts/uistream-conformance/package.json).
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: scripts/uistream-conformance/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: uistream conformance (ai package reads the Go streams)
+        working-directory: scripts/uistream-conformance
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          node check.mjs
   web:
     runs-on: ubuntu-latest
     defaults:
