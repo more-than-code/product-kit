@@ -4,8 +4,9 @@ package price
 // are not retired, read from
 // https://platform.claude.com/docs/en/about-claude/pricing on 2026-12-07.
 // Claude on Bedrock and Vertex is billed by those platforms at their own
-// prices, and the US-only inference multiplier (1.1x) and fast mode are not
-// here. Web search is $10 per thousand searches.
+// prices, and the US-only inference multiplier (1.1x), fast mode, batch
+// prices and code execution hours are not here. Web search is $10 per
+// thousand searches.
 //
 // The rows apply from any time (zero From). When Anthropic changes a price,
 // the kit adds a row dated from the change and releases a patch; a product

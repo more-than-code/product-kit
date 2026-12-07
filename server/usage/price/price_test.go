@@ -155,9 +155,12 @@ func TestMeter(t *testing.T) {
 		exact       bool
 	}{
 		{"known", "claude-sonnet-5-5", Counts{Output: 1}, 10, "claude-sonnet-5-5", true},
-		// The dearest Claude row by input plus output: Fable 5.1, Fable 5 and
-		// their Mythos twins tie at 10 + 50; the first by name wins.
-		{"unknown Claude", "claude-opus-9", Counts{Output: 1}, 50, "claude-fable-5", false},
+		// The dearest row of the line for this call; ties go to the first by name.
+		{"unknown Opus stays in its line", "claude-opus-9", Counts{Output: 1}, 25, "claude-opus-4-5", false},
+		// 1M in and 100k out: Haiku 4.5 ($1.50) is dearer than Haiku 5.5 at its long price ($0.75).
+		{"unknown Haiku stays in its line", "claude-haiku-6", Counts{Input: 1_000_000, Output: 100_000}, 1_500_000, "claude-haiku-4-5", false},
+		// No claude-zeta line: the dearest Claude row (Fable 5, 5.1 and their Mythos twins tie).
+		{"unknown Claude line", "claude-zeta-1", Counts{Output: 1}, 50, "claude-fable-5", false},
 		{"unknown gpt stays in its family", "gpt-7", Counts{Output: 1}, 12, "gpt-5.6-terra", false},
 		{"unknown family takes the dearest of the unit", "gemini-4", Counts{Output: 1}, 50, "claude-fable-5", false},
 		{"unknown speech model", "tts-9", Counts{Chars: 1000}, 16700, "gpt-4o-mini-tts", false},
@@ -205,6 +208,7 @@ func TestNewRefuses(t *testing.T) {
 		{"negative rate", []Row{{Model: "m", Unit: UnitTokens, Tokens: TokenRates{Output: -1}}}, "negative"},
 		{"negative long rate", []Row{{Model: "m", Unit: UnitTokens, LongOver: 1, Long: TokenRates{Input: -1}}}, "negative"},
 		{"negative LongOver", []Row{{Model: "m", Unit: UnitTokens, LongOver: -1}}, "LongOver"},
+		{"long tier with no rates", []Row{{Model: "m", Unit: UnitTokens, Tokens: tok, LongOver: 100}}, "no Long"},
 		{"two units", []Row{{Model: "m", Unit: UnitTokens, Tokens: tok}, {Model: "m", From: day, Unit: UnitChars}}, "one unit"},
 		{"same time", []Row{{Model: "m", Unit: UnitTokens}, {Model: "M[1m]", Unit: UnitTokens}}, "two rows"},
 	}

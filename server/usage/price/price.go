@@ -159,17 +159,6 @@ func pos(n int64) int64 {
 	return n
 }
 
-// weight orders rows of one unit from cheap to dear, for Meter's fallback.
-func (r Row) weight() float64 {
-	switch r.Unit {
-	case UnitTokens:
-		return r.Tokens.Input + r.Tokens.Output
-	case UnitChars:
-		return r.PerThousandChars
-	}
-	return r.PerMinute
-}
-
 // suffix is what a model id may carry beyond the id a table keys: a context
 // marker such as "[1m]" or a dated snapshot such as "-20251001".
 var suffix = regexp.MustCompile(`(\[[^\]]*\]|-\d{8})$`)
@@ -188,11 +177,20 @@ func Normalize(model string) string {
 	}
 }
 
-// family is the part of a normalized id before its first dash ("claude",
-// "gpt"), within which Meter looks for a fallback.
-func family(model string) string {
-	f, _, _ := strings.Cut(model, "-")
-	return f
+// prefix is a normalized id up to its nth dash, or the whole id when it has
+// fewer: n 1 is the family ("claude", "gpt"), n 2 the line ("claude-haiku",
+// "gpt-5.6"). Meter looks for a fallback in the line, then the family.
+func prefix(model string, n int) string {
+	i := 0
+	for j, ch := range model {
+		if ch == '-' {
+			i++
+			if i == n {
+				return model[:j]
+			}
+		}
+	}
+	return model
 }
 
 // Table is a set of price rows. It is safe for concurrent use.
@@ -203,8 +201,9 @@ type Table struct {
 // New builds a table from lists of rows, such as New(price.Claude(),
 // productRows). A model in a later list takes all its rows from that list,
 // replacing an earlier list's. It refuses a row with no model, no or an
-// unknown unit, a negative or non-finite rate, a model with two units, or
-// two rows of one model from the same time.
+// unknown unit, a negative or non-finite rate, a long-prompt tier with no
+// rates, a model with two units, or two rows of one model from the same
+// time. A model whose rows all start in the future is unpriced until then.
 func New(lists ...[]Row) (*Table, error) {
 	t := &Table{rows: map[string][]Row{}}
 	for _, list := range lists {
@@ -241,6 +240,9 @@ func check(r Row) error {
 	}
 	if r.LongOver < 0 {
 		return errors.New("negative LongOver")
+	}
+	if r.LongOver > 0 && r.Long == (TokenRates{}) {
+		return errors.New("a LongOver with no Long rates")
 	}
 	for _, v := range []float64{
 		r.Tokens.Input, r.Tokens.CacheRead, r.Tokens.CacheWrite5m, r.Tokens.CacheWrite1h, r.Tokens.Output, r.Tokens.PerThousandSearches,
@@ -283,11 +285,12 @@ func (t *Table) Cost(model string, c Counts, at time.Time) (microUSD int64, pric
 }
 
 // Meter is what model's call cost at time at, for allowances. A model the
-// table does not have is charged at the dearest row in the counts' unit of
-// its family (models whose ids start the same before the first dash, such
-// as "claude"), or of the whole table when the family has none; exact is
-// false then, and the product logs it. used is the row that priced the
-// call; it is the zero Row when the table has no row in that unit.
+// table does not have is charged as the row in the counts' unit that makes
+// this call dearest, from the model's line (the id up to its second dash,
+// such as "claude-haiku"), else its family (up to the first dash, such as
+// "claude"), else the whole table; exact is false then, and the product
+// logs it. used is the row that priced the call; it is the zero Row when the
+// table has no row in that unit.
 func (t *Table) Meter(model string, c Counts, at time.Time) (microUSD int64, used Row, exact bool) {
 	m := Normalize(model)
 	if r, ok := t.lookup(m, at); ok {
@@ -297,27 +300,26 @@ func (t *Table) Meter(model string, c Counts, at time.Time) (microUSD int64, use
 	if u == 0 {
 		return 0, Row{}, false
 	}
-	var inFamily, any Row
+	var best [3]Row // in the line, in the family, anywhere
+	var cost [3]int64
 	for _, name := range t.models() {
 		r, ok := t.lookup(name, at)
 		if !ok || r.Unit != u {
 			continue
 		}
-		if any.Model == "" || r.weight() > any.weight() {
-			any = r
+		v := r.Cost(c)
+		for i, match := range []bool{prefix(name, 2) == prefix(m, 2), prefix(name, 1) == prefix(m, 1), true} {
+			if match && (best[i].Model == "" || v > cost[i]) {
+				best[i], cost[i] = r, v
+			}
 		}
-		if family(name) == family(m) && (inFamily.Model == "" || r.weight() > inFamily.weight()) {
-			inFamily = r
+	}
+	for i := range best {
+		if best[i].Model != "" {
+			return cost[i], best[i], false
 		}
 	}
-	used = inFamily
-	if used.Model == "" {
-		used = any
-	}
-	if used.Model == "" {
-		return 0, Row{}, false
-	}
-	return used.Cost(c), used, false
+	return 0, Row{}, false
 }
 
 // models lists the table's models in order, so a tie between two dearest
