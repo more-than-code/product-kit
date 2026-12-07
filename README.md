@@ -49,6 +49,7 @@ its own.
 | `server/password` | Personal-account passwords in the apps' stored scrypt format (`saltHex:hashHex`, N=16384, r=8, p=1, 64-byte key): `Hash`, `Verify` (one scrypt whatever is stored, constant-time compare), `DummyHash`, `MinLength`, `MaxLength`, `Len` | `server/v0.7.0` |
 | `server/session` | Personal-account sessions behind a product `Store`: one opaque prefixed token for the web cookie and the mobile bearer, only its SHA-256 stored; `Manager` with `Issue`, `Start`, `End`, `Resolve`, `List` (the devices list), `Revoke`, `RevokeOthers`, `CrossSiteWrite`; `sessiontest` has an in-memory store and `Run`, the Store contract suite | `server/v0.7.0` |
 | `server/account` | Personal-account sign-in rules as flows over a product `Store`: `Register`, `ConfirmLink`, `ResendVerification`, `SignIn`, `Forgot`, `InspectReset`, `Reset`, `ChangePassword`, `ChangeEmail`, `CancelEmailChange`, `SignInWithIdentity` (the linking rule); typed `Refusal`s and `*RateLimited`; `Limiter` (fixed windows, HMAC keys) over a `LimitStore`; `NormalEmail`; `accounttest` has an in-memory store and `Run`, the Store contract suite | `server/v0.7.0` |
+| `server/signin/google` | The Google sign-in handshake (go-oidc, x/oauth2): `Handshake.Start` (state, nonce and PKCE S256 in a signed, ten-minute state cookie; `prompt=select_account`) and `Callback` (state, code exchange, ID token signature, issuer, audience, expiry and nonce checked), returning an `account.Identity`, `Next` and `Data`; typed `Error`s | `server/v0.7.0` |
 | `server/llm/anthropic` (module `server/llm`) | The `agent.Model` for Claude on the Messages API (official Go SDK): adaptive thinking with summarized reasoning, effort, cached system prompt and conversation, eager tool input, web search 20260318 with its code execution step, `tool_choice` none on the final step; the app shapes provider tool output with `ServerToolOutput` | `server/llm/v0.1.0` |
 
 ## Versions and tags
@@ -314,6 +315,31 @@ func TestAccountStoreContract(t *testing.T) {
 	})
 }
 ```
+
+`signin/google` runs the Google handshake and hands the proven identity to `account`:
+
+```go
+handshake, err := google.New(google.Config{
+	ClientID: cfg.GoogleClientID, ClientSecret: cfg.GoogleClientSecret,
+	RedirectURL: origin + "/api/auth/callback/google", // as registered in Google Cloud
+	Key:    cfg.StateKey,                              // a secret, 32 bytes or more
+	Cookie: "__Host-app_google",
+})
+
+// GET /api/auth/google/start
+to, err := handshake.Start(ctx, w, google.StartOptions{Next: q.Get("next"), Data: ageNote})
+http.Redirect(w, r, to, http.StatusFound)
+
+// GET /api/auth/callback/google
+res, err := handshake.Callback(ctx, w, r) // google.ErrState, ErrDenied, ErrExchange, ErrToken, ErrNonce, ErrUnavailable
+if err != nil { /* redirect to the sign-in page with the app's own code */ }
+in, err := accounts.SignInWithIdentity(ctx, res.Identity, res.Data == ageNote)
+// then sessions.Start(...) and a redirect to res.Next
+```
+
+`Callback` does not refuse an unverified address: it reports `EmailVerified`, and
+`SignInWithIdentity` refuses to create or link on it. The state cookie is cleared by every
+callback, so a replayed callback URL fails with `ErrState`.
 
 `uistream`, `agent` and `turns` run an app's chat turn; the app keeps its request body, prompts,
 tools, model choice and stored format, and its own routes. The model adapter is a separate
