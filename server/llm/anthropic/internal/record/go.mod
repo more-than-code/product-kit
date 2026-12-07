@@ -6,7 +6,7 @@ go 1.25.0
 
 require (
 	github.com/anthropics/anthropic-sdk-go/v2 v2.18.0
-	github.com/more-than-code/product-kit/server v0.5.0
+	github.com/more-than-code/product-kit/server v0.6.0
 	github.com/more-than-code/product-kit/server/llm v0.0.0
 )
 
