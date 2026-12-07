@@ -288,7 +288,7 @@ and project menus, the bell and start-up logic (who is signed in, which project)
 
 | Entry | What it is |
 |---|---|
-| `/app-shell` | `AppShell`: skip link, header (snippets `brand`, `context` for the org and project menus, `actions` for the bell, `account`), page navigation, `<main id="content">`, optional `footer`. Props `nav` (`NavItem[]`: `href`, `label`, `icon`, `short?`), `pathname`, `isCurrent?`, `barMax` (5), `width` (`5xl`, `6xl`, `full`). Below 640 px the header is one sticky row. Also `AppNav` alone, `splitNav`, `isCurrentPath`, `BAR_MAX`. |
+| `/app-shell` | `AppShell`: skip link, header (snippets `brand`, `context` for the org and project menus, `actions` for the bell, `account`), page navigation, `<main id="content">`, optional `footer`. Props `nav` (`NavItem[]`: `href`, `label`, `icon` (required: the phone bar shows it), `short?`), `pathname`, `isCurrent?`, `barMax` (5), `width` (`5xl`, `6xl`, `full`). Below 640 px the header is one sticky row. Also `AppNav` alone, `splitNav`, `isCurrentPath` (a page and the paths below it; `/` only itself), `BAR_MAX`. |
 | `/account-menu` | `AccountMenu`: `user` (`name`, `detail?`, `avatarUrl?`, https only, initial as fallback), `links` (`href`, `label`, `icon`, `meta?`), `extra` snippet (called with `"menu"` or `"sheet"`), `theme` (shows `ThemeSwitch`), `onsignout`. An avatar-and-name dropdown from 640 px, an avatar button and bottom sheet below. Also `avatarSrc`, `avatarInitial`. |
 
 `AppNav` is SKF's: a row of tabs under the header from 640 px; below, a bottom tab bar (icon over

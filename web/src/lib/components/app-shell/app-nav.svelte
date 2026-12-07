@@ -94,7 +94,7 @@
 								href={item.href}
 								aria-current={on ? "page" : undefined}
 								onclick={() => (moreOpen = false)}
-								class={cn(SHEET_ROW, "font-medium", on && "text-primary")}
+								class={cn(SHEET_ROW, "font-medium", on && "text-primary font-semibold")}
 							>
 								<Icon class="size-5 shrink-0" aria-hidden="true" />{item.label}
 							</a>

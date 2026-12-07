@@ -41,7 +41,10 @@ describe("AppNav functions", () => {
 		expect(isCurrentPath("/projects", "/projects")).toBe(true);
 		expect(isCurrentPath("/projects/abc", "/projects")).toBe(true);
 		expect(isCurrentPath("/projects-old", "/projects")).toBe(false);
-		expect(isCurrentPath("/x", "/")).toBe(true);
+		expect(isCurrentPath("/", "/")).toBe(true);
+		expect(isCurrentPath("/x", "/")).toBe(false);
+		expect(isCurrentPath("/settings/", "/settings/")).toBe(true);
+		expect(isCurrentPath("/settings/a", "/settings/")).toBe(true);
 	});
 
 	it("splitNav keeps five in the bar, else four and the rest under More", () => {
@@ -169,6 +172,19 @@ describe("AccountMenu", () => {
 		signOut.click();
 		flushSync();
 		expect(onsignout).toHaveBeenCalledOnce();
+	});
+
+	it("tries a new avatar URL after an earlier one failed", () => {
+		const props = $state({ user: { name: "Ada", avatarUrl: "https://a.example/broken.png" } });
+		app = mount(FrameFixture, { target: document.body, props });
+		flushSync();
+		const img = () => document.querySelector<HTMLImageElement>("[data-slot=account-menu] img");
+		img()!.dispatchEvent(new Event("error"));
+		flushSync();
+		expect(img()).toBeNull();
+		props.user = { name: "Bob", avatarUrl: "https://a.example/bob.png" };
+		flushSync();
+		expect(img()?.getAttribute("src")).toBe("https://a.example/bob.png");
 	});
 
 	it("on phones is an avatar button opening a bottom sheet with the same rows, the theme and Sign out", async () => {

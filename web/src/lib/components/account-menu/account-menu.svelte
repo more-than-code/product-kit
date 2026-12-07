@@ -43,8 +43,12 @@
 	} = $props();
 
 	let sheetOpen = $state(false);
-	let failed = $state(false);
-	const src = $derived(failed ? null : avatarSrc(user.avatarUrl));
+	// The URL whose image failed to load: that one shows the initial, a new URL is tried again.
+	let failedUrl = $state<string | null>(null);
+	const src = $derived.by(() => {
+		const url = avatarSrc(user.avatarUrl);
+		return url === failedUrl ? null : url;
+	});
 	const name = $derived(user.name.trim() || label);
 
 	function signOut() {
@@ -55,7 +59,7 @@
 
 {#snippet avatar(size: string)}
 	{#if src}
-		<img {src} alt="" class={cn(size, "shrink-0 rounded-full")} referrerpolicy="no-referrer" onerror={() => (failed = true)} />
+		<img {src} alt="" class={cn(size, "shrink-0 rounded-full")} referrerpolicy="no-referrer" onerror={() => (failedUrl = src)} />
 	{:else}
 		<span
 			aria-hidden="true"

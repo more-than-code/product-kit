@@ -18,9 +18,14 @@ export type NavItem = {
 /** The bottom tab bar's default size. */
 export const BAR_MAX = 5;
 
-/** A page is current on its own path and below it (`/projects` for `/projects/abc`). */
+/**
+ * A page is current on its own path and below it (`/projects` for `/projects/abc`). The home page
+ * `/` is current only on itself, or it would be current on every page.
+ */
 export function isCurrentPath(pathname: string, href: string): boolean {
-	return pathname === href || pathname.startsWith(href.endsWith("/") ? href : `${href}/`);
+	if (pathname === href) return true;
+	if (href === "/") return false;
+	return pathname.startsWith(href.endsWith("/") ? href : `${href}/`);
 }
 
 /** The bottom bar's tabs and the "More" sheet's items: all of them up to `barMax`, else `barMax - 1` and the rest. */
