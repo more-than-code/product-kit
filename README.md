@@ -57,6 +57,7 @@ its own.
 | `server/writecheck` | Whether a browser's write came from the product's own page: `Policy{Header, Origins, SameHost, Host, SameOriginOnly, NoOrigin}.Allowed(r)` (the console's own header, exactly one known `Origin`, `Sec-Fetch-Site: same-origin` when sent); `session.CrossSiteWrite` runs on it | `server/v0.9.0` |
 | `server/httpx` | `Headers{Referrer, NoStore, Private}.Wrap(h)` (nosniff, frame DENY, referrer policy, `no-store` on the API paths) and `Recorder`, a response writer that records status and bytes and keeps streaming working (`server/v0.9.0`); `AccessLog(logger, LogOptions)` (one line per request: method, route pattern, status, ms, request id), the opt-in `RequestID` (a new UUID per request as `X-Request-Id` and in the context, `RequestIDFrom`), and `WriteJSON` and `WriteError(w, status, code, fields)`, the answer shape of [docs/api-answers.md](docs/api-answers.md) | `server/v0.12.0` |
 | `server/safefetch` | Fetch a user-given web address without reaching anything but the public internet: `New(Options)`, `Client.Get` (https only, default port, a deadline, a size cap, a content-type list, redirects checked hop by hop, an `*Error` with a stable code), `Client.HTTP()` (the guarded `*http.Client` for a caller's own protocol) and `Blocked(addr)`; a host is refused when any of its addresses is not public, and the check is at connect time | `server/v0.9.0` |
+| `server/usage/price` | What an AI call cost, from dated price rows: `Row` (tokens, characters or minutes; an optional long-prompt tier), `Counts`, `New(lists...)` (a model in a later list replaces the earlier list's rows), `Lookup`, `Cost` (reports: an unknown model is unpriced), `Meter` (allowances: an unknown model is charged at the row that makes the call dearest, from its line such as `claude-haiku`, else its family, else the table), `Normalize` (drops a dated suffix and a `[1m]` marker), and `Claude()`, Anthropic's list prices. Whole micro-USD, rounded up | `server/v0.13.0` |
 | `server/llm/anthropic` (module `server/llm`) | The `agent.Model` for Claude on the Messages API (official Go SDK): adaptive thinking with summarized reasoning, effort, cached system prompt and conversation, eager tool input, web search 20260318 with its code execution step, `tool_choice` none on the final step; the app shapes provider tool output with `ServerToolOutput` | `server/llm/v0.1.0` |
 
 ## Versions and tags
@@ -437,6 +438,35 @@ its releases (`release-2026-12-06c`), and `## Unreleased` may come first, with n
 one `- ` line per change; inline `` `code` `` is the only markup and stays in the text. Dates
 never go up, versions go strictly down, and a release has at least one change. `Anchor(version)`
 is the page's id for a release (`v0.2.56`, `release-2026-12-06c`, `unreleased`).
+
+`usage/price` prices AI calls in whole micro-USD (a millionth of a dollar), rounded up so a call
+that used anything never costs 0. The kit's `Claude()` rows are Anthropic's first-party list prices,
+checked against Anthropic's pricing page on the date in its comment; a price change is a new row
+with a `From` date and a kit patch release. A product adds its own rows (speech, transcription, or
+a Claude price it cannot wait for), and its rows for a model replace the kit's. Token counts are in
+Anthropic's terms: `Input` is the uncached input only, and cache reads and writes are counted apart,
+each at its own rate. Price each model call on its own: Claude Haiku 5.5's long-prompt prices apply
+per request.
+
+```go
+import "github.com/more-than-code/product-kit/server/usage/price"
+
+var prices = must(price.New(price.Claude(), []price.Row{
+	{Model: "gpt-4o-mini-tts", Unit: price.UnitChars, PerThousandChars: 0.0167},
+	{Model: "whisper-1", Unit: price.UnitMinutes, PerMinute: 0.006},
+}))
+
+c := price.Counts{Input: u.InputTokens, CacheRead: u.CacheReadTokens, CacheWrite5m: w5m, Output: u.OutputTokens}
+
+// Reports (DD, SKF): a model the table lacks is shown as unpriced.
+micro, priced := prices.Cost(model, c, at)
+
+// Allowances (Briefed, Tutored): a model the table lacks never counts as free.
+micro, used, exact := prices.Meter(model, c, at)
+if !exact {
+	slog.Warn("usage: no price for model", "model", model, "charged_as", used.Model)
+}
+```
 
 `uistream`, `agent` and `turns` run an app's chat turn; the app keeps its request body, prompts,
 tools, model choice and stored format, and its own routes. The model adapter is a separate
