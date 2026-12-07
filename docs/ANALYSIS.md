@@ -970,6 +970,31 @@ Not taken: the usage rows and reports of DD and SKF, SKF's organization price ov
 and percentages (how a product shows an amount), and Tutored's gateway rows. The rows, cycle and
 allowance check come in `server/usage` (part 2).
 
+### `server/`: AI usage meter, `usage` (`server/v0.13.0`)
+
+The usage meter, part 2 of 2 (same item and design as `usage/price`). The cycle and the check
+before an AI call are one rule in two products: Tutored's `src/lib/usage.ts` (ttd-backend 867eaa8)
+says it follows "Briefed's built rule", and Briefed's `src/lib/usage.ts` and `src/lib/plans.ts`
+`checkQuota` (bfd-backend aacb565) match it line for line: 30-day cycles from an anchor with
+nothing written at rollover, `usage_counted_from` counting from later in the cycle, the Free
+accounts' UTC-day breaker, no reservation (a request that starts under the limit finishes), and
+recording that never fails the reply.
+
+What the kit takes: the rows (Tutored's per-call shape: surface, model, call site, action, run key,
+plan, counts, estimated, cost), a three-method `Store` each product implements on its own table,
+the windows, `Check` (allowance first, then the breaker, as both do) and `Summary` (whole percent
+rounded down, not capped). A chat turn is priced call by call from the new `agent.Outcome.Calls`,
+which is how Anthropic bills and what Haiku 5.5's long-prompt price needs. A call cut off by Stop,
+the deadline or an error pays what the provider reported (its input exactly) and at least an
+estimate of its output (one token per 3 bytes streamed), marked estimated (Joe's choice,
+2026-12-07), even when it was cut off before any visible byte; Briefed today bills only what the
+provider reported. The agent counts the streamed bytes from the stream itself, so the estimate works with
+any `agent.Model`.
+
+Not taken: plans, their limits and prices, the HTTP bodies (Tutored's `limitCredits`, Briefed's
+`scope` and resets), Briefed's resets and grants, the per-minute limit and Tutored's guest
+allowance (rate limits, on `ratelimit`), the route-to-action map, and the meter bar in the web UI.
+
 ### `server/`: answer shape, request id and access log (`server/v0.12.0`)
 
 Product Kit items `w06f` and `wty2` (Joe, 2026-12-07, "Approve all as recommended"), in
