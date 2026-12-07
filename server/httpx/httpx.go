@@ -1,6 +1,8 @@
-// Package httpx holds two small pieces every product's HTTP server wraps
-// around its routes: the fixed safety headers of a response, and a response
-// writer that records the status and size for a request log.
+// Package httpx holds the small pieces every product's HTTP server wraps
+// around its routes: the fixed safety headers of a response, a response
+// writer that records the status and size, the access log built on it, an
+// opt-in request id, and the JSON answer writers of the family's answer
+// shape (docs/api-answers.md).
 package httpx
 
 import (
