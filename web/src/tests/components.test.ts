@@ -89,6 +89,7 @@ describe("package layout", () => {
 				"select",
 				"separator",
 				"sheet",
+				"sidebar",
 				"skeleton",
 				"sonner",
 				"star-toggle",
