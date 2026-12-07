@@ -50,6 +50,7 @@ its own.
 | `server/session` | Personal-account sessions behind a product `Store`: one opaque prefixed token for the web cookie and the mobile bearer, only its SHA-256 stored; `Manager` with `Issue`, `Start`, `End`, `Resolve`, `List` (the devices list), `Revoke`, `RevokeOthers`, `CrossSiteWrite`; `sessiontest` has an in-memory store and `Run`, the Store contract suite | `server/v0.7.0` |
 | `server/account` | Personal-account sign-in rules as flows over a product `Store`: `Register`, `ConfirmLink`, `ResendVerification`, `SignIn`, `Forgot`, `InspectReset`, `Reset`, `ChangePassword`, `ChangeEmail`, `CancelEmailChange`, `SignInWithIdentity` (the linking rule); typed `Refusal`s and `*RateLimited`; `Limiter` (fixed windows, HMAC keys) over a `LimitStore`; `NormalEmail`; `accounttest` has an in-memory store and `Run`, the Store contract suite | `server/v0.7.0` |
 | `server/signin/google` | The Google sign-in handshake (go-oidc, x/oauth2): `Handshake.Start` (state, nonce and PKCE S256 in a signed, ten-minute state cookie; `prompt=select_account`) and `Callback` (state, code exchange, ID token signature, issuer, audience, expiry and nonce checked), returning an `account.Identity`, `Next` and `Data`; typed `Error`s | `server/v0.7.0` |
+| `server/mail` | One account mail through a provider: `Message`, the one-method `Sender`, `NewResend(Config)` (Resend over net/http, 10 s timeout, `ErrNotConfigured` when the key or sender is missing, `*StatusError` with the status only, no retry, never logs); `mailtest.Recorder` for tests. The mail text stays in the product | `server/v0.8.0` |
 | `server/clientip` | The caller's address behind proxies: `Resolver{Trusted, Header}.Addr(r)` (the peer, or the nearest `X-Forwarded-For` hop that is not a trusted proxy; `Header` for a platform that sets the address itself, such as Vercel), `Key(addr)` (the address, or the /64 for IPv6) and `ParsePrefixes` | `server/v0.9.0` |
 | `server/ratelimit` | Fixed clock-aligned windows behind a product `Store`: `Rule`, `Limiter.Allow(ctx, rule, key)` with the wait for `Retry-After`, `MemStore` for a one-process server, `Hash(salt, value)` for keys that reach a table, and the `PerIP` middleware (the product writes its own 429) | `server/v0.9.0` |
 | `server/llm/anthropic` (module `server/llm`) | The `agent.Model` for Claude on the Messages API (official Go SDK): adaptive thinking with summarized reasoning, effort, cached system prompt and conversation, eager tool input, web search 20260318 with its code execution step, `tool_choice` none on the final step; the app shapes provider tool output with `ServerToolOutput` | `server/llm/v0.1.0` |
@@ -342,6 +343,32 @@ in, err := accounts.SignInWithIdentity(ctx, res.Identity, res.Data == ageNote)
 `Callback` does not refuse an unverified address: it reports `EmailVerified`, and
 `SignInWithIdentity` refuses to create or link on it. The state cookie is cleared by every
 callback, so a replayed callback URL fails with `ErrState`.
+
+`mail` sends the mail an `account` flow hands back. The product writes the subject and the
+text (and their translations), and builds the link around `Mail.Token`:
+
+```go
+sender, err := mail.NewResend(mail.Config{
+	APIKey: cfg.ResendAPIKey, From: cfg.EmailFrom, ReplyTo: cfg.EmailReplyTo,
+})
+mailOn := err == nil // mail.ErrNotConfigured: refuse register and forgot before calling account
+
+// after accounts.Forgot answered: the same answer whatever the address
+go func() {
+	ctx := context.WithoutCancel(ctx)
+	m, err := later(ctx)
+	if err != nil || m == nil {
+		return
+	}
+	subject, text, html := resetCopy(locale, origin+"/reset-password#t="+m.Token) // the product's own text
+	if err := sender.Send(ctx, mail.Message{To: m.To, Subject: subject, Text: text, HTML: html}); err != nil {
+		log.Warn("reset mail not sent", "err", err) // the error holds the status only, never the address
+	}
+}()
+```
+
+`Send` does not retry, since a second try can deliver a second link. Tests use
+`mailtest.Recorder`, which keeps each message so a test can read the link from it.
 
 `uistream`, `agent` and `turns` run an app's chat turn; the app keeps its request body, prompts,
 tools, model choice and stored format, and its own routes. The model adapter is a separate
