@@ -1,0 +1,213 @@
+// Small page pieces, second batch (DD j0db): row-menu, row-action, page-header, sheet-resize.
+import { flushSync, mount, tick, unmount } from "svelte";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { forcePhone } from "../lib/index.js";
+import { menuOnWide, sheetItemLabel, itemName, type RowMenuItem } from "../lib/components/row-menu/index.js";
+import RowFixture from "./RowFixture.svelte";
+import PageHeaderFixture from "./PageHeaderFixture.svelte";
+import ResizeFixture from "./ResizeFixture.svelte";
+
+beforeAll(() => {
+	window.matchMedia ??= ((media: string) => ({
+		matches: false,
+		media,
+		addEventListener() {},
+		removeEventListener() {},
+		addListener() {},
+		removeListener() {},
+	})) as unknown as typeof window.matchMedia;
+});
+
+const wait = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+
+let app: Record<string, unknown> | undefined;
+afterEach(async () => {
+	if (app) unmount(app);
+	app = undefined;
+	forcePhone(null);
+	document.body.innerHTML = "";
+	await wait(30);
+});
+
+describe("row menu helpers", () => {
+	it("shows the wide button only when some item is not phone-only", () => {
+		expect(menuOnWide([{ label: "Deploy", phoneOnly: true }])).toBe(false);
+		expect(menuOnWide([{ label: "Deploy", phoneOnly: true }, "separator", { label: "Delete" }])).toBe(true);
+	});
+
+	it("drops the row's name in the phone sheet and names blocked items with their reason", () => {
+		expect(sheetItemLabel("Deploy api", ["api"])).toBe("Deploy");
+		expect(sheetItemLabel("Restart web on pi4", ["api", "web on pi4"])).toBe("Restart");
+		expect(sheetItemLabel("Copy digest", ["api"])).toBe("Copy digest");
+		expect(itemName({ label: "Start api", disabledReason: "No host" })).toBe("Start api. No host");
+	});
+});
+
+describe("RowMenu on a wide screen", () => {
+	it("opens a dropdown, runs the action after it closes, and never clicks the row", async () => {
+		const onrow = vi.fn();
+		const deploy = vi.fn();
+		const items: RowMenuItem[] = [
+			{ key: "deploy", label: "Deploy api", onselect: deploy },
+			{ label: "Docs", href: "/docs/api" },
+			"separator",
+			{ key: "delete", label: "Delete api", destructive: true, onselect: vi.fn(), disabledReason: "In use" },
+		];
+		app = mount(RowFixture, { target: document.body, props: { items, onrow } });
+		flushSync();
+		const trigger = document.querySelector<HTMLButtonElement>("#menu-api")!;
+		expect(trigger.getAttribute("aria-label")).toBe("More actions for api");
+		expect(trigger.dataset.rowMenu).toBe("deploy Docs delete");
+		trigger.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerType: "mouse" }));
+		flushSync();
+		await tick();
+		expect(onrow).not.toHaveBeenCalled();
+		const menuItems = [...document.querySelectorAll('[data-slot="dropdown-menu-item"]')];
+		expect(menuItems.map((e) => e.textContent?.trim())).toEqual(["Deploy api", "Docs", "Delete api. In use"]);
+		expect(menuItems[1].tagName).toBe("A");
+		expect(menuItems[1].getAttribute("href")).toBe("/docs/api");
+		expect(menuItems[2].getAttribute("data-variant")).toBe("destructive");
+		expect(menuItems[2].hasAttribute("data-disabled")).toBe(true);
+		expect(document.querySelector('[data-slot="dropdown-menu-separator"]')).not.toBeNull();
+		(menuItems[0] as HTMLElement).click();
+		flushSync();
+		expect(deploy).not.toHaveBeenCalled();
+		await wait();
+		expect(deploy).toHaveBeenCalledOnce();
+		trigger.click();
+		flushSync();
+		expect(onrow).not.toHaveBeenCalled();
+	});
+
+	it("hides the button from 640 px up when every item is phone-only", () => {
+		app = mount(RowFixture, { target: document.body, props: { items: [{ label: "Deploy api", phoneOnly: true }], onrow: vi.fn() } });
+		flushSync();
+		expect(document.querySelector("#menu-api")!.className).toContain("sm:hidden");
+	});
+});
+
+describe("RowMenu on a phone", () => {
+	it("opens a bottom sheet titled with the row, and runs the action once the sheet has closed", async () => {
+		forcePhone(true);
+		const onrow = vi.fn();
+		const deploy = vi.fn();
+		const blocked = vi.fn();
+		app = mount(RowFixture, {
+			target: document.body,
+			props: {
+				onrow,
+				items: [
+					{ key: "deploy", label: "Deploy api", onselect: deploy },
+					{ key: "start", label: "Start api", onselect: blocked, disabledReason: "No host" },
+				],
+			},
+		});
+		flushSync();
+		const trigger = document.querySelector<HTMLButtonElement>("#menu-api")!;
+		trigger.click();
+		flushSync();
+		await tick();
+		expect(onrow).not.toHaveBeenCalled();
+		const rows = [...document.querySelectorAll<HTMLButtonElement>("[data-menu-key]")];
+		expect(rows.map((r) => r.textContent?.replace(/\s+/g, " ").trim())).toEqual(["Deploy", "Start No host"]);
+		expect(rows[1].getAttribute("aria-label")).toBe("Start api. No host");
+		rows[1].click();
+		flushSync();
+		expect(document.querySelector('[data-menu-key="deploy"]')).not.toBeNull();
+		rows[0].click();
+		flushSync();
+		await wait(600);
+		flushSync();
+		expect(deploy).toHaveBeenCalledOnce();
+		expect(blocked).not.toHaveBeenCalled();
+	});
+});
+
+describe("RowAction", () => {
+	it("runs its action without clicking the row, with the label as its name", () => {
+		const onrow = vi.fn();
+		const onaction = vi.fn();
+		app = mount(RowFixture, { target: document.body, props: { items: [], onrow, onaction } });
+		const button = document.querySelector<HTMLButtonElement>('button[aria-label="Edit api"]')!;
+		button.click();
+		expect(onaction).toHaveBeenCalledOnce();
+		expect(onrow).not.toHaveBeenCalled();
+	});
+
+	it("stays focusable when blocked and says why", () => {
+		const onrow = vi.fn();
+		const onaction = vi.fn();
+		app = mount(RowFixture, { target: document.body, props: { items: [], onrow, onaction, blockedReason: "Read only" } });
+		const button = document.querySelector<HTMLButtonElement>('button[aria-label="Edit api"]')!;
+		expect(button.disabled).toBe(false);
+		expect(button.getAttribute("aria-disabled")).toBe("true");
+		expect(document.getElementById(button.getAttribute("aria-describedby")!)?.textContent).toBe("Read only");
+		button.click();
+		expect(onaction).not.toHaveBeenCalled();
+		expect(onrow).not.toHaveBeenCalled();
+	});
+
+	it("is a link with href", () => {
+		app = mount(RowFixture, { target: document.body, props: { items: [], onrow: vi.fn(), href: "/hosts/1/edit" } });
+		const link = document.querySelector<HTMLAnchorElement>('a[aria-label="Edit api"]')!;
+		expect(link.getAttribute("href")).toBe("/hosts/1/edit");
+	});
+});
+
+describe("PageHeader", () => {
+	it("renders the title, subtitle, count and every slot", () => {
+		app = mount(PageHeaderFixture, { target: document.body });
+		const header = document.querySelector('[data-slot="page-header"]')!;
+		const h1 = header.querySelector("h1")!;
+		expect(h1.id).toBe("h");
+		expect(h1.textContent).toBe("Defects");
+		expect(h1.className).toContain("font-semibold");
+		expect(header.querySelector("nav")?.textContent).toBe("Home");
+		expect(h1.nextElementSibling?.getAttribute("aria-label")).toBe("About Defects");
+		expect(header.textContent).toContain("Everything open");
+		expect(header.querySelector('[data-slot="page-header-meta"]')?.textContent).toBe("42 defects");
+		expect([...header.querySelectorAll("button")].map((b) => b.textContent)).toContain("New defect");
+		expect(header.querySelector("input[aria-label='Search']")).not.toBeNull();
+	});
+});
+
+describe("SheetResize", () => {
+	const key = (el: Element, k: string, shiftKey = false) => el.dispatchEvent(new KeyboardEvent("keydown", { key: k, shiftKey, bubbles: true }));
+
+	it("resizes with the arrow keys within min and max, and commits each change", () => {
+		const oncommit = vi.fn();
+		app = mount(ResizeFixture, { target: document.body, props: { oncommit, max: 700 } });
+		const handle = document.querySelector('[role="separator"]')!;
+		expect(handle.getAttribute("aria-label")).toBe("Resize job drawer");
+		expect(handle.className).toContain("max-md:hidden");
+		key(handle, "ArrowLeft");
+		flushSync();
+		expect(document.querySelector("output")?.textContent).toBe("620");
+		key(handle, "ArrowLeft", true);
+		flushSync();
+		expect(document.querySelector("output")?.textContent).toBe("700");
+		key(handle, "ArrowRight", true);
+		key(handle, "Home");
+		flushSync();
+		expect(document.querySelector("output")?.textContent).toBe("420");
+		expect(oncommit.mock.calls.map((c) => c[0])).toEqual([620, 700, 620, 420]);
+		key(handle, "a");
+		expect(oncommit).toHaveBeenCalledTimes(4);
+	});
+
+	it("follows a pointer drag and commits once at the end", () => {
+		const oncommit = vi.fn();
+		Object.defineProperty(window, "innerWidth", { configurable: true, value: 1400 });
+		app = mount(ResizeFixture, { target: document.body, props: { oncommit } });
+		const handle = document.querySelector('[role="separator"]')!;
+		handle.dispatchEvent(new PointerEvent("pointerdown", { button: 0, pointerId: 1, bubbles: true }));
+		handle.dispatchEvent(new PointerEvent("pointermove", { clientX: 600, pointerId: 1, bubbles: true }));
+		flushSync();
+		expect(document.querySelector("output")?.textContent).toBe("800");
+		handle.dispatchEvent(new PointerEvent("pointermove", { clientX: 10, pointerId: 1, bubbles: true }));
+		handle.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1, bubbles: true }));
+		flushSync();
+		expect(document.querySelector("output")?.textContent).toBe("1352");
+		expect(oncommit.mock.calls).toEqual([[1352]]);
+	});
+});

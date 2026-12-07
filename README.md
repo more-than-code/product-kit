@@ -618,6 +618,10 @@ Page pieces (`web/v0.13.0`), each its own entry; every word is a prop with an En
 | `/secret-once` | `SecretOnce` (`id`, `label`, `value`, `note`, `ondismiss`, labels): a value the server shows once, a read-only field that selects on focus, a copy button, a warning and Done; the value lives only in the component |
 | `/notice` | `Notice` (`tone` info, warning, error or success, `text` or children, `onclose`, `closeLabel`): an icon per tone; errors are `role="alert"`, the rest `role="status"` |
 | `/state` | `LoadingState` (`label`), `ErrorState` (`message`, `title`, `onretry`, `retryLabel`), `EmptyState` (`title`, `description`, `icon`, `action`, a dashed card) |
+| `/row-menu` | `RowMenu` (`id`, `label`, `items`, `subject`, `drop`, `disabled`, `keepSlot`): a row's ⋯ menu, a dropdown from 640 px up and a bottom sheet on phones; an item is `{ key, label, icon, onselect, href, destructive, disabledReason, phoneOnly }` or `"separator"`; the action runs after the menu closes, `href` items are links, and a click never reaches the row |
+| `/row-action` | `RowAction` (`label`, `icon`, `tip`, `destructive`, `onclick`, `href`, `blockedReason`, `trigger`, `type`, `name`, `value`): an icon button with a tooltip; a blocked action stays focusable and says why |
+| `/page-header` | `PageHeader` (`title`, `headingId`, `subtitle`, `meta`; snippets `before` for breadcrumbs, `help` beside the title, `actions` on the right, `children` for a filter row under it) |
+| `/sheet-resize` | `SheetResize` (`bind:width`, `min`, `max`, `label`, `oncommit(width)`): the drag handle for a side sheet's `after` slot; pointer drag and arrow keys (Shift for bigger steps, Home, End), hidden below 768 px; the product saves the width |
 
 The theme contract gains three colour names beside shadcn's `destructive`: `info`, `warning` and
 `success` (used by `Notice`). Each product defines them in its own `app.css`, as
