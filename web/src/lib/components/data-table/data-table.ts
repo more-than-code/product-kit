@@ -36,6 +36,8 @@ export type Column<Row> = {
 	searchValue?: (row: Row) => string;
 	/** The cell holds its own control: a click in it does not open the row (`onrowclick`). */
 	interactive?: boolean;
+	/** Hidden below 640 px, header and cells (a table with `stack={false}` that shows fewer columns on a phone). */
+	hideBelowSm?: boolean;
 };
 
 function asCell(value: CellValue, numeric: boolean): string | number | null {
@@ -182,4 +184,31 @@ export function pageState(selected: ReadonlySet<string>, pageKeys: readonly stri
 	const count = pageKeys.filter((key) => selected.has(key)).length;
 	if (count === 0) return "none";
 	return count === pageKeys.length ? "all" : "some";
+}
+
+/**
+ * What a click on a row may land on and still toggle its detail row: not a control, a link, a
+ * menu or anything marked `data-no-row-toggle`. From Deploybot (`console/src/lib/catalog-open.ts`).
+ */
+export const ROW_CLICK_IGNORE =
+	'button, a, input, select, textarea, label, summary, [role="button"], [role="checkbox"], [role="menuitem"], [role="menu"], [data-no-row-toggle]';
+
+/** True when a click landed on the row itself, not on a control in it, and did not end a text selection. */
+export function rowClickToggles(
+	target: { closest(selector: string): unknown } | null,
+	selection: { isCollapsed: boolean } | null = null,
+): boolean {
+	if (target == null) return false;
+	if (selection != null && !selection.isCollapsed) return false;
+	return target.closest(ROW_CLICK_IGNORE) == null;
+}
+
+/**
+ * How the detail row spans: one cell under the leading cells (selection, toggle), then the
+ * detail. `wide` spans every column; `narrow` spans the columns shown below 640 px, and is null
+ * when no column hides there (one cell does for both).
+ */
+export function detailSpans(columns: readonly { hideBelowSm?: boolean }[]): { wide: number; narrow: number | null } {
+	const shown = columns.filter((column) => !column.hideBelowSm).length;
+	return { wide: columns.length, narrow: shown === columns.length ? null : Math.max(1, shown) };
 }

@@ -10,15 +10,17 @@
 	import { Button, buttonVariants } from "../button/index.js";
 	import { Checkbox } from "../checkbox/index.js";
 	import { BottomSheet } from "../bottom-sheet/index.js";
-	import { SHEET_ROW } from "../../phone.js";
+	import { phone, SHEET_ROW } from "../../phone.js";
 	import { cn } from "../../utils.js";
 	import {
 		ariaSort,
+		detailSpans,
 		effectiveSort,
 		nextSort,
 		pageRows,
 		pageState,
 		rangeLabel,
+		rowClickToggles,
 		setPage,
 		sortRows,
 		stackKinds,
@@ -40,6 +42,12 @@
 	 * (`selectable`, bind `selected`; the header checkbox covers the page) and row click
 	 * (`onrowclick`; Enter and Space open the row too, a click in an `interactive` column does not).
 	 * `stack={false}` keeps the table layout below 640 px, for a table that hides columns itself.
+	 *
+	 * Optional, from Deploybot's catalog: a detail row under a row (`detail`). A leading arrow
+	 * button toggles it (`aria-expanded`, `aria-controls`), and so does a click on the row's
+	 * background when there is no `onrowclick`. The detail row stays in the page, `hidden`, while
+	 * closed, and its snippet renders only while open. Bind `expanded` (row keys), or pass
+	 * `ontoggle` to keep the open rows yourself. Detail rows are not counted by the pager.
 	 */
 	let {
 		rows,
@@ -63,6 +71,11 @@
 		activeKey = null,
 		stack = true,
 		resetOn,
+		detail,
+		expanded = $bindable(new Set<string>()),
+		ontoggle,
+		expandable,
+		expandLabel,
 	}: {
 		rows: readonly Row[];
 		columns: Column<Row>[];
@@ -105,7 +118,39 @@
 		stack?: boolean;
 		/** What the page's search and filters are made of (`[query, status]`): a new value starts again at page 1. */
 		resetOn?: unknown;
+		/** A row's detail, shown in a full-width row under it while the row is expanded. */
+		detail?: Snippet<[Row]>;
+		/** The expanded rows' keys; kept across pages, sorts and filters. */
+		expanded?: Set<string>;
+		/** Called on each toggle. When given, the table leaves `expanded` to the page: it only asks. */
+		ontoggle?: (row: Row, open: boolean) => void;
+		/** Which rows have a detail; default every row. The others show no arrow. */
+		expandable?: (row: Row) => boolean;
+		/** The arrow's accessible name; default "Details of" and the row's label or key. */
+		expandLabel?: (row: Row) => string;
 	} = $props();
+
+	const uid = $props.id();
+	const spans = $derived(detailSpans(columns));
+	/** Cells before the columns: the checkbox and the arrow. */
+	const leading = $derived((selectable ? 1 : 0) + (detail ? 1 : 0));
+
+	function canExpand(row: Row): boolean {
+		return detail !== undefined && (expandable?.(row) ?? true);
+	}
+
+	function toggle(row: Row) {
+		const key = rowKey(row);
+		const open = !expanded.has(key);
+		if (ontoggle) ontoggle(row, open);
+		else expanded = toggleKey(expanded, key);
+	}
+
+	function rowClick(event: MouseEvent, row: Row) {
+		if (!canExpand(row)) return;
+		const selection = typeof window === "undefined" ? null : window.getSelection();
+		if (rowClickToggles(event.target as Element | null, selection)) toggle(row);
+	}
 
 	const current = $derived(effectiveSort(columns, sort, defaultSort));
 	const sortedRows = $derived(sortRows(rows, columns, current));
@@ -245,6 +290,9 @@
 	<Table.Root aria-label={label} role="table" class={cn(stack && "max-sm:block")}>
 		<Table.Header role="rowgroup" class={cn(stack && "max-sm:hidden")}>
 			<Table.Row role="row">
+				{#if detail}
+					<Table.Head scope="col" class="w-10"><span class="sr-only">Details</span></Table.Head>
+				{/if}
 				{#if selectable}
 					<Table.Head scope="col" class="w-10">
 						<Checkbox
@@ -258,7 +306,7 @@
 				{#each columns as column (column.key)}
 					<Table.Head
 						scope="col"
-						class={cn(column.numeric && "text-right", column.class)}
+						class={cn(column.numeric && "text-right", column.class, column.hideBelowSm && "max-sm:hidden")}
 						aria-sort={ariaSort(column, current)}
 					>
 						{#if column.sortable && (column.value || column.compare)}
@@ -281,8 +329,11 @@
 			</Table.Row>
 		</Table.Header>
 		<Table.Body role="rowgroup" class={cn(stack && "max-sm:block")}>
-			{#each shown as row (rowKey(row))}
+			{#each shown as row, index (rowKey(row))}
 				{@const key = rowKey(row)}
+				{@const opens = canExpand(row)}
+				{@const isOpen = opens && expanded.has(key)}
+				{@const detailId = `${uid}-detail-${index}`}
 				<Table.Row
 					role="row"
 					data-state={selectable && selected.has(key) ? "selected" : undefined}
@@ -290,19 +341,51 @@
 					aria-current={activeKey === key ? "true" : undefined}
 					tabindex={onrowclick ? 0 : undefined}
 					aria-label={onrowclick ? (rowLabel?.(row) ?? key) : undefined}
-					onclick={onrowclick ? () => onrowclick(row) : undefined}
+					data-expanded={opens ? String(isOpen) : undefined}
+					onclick={onrowclick ? () => onrowclick(row) : opens ? (event: MouseEvent) => rowClick(event, row) : undefined}
 					onkeydown={onrowclick ? (event: KeyboardEvent) => open(event, row) : undefined}
 					class={cn(
 						onrowclick && "focus-visible:outline-ring cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2",
+						!onrowclick && opens && "cursor-pointer",
+						isOpen && "border-b-0",
 						activeKey === key && "bg-accent hover:bg-accent",
 						stack && "max-sm:flex max-sm:flex-wrap max-sm:items-center max-sm:gap-x-4 max-sm:gap-y-1 max-sm:py-3",
-						stack && selectable && "max-sm:relative max-sm:pl-12"
+						stack && leading > 0 && "max-sm:relative",
+						stack && leading === 1 && "max-sm:pl-12",
+						stack && leading === 2 && "max-sm:pl-23"
 					)}
 				>
-					{#if selectable}
+					{#if detail}
 						<Table.Cell
 							role="cell"
 							class={cn("w-10", stack && "max-sm:absolute max-sm:top-1 max-sm:left-0 max-sm:p-0")}
+							data-slot="data-table-toggle"
+						>
+							{#if opens}
+								<Button
+									type="button"
+									variant="ghost"
+									size="icon-sm"
+									class="max-sm:size-11"
+									aria-expanded={isOpen}
+									aria-controls={detailId}
+									aria-label={expandLabel?.(row) ?? `Details of ${rowLabel?.(row) ?? key}`}
+									onclick={(event: MouseEvent) => {
+										event.stopPropagation();
+										toggle(row);
+									}}
+								>
+									<ChevronRight class={cn("size-4 motion-safe:transition-transform", isOpen && "rotate-90")} aria-hidden="true" />
+								</Button>
+							{:else}
+								<span class="block size-7 shrink-0 max-sm:size-11" aria-hidden="true"></span>
+							{/if}
+						</Table.Cell>
+					{/if}
+					{#if selectable}
+						<Table.Cell
+							role="cell"
+							class={cn("w-10", stack && "max-sm:absolute max-sm:top-1 max-sm:p-0", stack && (detail ? "max-sm:left-11" : "max-sm:left-0"))}
 							onclick={(event: MouseEvent) => event.stopPropagation()}
 						>
 							<!-- 44 px to tap on a phone; the label passes its clicks to the checkbox. -->
@@ -325,7 +408,8 @@
 							class={cn(
 								column.numeric && "text-right tabular-nums",
 								column.class,
-								column.interactive && onrowclick && "cursor-default",
+								column.interactive && (onrowclick || opens) && "cursor-default",
+								column.hideBelowSm && "max-sm:hidden",
 								stack && CELL,
 								stack && KIND[kind],
 								stack && kind === "field" && blank(row, column) && "max-sm:hidden"
@@ -335,6 +419,36 @@
 						</Table.Cell>
 					{/each}
 				</Table.Row>
+				{#if opens && detail}
+					<!-- Kept in the page while closed, so the arrow's aria-controls always names it. When columns
+					     hide below 640 px, one cell spans the wide layout's columns and another the phone's, so
+					     neither adds empty columns; the detail renders in the one on view. -->
+					<Table.Row
+						id={detailId}
+						role="row"
+						hidden={!isOpen}
+						data-slot="data-table-detail"
+						class={cn("hover:bg-transparent", stack && isOpen && "max-sm:block max-sm:pb-3")}
+					>
+						<Table.Cell role="cell" colspan={leading} class={cn("p-0", stack && "max-sm:hidden")}></Table.Cell>
+						<Table.Cell
+							role="cell"
+							colspan={spans.wide}
+							class={cn("px-2 pt-0 pb-3 align-top whitespace-normal", spans.narrow !== null && "max-sm:hidden", stack && "max-sm:block max-sm:p-0")}
+						>
+							{#if isOpen && (spans.narrow === null || !phone.current)}{@render detail(row)}{/if}
+						</Table.Cell>
+						{#if spans.narrow !== null}
+							<Table.Cell
+								role="cell"
+								colspan={spans.narrow}
+								class={cn("px-2 pt-0 pb-3 align-top whitespace-normal sm:hidden", stack && "max-sm:block max-sm:p-0")}
+							>
+								{#if isOpen && phone.current}{@render detail(row)}{/if}
+							</Table.Cell>
+						{/if}
+					</Table.Row>
+				{/if}
 			{/each}
 		</Table.Body>
 	</Table.Root>
