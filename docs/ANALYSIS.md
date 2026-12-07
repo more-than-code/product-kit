@@ -850,6 +850,21 @@ spans as parts, no Markdown library), DD ff97af7 `console/src/routes/whats-new/+
 label as a prop, and the anchors both consoles use today. The "seen" dot's storage differs
 (Briefed's browser, Tutored's account) and stays in each app; the rule is `isUnseen`.
 
+### `web/`: small page pieces (`web/v0.13.0`)
+
+Phase 4 item 5 (DD j0db, which absorbs j8sd), built from the approved design (project file
+`phase4/design-page-pieces.md`, Joe 2026-12-07 "Approve as recommended"). First batch:
+
+- `command`: DD's `ui/command` (ff97af7), the same generated files as Tutored's (da9e691), on the
+  kit's `dialog` and `input-group`. **Identical** but for import order and one older class list.
+- `copy-button`: Deploybot's `CopyButton.svelte` and `copy-text.ts` (5918aed), with its labels as
+  props and `onResult` reporting a boolean. `secret-once`: DD's `settings/SecretOnce.svelte`
+  rebuilt on it, so DD's card gains the "copy failed" line.
+- `notice`: DD's `tests/Notice.svelte` (tones, icons, dismiss) with Deploybot's role rule and a
+  success icon. Adds `info`, `warning`, `success` to the theme contract.
+- `state`: DD's `LoadingState` and `ErrorState` (with Briefed's retry as `onretry`), Briefed's
+  `EmptyState` on the shadcn `empty` primitive (bfd-webapp c632eff), which the kit gains.
+
 ## Open questions for Joe
 
 1. ~~**UI distribution.**~~ Decided (Joe, 2026-12-06, in the project's standing rules): products

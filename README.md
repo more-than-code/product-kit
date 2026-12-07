@@ -608,6 +608,21 @@ adopts those with it.
 install it). Its `Toaster` follows the `dark` class on `<html>`; pass `theme` to override. Primitives only one product uses stay in that
 product, added with `shadcn-svelte add` as before.
 
+Page pieces (`web/v0.13.0`), each its own entry; every word is a prop with an English default:
+
+| Entry | What it is |
+|---|---|
+| `/command` | shadcn-svelte's command menu (as DD and Tutored generated it), on the kit's `dialog` and `input-group` |
+| `/empty` | shadcn-svelte's empty primitive, which `EmptyState` uses |
+| `/copy-button` | `CopyButton` (`value`, `label`, `iconOnly`, `tip`, `icon`, `copiedLabel`, `failedLabel`, `onResult(copied)`): says Copied, or that the copy failed and to copy by hand; `copyText(value)` for copies without a button |
+| `/secret-once` | `SecretOnce` (`id`, `label`, `value`, `note`, `ondismiss`, labels): a value the server shows once, a read-only field that selects on focus, a copy button, a warning and Done; the value lives only in the component |
+| `/notice` | `Notice` (`tone` info, warning, error or success, `text` or children, `onclose`, `closeLabel`): an icon per tone; errors are `role="alert"`, the rest `role="status"` |
+| `/state` | `LoadingState` (`label`), `ErrorState` (`message`, `title`, `onretry`, `retryLabel`), `EmptyState` (`title`, `description`, `icon`, `action`, a dashed card) |
+
+The theme contract gains three colour names beside shadcn's `destructive`: `info`, `warning` and
+`success` (used by `Notice`). Each product defines them in its own `app.css`, as
+`--color-info: var(--info);` and the like in its `@theme inline` block, with the values it chooses.
+
 Release notes (`web/v0.12.0`), entry `/release-notes`: the same changelog format and rules as
 `server/release` in TypeScript (`parseChangelog`, `parseChangelogSet`, `latestRelease`,
 `isUnseen`, `releaseTitle`, `releaseAnchor`, `inlineParts`), and `ReleaseList`, the What's new
