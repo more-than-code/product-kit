@@ -6,6 +6,14 @@
 // One Model serves one turn: it holds the conversation and appends each
 // reply and tool result to Messages. The app builds Messages from its own
 // request body and stores the turn from the uistream chunks.
+//
+// What the app must know:
+//   - The model must take adaptive thinking: Claude 4.6 and later (Haiku 4.5
+//     is refused). MaxTokens is required.
+//   - With eager input streaming the API does not check a tool's input
+//     against its schema, so each Tool.Run validates its own input.
+//   - When the app rebuilds earlier turns for a later request, it keeps every
+//     thinking block unchanged or drops all of them, never some.
 package anthropic
 
 import (
@@ -41,6 +49,10 @@ type Model struct {
 	// Messages is the conversation so far. The app sets the turns before
 	// this one and the user's message; Stream and AddResults append to it.
 	Messages []sdk.MessageParam
+
+	// container is the last code execution container of this turn (web
+	// search runs in one), sent back on each later call.
+	container string
 }
 
 // ServerToolResult is a result block of a tool the provider ran.
@@ -103,13 +115,18 @@ func (m *Model) params(req agent.Request) sdk.MessageNewParams {
 		Model:     m.ModelID,
 		MaxTokens: m.MaxTokens,
 		Thinking:  sdk.ThinkingConfigParamUnion{OfAdaptive: &adaptive},
-		System: []sdk.TextBlockParam{{
-			Text:         m.System,
-			CacheControl: sdk.NewCacheControlEphemeralParam(),
-		}},
-		Messages: m.Messages,
+		Messages:  m.Messages,
 		// Caches the conversation so far, so the next step and turn read it.
 		CacheControl: sdk.NewCacheControlEphemeralParam(),
+	}
+	if m.System != "" {
+		p.System = []sdk.TextBlockParam{{
+			Text:         m.System,
+			CacheControl: sdk.NewCacheControlEphemeralParam(),
+		}}
+	}
+	if m.container != "" {
+		p.Container = sdk.MessageCreateParamsContainerUnion{OfString: sdk.String(m.container)}
 	}
 	if m.Effort != "" {
 		p.OutputConfig = sdk.OutputConfigParam{Effort: m.Effort}
@@ -216,11 +233,15 @@ func (m *Model) Stream(ctx context.Context, req agent.Request, w *uistream.Write
 					}
 					_ = json.Unmarshal([]byte(cb.RawJSON()), &raw)
 					r := ServerToolResult{Type: cb.Type, ToolUseID: cb.ToolUseID, Content: raw.Content}
+					if code := serverToolError(r.Content); code != "" {
+						w.Chunk(uistream.ToolOutputError{Type: "tool-output-error", ToolCallID: cb.ToolUseID, ErrorText: code, ProviderExecuted: true})
+						continue
+					}
 					w.Chunk(uistream.ToolOutputAvailable{Type: "tool-output-available", ToolCallID: cb.ToolUseID, Output: output(r), ProviderExecuted: true})
 					if r.Type == "web_search_tool_result" {
 						results, _ := WebSearchResults(r.Content)
 						for i, s := range results {
-							w.Chunk(uistream.SourceURL{Type: "source-url", SourceID: fmt.Sprintf("%s-%d", s.URL, i), URL: s.URL, Title: s.Title})
+							w.Chunk(uistream.SourceURL{Type: "source-url", SourceID: fmt.Sprintf("%s-%d", cb.ToolUseID, i), URL: s.URL, Title: s.Title})
 						}
 					}
 				}
@@ -280,6 +301,17 @@ func (m *Model) Stream(ctx context.Context, req agent.Request, w *uistream.Write
 		return res, err
 	}
 	m.Messages = append(m.Messages, msg.ToParam())
+	if msg.Container.ID != "" {
+		m.container = msg.Container.ID
+	}
+	// A call the step cannot run is answered on the stream, so no client
+	// shows it running after the turn ends.
+	dropCalls := func(why string) {
+		for _, c := range res.Calls {
+			w.Chunk(uistream.ToolOutputError{Type: "tool-output-error", ToolCallID: c.ID, ErrorText: why})
+		}
+		res.Calls = nil
+	}
 	switch msg.StopReason {
 	case sdk.StopReasonToolUse:
 		res.Finish = uistream.FinishToolCalls
@@ -288,12 +320,12 @@ func (m *Model) Stream(ctx context.Context, req agent.Request, w *uistream.Write
 		}
 	case sdk.StopReasonPauseTurn:
 		res.Continue = true
-	case sdk.StopReasonMaxTokens:
+	case sdk.StopReasonMaxTokens, sdk.StopReasonModelContextWindowExceeded:
 		res.Finish = uistream.FinishLength
-		res.Calls = nil // a cut-off step runs no tools
+		dropCalls("not run: the answer was cut off")
 	case sdk.StopReasonRefusal:
 		res.Finish = uistream.FinishOther
-		res.Calls = nil
+		dropCalls("not run: the answer was declined")
 	default:
 		res.Finish = uistream.FinishStop
 	}
@@ -306,6 +338,19 @@ func usage(u sdk.Usage) agent.Usage {
 		OutputTokens:     u.OutputTokens,
 		CacheReadTokens:  u.CacheReadInputTokens,
 		CacheWriteTokens: u.CacheCreationInputTokens,
+		ReasoningTokens:  u.OutputTokensDetails.ThinkingTokens, // also inside OutputTokens
 		WebSearches:      u.ServerToolUse.WebSearchRequests,
 	}
+}
+
+// serverToolError returns the error code of a provider tool's failed result
+// (its content is an object with an error_code), or "".
+func serverToolError(content json.RawMessage) string {
+	var e struct {
+		ErrorCode string `json:"error_code"`
+	}
+	if json.Unmarshal(content, &e) != nil {
+		return ""
+	}
+	return e.ErrorCode
 }

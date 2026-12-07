@@ -233,6 +233,44 @@ func TestMaxTokensRunsNoTool(t *testing.T) {
 	if !strings.Contains(got, `"input":"{\"a\":1,"`) {
 		t.Errorf("cut-off input not shown as a string:\n%s", got)
 	}
+	// Its part is closed, so no client shows it running.
+	if !strings.Contains(got, `{"type":"tool-output-error","toolCallId":"toolu_9","errorText":"not run: the answer was cut off"}`) {
+		t.Errorf("dropped call left open:\n%s", got)
+	}
+}
+
+func TestContextWindowFinishesLength(t *testing.T) {
+	m := newModel(t, &provider{files: []string{"context-window"}})
+	out, got := turn(t, m, []agent.Tool{add}, agent.Options{})
+	if out.Finish != uistream.FinishLength || !strings.Contains(got, `"toolCallId":"toolu_9","errorText":"not run: the answer was cut off"`) {
+		t.Fatalf("outcome %+v\n%s", out, got)
+	}
+}
+
+// A paused step with a container: the next call sends the container back.
+// A failed web search shows as a failed tool part. Thinking tokens are
+// counted.
+func TestPausedStepKeepsContainer(t *testing.T) {
+	p := &provider{files: []string{"paused", "answer"}}
+	m := newModel(t, p)
+	m.WebSearchMaxUses = 1
+	m.System = ""
+	out, got := turn(t, m, nil, agent.Options{})
+	if out.End != agent.EndFinish || out.Steps != 2 || out.Usage.ReasoningTokens != 7 {
+		t.Fatalf("outcome = %+v", out)
+	}
+	if _, ok := p.bodies[0]["container"]; ok {
+		t.Error("first call sent a container")
+	}
+	if c := p.bodies[1]["container"]; c != "container_abc" {
+		t.Errorf("second call container = %v", c)
+	}
+	if _, ok := p.bodies[0]["system"]; ok {
+		t.Error("an empty system prompt was sent")
+	}
+	if !strings.Contains(got, `{"type":"tool-output-error","toolCallId":"srvtoolu_9","errorText":"max_uses_exceeded","providerExecuted":true}`) || strings.Contains(got, `"source-url"`) {
+		t.Errorf("failed search:\n%s", got)
+	}
 }
 
 func TestRefusalFinishesOther(t *testing.T) {
