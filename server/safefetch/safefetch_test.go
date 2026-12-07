@@ -413,6 +413,13 @@ func TestTimeoutAndCancel(t *testing.T) {
 	if _, err := c.Get(ctx, "https://example.com/slow-headers"); !errors.Is(err, context.Canceled) {
 		t.Errorf("cancelled: %v", err)
 	}
+	// A cancel while the body is arriving is an error too, never the part
+	// of the page that got here.
+	ctx, cancel = context.WithCancel(context.Background())
+	go func() { time.Sleep(30 * time.Millisecond); cancel() }()
+	if res, err := c.Get(ctx, "https://example.com/slow-body"); !errors.Is(err, context.Canceled) {
+		t.Errorf("cancelled in the body: %v %v", res, err)
+	}
 }
 
 func TestAllowHTTP(t *testing.T) {

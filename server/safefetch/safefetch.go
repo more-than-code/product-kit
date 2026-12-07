@@ -288,6 +288,12 @@ func (c *Client) get(ctx context.Context, rawURL string) (*Result, error) {
 		if err != nil {
 			return nil, err
 		}
+		// A read cut short by the deadline or a cancel can end without an
+		// error (seen on a chunked HTTP/1.1 body): never hand that back as
+		// a whole page.
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		if int64(len(body)) > c.opts.MaxBytes {
 			return nil, &Error{Code: CodeTooLarge}
 		}
