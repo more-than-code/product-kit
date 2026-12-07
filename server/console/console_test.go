@@ -173,3 +173,173 @@ func TestHeaderNotShared(t *testing.T) {
 		t.Fatalf("options header changed: %v", got)
 	}
 }
+
+// site is a build with pages written as HTML beside the app's fallback page.
+func site() fstest.MapFS {
+	fsys := build()
+	fsys["200.html"] = &fstest.MapFile{Data: []byte("<!doctype html><title>app</title>")}
+	fsys["index.html"] = &fstest.MapFile{Data: []byte("<!doctype html><title>landing</title>")}
+	fsys["privacy.html"] = &fstest.MapFile{Data: []byte("<!doctype html><title>privacy</title>")}
+	fsys["plans/index.html"] = &fstest.MapFile{Data: []byte("<!doctype html><title>plans</title>")}
+	fsys[".well-known.html"] = &fstest.MapFile{Data: []byte("secret")}
+	return fsys
+}
+
+func TestPrerendered(t *testing.T) {
+	hooked := false
+	h := Handler(site(), Options{
+		Header: policy, Pages: []string{"200.html"}, Prerendered: true, PageCacheControl: "no-store",
+		Page: func(_ *http.Request, page []byte) []byte { hooked = true; return page },
+	})
+	for _, c := range []struct{ path, title string }{
+		{"/", "landing"},
+		{"/privacy", "privacy"},
+		{"/privacy/", "privacy"},
+		{"/plans", "plans"},
+		{"/plans/", "plans"},
+	} {
+		rec := serve(t, h, http.MethodGet, c.path)
+		if rec.Code != 200 || !strings.Contains(rec.Body.String(), "<title>"+c.title+"</title>") {
+			t.Fatalf("%s: %d %q", c.path, rec.Code, rec.Body)
+		}
+		if got := rec.Header().Get("Content-Type"); got != "text/html; charset=utf-8" {
+			t.Errorf("%s: content-type %q", c.path, got)
+		}
+		if got := rec.Header().Get("Cache-Control"); got != "no-store" {
+			t.Errorf("%s: cache-control %q", c.path, got)
+		}
+		wantPolicy(t, rec)
+	}
+	if hooked {
+		t.Error("Page hook ran on a prerendered page")
+	}
+	// Not a prerendered page: the fallback, with the hook. A dot path and
+	// the fallback page's own name are never served as prerendered pages.
+	for _, p := range []string{"/chats/42", "/.well-known", "/200"} {
+		rec := serve(t, h, http.MethodGet, p)
+		if rec.Code != 200 || !strings.Contains(rec.Body.String(), "<title>app</title>") {
+			t.Errorf("%s: %d %q", p, rec.Code, rec.Body)
+		}
+	}
+	if !hooked {
+		t.Error("Page hook did not run on the fallback page")
+	}
+}
+
+func TestPrerenderedOffByDefault(t *testing.T) {
+	h := Handler(site(), Options{Pages: []string{"200.html"}})
+	for _, p := range []string{"/", "/privacy", "/plans"} {
+		rec := serve(t, h, http.MethodGet, p)
+		if rec.Code != 200 || !strings.Contains(rec.Body.String(), "<title>app</title>") {
+			t.Errorf("%s: %d %q", p, rec.Code, rec.Body)
+		}
+	}
+}
+
+func TestNotFound(t *testing.T) {
+	to, err := Redirect("https://app.example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := Handler(site(), Options{Header: policy, Pages: []string{"200.html"}, Prerendered: true, NotFound: to})
+	for path, want := range map[string]string{
+		"/chats/42?tab=notes&q=a%20b": "https://app.example.com/chats/42?tab=notes&q=a%20b",
+		"/login":                      "https://app.example.com/login",
+		"/a%2Fb":                      "https://app.example.com/a%2Fb",
+		"/.env":                       "https://app.example.com/.env",
+	} {
+		rec := serve(t, h, http.MethodGet, path)
+		if rec.Code != http.StatusPermanentRedirect || rec.Header().Get("Location") != want {
+			t.Errorf("%s: %d %q, want 308 %q", path, rec.Code, rec.Header().Get("Location"), want)
+		}
+		wantPolicy(t, rec)
+	}
+	// Files and prerendered pages are still served, a missing file under
+	// _app/ is still 404, and other methods are still refused.
+	if rec := serve(t, h, http.MethodGet, "/privacy"); rec.Code != 200 {
+		t.Errorf("/privacy: %d", rec.Code)
+	}
+	if rec := serve(t, h, http.MethodGet, "/favicon.svg"); rec.Code != 200 {
+		t.Errorf("/favicon.svg: %d", rec.Code)
+	}
+	if rec := serve(t, h, http.MethodGet, "/_app/immutable/gone.js"); rec.Code != 404 {
+		t.Errorf("missing _app file: %d", rec.Code)
+	}
+	if rec := serve(t, h, http.MethodPost, "/login"); rec.Code != http.StatusMethodNotAllowed {
+		t.Errorf("POST: %d", rec.Code)
+	}
+}
+
+func TestImmutableCacheControl(t *testing.T) {
+	const shared = "public, max-age=31536000, s-maxage=31536000, immutable"
+	h := Handler(build(), Options{ImmutableCacheControl: shared})
+	if got := serve(t, h, http.MethodGet, "/_app/immutable/entry/start.Ab12.js").Header().Get("Cache-Control"); got != shared {
+		t.Errorf("immutable file: %q", got)
+	}
+	if got := serve(t, h, http.MethodGet, "/_app/version.json").Header().Get("Cache-Control"); got != "no-cache" {
+		t.Errorf("other file: %q", got)
+	}
+	if got := serve(t, h, http.MethodGet, "/").Header().Get("Cache-Control"); got != "no-cache" {
+		t.Errorf("page: %q", got)
+	}
+}
+
+func TestRedirect(t *testing.T) {
+	for _, bad := range []string{
+		"", "app.example.com", "//app.example.com", "ftp://app.example.com", "https://",
+		"https://app.example.com/", "https://app.example.com/x", "https://app.example.com?x=1",
+		"https://app.example.com#x", "https://user@app.example.com", "https:app.example.com",
+	} {
+		if _, err := Redirect(bad); err == nil {
+			t.Errorf("Redirect(%q): no error", bad)
+		}
+	}
+	h, err := Redirect("http://localhost:8080")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The request cannot choose the host: a path that looks like another
+	// origin stays a path on the fixed one.
+	for target, want := range map[string]string{
+		"/":                        "http://localhost:8080/",
+		"/x?next=https://evil.org": "http://localhost:8080/x?next=https://evil.org",
+		"//evil.org/x":             "http://localhost:8080/evil.org/x",
+		"/%2F%2Fevil.org":          "http://localhost:8080/%2F%2Fevil.org",
+		"/\\evil.org":              "http://localhost:8080/%5Cevil.org",
+	} {
+		req := httptest.NewRequest(http.MethodPost, "http://old.example"+target, nil)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusPermanentRedirect || rec.Header().Get("Location") != want {
+			t.Errorf("%s: %d %q, want 308 %q", target, rec.Code, rec.Header().Get("Location"), want)
+		}
+	}
+}
+
+func TestByHost(t *testing.T) {
+	name := func(s string) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(s)) })
+	}
+	h := ByHost(map[string]http.Handler{"Example.com": name("site")}, name("app"))
+	for host, want := range map[string]string{
+		"example.com":          "site",
+		"EXAMPLE.COM":          "site",
+		"example.com:443":      "site",
+		"example.com.":         "site",
+		"example.com.:8443":    "site",
+		"app.example.com":      "app",
+		"example.com.evil.org": "app",
+		"notexample.com":       "app",
+		"preview-abc.host.app": "app",
+		"":                     "app",
+		"[::1]:8080":           "app",
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		req.Host = host
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Body.String() != want {
+			t.Errorf("host %q: %q, want %q", host, rec.Body, want)
+		}
+	}
+}
