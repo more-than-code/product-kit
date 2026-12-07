@@ -231,8 +231,9 @@ product.
 DD `internal/httpx/httpx.go` and SKF `api/internal/httpapi/server.go` both write
 `{"error": msg}` with the same `writeJSON`; Deploybot writes a `{code, msg, payload}` envelope
 (`api/internal/api/write.go`) with `nosniff` and `no-store` on every response and rejects unknown
-fields. The response shape is each product's public API contract, so it is not a candidate. The
-`writeJSON` body is three lines; sharing it saves nothing.
+fields. The response shape is each product's public API contract. First judged not a candidate;
+since `server/v0.12.0` the kit holds the shared writer and the family's answer convention (see
+"`server/`: answer shape, request id and access log" below), and Deploybot is exempt.
 
 ### Embedded console: near-identical job
 
@@ -654,6 +655,9 @@ safety headers and the safe outbound fetch follow).
   and move to fixed windows when they adopt it (Joe's choice: one rule everywhere). `MemStore`
   serves the three consoles, one process each; the two apps keep their Postgres table behind
   `Store`. `PerIP` leaves the 429 body to the product, because answer shapes differ.
+  From `server/v0.10.1` a `MemStore` that is full of live buckets no longer refuses a caller it
+  has not seen (DD's review of its adoption found that a flood of distinct keys locked everyone
+  else out): it gives up one bucket instead, one under its limit before one at it.
 - `account` now counts through `ratelimit`: `account.Rule` and `account.LimitStore` are aliases, and
   the buckets and waits are unchanged. Not breaking; `go vet` asks for named fields in a
   `Rule{...}` literal written outside the kit.
@@ -985,6 +989,28 @@ any `agent.Model`.
 Not taken: plans, their limits and prices, the HTTP bodies (Tutored's `limitCredits`, Briefed's
 `scope` and resets), Briefed's resets and grants, the per-minute limit and Tutored's guest
 allowance (rate limits, on `ratelimit`), the route-to-action map, and the meter bar in the web UI.
+
+### `server/`: answer shape, request id and access log (`server/v0.12.0`)
+
+Product Kit items `w06f` and `wty2` (Joe, 2026-12-07, "Approve all as recommended"), in
+`server/httpx` beside the `Recorder` they use. Read at Deploybot dev 76614cb, DD 800caae, SKF
+d00fbd8 and Tutored's ttd-backend dev; Briefed has no Go server yet.
+
+- `WriteJSON`, `WriteError`: DD `internal/httpx/httpx.go` and SKF `api/internal/httpapi/server.go`
+  hold the same `writeJSON` and `writeError` (**identical** but for the charset). The kit's
+  `WriteError` takes a `snake_case` code and extra fields, not a sentence, per the convention in
+  [api-answers.md](api-answers.md). Deploybot's `{code, msg, payload}` stays its own (exempt).
+- `AccessLog`: the same line in four places: SKF `logRequests` (method, `r.Pattern`, status, ms),
+  Deploybot's `route` wrapper (`api/internal/api/server.go`, the same four), DD `withRequestLog`
+  (`internal/api/requestlog.go`, plus client IP and database counts, which become
+  `LogOptions.Fields`) and Tutored's `go/internal/shell` (plus the request id). The keys are
+  `method`, `route`, `status`, `ms`, `request_id`; SKF logs the pattern as `path` and Deploybot as
+  `pattern` today, so their log queries change when they adopt.
+- `RequestID`: Tutored's `go/internal/shell` (a server-made UUIDv4, the client's id ignored).
+  Opt-in; no console sends one today.
+- Not taken: the panic recovery and 500 answer (each product's own: Deploybot's envelope, Tutored's
+  error store), Tutored's route table and switch back to Node (port bridge code), and CORS (rule 6:
+  built when a product has a lasting cross-origin browser client).
 
 ## Open questions for Joe
 
