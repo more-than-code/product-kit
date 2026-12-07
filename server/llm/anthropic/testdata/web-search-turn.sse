@@ -10,9 +10,9 @@ data: {"type":"tool-input-available","toolCallId":"srvtoolu_1","toolName":"web_s
 
 data: {"type":"tool-output-available","toolCallId":"srvtoolu_1","output":[{"url":"https://go.dev/doc/devel/release","title":"Release History"},{"url":"https://go.dev/blog/","title":"The Go Blog"}],"providerExecuted":true}
 
-data: {"type":"source-url","sourceId":"https://go.dev/doc/devel/release-0","url":"https://go.dev/doc/devel/release","title":"Release History"}
+data: {"type":"source-url","sourceId":"srvtoolu_1-0","url":"https://go.dev/doc/devel/release","title":"Release History"}
 
-data: {"type":"source-url","sourceId":"https://go.dev/blog/-1","url":"https://go.dev/blog/","title":"The Go Blog"}
+data: {"type":"source-url","sourceId":"srvtoolu_1-1","url":"https://go.dev/blog/","title":"The Go Blog"}
 
 data: {"type":"tool-input-start","toolCallId":"srvtoolu_2","toolName":"code_execution","providerExecuted":true}
 
