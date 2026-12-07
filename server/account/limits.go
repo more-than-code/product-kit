@@ -2,23 +2,17 @@ package account
 
 import (
 	"context"
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"net/netip"
 	"strings"
-	"sync"
 	"time"
+
+	"github.com/more-than-code/product-kit/server/clientip"
+	"github.com/more-than-code/product-kit/server/ratelimit"
 )
 
-// Rule is one fixed-window limit.
-type Rule struct {
-	// Kind names the limit in the bucket, such as "auth-login".
-	Kind   string
-	Window time.Duration
-	Limit  int
-}
+// Rule is one fixed-window limit: a ratelimit.Rule.
+type Rule = ratelimit.Rule
 
 // Limits are the limits the flows take.
 type Limits struct {
@@ -38,49 +32,33 @@ type Limits struct {
 // DefaultLimits are Tutored's limits.
 func DefaultLimits() Limits {
 	return Limits{
-		Login:             Rule{"auth-login", time.Minute, 10},
-		LoginEmail:        Rule{"auth-login-email", time.Hour, 20},
-		Register:          Rule{"auth-register", time.Minute, 10},
-		RegisterEmail:     Rule{"auth-register-email", time.Hour, 3},
-		Verify:            Rule{"auth-verify", time.Minute, 10},
-		VerifyResendEmail: Rule{"auth-verify-resend", time.Hour, 3},
-		ForgotIP:          Rule{"auth-forgot", time.Hour, 3},
-		ForgotEmail:       Rule{"auth-forgot-email", time.Hour, 3},
-		Reset:             Rule{"auth-reset", time.Minute, 10},
-		ChangePassword:    Rule{"auth-change-password", time.Minute, 10},
-		ChangeEmail:       Rule{"auth-change-email", time.Hour, 5},
+		Login:             Rule{Kind: "auth-login", Window: time.Minute, Limit: 10},
+		LoginEmail:        Rule{Kind: "auth-login-email", Window: time.Hour, Limit: 20},
+		Register:          Rule{Kind: "auth-register", Window: time.Minute, Limit: 10},
+		RegisterEmail:     Rule{Kind: "auth-register-email", Window: time.Hour, Limit: 3},
+		Verify:            Rule{Kind: "auth-verify", Window: time.Minute, Limit: 10},
+		VerifyResendEmail: Rule{Kind: "auth-verify-resend", Window: time.Hour, Limit: 3},
+		ForgotIP:          Rule{Kind: "auth-forgot", Window: time.Hour, Limit: 3},
+		ForgotEmail:       Rule{Kind: "auth-forgot-email", Window: time.Hour, Limit: 3},
+		Reset:             Rule{Kind: "auth-reset", Window: time.Minute, Limit: 10},
+		ChangePassword:    Rule{Kind: "auth-change-password", Window: time.Minute, Limit: 10},
+		ChangeEmail:       Rule{Kind: "auth-change-email", Window: time.Hour, Limit: 5},
 	}
 }
 
-// LimitStore is the product's rate-limit table: one row per bucket and
-// window start, with a count. It must count across every instance of the
-// product, so never in memory in production.
-type LimitStore interface {
-	// Take adds one to the count of (bucket, windowStart) while it is under
-	// limit, creating the row at one, in one atomic step, and reports
-	// whether it did.
-	Take(ctx context.Context, bucket string, windowStart time.Time, limit int) (bool, error)
-	// Prune deletes this limiter's windows that started before the given
-	// time. The Limiter calls it at most once a minute.
-	Prune(ctx context.Context, before time.Time) error
-}
+// LimitStore is the product's rate-limit table, a ratelimit.Store: one row
+// per bucket and window start, with a count. It must count across every
+// instance of the product, so never in memory in production.
+type LimitStore = ratelimit.Store
 
-// Limiter counts requests in fixed windows aligned to the epoch. A bucket is
-// "<kind>:ip:<hmac>", "<kind>:email:<hmac>" or "<kind>:user:<id>": IPs and
-// addresses reach the store only as the first 32 hex digits of an
-// HMAC-SHA-256 with the product's salt.
+// Limiter counts requests in fixed windows aligned to the epoch, through
+// package ratelimit. A bucket is "<kind>:ip:<hmac>", "<kind>:email:<hmac>"
+// or "<kind>:user:<id>": IPs and addresses reach the store only as the first
+// 32 hex digits of an HMAC-SHA-256 with the product's salt.
 type Limiter struct {
-	store LimitStore
+	inner *ratelimit.Limiter
 	salt  []byte
-	now   func() time.Time
-
-	mu        sync.Mutex
-	lastPrune time.Time
 }
-
-// pruneAfter is how old a window is when Prune may delete it; no window here
-// is longer than an hour.
-const pruneAfter = 24 * time.Hour
 
 // NewLimiter returns a Limiter. salt is a secret of at least 16 bytes from
 // the product's configuration (Tutored's GUEST_IP_SALT); now nil means
@@ -92,10 +70,11 @@ func NewLimiter(store LimitStore, salt []byte, now func() time.Time) (*Limiter, 
 	if len(salt) < 16 {
 		return nil, errors.New("account: the limiter salt must be at least 16 bytes")
 	}
-	if now == nil {
-		now = time.Now
+	inner, err := ratelimit.New(store, now)
+	if err != nil {
+		return nil, err
 	}
-	return &Limiter{store: store, salt: append([]byte(nil), salt...), now: now}, nil
+	return &Limiter{inner: inner, salt: append([]byte(nil), salt...)}, nil
 }
 
 // IP takes a slot for the client address. It returns nil when allowed and a
@@ -107,12 +86,12 @@ func NewLimiter(store LimitStore, salt []byte, now func() time.Time) (*Limiter, 
 // value is counted as it is, so every request without an address shares one
 // bucket: that fails closed, and limits all such callers together.
 func (l *Limiter) IP(ctx context.Context, r Rule, ip string) error {
-	return l.take(ctx, r, "ip:"+l.mac(ipKey(ip)))
+	return l.take(ctx, r, "ip:"+ratelimit.Hash(l.salt, ipKey(ip)))
 }
 
 // Email takes a slot for a normalised address.
 func (l *Limiter) Email(ctx context.Context, r Rule, email string) error {
-	return l.take(ctx, r, "email:"+l.mac(email))
+	return l.take(ctx, r, "email:"+ratelimit.Hash(l.salt, email))
 }
 
 // User takes a slot for a signed-in user.
@@ -120,43 +99,15 @@ func (l *Limiter) User(ctx context.Context, r Rule, userID string) error {
 	return l.take(ctx, r, "user:"+userID)
 }
 
-func (l *Limiter) mac(value string) string {
-	m := hmac.New(sha256.New, l.salt)
-	m.Write([]byte(value))
-	return hex.EncodeToString(m.Sum(nil))[:32]
-}
-
 func (l *Limiter) take(ctx context.Context, r Rule, key string) error {
-	if r.Kind == "" || r.Window <= 0 || r.Limit <= 0 {
-		return errors.New("account: a limit rule needs a kind, a window and a limit")
-	}
-	now := l.now()
-	l.prune(ctx, now)
-	start := now.Truncate(r.Window)
-	ok, err := l.store.Take(ctx, r.Kind+":"+key, start, r.Limit)
+	ok, wait, err := l.inner.Allow(ctx, r, key)
 	if err != nil {
 		return err
 	}
 	if ok {
 		return nil
 	}
-	left := start.Add(r.Window).Sub(now)
-	// Whole seconds, rounded up, at least one: the value of Retry-After.
-	left = (left + time.Second - 1).Truncate(time.Second)
-	return &RateLimited{RetryAfter: max(left, time.Second)}
-}
-
-// prune never fails the request that triggered it.
-func (l *Limiter) prune(ctx context.Context, now time.Time) {
-	l.mu.Lock()
-	due := now.Sub(l.lastPrune) >= time.Minute
-	if due {
-		l.lastPrune = now
-	}
-	l.mu.Unlock()
-	if due {
-		_ = l.store.Prune(ctx, now.Add(-pruneAfter))
-	}
+	return &RateLimited{RetryAfter: wait}
 }
 
 // ipKey is the address a per-IP limit counts.
@@ -167,10 +118,5 @@ func ipKey(ip string) string {
 		// Not an address: count the value itself. It is only ever hashed.
 		return raw
 	}
-	addr = addr.Unmap().WithZone("")
-	if addr.Is4() {
-		return addr.String()
-	}
-	prefix, _ := addr.Prefix(64)
-	return prefix.String()
+	return clientip.Key(addr)
 }

@@ -629,6 +629,35 @@ its own cutover item.
 - Not built: Google sign-in in the mobile app, which would be a second entry that accepts an ID
   token from the phone.
 
+### `server/`: request safety, `clientip` and `ratelimit` (`server/v0.9.0`)
+
+Phase 4 item 3, first of three parts (design approved by Joe on 2026-12-07; the write check, the
+safety headers and the safe outbound fetch follow).
+
+- `clientip`: the rule is SKF's (`api/internal/oauth/limits.go` `ClientIP` at f9c0c3b), the only one
+  of the three that is right behind two proxies in a row: the peer, or when the peer is a trusted
+  proxy the nearest `X-Forwarded-For` hop that is not one. With one proxy it gives what DD
+  (`internal/auth/clientip.go` at ff97af7) and Deploybot (`api/internal/api/auth_http.go` `clientIP`
+  at 3f3947d) give today; the tests are SKF's and DD's tables. `Header` is for Vercel, where Briefed
+  and Tutored run and the platform overwrites the forwarded address itself. `Key` is DD's
+  `limitKey` and the kit's own `ipKey`: IPv6 counts by /64.
+- `ratelimit`: the counting that was inside `account` (fixed windows aligned to the clock, a
+  product store, the wait until the window ends), now on its own so every limit can use it. It is
+  how SKF (`oauth/limits.go`, `httpapi/server.go`), Briefed (`src/lib/oauth/rate-limit.ts`) and
+  Tutored (`src/lib/rate-limit.ts`) already count. DD (`internal/api/httpsec.go`) and Deploybot
+  (`api/internal/registry/limit.go`, `api/internal/auth/auth.go`) count in a sliding window today
+  and move to fixed windows when they adopt it (Joe's choice: one rule everywhere). `MemStore`
+  serves the three consoles, one process each; the two apps keep their Postgres table behind
+  `Store`. `PerIP` leaves the 429 body to the product, because answer shapes differ.
+- `account` now counts through `ratelimit`: `account.Rule` and `account.LimitStore` are aliases, and
+  the buckets and waits are unchanged. Not breaking; `go vet` asks for named fields in a
+  `Rule{...}` literal written outside the kit.
+- Not taken: the limits' numbers and route lists, DD's per-token limits as such (the same
+  `Limiter` with the token id as the key), and the signed address header the two apps' web
+  servers add, which goes away with their static build.
+
+Adoption is each product's own change, filed in its project once the tag exists.
+
 ### After phase 3: what is still shared (phase 4)
 
 A re-scan on 2026-12-07 of all five products against the kit at `dev` 47e7059 (`server/v0.7.0`,
@@ -742,7 +771,8 @@ Items marked Open wait for Tutored's Go port to reach them.
     (`src/mcp/tools/once.ts`).
 
 Left where it is: console sessions (stored forms differ; revisit after item 6), config and secret
-loading, migrations, audit logs, the MCP organization tools, and the sign-in pages.
+loading, migrations, audit logs, the MCP organization tools, and the consoles' own sign-in pages
+(the personal apps' sign-in pages are item 12).
 
 ## Open questions for Joe
 

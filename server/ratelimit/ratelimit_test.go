@@ -1,0 +1,269 @@
+package ratelimit_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/netip"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/more-than-code/product-kit/server/clientip"
+	"github.com/more-than-code/product-kit/server/ratelimit"
+)
+
+type clock struct {
+	mu sync.Mutex
+	t  time.Time
+}
+
+func (c *clock) now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.t
+}
+
+func (c *clock) set(t time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.t = t
+}
+
+func at(s string) time.Time {
+	t, err := time.Parse(time.RFC3339Nano, s)
+	if err != nil {
+		panic(err)
+	}
+	return t
+}
+
+func newLimiter(t *testing.T, store ratelimit.Store, c *clock) *ratelimit.Limiter {
+	t.Helper()
+	l, err := ratelimit.New(store, c.now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return l
+}
+
+func TestAllowCountsInClockWindows(t *testing.T) {
+	c := &clock{t: at("2026-01-02T03:04:10Z")}
+	l := newLimiter(t, ratelimit.NewMemStore(time.Hour), c)
+	rule := ratelimit.Rule{Kind: "login", Window: time.Minute, Limit: 3}
+	ctx := context.Background()
+
+	for i := range 3 {
+		if ok, wait, err := l.Allow(ctx, rule, "a"); !ok || wait != 0 || err != nil {
+			t.Fatalf("hit %d: %v %v %v", i, ok, wait, err)
+		}
+	}
+	// Over the limit: refused, and told the time left in this minute.
+	if ok, wait, err := l.Allow(ctx, rule, "a"); ok || wait != 50*time.Second || err != nil {
+		t.Fatalf("4th hit: %v %v %v", ok, wait, err)
+	}
+	// Another key and another kind have their own counts.
+	if ok, _, _ := l.Allow(ctx, rule, "b"); !ok {
+		t.Error("key b shares key a's count")
+	}
+	if ok, _, _ := l.Allow(ctx, ratelimit.Rule{Kind: "register", Window: time.Minute, Limit: 3}, "a"); !ok {
+		t.Error("kind register shares kind login's count")
+	}
+	// A refused hit is not counted: the wait shrinks with the clock and never extends.
+	c.set(at("2026-01-02T03:04:59.2Z"))
+	if ok, wait, _ := l.Allow(ctx, rule, "a"); ok || wait != time.Second {
+		t.Errorf("late in the window: %v %v, want a 1 s wait", ok, wait)
+	}
+	// The next minute is a new window.
+	c.set(at("2026-01-02T03:05:00Z"))
+	if ok, _, _ := l.Allow(ctx, rule, "a"); !ok {
+		t.Error("the next window refused")
+	}
+}
+
+// An hour-long window says how long is really left, not a minute (Defect
+// Drainer's v2ob).
+func TestAllowRetryAfterOfALongWindow(t *testing.T) {
+	c := &clock{t: at("2026-01-02T03:10:00Z")}
+	l := newLimiter(t, ratelimit.NewMemStore(0), c)
+	rule := ratelimit.Rule{Kind: "register", Window: time.Hour, Limit: 1}
+	l.Allow(context.Background(), rule, "a")
+	if ok, wait, _ := l.Allow(context.Background(), rule, "a"); ok || wait != 50*time.Minute {
+		t.Errorf("got %v %v, want a 50 min wait", ok, wait)
+	}
+}
+
+func TestAllowRefusesABadRule(t *testing.T) {
+	l := newLimiter(t, ratelimit.NewMemStore(0), &clock{t: at("2026-01-02T03:04:05Z")})
+	for name, rule := range map[string]ratelimit.Rule{
+		"no kind":     {Window: time.Minute, Limit: 1},
+		"no window":   {Kind: "k", Limit: 1},
+		"no limit":    {Kind: "k", Window: time.Minute},
+		"long window": {Kind: "k", Window: 25 * time.Hour, Limit: 1},
+	} {
+		if ok, _, err := l.Allow(context.Background(), rule, "a"); ok || err == nil {
+			t.Errorf("%s: %v %v", name, ok, err)
+		}
+	}
+	if _, err := ratelimit.New(nil, nil); err == nil {
+		t.Error("New accepted a nil Store")
+	}
+}
+
+type failingStore struct{ pruned atomic.Int32 }
+
+func (*failingStore) Take(context.Context, string, time.Time, int) (bool, error) {
+	return false, errors.New("store down")
+}
+
+func (f *failingStore) Prune(context.Context, time.Time) error {
+	f.pruned.Add(1)
+	return errors.New("store down")
+}
+
+func TestStoreErrorsAndPruning(t *testing.T) {
+	c := &clock{t: at("2026-01-02T03:04:05Z")}
+	store := &failingStore{}
+	l := newLimiter(t, store, c)
+	rule := ratelimit.Rule{Kind: "k", Window: time.Minute, Limit: 1}
+	// A Take error is returned; a Prune error is not.
+	if ok, _, err := l.Allow(context.Background(), rule, "a"); ok || err == nil {
+		t.Fatalf("got %v %v", ok, err)
+	}
+	// Pruned once a minute at most.
+	l.Allow(context.Background(), rule, "a")
+	c.set(at("2026-01-02T03:05:06Z"))
+	l.Allow(context.Background(), rule, "a")
+	if n := store.pruned.Load(); n != 2 {
+		t.Errorf("pruned %d times, want 2", n)
+	}
+}
+
+func TestMemStorePrunesAndBoundsMemory(t *testing.T) {
+	ctx := context.Background()
+	m := ratelimit.NewMemStore(time.Hour)
+	t0 := at("2026-01-02T03:00:00Z")
+	m.Take(ctx, "old", t0, 5)
+	m.Take(ctx, "new", t0.Add(2*time.Hour), 5)
+	if err := m.Prune(ctx, t0.Add(time.Hour)); err != nil || m.Len() != 1 {
+		t.Fatalf("after Prune: %d buckets, %v", m.Len(), err)
+	}
+
+	// Past MaxBuckets, a new key sweeps the buckets whose window has ended,
+	// and only those: live counts survive a flood of fresh keys.
+	m = ratelimit.NewMemStore(time.Minute)
+	m.Take(ctx, "live", t0.Add(10*time.Minute), 1)
+	for i := range ratelimit.MaxBuckets {
+		m.Take(ctx, fmt.Sprintf("flood-%d", i), t0, 1)
+	}
+	m.Take(ctx, "fresh", t0.Add(10*time.Minute), 1)
+	if m.Len() != 2 {
+		t.Errorf("%d buckets after the sweep, want 2", m.Len())
+	}
+	if ok, _ := m.Take(ctx, "live", t0.Add(10*time.Minute), 1); ok {
+		t.Error("the sweep reset a live count")
+	}
+	// A zero limit never takes.
+	if ok, _ := m.Take(ctx, "zero", t0, 0); ok {
+		t.Error("a zero limit took a slot")
+	}
+}
+
+func TestMemStoreIsAtomic(t *testing.T) {
+	m := ratelimit.NewMemStore(0)
+	start := at("2026-01-02T03:00:00Z")
+	var took atomic.Int32
+	var wg sync.WaitGroup
+	for range 64 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if ok, _ := m.Take(context.Background(), "b", start, 10); ok {
+				took.Add(1)
+			}
+		}()
+	}
+	wg.Wait()
+	if took.Load() != 10 {
+		t.Errorf("%d took a slot, want 10", took.Load())
+	}
+}
+
+func TestHash(t *testing.T) {
+	a := ratelimit.Hash([]byte("0123456789abcdef"), "203.0.113.9")
+	if len(a) != 32 || a != ratelimit.Hash([]byte("0123456789abcdef"), "203.0.113.9") {
+		t.Errorf("Hash is %q", a)
+	}
+	if a == ratelimit.Hash([]byte("another-salt-123"), "203.0.113.9") || a == ratelimit.Hash([]byte("0123456789abcdef"), "203.0.113.8") {
+		t.Error("Hash ignores the salt or the value")
+	}
+}
+
+func TestRetryAfter(t *testing.T) {
+	for d, want := range map[time.Duration]string{0: "1", 200 * time.Millisecond: "1", time.Second: "1", 1500 * time.Millisecond: "2", time.Hour: "3600"} {
+		if got := ratelimit.RetryAfter(d); got != want {
+			t.Errorf("RetryAfter(%v) = %s, want %s", d, got, want)
+		}
+	}
+}
+
+func TestPerIP(t *testing.T) {
+	c := &clock{t: at("2026-01-02T03:04:30Z")}
+	l := newLimiter(t, ratelimit.NewMemStore(time.Minute), c)
+	who := clientip.Resolver{Trusted: []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")}}
+	h := ratelimit.PerIP(l, ratelimit.Rule{Kind: "token", Window: time.Minute, Limit: 2}, who,
+		func(w http.ResponseWriter, _ *http.Request, _ time.Duration) {
+			w.WriteHeader(http.StatusTooManyRequests)
+			w.Write([]byte("rate_limited"))
+		})(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
+
+	do := func(peer, xff string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("POST", "/oauth/token", nil)
+		r.RemoteAddr = peer
+		if xff != "" {
+			r.Header.Set("X-Forwarded-For", xff)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w
+	}
+	for i := range 2 {
+		if w := do("10.0.0.2:1", "198.51.100.1"); w.Code != http.StatusNoContent {
+			t.Fatalf("hit %d: %d", i, w.Code)
+		}
+	}
+	w := do("10.0.0.2:1", "198.51.100.1")
+	if w.Code != http.StatusTooManyRequests || w.Header().Get("Retry-After") != "30" || w.Body.String() != "rate_limited" {
+		t.Errorf("over the limit: %d, Retry-After %q, body %q", w.Code, w.Header().Get("Retry-After"), w.Body)
+	}
+	// A forged left entry does not buy a new bucket; another caller has its own.
+	if w := do("10.0.0.2:1", "6.6.6.6, 198.51.100.1"); w.Code != http.StatusTooManyRequests {
+		t.Errorf("forged entry: %d", w.Code)
+	}
+	if w := do("10.0.0.2:1", "198.51.100.2"); w.Code != http.StatusNoContent {
+		t.Errorf("another caller: %d", w.Code)
+	}
+	// One /64 is one caller.
+	for _, a := range []string{"[2001:db8:1:2::1]:1", "[2001:db8:1:2::2]:1"} {
+		if w := do(a, ""); w.Code != http.StatusNoContent {
+			t.Errorf("%s: %d", a, w.Code)
+		}
+	}
+	if w := do("[2001:db8:1:2:ffff::3]:1", ""); w.Code != http.StatusTooManyRequests {
+		t.Errorf("third address of the /64: %d", w.Code)
+	}
+
+	// A Store error is a bare 503 and the handler does not run.
+	bad, _ := ratelimit.New(&failingStore{}, c.now)
+	ran := false
+	hb := ratelimit.PerIP(bad, ratelimit.Rule{Kind: "k", Window: time.Minute, Limit: 1}, who, nil)(
+		http.HandlerFunc(func(http.ResponseWriter, *http.Request) { ran = true }))
+	rec := httptest.NewRecorder()
+	hb.ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
+	if rec.Code != http.StatusServiceUnavailable || ran {
+		t.Errorf("store error: %d, handler ran %v", rec.Code, ran)
+	}
+}
