@@ -315,9 +315,15 @@ renders nothing (Deploybot). `main` gets bottom padding for the bar on phones.
 ```
 
 Each primitive has its own entry point (`/alert`, `/alert-dialog`, `/badge`, `/button`, `/card`,
-`/checkbox`, `/dropdown-menu`, `/input`, `/label`, `/popover`, `/select`, `/separator`, `/sheet`,
-`/skeleton`, `/sonner`, `/switch`, `/table`, `/tabs`, `/toggle`, `/toggle-group`, `/tooltip`) with
+`/checkbox`, `/collapsible`, `/dialog`, `/dropdown-menu`, `/input`, `/input-group`, `/label`,
+`/popover`, `/radio-group`, `/select`, `/separator`, `/sheet`, `/skeleton`, `/sonner`, `/switch`,
+`/table`, `/tabs`, `/textarea`, `/toggle`, `/toggle-group`, `/tooltip`) with
 the same exports as the shadcn-svelte copy it replaces, so adopting one is an import change.
+`/dialog`, `/textarea`, `/input-group`, `/collapsible` and `/radio-group` arrived in `web/v0.7.0`
+(from Briefed); `/dialog` and `/input-group` use the kit's own `button`, `input` and `textarea`,
+so a product that adopts them drops its local copies of those too. `/radio-group` styles the
+checked item with Tailwind's `data-checked:` variant, like `/checkbox`: the product's CSS supplies
+it (shadcn-svelte's `tailwind.css`, or `@custom-variant data-checked (&[data-state=checked]);`).
 `/sonner` needs `svelte-sonner` (an optional peer dependency; only products that show toasts
 install it). Its `Toaster` follows the `dark` class on `<html>`; pass `theme` to override. Primitives only one product uses stay in that
 product, added with `shadcn-svelte add` as before.
