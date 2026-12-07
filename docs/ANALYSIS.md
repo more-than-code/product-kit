@@ -29,8 +29,8 @@ product.
 | `cn()` and helper types (`lib/utils.ts`) | yes | yes | yes | **Identical** (formatting only) |
 | shadcn primitives | 23 | 27 | 8 | **Identical** for alert, badge, card, label; **near-identical** for button, input, table, tabs, tooltip, sheet |
 | App components (DataTable, RowMenu, PageHeader, ...) | own | own | few | **Divergent**: same names, different code |
-| Layout and nav | header nav | sidebar + mobile menu | one-row header + account sheet | **Divergent** |
-| Theme (light/dark/system) | cookie `bot_ui_theme` | `localStorage` | Site tokens | **Divergent** |
+| Layout and nav | header with org/project menus, no page nav | header with page buttons + phone side sheet | header + tab row, phone bottom tab bar + account sheet | **Divergent** (kit frame planned for `web/v0.6.0`) |
+| Theme (light/dark/system) | cookie `bot_ui_theme` | `localStorage` | Site tokens | **Divergent**; kit `theme` entry (`web/v0.5.0`) takes Deploybot's shape |
 | Colours and tokens (`app.css`) | oklch, own palette | own palette | Site tokens | **Divergent by design** (each brand) |
 | API client CSRF header | `X-Deploybot-Console` | `X-DD-CSRF` | `X-SKF-Console` | **Near-identical** pattern, different names |
 | Token minting and hashing | `api/internal/secret` | `internal/secret` | `api/internal/token` | **Near-identical** |
@@ -106,9 +106,11 @@ move to it; extracting them now would mean writing a fourth version.
 - Deploybot: `console/src/routes/+layout.svelte` (152 lines) with `HeaderNav.svelte`,
   `Breadcrumbs.svelte`, `ThemeSwitch.svelte`; theme in a plain cookie `bot_ui_theme` read before
   first paint by `static/theme-init.js` (`console/src/lib/theme.ts`).
-- DD: `console/src/routes/+layout.svelte` (242 lines) and the `(app)` group, with
-  `MobileMenu.svelte`, `MobileMenuBody.svelte`, `ProjectMenu.svelte`; theme in `localStorage`
-  (`console/src/lib/themeMode.ts`, `theme.svelte.ts`).
+- DD: `console/src/routes/+layout.svelte` (242 lines) and the `(app)` group: a header row with
+  the org and project menus and five page buttons (not a sidebar); on phones a menu button opens
+  a side sheet with the pages and the account (`MobileMenu.svelte`, `MobileMenuBody.svelte`),
+  plus `ProjectMenu.svelte`; theme in `localStorage` (`console/src/lib/themeMode.ts`,
+  `theme.svelte.ts`), light or dark only.
 - SKF: `console/src/routes/+layout.svelte` (155 lines): a one-row header with scrolling tabs and
   an account `Sheet` on phones (added 2026-12-06); colours from the Site's tokens
   (`console/src/lib/tokens.css`).
@@ -372,6 +374,26 @@ c85957f (prototype on branch `claude/project-thread-4pla00`, `ConfirmSheet` in P
   a runes wrapper that writes with `goto` and ignores its own writes when the URL catches up.
 - `phone` (root entry) is Deploybot's `console/src/lib/phone.ts` without `stripScrollBy`, made
   lazily so importing `cn` never touches `matchMedia`.
+
+### `web/`: theme switch and the full data table (Phase 3, `web/v0.5.0`)
+
+From the Phase 3 design (project file `kit-phase3/design.md`, approved by Joe 2026-12-06), read at
+Deploybot `dev` 4494216, DD `dev` 5799574 and SKF `dev` 0a09a88:
+
+- `theme` is Deploybot's `ThemeSwitch.svelte`, `theme.ts` and `static/theme-init.js` (system,
+  light, dark; the family rule in `product-family-stack`), with the choice in `localStorage` under
+  a key each product names instead of Deploybot's cookie, and `color-scheme` set beside the
+  `dark` class so SKF's `light-dark()` tokens follow it. One `theme-init.js` for every product,
+  reading its key from `data-key`; it trims and lowercases the saved value, so DD's
+  `defect-drainer.colorMode` values still apply. DD and SKF had no "system" choice.
+- `data-table` gains DD's paging (`pageRows`, `rangeLabel`, its pager and "Rows per page"),
+  selection by key (`toggleId`, `setPage`, `pageState`, here `toggleKey`) and row click
+  (`onrowclick`, `rowLabel`, `activeId` as `activeKey`, column `interactive`), from
+  `console/src/lib/table.ts` and `DataTable.svelte`; pages count from 1 so they read well in a URL.
+  `searchRows` is DD's rule (every word must match) with a column `searchValue`. DD's phone cards
+  are not taken: every product stacks the table's rows (Joe's choice A1). `stack={false}` is for
+  Deploybot's tables that hide columns themselves. `empty` may be a snippet (Deploybot's
+  `emptyExtra`).
 
 ## Open questions for Joe
 

@@ -235,7 +235,7 @@ List pages and confirms (`web/v0.4.0`), each its own entry point, styled with to
 |---|---|
 | `/bottom-sheet` | `BottomSheet`: a bottom sheet (85% high at most, safe-area padding, 44 px close button). `trigger` snippet optional; without it bind `open`. |
 | `/confirm` | `Confirm`: asks before a destructive action. `open` (bindable), `title`, `message`, `details`, `confirmLabel`, `onconfirm` (buttons wait while it runs; the caller closes it), `busy`, `confirmDisabled`, `focusCancel`, `holdOutside`, `oncancel`. A centred dialog, pinned to the bottom below 640 px. |
-| `/data-table` | `DataTable`: columns (`key`, `label`, `value`, `sortable`, `compare`, `firstDir`, `numeric`, `srLabel`, `phoneTitle`, `class`), `rows` (already filtered by the page), `rowKey`, `label`, `cell` snippet, bindable `sort` with `defaultSort`, `empty`/`emptyFiltered`/`total`. Header buttons with `aria-sort`; below 640 px rows stack and a Sort button opens a bottom sheet. Also `sortRows`, `nextSort`, `ariaSort`, `stackKinds`. |
+| `/data-table` | `DataTable`: columns (`key`, `label`, `value`, `sortable`, `compare`, `firstDir`, `numeric`, `srLabel`, `phoneTitle`, `class`, `searchable`, `searchValue`, `interactive`), `rows` (already filtered by the page), `rowKey`, `label`, `cell` snippet, bindable `sort` with `defaultSort`, `empty` (text or snippet)/`emptyFiltered`/`total`. Header buttons with `aria-sort`; below 640 px rows stack and a Sort button opens a bottom sheet (`stack={false}` keeps the table). From `web/v0.5.0`, all optional: paging (`pageSize`, `pageSizes` for "Rows per page", bindable `page` from 1, back to 1 when the sort, the page size or `resetOn` (the page's search and filter values) changes; a refresh of the rows keeps the page, shown clamped into range), selection (`selectable`, bindable `selected` set of row keys; the header checkbox covers the page) and row click (`onrowclick`, `rowLabel`, `activeKey`; Enter and Space too). Also `sortRows`, `nextSort`, `ariaSort`, `stackKinds`, `searchRows` (every word must match), `pageRows`, `rangeLabel`, `toggleKey`, `setPage`, `pageState`. |
 | `/filter-bar` | `FilterBar`: bindable `query`, `searchLabel`, `toggles` and `fields` snippets, `changed`, `count`/`total` (a live "N of M"), `active` + `onclear`. Below 640 px the fields move into a "Filters (n)" bottom sheet. |
 | `/star-toggle` | `StarToggle`: bindable `pressed`, `onchange`, `labelOff`/`labelOn`; filled star when on. The product stores the star. |
 | `/url-filters` | `urlFilters(defaults, { prefix?, debounce? })`: filter values kept in the URL (defaults left out, other params kept, written with `goto` replaceState, keepFocus, noScroll, debounced 250 ms). Also `readParams`, `writeParams`, `parseSort`, `formatSort`. The only entry that imports `$app/*`. |
@@ -260,6 +260,28 @@ keyboard; optional) and the bottom-sheet row classes `SHEET_ROW`, `SHEET_HEADING
 	empty="No skills yet." emptyFiltered="No skills match."
 	bind:sort={() => parseSort(f.values.sort), (s) => (f.values.sort = formatSort(s))} />
 ```
+
+The theme switch (`web/v0.5.0`), entry `/theme`: three states (System, Light, Dark), System by
+default, `class="dark"` and `color-scheme` on `<html>`, the choice in `localStorage` under the
+product's key. Call `createTheme` once in the root layout and put `ThemeSwitch` in the account
+menu. Copy the package's `theme-init.js` (export `@more-than-code/product-kit-web/theme-init.js`)
+into `static/` and load it before first paint with the same key; keep a test that the copy equals
+the package's file.
+
+```svelte
+<!-- app.html <head> -->
+<script src="%sveltekit.assets%/theme-init.js" data-key="defect-drainer.colorMode"></script>
+
+<!-- +layout.svelte -->
+<script lang="ts">
+	import { ThemeSwitch, createTheme } from '@more-than-code/product-kit-web/theme';
+	const theme = createTheme({ key: 'defect-drainer.colorMode' });
+</script>
+<ThemeSwitch {theme} />
+```
+
+A product whose tokens use `light-dark()` (SKF) declares `@custom-variant dark (&:where(.dark, .dark *));`
+so Tailwind's `dark:` follows the class, and its tokens follow the `color-scheme` the kit sets.
 
 Each primitive has its own entry point (`/alert`, `/alert-dialog`, `/badge`, `/button`, `/card`,
 `/checkbox`, `/dropdown-menu`, `/input`, `/label`, `/popover`, `/select`, `/separator`, `/sheet`,
