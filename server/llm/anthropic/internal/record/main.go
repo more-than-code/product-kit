@@ -1,6 +1,9 @@
 // Command record records live Claude Messages streams for the anthropic
 // package's tests (testdata/anthropic). It runs real turns through the
-// adapter and keeps each response body exactly as the API sent it.
+// adapter and keeps each response body as the API sent it, with two changes
+// that leave its meaning alone: each data line's JSON is compacted (the API
+// pads some events with spaces), and every non-empty opaque value
+// (signature, encrypted_content, encrypted_index) is shortened to "opaque".
 //
 // Run it where an API key is set, from this directory:
 //
@@ -17,6 +20,8 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -26,6 +31,8 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strings"
 	"sync"
 	"time"
 
@@ -98,6 +105,25 @@ func (t *tee) RoundTrip(r *http.Request) (*http.Response, error) {
 	return res, nil
 }
 
+var opaque = regexp.MustCompile(`"(signature|encrypted_content|encrypted_index)":"[^"]+"`)
+
+// scrub compacts each data line and shortens the opaque values.
+func scrub(stream []byte) []byte {
+	lines := strings.Split(string(stream), "\n")
+	for i, l := range lines {
+		data, ok := strings.CutPrefix(l, "data: ")
+		if !ok {
+			continue
+		}
+		var c bytes.Buffer
+		if json.Compact(&c, []byte(data)) == nil {
+			data = c.String()
+		}
+		lines[i] = "data: " + opaque.ReplaceAllString(data, `"$1":"opaque"`)
+	}
+	return []byte(strings.Join(lines, "\n"))
+}
+
 func record(ctx context.Context, key string) (map[string][]byte, error) {
 	out := map[string][]byte{}
 	for _, rc := range recordings {
@@ -120,7 +146,7 @@ func record(ctx context.Context, key string) (map[string][]byte, error) {
 			return nil, fmt.Errorf("%s: %d calls, want at most %d", rc.names[0], len(t.bodies), len(rc.names))
 		}
 		for i, b := range t.bodies {
-			out[rc.names[i]+".sse"] = b.Bytes()
+			out[rc.names[i]+".sse"] = scrub(b.Bytes())
 		}
 		log.Printf("%s: %d calls, finish %s, usage %+v", rc.names[0], len(t.bodies), res.Finish, res.Usage)
 	}
@@ -147,9 +173,11 @@ func main() {
 				http.Error(w, "recording failed; see the log", http.StatusBadGateway)
 				return
 			}
-			strs := make(map[string]string, len(files))
+			strs := make(map[string]string, 2*len(files))
 			for k, v := range files {
+				sum := sha256.Sum256(v)
 				strs[k] = string(v)
+				strs[k+".sha256"] = hex.EncodeToString(sum[:])
 			}
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(strs)
