@@ -519,8 +519,8 @@ room for another provider as one more package. Changes from the spike: the app s
 directly (it owns the request body), the final step sends `tool_choice` none, the tool schema
 keeps every keyword, and `ServerToolOutput` lets the app shape provider tool output (Briefed reads
 `{sources: [...]}`); web search's code execution results complete their parts (spike 7630294).
-Until `server/v0.6.0` is tagged the module points at `../` with a `replace`, which must be gone
-(and `server` required at its tag) before `server/llm` is tagged.
+It requires `server` v0.6.0 (the first tag with `agent` and `uistream`); the `replace ../` it was
+built with is gone.
 
 ## Open questions for Joe
 
