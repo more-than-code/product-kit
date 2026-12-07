@@ -744,6 +744,29 @@ Items marked Open wait for Tutored's Go port to reach them.
 Left where it is: console sessions (stored forms differ; revisit after item 6), config and secret
 loading, migrations, audit logs, the MCP organization tools, and the sign-in pages.
 
+### Release notes, `server/release` (`server/v0.10.0`) and `web` `/release-notes`
+
+Phase 4 item 4 (DD l64h). All five products keep release notes for the same uses, in five forms,
+so the reading and showing is **divergent** code for one job:
+
+- Deploybot 5918aed: `CHANGELOG.md` embedded and parsed by `changelog.go` (`## vX.Y.Z — date`,
+  `- ` bullets, strict, newest first), the console's own parser `console/src/lib/changelog.ts`
+  (code spans), the What's new page, the bell row, MCP `whats_new` and the instructions line.
+- DD ff97af7: a Go list in `internal/mcp/whatsnew.go` named by release (`release-2026-12-06c`)
+  with an `unreleased` first entry; `GET /api/whats-new`; the page; the bell; MCP `whats_new`.
+- SKF f9c0c3b: one version and a list of strings in `api/internal/httpapi/mcp_tools.go`.
+- Briefed c632eff: `src/lib/release-notes.ts` (semver list), the "new release" dot with the seen
+  version in the browser (`src/lib/whats-new.svelte.ts`), Settings → What's new.
+- Tutored (ttd-backend 8c26087, ttd-webapp da9e691): a list with five languages served by
+  `GET /api/release-notes`, the seen version per account (`GET|PUT /api/me/whats-new`), the dot.
+
+Joe chose one storage form (2026-12-07, "Build all three as planned"): Deploybot's changelog
+format, widened so DD keeps its release names and its Unreleased entry, with one file per language
+for Tutored. Deploybot's own file parses unchanged. Code spans stay in the text on the server
+(agents read it) and are split in the page. Each product keeps its `whats_new` answer shape and
+where "seen" is stored; `IsUnseen` holds the rule (a version not in the notes is unseen, unless
+it is newer than the latest).
+
 ### `web/`: the kit guard (`web/v0.11.0`)
 
 Phase 4 item 2 (DD g008). Deploybot (`console/tests/components-reuse.test.ts`, its colour and

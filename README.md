@@ -50,6 +50,7 @@ its own.
 | `server/session` | Personal-account sessions behind a product `Store`: one opaque prefixed token for the web cookie and the mobile bearer, only its SHA-256 stored; `Manager` with `Issue`, `Start`, `End`, `Resolve`, `List` (the devices list), `Revoke`, `RevokeOthers`, `CrossSiteWrite`; `sessiontest` has an in-memory store and `Run`, the Store contract suite | `server/v0.7.0` |
 | `server/account` | Personal-account sign-in rules as flows over a product `Store`: `Register`, `ConfirmLink`, `ResendVerification`, `SignIn`, `Forgot`, `InspectReset`, `Reset`, `ChangePassword`, `ChangeEmail`, `CancelEmailChange`, `SignInWithIdentity` (the linking rule); typed `Refusal`s and `*RateLimited`; `Limiter` (fixed windows, HMAC keys) over a `LimitStore`; `NormalEmail`; `accounttest` has an in-memory store and `Run`, the Store contract suite | `server/v0.7.0` |
 | `server/signin/google` | The Google sign-in handshake (go-oidc, x/oauth2): `Handshake.Start` (state, nonce and PKCE S256 in a signed, ten-minute state cookie; `prompt=select_account`) and `Callback` (state, code exchange, ID token signature, issuer, audience, expiry and nonce checked), returning an `account.Identity`, `Next` and `Data`; typed `Error`s | `server/v0.7.0` |
+| `server/release` | Release notes from one Markdown changelog format (`## vX.Y.Z — YYYY-MM-DD` or `## name — YYYY-MM-DD`, `## Unreleased` first, `- ` changes): `Release`, `Parse`, `ParseSet` (one file per language, same releases), `Latest`, `Released`, `Highlights` (the MCP instructions line), `IsUnseen`, `Anchor` | `server/v0.10.0` |
 | `server/llm/anthropic` (module `server/llm`) | The `agent.Model` for Claude on the Messages API (official Go SDK): adaptive thinking with summarized reasoning, effort, cached system prompt and conversation, eager tool input, web search 20260318 with its code execution step, `tool_choice` none on the final step; the app shapes provider tool output with `ServerToolOutput` | `server/llm/v0.1.0` |
 
 ## Versions and tags
@@ -340,6 +341,34 @@ in, err := accounts.SignInWithIdentity(ctx, res.Identity, res.Data == ageNote)
 `Callback` does not refuse an unverified address: it reports `EmailVerified`, and
 `SignInWithIdentity` refuses to create or link on it. The state cookie is cleared by every
 callback, so a replayed callback URL fails with `ErrState`.
+
+`release` reads the product's release notes, kept in one changelog format in every product, for
+its What's new page, its MCP `whats_new` tool and its MCP instructions. The product keeps its own
+notes, its `whats_new` answer shape and where a person's "seen" release is stored.
+
+```go
+//go:embed CHANGELOG.md
+var changelog string
+
+var releases = must(release.Parse(changelog)) // a test fails on a malformed file
+
+latest, _ := release.Latest(releases)
+instructions := fmt.Sprintf("... Server v%s (%s). New in this release: %s. Call whats_new for the full list.",
+	latest.Version, latest.Date, release.Highlights(latest, 3))
+
+// Notes in several languages: CHANGELOG.md, CHANGELOG.ja.md, ... must list the same releases.
+byLang, err := release.ParseSet(map[string]string{"en": en, "ja": ja}, "en")
+
+// The "new release" dot: seen is the version the person last opened ("" for never).
+dot := release.IsUnseen(seen, releases)
+```
+
+The format: an optional `# ` title and prose, then releases newest first. Each starts with
+`## vX.Y.Z — YYYY-MM-DD` (stored as `X.Y.Z`) or `## name — YYYY-MM-DD` for a product that names
+its releases (`release-2026-12-06c`), and `## Unreleased` may come first, with no date. Under each,
+one `- ` line per change; inline `` `code` `` is the only markup and stays in the text. Dates
+never go up, versions go strictly down, and a release has at least one change. `Anchor(version)`
+is the page's id for a release (`v0.2.56`, `release-2026-12-06c`, `unreleased`).
 
 `uistream`, `agent` and `turns` run an app's chat turn; the app keeps its request body, prompts,
 tools, model choice and stored format, and its own routes. The model adapter is a separate
