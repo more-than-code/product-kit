@@ -648,8 +648,15 @@ cookie). Joe chose items 1 to 5 as phase 4; nothing here is extracted yet.
 | 5 | Small page pieces | all five, each for some | **Divergent**: same names, different code | Yes, design first |
 | 6 | Console Google sign-in | DD, Deploybot | DD **identical** in design to `signin/google`; Deploybot divergent | Later |
 | 7 | Notifications bell | Deploybot, DD | **Near-identical** job, different code | Later |
-| 8 | Consent page and connected agents | DD, SKF | **Near-identical** job, different grants | Later |
+| 8 | Consent page and connected agents | DD, SKF, Briefed, Tutored | **Near-identical** job, different grants | Later |
 | 9 | Organization screens | Deploybot, DD, SKF | **Divergent** invite models | No |
+| 10 | Account mail sender | Briefed, Tutored | **Near-identical** | Open |
+| 11 | Safe outbound fetch | Tutored, Briefed, Deploybot | **Near-identical** job, different code | Open |
+| 12 | Personal sign-in pages | Briefed, Tutored | **Near-identical** job, different code | Open |
+| 13 | File storage and signed upload links | Briefed, Tutored, DD | **Divergent** stores, same job | Open |
+| 14 | Markdown display | Briefed, Tutored, DD | **Near-identical** job, different code | Open |
+| 15 | Voice input | Briefed, Tutored | **Near-identical** (same API) | With the chat composer |
+| 16 | Confirm step and retry keys for agent writes | Deploybot, Tutored, Briefed | **Divergent** | Later |
 
 1. **Local copies.** The products are on `web/v0.6.0` and still hold components the kit has had
    since `web/v0.7.0`, under `console/src/lib/components/ui/`: DD `dialog` (14 importing files),
@@ -702,11 +709,36 @@ cookie). Joe chose items 1 to 5 as phase 4; nothing here is extracted yet.
    switch. What a notification is stays in each product.
 8. **Consent page and connected agents.** DD and SKF both run `oauth/authserver` and each has its
    own `console/src/routes/oauth/consent/+page.svelte` and agents list; DD's page handles several
-   organizations, SKF's one.
+   organizations, SKF's one. Briefed and Tutored each have one as well
+   (`src/routes/oauth/consent/+page.svelte`, `src/lib/oauth-consent.ts`) and move to
+   `oauth/authserver` at their Go port.
 9. **Organization screens.** Switcher, new-organization dialog, members and invites exist in all
    three consoles with the same roles, but SKF invites a GitHub login, DD an email or a link, and
    Deploybot a link. Sharing the screens needs one invite model first, which is a product
    decision.
+10. **Account mail sender.** Verify, reset and change-address mail through Resend with a plain
+    HTTP call: `bfd-backend` `src/lib/email-verification.ts`, `ttd-backend`
+    `src/lib/account-email.ts`. `account` left mail to the app, so each Go port would write the
+    same sender. The mail text stays in each app.
+11. **Safe outbound fetch.** Fetching an address a user or agent supplied without reaching
+    private networks: `ttd-backend` `src/lib/safe-fetch.ts`, `bfd-backend` `src/lib/jd-source.ts`
+    and `src/lib/ats-boards.ts`, Deploybot `api/internal/registry/guard.go`. The outbound half of
+    item 3.
+12. **Personal sign-in pages.** Sign-in form, forgot and reset password, verify email, change
+    email and password, signed-in devices, in both apps (Briefed `SignInForm.svelte` and
+    `components/account/`; Tutored `routes/login` and `routes/settings/devices`, `password`,
+    `email`; both `forgot-password`, `reset-password`, `verify-email`). The server half is
+    `password`, `session` and `account`.
+13. **File storage and signed upload links.** Supabase Storage in Briefed
+    (`src/lib/file-store.ts`) and Tutored (`src/storage/`, `src/lib/signed-upload.ts`); an S3-style
+    bucket and one-time upload links in DD (`internal/objstore`, `internal/mcp/uploads.go`).
+14. **Markdown display.** `marked` in all three: Briefed `Markdown.svelte` (with Mermaid), Tutored
+    `Markdown.svelte` and DD `MarkdownBody.svelte` with `lib/markdown.ts` (both with DOMPurify).
+15. **Voice input.** `src/lib/speech-input.ts` in both apps, the same API; it rides with the chat
+    composer's extraction.
+16. **Confirm step and retry keys for agent writes.** Deploybot's MCP `confirm` tool, Tutored's
+    plan-then-confirm (`src/plugins/mcp/confirmations.ts`), Briefed's retry keys
+    (`src/mcp/tools/once.ts`).
 
 Left where it is: console sessions (stored forms differ; revisit after item 6), config and secret
 loading, migrations, audit logs, the MCP organization tools, and the sign-in pages.
