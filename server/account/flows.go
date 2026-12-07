@@ -1,0 +1,538 @@
+package account
+
+import (
+	"context"
+	"errors"
+
+	"github.com/more-than-code/product-kit/server/password"
+	"github.com/more-than-code/product-kit/server/token"
+)
+
+// MailKind is which mail the product sends.
+type MailKind string
+
+const (
+	// MailVerify carries a verify link to a new registration's address.
+	MailVerify MailKind = "verify"
+	// MailReset carries a reset link.
+	MailReset MailKind = "reset"
+	// MailChangeEmail carries a change-email link to the new address.
+	MailChangeEmail MailKind = "change_email"
+)
+
+// Mail is a link for the product to send: it builds the URL of its own page
+// around Token and writes the text. Token is shown once here; never log it.
+type Mail struct {
+	Kind  MailKind
+	To    string
+	Token string
+}
+
+// Later is the part of a flow that looks the account up and issues a link.
+// The product runs it after it has sent its answer, which is the same
+// whatever the address, so the answer's timing says nothing either. It
+// returns the mail to send, or nil when there is nothing to send. It is
+// never nil.
+type Later func(ctx context.Context) (*Mail, error)
+
+func nothing(context.Context) (*Mail, error) { return nil, nil }
+
+// Registration is Register's outcome.
+type Registration struct {
+	UserID string
+	Email  string // normalised
+	// Mail is the verify link to send now, so the product can say when the
+	// send fails. It is nil when the address has had its sign-up mails for
+	// this hour (the answer stays the same), and with SkipVerification.
+	Mail *Mail
+	// SignedIn is true only with SkipVerification: open the session now.
+	SignedIn bool
+}
+
+// Register creates an account for an unproven address and issues its verify
+// link. The product has already checked what is its own (the age box, the
+// terms, that mail can be sent). Refusals: *RateLimited, ErrInvalid,
+// ErrWeakPassword, ErrEmailTaken.
+//
+// A verified address is taken. An unverified one can be registered again:
+// nothing on the account changes, and this registration's password and name
+// travel on its own link, so whoever confirms a link gets the password they
+// chose themselves.
+func (s *Service) Register(ctx context.Context, email, plain, name, ip string) (*Registration, error) {
+	if err := s.c.Limiter.IP(ctx, s.c.Limits.Register, ip); err != nil {
+		return nil, err
+	}
+	email, ok := NormalEmail(email)
+	if !ok {
+		return nil, ErrInvalid
+	}
+	if weak(plain) {
+		return nil, ErrWeakPassword
+	}
+	prior, err := s.c.Store.UserByEmail(ctx, email)
+	if err != nil {
+		return nil, err
+	}
+	// Without verification there is no unproven state, so any match is taken.
+	if prior != nil && (prior.Verified || s.c.SkipVerification) {
+		return nil, ErrEmailTaken
+	}
+	hash, err := s.hash(plain)
+	if err != nil {
+		return nil, err
+	}
+	name = displayName(name, email)
+	var userID string
+	if prior != nil {
+		userID = prior.ID
+	} else {
+		id, created, err := s.c.Store.CreateUser(ctx, NewUser{Email: email, Name: name, PasswordHash: hash, Verified: s.c.SkipVerification})
+		if err != nil {
+			return nil, err
+		}
+		if !created {
+			// Lost a race with another registration of the same address.
+			return nil, ErrEmailTaken
+		}
+		userID = id
+	}
+	reg := &Registration{UserID: userID, Email: email}
+	if s.c.SkipVerification {
+		reg.SignedIn = true
+		return reg, nil
+	}
+	tok, err := s.issueLink(ctx, userID, PurposeVerify, email, &Pending{PasswordHash: hash, Name: name})
+	if err != nil {
+		return nil, err
+	}
+	// A few sign-up mails an hour to one address, so registering it again
+	// cannot flood an inbox. Past that the answer is unchanged, and
+	// ResendVerification (its own limit) still works.
+	switch err := s.c.Limiter.Email(ctx, s.c.Limits.RegisterEmail, email); {
+	case err == nil:
+		reg.Mail = &Mail{Kind: MailVerify, To: email, Token: tok}
+	case !limited(err):
+		return nil, err
+	}
+	return reg, nil
+}
+
+// Confirmed is ConfirmLink's outcome.
+type Confirmed struct {
+	Purpose Purpose // PurposeVerify or PurposeChangeEmail
+	UserID  string
+	// Email is the address now proven: the account's own, or its new one.
+	Email string
+}
+
+// ConfirmLink uses a verify or change-email link up. The emailed link opens
+// a page of the product, and that page posts the token here, so a mail
+// scanner that opens the link does not use it up. Refusals: *RateLimited,
+// ErrInvalidToken, ErrEmailTaken.
+//
+// After PurposeVerify every earlier session of the account is gone and the
+// product opens a new one for this browser: whoever confirmed owns the
+// address. After PurposeChangeEmail the account has the new address and the
+// product opens nothing.
+func (s *Service) ConfirmLink(ctx context.Context, tok, ip string) (*Confirmed, error) {
+	if err := s.c.Limiter.IP(ctx, s.c.Limits.Verify, ip); err != nil {
+		return nil, err
+	}
+	link, err := s.consume(ctx, tok, PurposeVerify, PurposeChangeEmail)
+	if err != nil {
+		return nil, err
+	}
+	if link.Purpose == PurposeVerify {
+		ok, err := s.c.Store.ConfirmRegistration(ctx, link.UserID, link.Email, link.Pending)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			// The account moved to another address since the link was sent.
+			return nil, ErrInvalidToken
+		}
+		return &Confirmed{Purpose: PurposeVerify, UserID: link.UserID, Email: link.Email}, nil
+	}
+	res, err := s.c.Store.ConfirmEmailChange(ctx, link.UserID, link.Email)
+	if err != nil {
+		return nil, err
+	}
+	if res == EmailTaken {
+		return nil, ErrEmailTaken
+	}
+	return &Confirmed{Purpose: PurposeChangeEmail, UserID: link.UserID, Email: link.Email}, nil
+}
+
+// ResendVerification is "send the link again". The only refusal is
+// *RateLimited, per IP; a bad address, an address with no account, a
+// verified one and one over its own limit all return a Later with nothing
+// to send, and the product answers the same. A resent link carries no
+// registration: confirming it clears the account's password, and the person
+// sets one by a reset link.
+func (s *Service) ResendVerification(ctx context.Context, email, ip string) (Later, error) {
+	if err := s.c.Limiter.IP(ctx, s.c.Limits.Verify, ip); err != nil {
+		return nil, err
+	}
+	email, ok := NormalEmail(email)
+	if !ok {
+		return nothing, nil
+	}
+	if err := s.c.Limiter.Email(ctx, s.c.Limits.VerifyResendEmail, email); err != nil {
+		return quiet(err)
+	}
+	return func(ctx context.Context) (*Mail, error) {
+		u, err := s.c.Store.UserByEmail(ctx, email)
+		if err != nil || u == nil || u.Verified {
+			return nil, err
+		}
+		tok, err := s.issueLink(ctx, u.ID, PurposeVerify, email, nil)
+		if err != nil {
+			return nil, err
+		}
+		return &Mail{Kind: MailVerify, To: email, Token: tok}, nil
+	}, nil
+}
+
+// Forgot is "forgot password". The only refusal is *RateLimited, per IP;
+// otherwise the product answers the same whatever the address and runs the
+// Later after it.
+func (s *Service) Forgot(ctx context.Context, email, ip string) (Later, error) {
+	if err := s.c.Limiter.IP(ctx, s.c.Limits.ForgotIP, ip); err != nil {
+		return nil, err
+	}
+	email, ok := NormalEmail(email)
+	if !ok {
+		return nothing, nil
+	}
+	if err := s.c.Limiter.Email(ctx, s.c.Limits.ForgotEmail, email); err != nil {
+		return quiet(err)
+	}
+	return func(ctx context.Context) (*Mail, error) {
+		u, err := s.c.Store.UserByEmail(ctx, email)
+		if err != nil || u == nil {
+			return nil, err
+		}
+		tok, err := s.issueLink(ctx, u.ID, PurposeReset, email, nil)
+		if err != nil {
+			return nil, err
+		}
+		return &Mail{Kind: MailReset, To: email, Token: tok}, nil
+	}, nil
+}
+
+// InspectReset returns the address a reset link is for, without using the
+// link up (the reset page's "for you@example.com"). Refusals: *RateLimited,
+// ErrInvalidToken.
+func (s *Service) InspectReset(ctx context.Context, tok, ip string) (email string, err error) {
+	if err := s.c.Limiter.IP(ctx, s.c.Limits.Reset, ip); err != nil {
+		return "", err
+	}
+	if !token.WellFormed(tok, s.c.LinkPrefix) {
+		return "", ErrInvalidToken
+	}
+	link, err := s.c.Store.PeekLink(ctx, token.Hash(tok), PurposeReset, s.c.Now())
+	if err != nil {
+		return "", err
+	}
+	if link == nil {
+		return "", ErrInvalidToken
+	}
+	return link.Email, nil
+}
+
+// Reset sets a new password with a reset link and returns the user id. It
+// proves the address, signs out every device, and voids every pending link,
+// so a change of email started from a stolen session cannot complete after
+// the owner resets. It opens no session: the person signs in with the new
+// password. Refusals: *RateLimited, ErrWeakPassword, ErrInvalidToken.
+func (s *Service) Reset(ctx context.Context, tok, newPlain, ip string) (userID string, err error) {
+	if err := s.c.Limiter.IP(ctx, s.c.Limits.Reset, ip); err != nil {
+		return "", err
+	}
+	// Checked before the link is used, so a weak password does not burn it.
+	if weak(newPlain) {
+		return "", ErrWeakPassword
+	}
+	link, err := s.consume(ctx, tok, PurposeReset)
+	if err != nil {
+		return "", err
+	}
+	hash, err := s.hash(newPlain)
+	if err != nil {
+		return "", err
+	}
+	ok, err := s.c.Store.ResetPassword(ctx, link.UserID, link.Email, hash)
+	if err != nil {
+		return "", err
+	}
+	if !ok {
+		return "", ErrInvalidToken
+	}
+	return link.UserID, nil
+}
+
+// ChangePassword sets a signed-in user's password after checking the current
+// one, and voids any outstanding reset link, which would undo the change.
+// With signOutOthers every session but keepSessionID (the one making the
+// request) is signed out; it returns how many went. Refusals: *RateLimited,
+// ErrInvalid, ErrNoAccount, ErrNoPassword, ErrWrongPassword,
+// ErrWeakPassword.
+func (s *Service) ChangePassword(ctx context.Context, userID, current, newPlain, keepSessionID string, signOutOthers bool) (signedOut int, err error) {
+	if err := s.c.Limiter.User(ctx, s.c.Limits.ChangePassword, userID); err != nil {
+		return 0, err
+	}
+	if tooLong(current) || tooLong(newPlain) {
+		return 0, ErrInvalid
+	}
+	u, err := s.c.Store.UserByID(ctx, userID)
+	if err != nil {
+		return 0, err
+	}
+	if u == nil {
+		return 0, ErrNoAccount
+	}
+	if u.PasswordHash == "" {
+		return 0, ErrNoPassword
+	}
+	if !s.verify(current, u.PasswordHash) {
+		return 0, ErrWrongPassword
+	}
+	if weak(newPlain) {
+		return 0, ErrWeakPassword
+	}
+	hash, err := s.hash(newPlain)
+	if err != nil {
+		return 0, err
+	}
+	return s.c.Store.ChangePassword(ctx, userID, hash, keepSessionID, signOutOthers)
+}
+
+// EmailChangeRequest is ChangeEmail's outcome. The product answers the same
+// whether or not Mail is set.
+type EmailChangeRequest struct {
+	PendingEmail string // normalised
+	// Mail is the link to send to the new address; nil when a verified
+	// account already holds it, which the answer must not reveal.
+	Mail *Mail
+	// NoticeTo is the account's current address, which the product tells at
+	// once that a change was asked for, whatever the new address is.
+	NoticeTo string
+}
+
+// ChangeEmail starts a signed-in user's change of address. Nothing changes
+// until the new address confirms its link (ConfirmLink). An account with a
+// password must give it; one without (it signs in with a provider) passes
+// current "". Refusals: *RateLimited, ErrInvalid, ErrNoAccount,
+// ErrWrongPassword, ErrSameEmail.
+func (s *Service) ChangeEmail(ctx context.Context, userID, newEmail, current string) (*EmailChangeRequest, error) {
+	if err := s.c.Limiter.User(ctx, s.c.Limits.ChangeEmail, userID); err != nil {
+		return nil, err
+	}
+	newEmail, ok := NormalEmail(newEmail)
+	if !ok || tooLong(current) {
+		return nil, ErrInvalid
+	}
+	u, err := s.c.Store.UserByID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	if u == nil {
+		return nil, ErrNoAccount
+	}
+	if u.PasswordHash != "" && !s.verify(current, u.PasswordHash) {
+		return nil, ErrWrongPassword
+	}
+	if newEmail == u.Email {
+		return nil, ErrSameEmail
+	}
+	holder, err := s.c.Store.UserByEmail(ctx, newEmail)
+	if err != nil {
+		return nil, err
+	}
+	tok, err := s.issueLink(ctx, userID, PurposeChangeEmail, newEmail, nil)
+	if err != nil {
+		return nil, err
+	}
+	req := &EmailChangeRequest{PendingEmail: newEmail, NoticeTo: u.Email}
+	if holder == nil || !holder.Verified {
+		req.Mail = &Mail{Kind: MailChangeEmail, To: newEmail, Token: tok}
+	}
+	return req, nil
+}
+
+// CancelEmailChange voids a signed-in user's pending change of address, so
+// its link no longer works.
+func (s *Service) CancelEmailChange(ctx context.Context, userID string) error {
+	return s.c.Store.VoidLinks(ctx, userID, PurposeChangeEmail)
+}
+
+// SignIn checks an address and password and returns the user id; the product
+// then opens the session (the web cookie, or a mobile bearer). Refusals:
+// *RateLimited, ErrInvalid, ErrInvalidCredentials, ErrEmailUnverified.
+//
+// It runs one scrypt whatever the outcome, so the answer's timing does not
+// say whether the account exists; "no account", "no password" and "wrong
+// password" are one refusal; and ErrEmailUnverified comes only after the
+// password matched, so it tells a stranger nothing. The per-address limit
+// counts every address, existing or not.
+func (s *Service) SignIn(ctx context.Context, email, plain, ip string) (userID string, err error) {
+	email = lowerTrim(email)
+	if email == "" || len(email) > maxEmail || tooLong(plain) {
+		return "", ErrInvalid
+	}
+	if err := s.c.Limiter.IP(ctx, s.c.Limits.Login, ip); err != nil {
+		return "", err
+	}
+	if err := s.c.Limiter.Email(ctx, s.c.Limits.LoginEmail, email); err != nil {
+		return "", err
+	}
+	u, err := s.c.Store.UserByEmail(ctx, email)
+	if err != nil {
+		return "", err
+	}
+	stored := ""
+	if u != nil {
+		stored = u.PasswordHash
+	}
+	// password.Verify checks an empty stored hash against its dummy: still
+	// one scrypt, never a match.
+	if !s.verify(plain, stored) || u == nil || stored == "" {
+		return "", ErrInvalidCredentials
+	}
+	if !u.Verified && !s.c.SkipVerification {
+		return "", ErrEmailUnverified
+	}
+	return u.ID, nil
+}
+
+// IdentitySignIn is SignInWithIdentity's outcome.
+type IdentitySignIn struct {
+	UserID string
+	// Created says the account is new; Linked that the identity was just
+	// attached to an account that existed.
+	Created, Linked bool
+}
+
+// SignInWithIdentity signs in the person a provider identified (package
+// signin/google checked the ID token) and returns the user id. Refusals:
+// ErrInvalid, ErrIdentityUnverified, ErrIdentityConflict, ErrNoAccount.
+//
+// An identity seen before signs in to its account, found by provider and
+// subject, never by address. A new one needs the provider's own word that
+// the address is proven; then it links to the account with that address, or
+// creates one when allowCreate says the product's conditions for a new
+// account (the age box) are met.
+//
+// Linking to an account that never proved its address takes it over: whoever
+// registered it may not own the address, so its password, sessions and
+// pending links go (Store.LinkIdentity). An account already linked to
+// another subject of the same provider is not linked again: an address can
+// pass to another person at the provider, and the subject, not the address,
+// says who someone is.
+func (s *Service) SignInWithIdentity(ctx context.Context, id Identity, allowCreate bool) (*IdentitySignIn, error) {
+	if id.Provider == "" || id.Subject == "" || len(id.Provider) > 64 || len(id.Subject) > 255 {
+		return nil, ErrInvalid
+	}
+	u, err := s.c.Store.UserByIdentity(ctx, id.Provider, id.Subject)
+	if err != nil {
+		return nil, err
+	}
+	if u != nil {
+		return &IdentitySignIn{UserID: u.ID}, nil
+	}
+	if !id.EmailVerified {
+		return nil, ErrIdentityUnverified
+	}
+	email, ok := NormalEmail(id.Email)
+	if !ok {
+		return nil, ErrInvalid
+	}
+	// Twice at most: a second pass only after losing a race to create.
+	for range 2 {
+		u, err = s.c.Store.UserByEmail(ctx, email)
+		if err != nil {
+			return nil, err
+		}
+		if u != nil {
+			res, err := s.c.Store.LinkIdentity(ctx, u.ID, id.Provider, id.Subject)
+			if err != nil {
+				return nil, err
+			}
+			if res == IdentityConflict {
+				return nil, ErrIdentityConflict
+			}
+			return &IdentitySignIn{UserID: u.ID, Linked: true}, nil
+		}
+		if !allowCreate {
+			return nil, ErrNoAccount
+		}
+		newID, created, err := s.c.Store.CreateUser(ctx, NewUser{
+			Email: email, Name: displayName(id.Name, email), Verified: true, Picture: id.Picture,
+			Identity: &Identity{Provider: id.Provider, Subject: id.Subject},
+		})
+		if err != nil {
+			return nil, err
+		}
+		if created {
+			return &IdentitySignIn{UserID: newID, Created: true}, nil
+		}
+	}
+	return nil, errors.New("account: the account for this identity could be neither created nor found")
+}
+
+// issueLink stores a new link and returns its token.
+func (s *Service) issueLink(ctx context.Context, userID string, p Purpose, email string, pending *Pending) (string, error) {
+	ttl := VerifyTTL
+	switch p {
+	case PurposeReset:
+		ttl = ResetTTL
+	case PurposeChangeEmail:
+		ttl = ChangeEmailTTL
+	}
+	plain, hash := token.NewHashed(s.c.LinkPrefix)
+	now := s.c.Now()
+	err := s.c.Store.IssueLink(ctx, NewLink{
+		UserID: userID, Purpose: p, TokenHash: hash, Email: email, Pending: pending,
+		CreatedAt: now, ExpiresAt: now.Add(ttl),
+	})
+	if err != nil {
+		return "", err
+	}
+	return plain, nil
+}
+
+// consume uses a link up; the token's shape is checked before it is hashed.
+func (s *Service) consume(ctx context.Context, tok string, purposes ...Purpose) (*Link, error) {
+	if !token.WellFormed(tok, s.c.LinkPrefix) {
+		return nil, ErrInvalidToken
+	}
+	link, err := s.c.Store.ConsumeLink(ctx, token.Hash(tok), purposes, s.c.Now())
+	if err != nil {
+		return nil, err
+	}
+	if link == nil {
+		return nil, ErrInvalidToken
+	}
+	return link, nil
+}
+
+func weak(plain string) bool {
+	n := password.Len(plain)
+	return n < password.MinLength || n > password.MaxLength
+}
+
+func tooLong(plain string) bool { return password.Len(plain) > password.MaxLength }
+
+func limited(err error) bool {
+	var rl *RateLimited
+	return errors.As(err, &rl)
+}
+
+// quiet turns a per-address refusal into "nothing to send": the answer
+// stays the same, so the limit reveals nothing. Other errors pass.
+func quiet(err error) (Later, error) {
+	if limited(err) {
+		return nothing, nil
+	}
+	return nil, err
+}
