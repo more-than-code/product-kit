@@ -585,7 +585,10 @@ Changes from the sources:
 - The multi-statement steps (`ConfirmRegistration`, `ConfirmEmailChange`, `ResetPassword`,
   `ChangePassword`, `LinkIdentity`) are single `Store` methods, each one transaction, and delete
   from the session table themselves. "The account still has the address the link was sent to" is
-  checked inside `ConfirmRegistration` and `ResetPassword` rather than by a read before them.
+  checked inside `ConfirmRegistration` and `ResetPassword` rather than by a read before them, and
+  `ConfirmRegistration` also changes nothing on an account that is already verified (a verify
+  link issued a moment after the owner confirmed would otherwise set a stranger's password or
+  clear the owner's; Tutored has that gap).
 - Forgot and resend return the lookup and the link as a `Later` for the app to run after its
   answer, where Tutored ran them in the background itself.
 - `SignInWithIdentity` replaces Better Auth's linking: an identity is found by provider and

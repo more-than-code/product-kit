@@ -194,7 +194,7 @@ func (m *MemStore) ConfirmRegistration(ctx context.Context, userID, email string
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	u := m.users[userID]
-	if u == nil || u.Email != email {
+	if u == nil || u.Email != email || u.Verified {
 		return false, nil
 	}
 	if _, err := m.sessions.DeleteOthers(ctx, userID, ""); err != nil {

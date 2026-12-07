@@ -63,7 +63,8 @@ const (
 	// ErrEmailTaken: the address belongs to a verified account.
 	ErrEmailTaken Refusal = "email_taken"
 	// ErrInvalidToken: the link is unknown, used, expired, of another
-	// purpose, or the account moved to another address since it was sent.
+	// purpose, or the account moved to another address or was verified
+	// since it was sent.
 	ErrInvalidToken Refusal = "invalid_token"
 	// ErrNoPassword: the account has no password to check (it signs in with
 	// a provider); it sets one by a reset link.
@@ -210,6 +211,12 @@ const (
 //
 // Emails arrive normalised. Token hashes are SHA-256 (token.Hash); the store
 // never sees a link token or a password.
+//
+// ConfirmLink and Reset use a link up (ConsumeLink) and then run the step
+// (ConfirmRegistration, ConfirmEmailChange, ResetPassword) as a second
+// call: if that call fails, the link is spent and the person asks for a
+// new one. A store may run both in one transaction when its ConsumeLink
+// opens one that the step's method commits; the kit does not require it.
 type Store interface {
 	// UserByEmail, UserByID and UserByIdentity return nil when there is no
 	// such user.
@@ -238,7 +245,11 @@ type Store interface {
 	VoidLinks(ctx context.Context, userID string, purposes ...Purpose) error
 
 	// ConfirmRegistration proves userID's address, if the account still has
-	// email; otherwise it changes nothing and returns false. With pending
+	// email and is not verified yet; otherwise it changes nothing and
+	// returns false. A verify link can outlive the confirmation that should
+	// have voided it (it was issued a moment after), and must not set a
+	// stranger's password on, or clear the password of, an account its
+	// owner already proved. With pending
 	// it sets that password and name; without (a resent link) it clears the
 	// password, which may be a stranger's earlier registration. It marks
 	// the account verified, deletes the user's unused verify links and

@@ -33,7 +33,7 @@ type Fixture struct {
 // change-email link voids the older one while verify links are kept;
 // confirming a registration sets its own password, proves the address,
 // voids the other verify links and deletes every session, and changes
-// nothing once the account moved to another address; an email change
+// nothing once the account moved to another address or is already verified; an email change
 // deletes an unverified holder and stops at a verified one; a reset deletes
 // every session and link; a password change voids reset links and signs the
 // other devices out only when asked; linking an identity takes an
@@ -275,6 +275,24 @@ func Run(t *testing.T, newFixture func(t *testing.T) Fixture) {
 		}
 		if liveSession(t, f, sess) || !liveSession(t, f, otherSess) {
 			t.Error("the account's session survived, or another user's went")
+		}
+	})
+
+	t.Run("confirming changes nothing on a verified account", func(t *testing.T) {
+		f := newFixture(t)
+		id := mkUser(t, f, "a@example.com", true)
+		_, sess := mkSession(t, f, id)
+		reset := mkLink(t, f, id, account.PurposeReset, "a@example.com", nil)
+		for name, pending := range map[string]*account.Pending{
+			"a stranger's registration": {PasswordHash: "stranger", Name: "Stranger"},
+			"a resent link":             nil,
+		} {
+			if ok, err := f.Store.ConfirmRegistration(ctx, id, "a@example.com", pending); err != nil || ok {
+				t.Fatalf("%s confirmed on a verified account: %v, %v", name, ok, err)
+			}
+			if u := user(t, f, id); !u.Verified || u.PasswordHash != "hash-of-a@example.com" || !liveSession(t, f, sess) || !liveLink(t, f, reset) {
+				t.Fatalf("%s changed a verified account: %+v", name, u)
+			}
 		}
 	})
 
