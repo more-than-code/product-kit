@@ -159,3 +159,24 @@ func TestDisconnectKeepsTurn(t *testing.T) {
 		t.Fatalf("turn not saved as finished: %s", logs.String())
 	}
 }
+
+// TestDeadlineEndsTurn: the server ends its own turn at the deadline with an abort part, and saves it.
+func TestDeadlineEndsTurn(t *testing.T) {
+	t.Setenv("TURN_DEADLINE_SECONDS", "1")
+	var logs bytes.Buffer
+	restore := captureLog(&logs)
+	defer restore()
+	srv := httptest.NewServer(http.HandlerFunc(chat))
+	defer srv.Close()
+	started := time.Now()
+	got := post(t, srv.URL, `{"provider":"fake","fakeWords":40,"messages":[{"role":"user","content":"hi"}]}`)
+	if d := time.Since(started); d < time.Second || d > 3*time.Second {
+		t.Fatalf("turn took %s", d)
+	}
+	if !strings.HasSuffix(got, "data: {\"type\":\"abort\",\"reason\":\"deadline\"}\n\ndata: [DONE]\n\n") {
+		t.Fatalf("stream end:\n%s", got)
+	}
+	if !strings.Contains(logs.String(), `"end":"deadline"`) {
+		t.Fatalf("turn not saved as deadline: %s", logs.String())
+	}
+}
