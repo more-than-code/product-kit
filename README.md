@@ -40,7 +40,7 @@ its own.
 | `server/oauth/redirect` | MCP OAuth redirect-URI rules: `ClaudeCallback`, `Valid(uri)` for client registration, `Matches(registered, requested)` (loopback: any port) | `server/v0.3.0` |
 | `server/signin` | Browser sign-in plumbing: `SetCookie` and `ClearCookie` (Path=/, Secure, HttpOnly, SameSite=Lax, for `__Host-` names), `SafeNext(next)` | `server/v0.3.0` |
 | `server/role` | Organization role names `Owner`, `Admin`, `Member`; `Rank`, `AtLeast(role, min)`, `Valid` | `server/v0.3.0` |
-| `server/console` | The embedded console handler: `Handler(fsys, Options{Header, Pages, PageCacheControl, Page})` | `server/v0.3.0` |
+| `server/console` | The embedded console handler: `Handler(fsys, Options{Header, Pages, PageCacheControl, Page})`; for a web app with public pages on its own host, `Options{Prerendered, NotFound, ImmutableCacheControl}`, `Redirect(origin)` and `ByHost(hosts, other)` | `server/v0.3.0`, host options `server/v0.11.0` |
 | `server/mcpkit` | The `/mcp` endpoint: `NewHandler(Options, Bind)` (go-sdk Streamable HTTP, stateless, JSON responses, a fresh server per request, one schema cache) and its call log, one `Call` record per request | `server/v0.4.0` |
 | `server/oauth/authserver` | The MCP host's OAuth 2.1 server behind a product `Store[R]`: metadata, client registration, authorize, token (PKCE S256, rotation, reuse revokes), `Bearer`, `AccessHash`, `SetChallenge`; `authservertest` has an in-memory store and `Run`, the Store contract suite | `server/v0.5.0` |
 | `server/uistream` | Writer for the AI SDK UI message stream v1: headers, typed chunks, `[DONE]`, and every chunk written (`Chunks`), so a turn whose client left can still be stored | `server/v0.6.0` |
@@ -142,6 +142,32 @@ httpx.WriteError(w, http.StatusNotFound, "not_found", nil)            // {"error
 answers 404 for a missing file under `_app/`, never serves a dot file, and answers every other
 path with the page. Products pass their own policy headers; `Page` lets a product rewrite the page
 per request (Defect Drainer's link previews).
+
+A web app whose public pages live on another host than the app (Briefed, Tutored: the apex has
+the landing, plans, privacy and terms pages, built as HTML; the app is on `app.`) serves both
+hosts from one build:
+
+```go
+app := console.Handler(build, console.Options{Pages: []string{"200.html"}, Header: appHeaders})
+toApp, err := console.Redirect("https://app.example.com") // fixed origin, checked at start
+site := console.Handler(build, console.Options{Pages: []string{"200.html"}, Prerendered: true,
+	NotFound: toApp, Header: siteHeaders})
+
+mux.Handle("/", app) // after /api, /mcp and the other app routes
+root := console.ByHost(map[string]http.Handler{"example.com": site, "www.example.com": site}, mux)
+```
+
+`Prerendered` serves `/privacy` from `privacy.html` or `privacy/index.html` and `/` from
+`index.html`; without it those paths get the app's page, so `/` on the app host is the app.
+`NotFound` replaces the fallback page, so on the apex every old app address answers 308
+(`no-cache`, so it can be withdrawn) to the same path and query on the app host. Both handlers
+name the app's fallback file in `Pages`, which keeps `200.html` from being served on the apex.
+`ByHost` matches the request's host exactly, in lower case without its port: list every name of
+the site (`www` too), because any host not listed (a preview address) gets the second handler.
+The app host still serves a built page's file by its full name (`/privacy.html`); those pages are
+public. Behind a CDN that
+caches a server's answer only on `s-maxage` (Vercel), set `ImmutableCacheControl` to
+`public, max-age=31536000, s-maxage=31536000, immutable` so the hashed files are kept at the edge.
 
 `mcpkit` builds the `/mcp` handler behind the product's own guard. `Bind` adds the caller's
 tools to that request's server; the product keeps its tools, instructions, guard and log format.
