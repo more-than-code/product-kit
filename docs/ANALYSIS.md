@@ -637,7 +637,8 @@ A re-scan on 2026-12-07 of all five products against the kit at `dev` 47e7059 (`
 bfa9bdb). From here on every scan covers the five products (Joe, 2026-12-07). Already planned work
 is left out (the `web/v0.10.0` bumps, the static-build handler, the answer-shape convention, the
 phone-table fixes), and so is what Joe decided Deploybot keeps (its MCP/OAuth design and session
-cookie). Joe chose items 1 to 5 as phase 4; nothing here is extracted yet.
+cookie). Joe chose items 1 to 5 as phase 4, then added items 10 and 11; nothing here is extracted yet.
+Items marked Open wait for Tutored's Go port to reach them.
 
 | # | Candidate | In | Verdict | Phase 4 |
 |---|---|---|---|---|
@@ -650,8 +651,8 @@ cookie). Joe chose items 1 to 5 as phase 4; nothing here is extracted yet.
 | 7 | Notifications bell | Deploybot, DD | **Near-identical** job, different code | Later |
 | 8 | Consent page and connected agents | DD, SKF, Briefed, Tutored | **Near-identical** job, different grants | Later |
 | 9 | Organization screens | Deploybot, DD, SKF | **Divergent** invite models | No |
-| 10 | Account mail sender | Briefed, Tutored | **Near-identical** | Open |
-| 11 | Safe outbound fetch | Tutored, Briefed, Deploybot | **Near-identical** job, different code | Open |
+| 10 | Account mail sender | Briefed, Tutored | **Near-identical** | Yes |
+| 11 | Safe outbound fetch | Tutored, Briefed, Deploybot | **Near-identical** job, different code | Yes, with item 3 |
 | 12 | Personal sign-in pages | Briefed, Tutored | **Near-identical** job, different code | Open |
 | 13 | File storage and signed upload links | Briefed, Tutored, DD | **Divergent** stores, same job | Open |
 | 14 | Markdown display | Briefed, Tutored, DD | **Near-identical** job, different code | Open |
