@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -367,6 +368,9 @@ func TestStopMidStream(t *testing.T) {
 	if out.End != agent.EndStopped || !out.UsagePartial || out.Usage.InputTokens != 498 {
 		t.Fatalf("outcome = %+v", out)
 	}
+	if c := out.Calls[0]; !c.CutOff || c.Model != "claude-haiku-5-5" || c.Bytes == 0 || c.Usage.InputTokens != 498 {
+		t.Errorf("cut-off call = %+v", c)
+	}
 	got := rec.Body.String()
 	if !strings.Contains(got, `"delta":"The sum is 42."`) || !strings.HasSuffix(got, "data: {\"type\":\"abort\",\"reason\":\"stopped\"}\n\ndata: [DONE]\n\n") {
 		t.Fatalf("stream:\n%s", got)
@@ -384,5 +388,41 @@ func TestInputSchemaKeepsKeywords(t *testing.T) {
 	want := `{"properties":{"q":{"type":"string"}},"required":["q"],"type":"object","$defs":{"x":{}}}`
 	if got != want {
 		t.Fatalf("schema = %s, want %s", got, want)
+	}
+}
+
+// The answering model and the 1-hour cache writes reach Outcome.Calls: a
+// refusal fallback answered from another model, and message_start split
+// the cache writes.
+func TestCallsReportModelAndCacheSplit(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		final, w1h  int64
+		wantW, want int64
+	}{
+		{"split kept", 300, 100, 300, 100},
+		{"capped at the final count", 50, 100, 50, 50},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				_, _ = io.Copy(io.Discard, r.Body)
+				b, _ := os.ReadFile("testdata/anthropic/answer.sse")
+				s := strings.Replace(string(b), `"model":"claude-haiku-5-5"`, `"model":"claude-sonnet-5"`, 1)
+				s = strings.Replace(s, `"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"cache_creation":{"ephemeral_5m_input_tokens":0,"ephemeral_1h_input_tokens":0}`,
+					fmt.Sprintf(`"cache_creation_input_tokens":300,"cache_read_input_tokens":0,"cache_creation":{"ephemeral_5m_input_tokens":%d,"ephemeral_1h_input_tokens":%d}`, 300-tc.w1h, tc.w1h), 1)
+				s = strings.Replace(s, `"input_tokens":498,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":41`,
+					fmt.Sprintf(`"input_tokens":498,"cache_creation_input_tokens":%d,"cache_read_input_tokens":0,"output_tokens":41`, tc.final), 1)
+				w.Header().Set("Content-Type", "text/event-stream")
+				_, _ = io.WriteString(w, s)
+			})
+			out, _ := turn(t, newModel(t, h), nil, agent.Options{})
+			if out.End != agent.EndFinish || len(out.Calls) != 1 {
+				t.Fatalf("outcome = %+v", out)
+			}
+			c := out.Calls[0]
+			if c.Model != "claude-sonnet-5" || c.CutOff || c.Usage.CacheWriteTokens != tc.wantW || c.Usage.CacheWrite1hTokens != tc.want || c.Usage.OutputTokens != 41 || c.Bytes == 0 {
+				t.Errorf("call = %+v", c)
+			}
+		})
 	}
 }

@@ -234,7 +234,7 @@ func (m *Model) Stream(ctx context.Context, req agent.Request, w *uistream.Write
 	for stream.Next() {
 		ev := stream.Current()
 		if err := msg.Accumulate(ev); err != nil {
-			res.Usage = usage(msg.Usage)
+			res.Usage, res.Model = usage(msg.Usage), string(msg.Model)
 			return res, err
 		}
 		switch ev.Type {
@@ -300,7 +300,9 @@ func (m *Model) Stream(ctx context.Context, req agent.Request, w *uistream.Write
 			}
 		}
 	}
-	res.Usage = usage(msg.Usage)
+	// On a cut-off call these are what message_start reported: the input
+	// exactly, the output only as far as the first count.
+	res.Usage, res.Model = usage(msg.Usage), string(msg.Model)
 	if err := stream.Err(); err != nil {
 		return res, err
 	}
@@ -351,14 +353,18 @@ func (m *Model) Stream(ctx context.Context, req agent.Request, w *uistream.Write
 	return res, nil
 }
 
+// usage maps the message's usage. The 1-hour cache writes come from
+// message_start's breakdown (message_delta has none), capped at the final
+// write count. The adapter itself only writes the 5-minute cache.
 func usage(u sdk.Usage) agent.Usage {
 	return agent.Usage{
-		InputTokens:      u.InputTokens,
-		OutputTokens:     u.OutputTokens,
-		CacheReadTokens:  u.CacheReadInputTokens,
-		CacheWriteTokens: u.CacheCreationInputTokens,
-		ReasoningTokens:  u.OutputTokensDetails.ThinkingTokens, // also inside OutputTokens
-		WebSearches:      u.ServerToolUse.WebSearchRequests,
+		InputTokens:        u.InputTokens,
+		OutputTokens:       u.OutputTokens,
+		CacheReadTokens:    u.CacheReadInputTokens,
+		CacheWriteTokens:   u.CacheCreationInputTokens,
+		CacheWrite1hTokens: min(u.CacheCreation.Ephemeral1hInputTokens, u.CacheCreationInputTokens),
+		ReasoningTokens:    u.OutputTokensDetails.ThinkingTokens, // also inside OutputTokens
+		WebSearches:        u.ServerToolUse.WebSearchRequests,
 	}
 }
 
