@@ -682,6 +682,28 @@ Phase 4 item 3, second of three parts.
 - Not taken: each product's refusal answer and audit row, and the page's Content-Security-Policy
   (`server/console`).
 
+### `server/`: safe outbound fetch, `safefetch` (`server/v0.9.0`)
+
+Phase 4 item 11, built with item 3 (third of three parts).
+
+- Base: Deploybot's registry guard (`api/internal/registry/guard.go` at 3f3947d), lifted with its
+  tests: it is already Go, it dials the checked address by IP and checks again on the socket
+  (`net.Dialer.Control`), so a name that changes its answer between check and connect gets
+  nowhere, and it never uses the environment's proxy.
+- Policy from Tutored's `src/lib/safe-fetch.ts` (bfa9bdb) and Briefed's `src/lib/jd-source.ts`
+  (7947625): one deadline for the whole read, a body cap after decompression, a content-type list,
+  redirects followed by hand with every hop checked, and Tutored's error codes, so its port keeps
+  the same answers. `AllowHTTP` is for Briefed's http job links; `AllowHost` for its job-board
+  list and Deploybot's registry hosts; a negative `MaxRedirects` for Briefed's board endpoints,
+  which follow none.
+- Each rule is the strictest of the three copies. The block list is their union. A host is
+  refused when any address it resolves to is blocked, as Tutored and Briefed do; Deploybot today
+  skips the blocked ones and dials the rest, so it gets stricter when it adopts this.
+- `HTTP()` is for Deploybot's registry client, which speaks its own protocol: the same URL and
+  address checks on every request and redirect, the redirect limit, and `Authorization` dropped
+  when the host changes. Its registry logic, token realm handling and error codes stay there.
+- DD and SKF fetch no user-given address today.
+
 ### After phase 3: what is still shared (phase 4)
 
 A re-scan on 2026-12-07 of all five products against the kit at `dev` 47e7059 (`server/v0.7.0`,

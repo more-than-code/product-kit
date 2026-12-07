@@ -64,6 +64,19 @@ func TestRecorder(t *testing.T) {
 	if rec.Status() != http.StatusTeapot || rec.Bytes() != 12 {
 		t.Errorf("got %d, %d bytes", rec.Status(), rec.Bytes())
 	}
+	// An informational status first is not the response's status.
+	rec = httpx.NewRecorder(httptest.NewRecorder())
+	rec.WriteHeader(http.StatusEarlyHints)
+	rec.WriteHeader(http.StatusNotFound)
+	if rec.Status() != http.StatusNotFound {
+		t.Errorf("after 103 then 404: %d", rec.Status())
+	}
+	rec = httpx.NewRecorder(httptest.NewRecorder())
+	rec.WriteHeader(http.StatusEarlyHints)
+	io.WriteString(rec, "x")
+	if rec.Status() != http.StatusOK {
+		t.Errorf("after 103 then a body: %d", rec.Status())
+	}
 	// A body with no WriteHeader is a 200.
 	rec = httpx.NewRecorder(httptest.NewRecorder())
 	io.WriteString(rec, "x")

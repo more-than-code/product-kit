@@ -30,7 +30,8 @@ type Policy struct {
 	// is another site: anyone on the network path can serve it.
 	SameHost bool
 	// Host returns the host the browser used, when a front end forwards it
-	// in a header the product trusts. Only read with SameHost.
+	// in a header the product trusts, with or without the default port.
+	// Only read with SameHost.
 	Host func(r *http.Request) string
 	// SameOriginOnly also refuses a write whose Sec-Fetch-Site header, when
 	// the browser sends one, is not "same-origin". For a console served from
@@ -85,7 +86,9 @@ func (p Policy) Allowed(r *http.Request) bool {
 	if loopback(originHost) && loopback(host) {
 		return true
 	}
-	return secure && originHost == host
+	// A front end may forward the host with the default port written out;
+	// the origin's was dropped the same way.
+	return secure && originHost == strings.TrimSuffix(host, ":443")
 }
 
 // hostOf is an origin's host[:port] in lower case, without the scheme's
