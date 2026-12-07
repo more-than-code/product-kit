@@ -1,7 +1,8 @@
 name: tag
-# Creates a package release tag (server/vX.Y.Z or web/vX.Y.Z) on a commit of main.
-# Run it from the Actions tab (or `gh workflow run tag.yml -f package=server -f version=0.2.0`),
-# with the workflow run on main. For web it also builds the package, packs it and creates a
+# Creates a package release tag (server/vX.Y.Z, server/llm/vX.Y.Z or web/vX.Y.Z) on a commit
+# of main. Run it from the Actions tab (or `gh workflow run tag.yml -f package=server -f version=0.2.0`),
+# with the workflow run on main. server/llm is tagged after the server version it requires, with
+# no replace in its go.mod (scripts/check-llm-release.sh). For web it also builds the package, packs it and creates a
 # GitHub release for the tag with the .tgz attached, which products install by URL.
 # Release notes are written by hand afterwards.
 on:
@@ -11,7 +12,7 @@ on:
         description: Package to tag
         required: true
         type: choice
-        options: [server, web]
+        options: [server, server/llm, web]
       version:
         description: Version without the v, such as 0.1.0
         required: true
@@ -53,7 +54,7 @@ jobs:
             exit 1
           fi
           major="${VERSION%%.*}"
-          if [[ "$PACKAGE" == server && "$major" -ge 2 ]]; then
+          if [[ "$PACKAGE" != web && "$major" -ge 2 ]]; then
             echo "::error::server/v$VERSION needs a /v$major module path first; tag it by hand once that change is in."
             exit 1
           fi
@@ -88,12 +89,23 @@ jobs:
           SHA: ${{ steps.check.outputs.sha }}
         run: |
           set -euo pipefail
-          conclusions="$(gh api "repos/$GITHUB_REPOSITORY/commits/$SHA/check-runs?check_name=$PACKAGE&per_page=100" \
+          conclusions="$(gh api -X GET "repos/$GITHUB_REPOSITORY/commits/$SHA/check-runs" \
+            -f check_name="$PACKAGE" -F per_page=100 \
             --jq '[.check_runs[] | select(.app.slug == "github-actions") | .conclusion] | join(" ")')"
           if [[ " $conclusions " != *" success "* ]]; then
             echo "::error::No successful ci / $PACKAGE check run on $SHA (found: '${conclusions:-none}')."
             exit 1
           fi
+      - uses: actions/setup-go@v5
+        if: env.PACKAGE == 'server/llm'
+        with:
+          go-version-file: server/llm/go.mod
+          cache: false
+      - name: Require no replace and a tagged server version (server/llm)
+        if: env.PACKAGE == 'server/llm'
+        env:
+          SHA: ${{ steps.check.outputs.sha }}
+        run: scripts/check-llm-release.sh "$SHA"
       - name: Check out the commit to release
         if: env.PACKAGE == 'web'
         env:
