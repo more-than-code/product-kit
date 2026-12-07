@@ -43,6 +43,9 @@ its own.
 | `server/console` | The embedded console handler: `Handler(fsys, Options{Header, Pages, PageCacheControl, Page})` | `server/v0.3.0` |
 | `server/mcpkit` | The `/mcp` endpoint: `NewHandler(Options, Bind)` (go-sdk Streamable HTTP, stateless, JSON responses, a fresh server per request, one schema cache) and its call log, one `Call` record per request | `server/v0.4.0` |
 | `server/oauth/authserver` | The MCP host's OAuth 2.1 server behind a product `Store[R]`: metadata, client registration, authorize, token (PKCE S256, rotation, reuse revokes), `Bearer`, `AccessHash`, `SetChallenge`; `authservertest` has an in-memory store and `Run`, the Store contract suite | `server/v0.5.0` |
+| `server/uistream` | Writer for the AI SDK UI message stream v1: headers, typed chunks, `[DONE]`, and every chunk written (`Chunks`), so a turn whose client left can still be stored | `server/v0.6.0` |
+| `server/agent` | One chat turn: the `Model` interface, `Tool`, `Run` with a step cap, a 780 s deadline, an `abort` part on Stop or deadline, a last step that may not call tools, tools in order, and an `Outcome` with token usage | `server/v0.6.0` |
+| `server/turns` | Stop for a chat turn on any instance: `IsTurnID`, `Registry` (`Start`, `Stop`) over the product's two-method stop-flag `Store`, polled once a second; `MemoryStore` for tests | `server/v0.6.0` |
 
 ## Versions and tags
 
@@ -196,6 +199,36 @@ func TestOAuthStoreContract(t *testing.T) {
 	})
 }
 ```
+
+`uistream`, `agent` and `turns` run an app's chat turn; the app keeps its request body, prompts,
+tools, model choice and stored format, and its own routes. The model adapter is a separate
+module, `server/llm`, so that a console that never talks to a model does not carry a model SDK.
+
+```go
+import (
+	"github.com/more-than-code/product-kit/server/agent"
+	"github.com/more-than-code/product-kit/server/turns"
+	"github.com/more-than-code/product-kit/server/uistream"
+)
+
+registry := &turns.Registry{Store: stopStore} // the product's table, see package turns
+
+// POST /api/chat: the client sends a UUID turnId with the turn.
+ctx, done := registry.Start(context.WithoutCancel(r.Context()), userID, turnID)
+defer done()
+sw := uistream.New(w)
+out := agent.Run(ctx, model, tools, sw, agent.Options{}) // model: one per turn
+saveTurn(userID, turnID, sw.Chunks(), out)                 // out.UsagePartial: a cut-off call
+
+// POST /api/chat/turns/{turn}/stop
+here, err := registry.Stop(r.Context(), userID, turn) // cancels here, flags for other instances
+```
+
+A client that leaves does not end a turn, so `Run` must get a context cut loose from the request.
+On Vercel the function's maximum duration (800 s) is a project setting; `Run` ends the turn itself
+at 780 s with an `abort` part, which a client reads as an interrupted turn instead of a broken
+stream. `scripts/uistream-conformance` reads every golden stream under `server/` with each `ai`
+version listed in its `package.json`; an app that raises `ai` adds its version there first.
 
 The module's `go` directive stays at or below the lowest product's, so adopting it never forces
 a Go upgrade.

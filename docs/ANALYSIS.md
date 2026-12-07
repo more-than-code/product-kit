@@ -484,6 +484,31 @@ Joe chose the kit button (DD items dsmp and view, 2026-12-07), at the kit's 640 
 - The `max-sm:size-11` classes that `data-table` and `bottom-sheet` passed to their buttons came
   out (the button now has them); `filter-bar` keeps its 40 px clear button inside the field.
 
+### `server/`: chat turn packages (`server/v0.6.0`)
+
+`uistream`, `agent` and `turns` are written new, not lifted from a product: no product has Go
+agent code. Their source is the Go chat spike (product-kit branch `spike/go-chat` at a9b3512,
+report `spike/gochat/REPORT.md`) and the design Joe approved on 2026-12-07 (DD items wvrv and
+hecf), which read Briefed's and Tutored's TypeScript chat APIs (bfd-backend 7947625, ttd-backend
+f9dd357). Tutored's Go API is their first user, then Briefed's.
+
+- `uistream`: a tool turn is byte-identical to the `ai` package's stream at 7.0.77 and 7.0.14,
+  and so is a turn whose model call fails. `scripts/uistream-conformance` reads every golden
+  stream with each pinned `ai` version in CI.
+- `agent`: the spike's loop, with the model behind `Model` (`Stream(ctx, Request, w)`). Changes
+  from the spike: the last step keeps its tools but is marked `Final` (Anthropic needs the tool
+  definitions while the history holds tool calls, so the adapter sends `tool_choice` none rather
+  than no tools), a call on it is not run, a cancel is read as Stop unless its cause is a
+  deadline (so `agent` does not import `turns`), `Outcome.UsagePartial` marks a model call cut off
+  before its final count, and the error part's text is an option.
+- `turns`: Briefed's design (a disconnect is not a stop; Stop names a client-made UUID; keyed by
+  user and id) with the stop flag in the product's own store, polled once a second, because the
+  spike's in-process registry missed 49 of 50 stops in a burst on Vercel. The kit ships no schema;
+  the suggested table is in the package doc.
+
+Left open until Tutored's chat route is ported: a hook for Tutored's refusal reply and a wrapper
+for its model logging and budget checks.
+
 ## Open questions for Joe
 
 1. ~~**UI distribution.**~~ Decided (Joe, 2026-12-06, in the project's standing rules): products
