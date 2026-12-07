@@ -355,7 +355,9 @@ func (m *Model) Stream(ctx context.Context, req agent.Request, w *uistream.Write
 
 // usage maps the message's usage. The 1-hour cache writes come from
 // message_start's breakdown (message_delta has none), capped at the final
-// write count. The adapter itself only writes the 5-minute cache.
+// write count, so 1-hour writes that message_delta reports and message_start
+// did not count as 5-minute writes. The adapter itself only writes the
+// 5-minute cache.
 func usage(u sdk.Usage) agent.Usage {
 	return agent.Usage{
 		InputTokens:        u.InputTokens,
