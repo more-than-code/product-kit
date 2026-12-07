@@ -86,7 +86,8 @@ Under `console/src/lib/components/ui/`, compared file by file:
 | tooltip | Deploybot, DD | Near-identical: DD wraps the arrow so only the inner square rotates (a positioning fix) |
 | sonner | Deploybot, DD | Near-identical: only the theme source differs. Deploybot follows the `dark` class on `<html>` with a MutationObserver; DD reads its own `theme.mode` store, which toggles the same class |
 | breadcrumb, combobox | Deploybot | Product-only |
-| collapsible, command, input-group, radio-group, textarea | DD | Product-only |
+| command | DD | Product-only (Tutored has one too, 34 lines apart; held) |
+| collapsible, dialog, input-group, radio-group, textarea | DD, Deploybot (dialog), Briefed, Tutored | In the kit from `web/v0.7.0`; see "dialog, textarea, input-group, collapsible, radio-group" below |
 
 So every difference in a shared primitive is a local fix one product made and the others lack.
 That is the strongest extraction case in the whole analysis: one copy would carry all the fixes
@@ -410,6 +411,24 @@ From the same design (choices B1 and C1), at the same product heads:
   `avatarSrc`, `avatarInitial`), with Sign out as a callback instead of Deploybot's form post and
   the desktop-notifications row as the product's `extra` snippet. SKF's "signed in as" line and
   account sheet are replaced by it.
+
+### `web/`: dialog, textarea, input-group, collapsible, radio-group (`web/v0.7.0`)
+
+Lifted from Briefed (`binartist/bfd-webapp` be4dee4, `src/lib/components/ui/`) for Briefed and
+Tutored, which are moving onto the kit (proposal: project file `agentic-apps/proposal.md`).
+Compared with whitespace ignored, at DD `dev` 0ef9bab and Deploybot `dev` a238e90:
+
+- `dialog` (11 files): DD and Deploybot differ from Briefed only in where `button` is imported
+  from (both already take the kit's); DD's `dialog-content` also imports the overlay file directly
+  instead of through `./index.js`. Tutored is 28 lines apart, cosmetic.
+- `textarea`, `collapsible`, `radio-group`: identical in Briefed and DD; Tutored's `textarea` is
+  5 lines apart.
+- `input-group` (7 files): DD differs only in the `button` and `input` imports; Tutored is 19
+  lines apart.
+
+The kit copies are Briefed's with imports pointing at the kit's own `button`, `input`,
+`textarea` and `cn()`. Overlay colour `bg-black/10` is the same as the kit's `sheet` and
+`alert-dialog`. `command`, `avatar`, `progress` and `empty` stay in the products.
 
 ## Open questions for Joe
 
