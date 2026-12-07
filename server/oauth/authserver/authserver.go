@@ -109,6 +109,12 @@ const (
 	RefreshReused              // the grant is revoked
 )
 
+// redirectRule is the invalid_redirect_uri message: the URIs redirect.Valid
+// accepts, loopback paths included (TestRegisterRedirectRule keeps the two
+// in step).
+const redirectRule = "only " + redirect.ClaudeCallback + " and http://localhost:<port> or http://127.0.0.1:<port> " +
+	"with the path /callback or /oauth/callback are accepted"
+
 func (k EventKind) String() string {
 	switch k {
 	case ClientRegistered:
@@ -232,8 +238,7 @@ func (s *Server[R]) Register(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, u := range req.RedirectURIs {
 		if !redirect.Valid(u) {
-			oauthError(w, http.StatusBadRequest, "invalid_redirect_uri",
-				"only "+redirect.ClaudeCallback+" and http://localhost:<port>/callback or http://127.0.0.1:<port>/callback are accepted")
+			oauthError(w, http.StatusBadRequest, "invalid_redirect_uri", redirectRule)
 			return
 		}
 	}

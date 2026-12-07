@@ -304,6 +304,27 @@ func TestRegister(t *testing.T) {
 	}
 }
 
+// The invalid_redirect_uri message names every redirect URI form that
+// redirect.Valid accepts, the /oauth/callback loopback path (mcp-remote)
+// included, and nothing that it refuses.
+func TestRegisterRedirectRule(t *testing.T) {
+	e := newEnv(t)
+	w := do(e.s.Register, "POST", "/oauth/register", `{"redirect_uris":["https://evil.example/callback"]}`, "application/json")
+	want := "only " + redirect.ClaudeCallback + " and http://localhost:<port> or http://127.0.0.1:<port> " +
+		"with the path /callback or /oauth/callback are accepted"
+	wantOAuthError(t, w, http.StatusBadRequest, "invalid_redirect_uri", want)
+	for _, host := range []string{"localhost", "127.0.0.1"} {
+		for _, path := range []string{"/callback", "/oauth/callback"} {
+			if uri := "http://" + host + ":33418" + path; !redirect.Valid(uri) {
+				t.Errorf("message names %s, which redirect.Valid refuses", uri)
+			}
+		}
+	}
+	if redirect.Valid("http://127.0.0.1:33418/other") {
+		t.Error("redirect.Valid accepts a loopback path the message does not name")
+	}
+}
+
 func must(b []byte, err error) []byte {
 	if err != nil {
 		panic(err)
