@@ -65,12 +65,15 @@ type recording struct {
 	tools     []agent.Tool
 	webSearch int64
 	maxTokens int64
+	effort    sdk.OutputConfigEffort
 }
 
 var recordings = []recording{
-	{names: []string{"tool-call", "answer"}, prompt: "add 1 and 2", tools: []agent.Tool{add}, maxTokens: 16000},
-	{names: []string{"web-search"}, prompt: "What is the latest Go release? Search the web once, then answer in one sentence.", webSearch: 2, maxTokens: 16000},
-	{names: []string{"max-tokens"}, prompt: "Call add with a = 123456789.123456789 and b = 987654321.987654321. Write no text first.", tools: []agent.Tool{add}, maxTokens: 24},
+	// Medium effort, so the step thinks and the thinking block goes back.
+	{names: []string{"tool-call", "answer"}, prompt: "Use the add tool to add 17 and 25, then say whether the sum is prime.", tools: []agent.Tool{add}, maxTokens: 16000, effort: sdk.OutputConfigEffortMedium},
+	{names: []string{"web-search"}, prompt: "What is the latest Go release? Search the web once, then answer in one sentence.", webSearch: 2, maxTokens: 16000, effort: sdk.OutputConfigEffortLow},
+	// Cut off inside the tool input.
+	{names: []string{"max-tokens"}, prompt: "Call add with a = 123456789.123456789 and b = 987654321.987654321. Write no text first.", tools: []agent.Tool{add}, maxTokens: 40, effort: sdk.OutputConfigEffortLow},
 }
 
 // tee keeps a copy of every response body, in call order.
@@ -104,7 +107,7 @@ func record(ctx context.Context, key string) (map[string][]byte, error) {
 				option.WithHTTPClient(&http.Client{Transport: t})),
 			ModelID:          modelID,
 			System:           "Answer briefly.",
-			Effort:           sdk.OutputConfigEffortLow,
+			Effort:           rc.effort,
 			MaxTokens:        rc.maxTokens,
 			WebSearchMaxUses: rc.webSearch,
 			Messages:         []sdk.MessageParam{sdk.NewUserMessage(sdk.NewTextBlock(rc.prompt))},
