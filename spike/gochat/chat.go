@@ -44,7 +44,7 @@ type chatRequest struct {
 	TurnID   string `json:"turnId"`
 	Provider string `json:"provider"`
 	Effort   string `json:"effort"`
-	// FakeWords makes the fake provider write that many words, 4 a second.
+	// FakeWords makes the fake provider write that many words, 4 a second (3400 runs past the 780 s turn deadline).
 	FakeWords int `json:"fakeWords"`
 }
 
@@ -72,7 +72,7 @@ func turnDeadline() time.Duration {
 func model(req chatRequest) (agent.Model, error) {
 	switch req.Provider {
 	case "fake":
-		words := min(max(req.FakeWords, 1), 3000)
+		words := min(max(req.FakeWords, 1), 3400)
 		return &agent.Fake{Words: words, Every: 250 * time.Millisecond, CallAdd: true}, nil
 	case "", "anthropic":
 		if os.Getenv("ANTHROPIC_API_KEY") == "" {
