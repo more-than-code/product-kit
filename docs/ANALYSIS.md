@@ -763,6 +763,28 @@ translated, `src/lib/account-email-copy.ts`) and stays in each app. The consoles
 - Left in the apps: the text and HTML, the "send after the answer" step (`account.Later`; on
   Vercel `waitUntil`), and Tutored's local-development mail log.
 
+### `web/`: the kit guard (`web/v0.11.0`)
+
+Phase 4 item 2 (DD g008). Deploybot (`console/tests/components-reuse.test.ts`, its colour and
+portal rules) and DD (`console/tests/reuse-guard.test.ts`) each wrote a test that fails on a
+colour literal; neither checks for a local copy of a kit component, so leftover copies went
+unnoticed (phase 4 item 1). SKF, Briefed and Tutored have no such test. The two tests are
+**divergent** in detail: Deploybot flags hex, `rgb(`, `oklch(` and `color-mix(in oklch`; DD adds
+`hsl`, `oklab`, `lab`, `lch` and Tailwind palette classes. The kit takes the union, and lets a
+`color-mix()` of tokens pass (the kit's own button mixes `--secondary` with `--foreground`).
+
+- In the kit: `checkKitGuard({ root, allow })`, `findColourLiterals`, `kitComponents`,
+  `formatViolations`, as an importable function the product's own runner calls (node --test in
+  Deploybot and DD, Vitest in SKF, Briefed and Tutored), not a bin.
+- Left in the products: their other rules (raw tables and buttons in routes, runes only, `fetch`
+  through `$lib/api`, DataTable column widths, row-action labels, `forceMount`).
+- Dry run on the products' `dev` heads (Deploybot 5918aed, DD ff97af7, SKF f9c0c3b, bfd-webapp
+  c632eff, ttd-webapp da9e691) against the kit's components: Deploybot 1 local copy (`dialog`);
+  DD 5 (`collapsible`, `dialog`, `input-group`, `radio-group`, `textarea`); SKF 1 colour literal
+  (`aria-pressed:text-amber-500` in `routes/skills`); Briefed 3 local copies (`button`,
+  `dropdown-menu`, `sonner`) and 12 colour literals (its Mermaid theme and the Google logo);
+  Tutored 362 colour literals in its own components.
+
 ### Release notes, `server/release` (`server/v0.10.0`) and `web` `/release-notes`
 
 Phase 4 item 4 (DD l64h). All five products keep release notes for the same uses, in five forms,

@@ -1,6 +1,6 @@
 {
 	"name": "@more-than-code/product-kit-web",
-	"version": "0.10.0",
+	"version": "0.11.0",
 	"description": "Shared Svelte UI shell for the more-than-code products",
 	"license": "Apache-2.0",
 	"repository": {
@@ -25,6 +25,10 @@
 			"default": "./dist/index.js"
 		},
 		"./theme-init.js": "./dist/components/theme/theme-init.js",
+		"./guard": {
+			"types": "./dist/guard/index.d.ts",
+			"default": "./dist/guard/index.js"
+		},
 		"./*": {
 			"types": "./dist/components/*/index.d.ts",
 			"svelte": "./dist/components/*/index.js",
