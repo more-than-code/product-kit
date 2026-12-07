@@ -926,6 +926,36 @@ Second batch:
 - `sheet-resize`: DD's `jobs/SheetResize.svelte` mechanism (two-way width, pointer and keys) in
   place of Deploybot's `DrawerResize.svelte`; where the width is saved stays in each product.
 
+### `server/`: AI usage prices, `usage/price` (`server/v0.13.0`)
+
+The usage meter, part 1 of 2 (Product Kit item qqcy; design `agentic-apps/usage-meter-design.md`,
+approved by Joe on 2026-12-07). The Claude price table and the cost sum existed four times and had
+drifted apart:
+
+- Tutored `src/lib/prices.ts` (ttd-backend 867eaa8): dated rows in tokens, characters and minutes;
+  cost frozen per usage row in micro-USD, rounded up; an unknown model charged at the dearest row of
+  its family (Claude or not). One cache-write rate (5 minutes).
+- Briefed `src/lib/usage.ts` (bfd-backend aacb565): Claude rows only, with Haiku 5.5's long-prompt
+  rate priced per request; an unknown model at the dearest Claude rates; a dated id priced as its
+  base. Sonnet 5.5 cache reads at $0.20 (the page says $0.10).
+- Defect Drainer `internal/store/prices.go` (800caae): Claude rows with 5-minute and 1-hour cache
+  writes; cost derived when read; an unknown model shown as unpriced; `[1m]` and dated suffixes
+  dropped. No long-prompt rate, so Haiku 5.5 long prompts read low.
+- SKF Cloud `skf.prices` (d00fbd8, `migrations/0001_init.sql`): the same columns as DD's, in
+  Postgres, set by an operator, with no default rows (item pupi).
+
+What the kit takes: the dated rows (Tutored's units, DD's two cache-write rates, Briefed's
+long-prompt tier), DD's id rule (`Normalize`), the rounding up (Tutored and Briefed), and both
+unknown-model rules, as two calls: `Cost` for reports (DD, SKF) and `Meter` for allowances (Tutored,
+Briefed). Product rows for a model replace the kit's, so Tutored's speech and transcription rows and
+any early price change stay in the product. `Claude()` was checked against Anthropic's pricing page
+on 2026-12-07, so Briefed's Sonnet 5.5 and Opus 5.5 cache reads and Tutored's Haiku 5.5 long
+prompts change to the page's prices when they adopt it.
+
+Not taken: the usage rows and reports of DD and SKF, SKF's organization price overrides, credits
+and percentages (how a product shows an amount), and Tutored's gateway rows. The rows, cycle and
+allowance check come in `server/usage` (part 2).
+
 ## Open questions for Joe
 
 1. ~~**UI distribution.**~~ Decided (Joe, 2026-12-06, in the project's standing rules): products
