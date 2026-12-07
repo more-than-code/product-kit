@@ -531,6 +531,34 @@ and a block cut off by `max_tokens` gets no `content_block_stop`, so the adapter
 block still open at the end of a message. Refusal, context-window and paused streams cannot be
 asked for on purpose and stay hand-written.
 
+### `server/`: personal sign-in, `password` and `session` (`server/v0.7.0`)
+
+"Personal sign-in" is accounts for individual people (Tutored learners, Briefed job seekers), as
+opposed to the consoles' organization sign-in. Design: Joe approved it on 2026-12-07 (DD item
+b1m1, parent hecf). Four packages, built in order: `password` and `session` (this section), then
+`account` and `signin/google`. Read from ttd-backend f9dd357 and bfd-backend 7947625.
+
+- `password`: `src/lib/password.ts` is the same code in both apps (Node scrypt defaults, a 16-byte
+  salt, a 64-byte key, stored `saltHex:hashHex`); Tutored's copy adds the 1024 maximum and the
+  dummy hash. The kit reads and writes that format, tested on hashes made by Node. Changes: `Verify`
+  runs one scrypt even for an empty or malformed stored hash (the apps left that to the caller),
+  refuses a stored hash with more than two parts or a key that is not 64 bytes, and `Hash` refuses
+  a password outside the bounds. Lengths count UTF-16 units, as `String.length` did. New
+  dependency: `golang.org/x/crypto` v0.48.0 for `scrypt` (Deploybot has v0.36.0 indirectly; v0.48.0
+  is the newest that leaves `go 1.25.0` and `golang.org/x/sys` as they are).
+- `session`: Tutored's model (`src/lib/auth-tokens.ts`, `src/lib/sessions.ts`,
+  `src/plugins/auth.ts`, the devices routes in `src/routes/account.ts`): a `ttk_` token of 32
+  random bytes, which is the kit's `token` shape, only its SHA-256 stored, one table for the web
+  cookie and the mobile bearer, last-used written at most hourly. Briefed's Better Auth sessions
+  store the token as issued and cannot be converted, so Briefed users sign in once more at its
+  port. Changes from Tutored: the table is behind a `Store` (ids are strings), expiry is checked
+  against the kit's clock, the Bearer scheme is read in any case, the cross-site check applies to
+  every path (Tutored's applied under `/api/`), drops the origin's default port before comparing
+  and refuses two Origin headers; the allowed-origins list and the forwarded-host reader are
+  options. Not lifted: Tutored's refusal of an MCP bearer on `/api/` with `invalid_token` (a route
+  rule; in the kit any other Authorization value is a guest) and its cookie attributes from
+  deployment config (`Start` uses `signin.SetCookie`; `Issue` leaves the cookie to the app).
+
 ## Open questions for Joe
 
 1. ~~**UI distribution.**~~ Decided (Joe, 2026-12-06, in the project's standing rules): products

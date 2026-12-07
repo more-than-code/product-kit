@@ -46,6 +46,8 @@ its own.
 | `server/uistream` | Writer for the AI SDK UI message stream v1: headers, typed chunks, `[DONE]`, and every chunk written (`Chunks`), so a turn whose client left can still be stored | `server/v0.6.0` |
 | `server/agent` | One chat turn: the `Model` interface, `Tool`, `Run` with a step cap, a 780 s deadline, an `abort` part on Stop or deadline, a last step that may not call tools, tools in order, and an `Outcome` with token usage | `server/v0.6.0` |
 | `server/turns` | Stop for a chat turn on any instance: `IsTurnID`, `Registry` (`Start`, `Stop`) over the product's two-method stop-flag `Store`, polled once a second; `MemoryStore` for tests | `server/v0.6.0` |
+| `server/password` | Personal-account passwords in the apps' stored scrypt format (`saltHex:hashHex`, N=16384, r=8, p=1, 64-byte key): `Hash`, `Verify` (one scrypt whatever is stored, constant-time compare), `DummyHash`, `MinLength`, `MaxLength`, `Len` | `server/v0.7.0` |
+| `server/session` | Personal-account sessions behind a product `Store`: one opaque prefixed token for the web cookie and the mobile bearer, only its SHA-256 stored; `Manager` with `Issue`, `Start`, `End`, `Resolve`, `List` (the devices list), `Revoke`, `RevokeOthers`, `CrossSiteWrite`; `sessiontest` has an in-memory store and `Run`, the Store contract suite | `server/v0.7.0` |
 | `server/llm/anthropic` (module `server/llm`) | The `agent.Model` for Claude on the Messages API (official Go SDK): adaptive thinking with summarized reasoning, effort, cached system prompt and conversation, eager tool input, web search 20260318 with its code execution step, `tool_choice` none on the final step; the app shapes provider tool output with `ServerToolOutput` | `server/llm/v0.1.0` |
 
 ## Versions and tags
@@ -203,6 +205,53 @@ func TestOAuthStoreContract(t *testing.T) {
 		return authservertest.Fixture[Reach]{Store: newStore(db), UserID: "usr_1", Reach: orgReach,
 			RemoveAccess: func(t *testing.T) { removeMember(t, db) },
 			AccessLive:   func(t *testing.T, h []byte) bool { return verifyHash(t, db, h) }}
+	})
+}
+```
+
+`password` and `session` are the first two packages of personal sign-in: accounts for individual
+people (Tutored learners, Briefed job seekers), as opposed to the consoles' organization sign-in.
+The app keeps its routes, error codes, tables, and cookie name and lifetime.
+
+```go
+import (
+	"github.com/more-than-code/product-kit/server/password"
+	"github.com/more-than-code/product-kit/server/session"
+)
+
+stored, err := password.Hash(plain)  // ErrLength outside 10 to 1024 characters
+ok := password.Verify(plain, stored) // stored may be "": still one scrypt, never true
+
+sessions, err := session.New(session.Config{
+	Store:  sessionStore,       // the product's table; it sees only the token's SHA-256
+	Prefix: "ttk_",             // differs from every other bearer the app accepts
+	Cookie: "__Host-app_session",
+	Host:   browserHost,        // optional: the host a front end forwards
+})
+
+// on every request
+s, err := sessions.Resolve(ctx, r) // nil: guest; session.ErrCrossSite: answer 403
+// web sign-in, after the account checks
+err = sessions.Start(ctx, w, r, userID, 30*24*time.Hour)
+// mobile sign-in: return the token once
+plain, err := sessions.Issue(ctx, userID, session.IssueOptions{Label: "iPhone", UserAgent: session.UserAgent(r), TTL: 90 * 24 * time.Hour})
+// sign out, the devices list, sign out the other devices
+err = sessions.End(ctx, w, s)
+devices, err := sessions.List(ctx, s.UserID) // current: devices[i].ID == s.ID
+n, err := sessions.RevokeOthers(ctx, s.UserID, s.ID)
+```
+
+`Resolve` reads `Authorization: Bearer` first and the cookie only when there is no Authorization
+header at all, so an MCP or API token is never taken for a session, and it refuses the cookie on
+an unsafe request another site started. `Verify` reads the hashes Node's `crypto.scrypt` wrote, so
+existing passwords carry over. `Start` sets the cookie with `signin.SetCookie`; an app that needs
+other cookie attributes calls `Issue` and sets its own. The store passes `sessiontest.Run`:
+
+```go
+func TestSessionStoreContract(t *testing.T) {
+	sessiontest.Run(t, func(t *testing.T) sessiontest.Fixture {
+		db := freshDB(t) // with two users
+		return sessiontest.Fixture{Store: newSessionStore(db), UserID: "1", OtherUserID: "2"}
 	})
 }
 ```
