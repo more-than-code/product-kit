@@ -70,6 +70,10 @@ from `main` by the `tag` workflow (Actions tab, or
 `gh workflow run tag.yml --ref main -f package=server -f version=0.2.0`). It tags the head of `main`,
 or the full SHA given as `commit`, after checking that the commit is on `main`, the tag is new,
 `web/package.json` has that version (for `web`) and the package's CI job passed on that commit.
+For `server/llm` it also runs `scripts/check-llm-release.sh`: the module's `go.mod` must have no
+`replace` and must require `server` at a version whose `server/vX.Y.Z` tag exists. So the order
+is: tag `server`, merge a PR that drops the `replace` and requires that tag, then tag
+`server/llm` (`-f package=server/llm`).
 For `web` it then builds and packs the package at that commit and creates the tag's GitHub
 release with the tarball attached.
 
