@@ -239,4 +239,40 @@ describe("SheetResize", () => {
 		expect(document.querySelector("output")?.textContent).toBe("1352");
 		expect(oncommit.mock.calls).toEqual([[1352]]);
 	});
+
+	it("sets aria-valuemax to max, or to the window less 48 px and follows a window resize", () => {
+		app = mount(ResizeFixture, { target: document.body, props: { max: 700 } });
+		expect(document.querySelector('[role="separator"]')!.getAttribute("aria-valuemax")).toBe("700");
+		unmount(app);
+		document.body.innerHTML = "";
+		Object.defineProperty(window, "innerWidth", { configurable: true, value: 1280 });
+		app = mount(ResizeFixture, { target: document.body });
+		const handle = document.querySelector('[role="separator"]')!;
+		flushSync();
+		expect(handle.getAttribute("aria-valuemax")).toBe("1232");
+		Object.defineProperty(window, "innerWidth", { configurable: true, value: 1000 });
+		window.dispatchEvent(new Event("resize"));
+		flushSync();
+		expect(handle.getAttribute("aria-valuemax")).toBe("952");
+	});
+
+	it("ends the drag when the pointer capture is lost without a pointerup", () => {
+		const oncommit = vi.fn();
+		Object.defineProperty(window, "innerWidth", { configurable: true, value: 1400 });
+		app = mount(ResizeFixture, { target: document.body, props: { oncommit } });
+		const handle = document.querySelector('[role="separator"]')!;
+		handle.dispatchEvent(new PointerEvent("pointerdown", { button: 0, pointerId: 1, bubbles: true }));
+		handle.dispatchEvent(new PointerEvent("pointermove", { clientX: 600, pointerId: 1, bubbles: true }));
+		flushSync();
+		expect(handle.className).toContain("bg-ring/60");
+		handle.dispatchEvent(new PointerEvent("lostpointercapture", { pointerId: 1, bubbles: true }));
+		flushSync();
+		expect(oncommit.mock.calls).toEqual([[800]]);
+		expect(handle.className).not.toMatch(/(^| )bg-ring\/60/);
+		handle.dispatchEvent(new PointerEvent("pointermove", { clientX: 900, pointerId: 1, bubbles: true }));
+		handle.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1, bubbles: true }));
+		flushSync();
+		expect(document.querySelector("output")?.textContent).toBe("800");
+		expect(oncommit).toHaveBeenCalledTimes(1);
+	});
 });

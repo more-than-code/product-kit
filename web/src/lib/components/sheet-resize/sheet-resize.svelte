@@ -43,6 +43,17 @@
 		return Math.max(min, max ?? window.innerWidth - 48);
 	}
 
+	/** The window's width, kept for `aria-valuemax` (undefined until mounted). */
+	let windowWidth = $state<number>();
+	$effect(() => {
+		windowWidth = window.innerWidth;
+	});
+
+	/** The upper limit for `aria-valuemax`; follows the window when `max` is not set. */
+	const valueMax = $derived(
+		max != null ? Math.max(min, max) : windowWidth != null ? Math.max(min, windowWidth - 48) : undefined,
+	);
+
 	/** Keeps a width between `min` and `max`, rounded. */
 	function clamp(next: number): number {
 		if (!Number.isFinite(next)) return width;
@@ -67,6 +78,13 @@
 		oncommit?.(width);
 	}
 
+	/** Capture lost without a pointerup or pointercancel: end the drag and keep the width reached. */
+	function onlostpointercapture() {
+		if (!dragging) return;
+		dragging = false;
+		oncommit?.(width);
+	}
+
 	function onkeydown(e: KeyboardEvent) {
 		const by = e.shiftKey ? largeStep : step;
 		if (e.key === "ArrowLeft") width = clamp(width + by);
@@ -79,6 +97,8 @@
 	}
 </script>
 
+<svelte:window onresize={() => (windowWidth = window.innerWidth)} />
+
 <!-- A focusable separator is the WAI-ARIA window-splitter pattern. -->
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 <div
@@ -88,6 +108,7 @@
 	aria-label={label}
 	aria-valuenow={width}
 	aria-valuemin={min}
+	aria-valuemax={valueMax}
 	tabindex="0"
 	class={cn(
 		"hover:bg-ring/40 focus-visible:bg-ring/60 absolute inset-y-0 left-0 z-10 w-1.5 -translate-x-1/2 cursor-col-resize touch-none outline-none max-md:hidden",
@@ -98,6 +119,7 @@
 	{onpointermove}
 	{onpointerup}
 	onpointercancel={onpointerup}
+	{onlostpointercapture}
 	{onkeydown}
 	ondblclick={onreset ? () => onreset() : undefined}
 ></div>
