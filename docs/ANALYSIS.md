@@ -1050,6 +1050,15 @@ whose `JobDrawer` already uses it) in three ways; SKF, Briefed and Tutored have 
   option to flip it. Deploybot takes the kit's keys and updates its resizable-drawer spec when it
   swaps `DrawerResize` for the kit's.
 
+### `web/`: `sheet-resize` value range and lost capture (`web/v0.16.1`)
+
+Product Kit item `8aso`, from Deploybot's review of its `web/v0.16.0` bump (bot-control-plane PR
+113). Deploybot's `DrawerResize.svelte` set `aria-valuemax` and ended a drag on
+`lostpointercapture`; the kit's handle did neither. Now `aria-valuemax` is `max`, or the window
+less 48 px (the same upper limit the keys and drag use, following a window resize), and a lost
+capture ends the drag like `pointerup`: the tint goes, later moves do nothing, and `oncommit` gets
+the width reached. A bug fix; no prop changes.
+
 ## Open questions for Joe
 
 1. ~~**UI distribution.**~~ Decided (Joe, 2026-12-06, in the project's standing rules): products
