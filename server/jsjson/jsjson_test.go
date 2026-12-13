@@ -123,6 +123,18 @@ func TestStringsKeepLoneSurrogates(t *testing.T) {
 	if got := Quote(s); got != `"a\ud800b"` {
 		t.Errorf("Quote = %s", got)
 	}
+	hi, _ := Parse([]byte(`"\ud83d"`))
+	lo, _ := Parse([]byte(`"\ude00"`))
+	if got, want := Quote(hi.(string)+lo.(string)), "\"\U0001F600\""; got != want {
+		t.Errorf("joined halves = %q, want %q", got, want)
+	}
+	if got := Quote(lo.(string) + hi.(string)); got != `"\ude00\ud83d"` {
+		t.Errorf("low then high = %s", got)
+	}
+	var none *Object
+	if none.Clone() != nil {
+		t.Error("nil Clone")
+	}
 	if got := Quote("bad\xffbyte"); got != "\"bad\uFFFDbyte\"" {
 		t.Errorf("Quote(invalid) = %q", got)
 	}

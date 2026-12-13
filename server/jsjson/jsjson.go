@@ -125,8 +125,11 @@ func (o *Object) Keys() []string {
 	return append([]string(nil), o.keys...)
 }
 
-// Clone returns a shallow copy ({...o}). Clone(v) is the deep copy.
+// Clone returns a shallow copy ({...o}). Clone(v) is the deep copy. A nil object clones to nil.
 func (o *Object) Clone() *Object {
+	if o == nil {
+		return nil
+	}
 	c := &Object{keys: append([]string(nil), o.keys...), vals: make(map[string]any, len(o.vals))}
 	for k, v := range o.vals {
 		c.vals[k] = v
@@ -134,7 +137,8 @@ func (o *Object) Clone() *Object {
 	return c
 }
 
-// MarshalJSON lets an *Object sit inside values that encoding/json writes.
+// MarshalJSON lets an *Object sit inside values that encoding/json writes. encoding/json then
+// escapes <, > and & as \u003c and the like, so for Node's bytes call Marshal on the top value.
 func (o *Object) MarshalJSON() ([]byte, error) { return Marshal(o) }
 
 // Clone is structuredClone for a JSON value: objects and arrays are copied all the way down.
@@ -545,6 +549,12 @@ func writeString(b *bytes.Buffer, s string) {
 			continue
 		}
 		if u, ok := loneSurrogate(s[i:]); ok {
+			// A high half followed by a low half (two JS strings joined) is one character.
+			if lo, ok := loneSurrogate(s[i+3:]); ok && u < 0xDC00 && lo >= 0xDC00 {
+				b.WriteString(string(utf16.DecodeRune(rune(u), rune(lo))))
+				i += 6
+				continue
+			}
 			b.WriteString(`\u`)
 			b.WriteByte(hexDigits[u>>12])
 			b.WriteByte(hexDigits[(u>>8)&0xf])
