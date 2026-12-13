@@ -166,7 +166,7 @@ describe("DataTable detail rows", () => {
 		const props = $state({ rows, expanded: new Set<string>(["a"]), pageSize: 2 });
 		app = mount(DetailTableFixture, { target: document.body, props });
 		flushSync();
-		expect(document.querySelector("[data-slot=data-table-range]")?.textContent).toBe("1–2 of 3");
+		expect(document.querySelector("[data-slot=pager-range]")?.textContent).toBe("1–2 of 3");
 		expect(document.querySelectorAll("tbody tr:not([data-slot=data-table-detail])")).toHaveLength(2);
 	});
 });

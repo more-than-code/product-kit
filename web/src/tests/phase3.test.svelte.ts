@@ -53,7 +53,7 @@ function bodyRows(): HTMLElement[] {
 	return [...document.querySelectorAll<HTMLElement>("tbody tr")];
 }
 function range(): string | undefined {
-	return document.querySelector("[data-slot=data-table-range]")?.textContent ?? undefined;
+	return document.querySelector("[data-slot=pager-range]")?.textContent ?? undefined;
 }
 function button(label: string): HTMLButtonElement {
 	return document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;

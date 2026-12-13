@@ -19,6 +19,22 @@
 	});
 
 	export type BadgeVariant = VariantProps<typeof badgeVariants>["variant"];
+
+	/**
+	 * A status colour, the same names as `Notice` uses (`info`, `warning`, `success` and shadcn's
+	 * `destructive` for `error`, from the product's `app.css`). With `variant="outline"` it tints
+	 * the border and text; with any other variant it is a soft fill. Each product keeps its own map
+	 * from status word to tone.
+	 */
+	export type BadgeTone = "neutral" | "info" | "success" | "warning" | "error";
+
+	export const badgeToneClass: Record<BadgeTone, { fill: string; outline: string }> = {
+		neutral: { fill: "bg-muted text-muted-foreground", outline: "border-border text-muted-foreground" },
+		info: { fill: "bg-info/15 text-info", outline: "border-info/50 text-info" },
+		success: { fill: "bg-success/15 text-success", outline: "border-success/50 text-success" },
+		warning: { fill: "bg-warning/15 text-warning", outline: "border-warning/50 text-warning" },
+		error: { fill: "bg-destructive/15 text-destructive", outline: "border-destructive/50 text-destructive" },
+	};
 </script>
 
 <script lang="ts">
@@ -30,10 +46,13 @@
 		href,
 		class: className,
 		variant = "default",
+		tone,
 		children,
 		...restProps
 	}: WithElementRef<HTMLAnchorAttributes> & {
 		variant?: BadgeVariant;
+		/** A status colour over the variant; without it the badge is the variant alone. */
+		tone?: BadgeTone;
 	} = $props();
 </script>
 
@@ -42,7 +61,8 @@
 	bind:this={ref}
 	data-slot="badge"
 	{href}
-	class={cn(badgeVariants({ variant }), className)}
+	data-tone={tone}
+	class={cn(badgeVariants({ variant }), tone && badgeToneClass[tone][variant === "outline" ? "outline" : "fill"], className)}
 	{...restProps}
 >
 	{@render children?.()}
