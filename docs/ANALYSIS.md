@@ -85,7 +85,8 @@ Under `console/src/lib/components/ui/`, compared file by file:
 | tabs | Deploybot, DD | Near-identical: DD uses Tailwind's `data-active` / `group-data-vertical` shorthands, Deploybot the bracket forms and a focus ring on `tabs-content`. bits-ui 2.18 sets only `data-orientation` and `data-state` on tabs, so DD's shorthands never match (no active-tab styling, horizontal tabs not stacked) |
 | tooltip | Deploybot, DD | Near-identical: DD wraps the arrow so only the inner square rotates (a positioning fix) |
 | sonner | Deploybot, DD | Near-identical: only the theme source differs. Deploybot follows the `dark` class on `<html>` with a MutationObserver; DD reads its own `theme.mode` store, which toggles the same class |
-| breadcrumb, combobox | Deploybot | Product-only |
+| breadcrumb | Deploybot (SKF, Tutored Ops hand-write it) | In the kit from `web/v0.17.0`; see "Badge tones, breadcrumbs and pager" below |
+| combobox | Deploybot | Product-only |
 | command | DD | Product-only (Tutored has one too, 34 lines apart; held) |
 | collapsible, dialog, input-group, radio-group, textarea | DD, Deploybot (dialog), Briefed, Tutored | In the kit from `web/v0.7.0`; see "dialog, textarea, input-group, collapsible, radio-group" below |
 
@@ -757,7 +758,7 @@ Items marked Open wait for Tutored's Go port to reach them.
    since `web/v0.7.0`, under `console/src/lib/components/ui/`: DD `dialog` (14 importing files),
    `textarea` (13), `radio-group` (4), `collapsible` (2), `input-group` (1); Deploybot `dialog`
    (21 importing files, 16 lines apart from the kit's). They go when each product takes
-   `web/v0.10.0`. Deploybot's `breadcrumb` and `combobox` have one product and stay. `command` is
+   `web/v0.10.0`. Deploybot's `combobox` has one product and stays (`breadcrumb` moved in `web/v0.17.0`). `command` is
    now in DD and Tutored and joins item 5. Briefed's local copies are covered by its adoption of
    the kit.
 2. **Guard test.** Deploybot `console/tests/components-reuse.test.ts` and `kit-tables.test.ts`,
@@ -1058,6 +1059,28 @@ Product Kit item `8aso`, from Deploybot's review of its `web/v0.16.0` bump (bot-
 less 48 px (the same upper limit the keys and drag use, following a window resize), and a lost
 capture ends the drag like `pointerup`: the tint goes, later moves do nothing, and `oncommit` gets
 the width reached. A bug fix; no prop changes.
+
+### `web/`: badge tones, breadcrumbs and pager (`web/v0.17.0`)
+
+Product Kit items `uy9r`, `diwh` and `47kq`, from the Tutored Ops survey (2026-12-13), checked
+against all six products' `dev` branches that day.
+
+- **Badge tones.** DD `console/src/lib/components/StatusBadge.svelte` (neutral, success, warning,
+  error, info; solid or outline), Briefed `src/lib/components/ui/Badge.svelte` (neutral, info,
+  warning, success, danger), Deploybot `StatusBadge.svelte` (an outline kit badge with its own
+  status colours) and Tutored Ops (`TextFlagChips`, `BriefFieldName`: classes on the kit badge).
+  The kit `Badge` takes `tone` (`neutral`, `info`, `success`, `warning`, `error`, the `Notice`
+  names): DD's soft fill over any variant but `outline`, which takes DD's tinted border. Each
+  product keeps its own status-word-to-tone map, and Deploybot keeps its `text-status-*` colours.
+- **Breadcrumbs.** Deploybot's shadcn `breadcrumb` primitive and `Breadcrumbs.svelte`
+  (bot-control-plane 700b1bb) move as they are. The `items` wrapper adds a nav `label` and plain
+  text for an earlier item without `href`, which SKF's repository page needs (its hand-written
+  crumbs on 3 pages). Tutored Ops' `PdfCrumbs` is the same trail.
+- **Pager.** The `DataTable` pager is now `Pager`, and the table renders it. Tutored Ops'
+  `ListPager.svelte` was a copy of it, and Tutored's practice issue pages (`practice/issues`,
+  `backlog`) hand-build translated previous and next links. So `Pager` takes every word as a prop
+  and `href(page)` for server-paged links. The range text's `data-slot` is now `pager-range`
+  (it was `data-table-range`; no product reads it).
 
 ## Open questions for Joe
 

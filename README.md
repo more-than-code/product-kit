@@ -687,7 +687,7 @@ renders nothing (Deploybot). `main` gets bottom padding for the bar on phones.
 </AppShell>
 ```
 
-Each primitive has its own entry point (`/alert`, `/alert-dialog`, `/badge`, `/button`, `/card`,
+Each primitive has its own entry point (`/alert`, `/alert-dialog`, `/badge`, `/breadcrumb`, `/button`, `/card`,
 `/checkbox`, `/collapsible`, `/dialog`, `/dropdown-menu`, `/input`, `/input-group`, `/label`,
 `/popover`, `/radio-group`, `/select`, `/separator`, `/sheet`, `/sidebar`, `/skeleton`, `/sonner`,
 `/switch`, `/table`, `/tabs`, `/textarea`, `/toggle`, `/toggle-group`, `/tooltip`) with
@@ -746,6 +746,9 @@ Page pieces (`web/v0.13.0`), each its own entry; every word is a prop with an En
 | `/row-action` | `RowAction` (`label`, `icon`, `tip`, `destructive`, `onclick`, `href`, `blockedReason`, `trigger`, `type`, `name`, `value`): an icon button with a tooltip; a blocked action stays focusable and says why; a click, on a `disabled` action too, never reaches the row |
 | `/page-header` | `PageHeader` (`title`, `headingId`, `subtitle`, `meta`; snippets `before` for breadcrumbs, `help` beside the title, `actions` on the right, `children` for a filter row under it) |
 | `/sheet-resize` | `SheetResize` (`bind:width`, `min`, `max`, `label`, `oncommit(width)`, and from `web/v0.16.0` `step` and `largeStep` (default 20 and 80 px) and `onreset()`, called on a double-click): the drag handle for a side sheet's `after` slot; pointer drag and arrow keys (Shift for `largeStep`; Home the narrowest, End the widest), hidden below 768 px; the product saves the width, and on reset sets its default and forgets the saved one. From `web/v0.16.1` it sets `aria-valuemax` (`max`, or the window less 48 px, following a window resize) and a lost pointer capture ends the drag and commits the width reached |
+| `/badge` tone (`web/v0.17.0`) | `Badge` takes `tone`: `neutral`, `info`, `success`, `warning` or `error` (the `Notice` names and theme colours). With `variant="outline"` it tints the border and text, with any other variant it is a soft fill; without `tone` nothing changes. `badgeToneClass` holds the classes. The product keeps its own map from status word to tone |
+| `/breadcrumb` (`web/v0.17.0`) | shadcn-svelte's breadcrumb (`Root`, `List`, `Item`, `Link`, `Page`, `Separator`, `Ellipsis`, from Deploybot) and `Breadcrumbs` (`items` of `{ label, href? }`, `label` for the nav, default "Breadcrumb"), for `PageHeader`'s `before`: an item with `href` is a link, the last one without is the current page (`aria-current="page"`), an earlier one without is plain text |
+| `/pager` (`web/v0.17.0`) | `Pager` (`count`, bindable `page` from 1 and `pageSize`, `pageSizes` for "Rows per page", `href(page)`, `rowsPerPageLabel`, `previousLabel`, `nextLabel`, `rangeText(range)`, `class`): `DataTable`'s pager for lists that are not a table; the table uses it. The page shown is `page` clamped into range; a new page size goes back to page 1. With `href`, previous and next are links to server-rendered pages and `page` is only read |
 
 The theme contract gains three colour names beside shadcn's `destructive`: `info`, `warning` and
 `success` (used by `Notice`). Each product defines them in its own `app.css`, as
