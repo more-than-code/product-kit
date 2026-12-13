@@ -29,11 +29,11 @@
 	export type BadgeTone = "neutral" | "info" | "success" | "warning" | "error";
 
 	export const badgeToneClass: Record<BadgeTone, { fill: string; outline: string }> = {
-		neutral: { fill: "bg-muted text-muted-foreground", outline: "border-border text-muted-foreground" },
-		info: { fill: "bg-info/15 text-info", outline: "border-info/50 text-info" },
-		success: { fill: "bg-success/15 text-success", outline: "border-success/50 text-success" },
-		warning: { fill: "bg-warning/15 text-warning", outline: "border-warning/50 text-warning" },
-		error: { fill: "bg-destructive/15 text-destructive", outline: "border-destructive/50 text-destructive" },
+		neutral: { fill: "bg-muted text-muted-foreground [a]:hover:bg-muted/80", outline: "border-border text-muted-foreground" },
+		info: { fill: "bg-info/15 text-info [a]:hover:bg-info/25", outline: "border-info/50 text-info" },
+		success: { fill: "bg-success/15 text-success [a]:hover:bg-success/25", outline: "border-success/50 text-success" },
+		warning: { fill: "bg-warning/15 text-warning [a]:hover:bg-warning/25", outline: "border-warning/50 text-warning" },
+		error: { fill: "bg-destructive/15 text-destructive [a]:hover:bg-destructive/25", outline: "border-destructive/50 text-destructive" },
 	};
 </script>
 
