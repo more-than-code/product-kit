@@ -36,6 +36,13 @@ describe("Badge tone", () => {
 		expect(badge.className).not.toContain("text-primary-foreground");
 	});
 
+	it("hovers in its tone when it is a link", () => {
+		app = mount(Badge, { target: document.body, props: { tone: "info", href: "/x", children: text("x") } });
+		const badge = document.querySelector<HTMLElement>("a[data-slot=badge]")!;
+		expect(badge.className).toContain("[a]:hover:bg-info/25");
+		expect(badge.className).not.toContain("[a]:hover:bg-primary/80");
+	});
+
 	it("tints the border and text of an outline badge", () => {
 		app = mount(Badge, { target: document.body, props: { tone: "error", variant: "outline", children: text("down") } });
 		const badge = document.querySelector<HTMLElement>("[data-slot=badge]")!;
