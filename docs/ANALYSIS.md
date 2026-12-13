@@ -10,6 +10,9 @@ package. It is a snapshot; re-check a row against the products before extracting
 | Defect Drainer (DD) | `more-than-code/defect-drainer-control-plane` (private) | `dev` 131b9c1, 2026-12-06 | `go 1.25.0` | SvelteKit SPA, embedded with the `embedui` build tag |
 | Skill Forge Cloud (SKF) | `more-than-code/skill-forge-platform` (private) | `dev` b347474, 2026-12-06 | `go 1.25.0` (module in `api/`) | SvelteKit SPA, embedded in the API binary |
 
+Briefed and Tutored joined in the phase 4 scan ("After phase 3: what is still shared"), and
+Tutored Ops is the sixth product ("Tutored Ops, the sixth product"). Every scan covers all six.
+
 Paths below are relative to each repository's root. Labels:
 
 - **Identical**: the same code, or the same code with formatting or comment differences only.
@@ -1058,6 +1061,74 @@ Product Kit item `8aso`, from Deploybot's review of its `web/v0.16.0` bump (bot-
 less 48 px (the same upper limit the keys and drag use, following a window resize), and a lost
 capture ends the drag like `pointerup`: the tint goes, later moves do nothing, and `oncommit` gets
 the width reached. A bug fix; no prop changes.
+
+## Tutored Ops, the sixth product
+
+Tutored Ops is Tutored's operator tool for authoring course packs: pack lists and previews, an
+image catalog with inspect and redraw jobs, PDF textbook ingest, audio clips and a jobs grid. Joe
+made it the kit's sixth product on 2026-12-13, with a full rewrite: the backend from Fastify on
+Node to Go on the kit's `server/` package, and the console from React and MUI to Svelte on the
+kit's `web/` package. Both repositories are read-only from here, like the other five.
+
+| Repository | Read at | Today | After the rewrite |
+|---|---|---|---|
+| `binartist/ttd-ops-backend` (private) | `dev` 0bc60c6, 2026-09-21 | Fastify 5, TypeScript, Postgres (`pg`) plus a SQLite image index (`better-sqlite3`), `sharp`; about 31,000 lines with tests | Go on `server/` |
+| `binartist/ttd-ops-console` (private) | `dev` 8082267, 2026-09-21 | React 19, Vite, MUI 6 with `@mui/x-data-grid`, React Router 7; about 19,500 lines | Svelte on `web/` |
+
+Neither repository has moved since 2026-09-21, so the rewrite has not started in them. Both are
+packages of a pnpm workspace outside these repositories (they import
+`@tutored-ops/pack-schema` with `workspace:*`) and need it to install.
+
+Today the backend is a local tool: it binds `127.0.0.1` (`src/app.ts`), has no sign-in, sessions,
+roles, tokens or MCP server, and allows the console through a CORS list of local ports. So most of
+what the kit holds is new to Tutored Ops rather than a copy to replace, and the rewrite takes it
+from the kit from the start.
+
+### Backend (`ttd-ops-backend`)
+
+| Area | Today | Kit part | Verdict |
+|---|---|---|---|
+| Refusal answers | `reply.code(n).send({ error: '<snake_case>' })` across `src/app.ts` and `src/pdf-routes.ts` | `server/httpx` `WriteError` | **Near-identical** shape (DD's): adopt at the port |
+| Console served by the API | none: Vite proxies `/api` to the backend; CORS list in `src/app.ts` | `server/console` | **New**: the Svelte build embedded in the Go binary, as in the three consoles; the CORS list goes |
+| Console sign-in, sessions, roles | none (loopback only) | `signin`, `signin/google`, `session`, `role`, `writecheck` | **New**: needed once it leaves loopback; which sign-in (Google like DD, GitHub like SKF) is open |
+| Request safety | none | `clientip`, `ratelimit` | **New**: needed once it leaves loopback |
+| Outbound fetch | fixed provider addresses only (`LLM_BASE_URL`, `api.x.ai` in `src/inspect-llm.ts`, `src/pdf-art.ts`, `src/pdf-ingest.ts`, `src/generate-creation-prompt.ts`), plus image URLs the provider returns (`src/sticker/jobs/imagineAdapter.ts`) | `safefetch` | **Not needed** today: no address comes from a user. Revisit if one does |
+| LLM calls | OpenAI-compatible chat completions (ICA, xAI Grok, Gemini) and xAI image edits, through plain `fetch` | `server/llm` (Claude only) | **Divergent** provider: stays local unless Tutored Ops moves to Claude |
+| AI cost per job | `jobs.cost_usd` and token counts (`src/jobs-db.ts`, `src/llm-usage.ts` reads the provider's `usage`) | `usage/price` (Claude prices) | **Divergent**: no shared price table for these providers |
+| Background jobs | Postgres `jobs` table with `queued`, `running`, `waiting_external`, `done`, `failed`, `cancelled`; batches; handoff to an outside worker (`src/jobs-db.ts`, `src/jobs-list.ts`) | none | Same status words as DD's jobs, but job running is product logic: **stays local** |
+| Database and migrations | `DB_*` env as in Briefed, SQL files in `migrations/` run by its own code (`src/db.ts`) | none | **Divergent**, left in each product as for the others |
+| Release notes | none | `release` | **New**: one `CHANGELOG.md` if it gets a What's new page or MCP |
+| Uploads | multipart PDF upload, 80 MB, to local disk (`src/pdf-routes.ts`) | none | Joins phase 4 item 13 (file storage) only if it moves to a bucket |
+
+### Console (`ttd-ops-console`)
+
+The console's shared pieces are copies of DD's old React console (`src/components/README.md`
+names each source: `defect-drainer/console`, which DD later archived as
+`defect-drainer-console-react`, and `mohiguide/mo-webadmin-next`). DD's Svelte console replaced
+those same pieces with the kit's, so the Svelte rewrite maps onto the kit one for one:
+
+| Today (`src/components/`, `src/`) | Kit `web/` part |
+|---|---|
+| `Layout` (app bar and nav), `SkipToContentLink`, `RouteFocusRegion` | `app-shell` (`AppShell`, `AppNav`) |
+| `ListPage`, `PageHeader`, `PageBody` | `page-header` |
+| `LoadingState`, `ErrorState`, `EmptyState` | `state` |
+| `ConfirmDialog` (every delete) | `confirm` |
+| `AdminDataGrid` (MUI DataGrid), `JobLogTable` with its all, none or partial header checkbox | `data-table` (sort, paging, selection) |
+| `SearchField`, `FilterSelect`, filters in the query string | `filter-bar`, `native-select`, `url-filters` |
+| `SnackbarQueue`, `toast.tsx`, `JobsStatusToasts` | `sonner` |
+| `ImageQueryPalette` (Ctrl+K query) | `command` |
+| Right-hand item drawer over the catalog | `sheet` with `sheet-resize` |
+| `SectionAccordion` | `collapsible` |
+| `JobDetailDialog` and other modals | `dialog` |
+| MUI theme, light only, one brand colour (`src/main.tsx`) | `theme` and `ThemeSwitch`; colours become Tutored Ops tokens in its own `app.css` |
+
+Left in Tutored Ops: `CardGrid` and `Pager` (the image and audio grids), the image panels, PDF
+and pack previews and everything else under `src/` that knows packs, images or jobs.
+
+One gap: the Jobs page pages on the server (50 rows, a `total`, and Select all fetching every
+matching id, `GET /api/images/jobs/page` and `/ids`), while the kit `data-table` pages rows the
+page already holds. No other product's console pages on the server today, so by the two-product
+rule this stays local; a kit option waits for a second user.
 
 ## Open questions for Joe
 
