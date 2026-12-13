@@ -3,10 +3,9 @@
 	import ArrowDown from "@lucide/svelte/icons/arrow-down";
 	import ArrowUp from "@lucide/svelte/icons/arrow-up";
 	import ArrowUpDown from "@lucide/svelte/icons/arrow-up-down";
-	import ChevronLeft from "@lucide/svelte/icons/chevron-left";
 	import ChevronRight from "@lucide/svelte/icons/chevron-right";
 	import * as Table from "../table/index.js";
-	import * as Select from "../select/index.js";
+	import { Pager } from "../pager/index.js";
 	import { Button, buttonVariants } from "../button/index.js";
 	import { Checkbox } from "../checkbox/index.js";
 	import { BottomSheet } from "../bottom-sheet/index.js";
@@ -19,7 +18,6 @@
 		nextSort,
 		pageRows,
 		pageState,
-		rangeLabel,
 		rowClickToggles,
 		setPage,
 		sortRows,
@@ -189,12 +187,6 @@
 		onrowclick?.(row);
 	}
 
-	function choosePageSize(value: string) {
-		const next = Number(value);
-		if (!Number.isFinite(next) || next <= 0) return;
-		pageSize = next;
-		page = 1;
-	}
 	const kinds = $derived(stackKinds(columns));
 	const sortable = $derived(columns.filter((column) => column.sortable && (column.value || column.compare)));
 	const sorted = $derived(sortable.find((column) => column.key === current?.key) ?? null);
@@ -469,36 +461,13 @@
 				<span class="mr-auto" aria-live="polite">{selected.size} selected</span>
 			{/if}
 			{#if showPager && size !== undefined}
-				{#if pageSizes?.length}
-					<span>Rows per page</span>
-					<Select.Root type="single" value={String(size)} onValueChange={choosePageSize}>
-						<Select.Trigger size="sm" class="w-18 max-sm:min-h-11" aria-label="Rows per page">{size}</Select.Trigger>
-						<Select.Content>
-							{#each pageSizes as choice (choice)}
-								<Select.Item value={String(choice)} label={String(choice)}>{choice}</Select.Item>
-							{/each}
-						</Select.Content>
-					</Select.Root>
-				{/if}
-				<span aria-live="polite" data-slot="data-table-range">{rangeLabel(sortedRows.length, paged.page, size)}</span>
-				<Button
-					variant="ghost"
-					size="icon-sm"
-					aria-label="Previous page"
-					disabled={paged.page <= 1}
-					onclick={() => (page = paged.page - 1)}
-				>
-					<ChevronLeft />
-				</Button>
-				<Button
-					variant="ghost"
-					size="icon-sm"
-					aria-label="Next page"
-					disabled={paged.page >= paged.pages}
-					onclick={() => (page = paged.page + 1)}
-				>
-					<ChevronRight />
-				</Button>
+				<Pager
+					class="py-0"
+					count={sortedRows.length}
+					{pageSizes}
+					bind:page={() => paged.page, (next) => (page = next)}
+					bind:pageSize={() => size, (next) => (pageSize = next)}
+				/>
 			{/if}
 		</div>
 	{/if}

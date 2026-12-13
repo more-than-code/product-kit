@@ -88,7 +88,8 @@ Under `console/src/lib/components/ui/`, compared file by file:
 | tabs | Deploybot, DD | Near-identical: DD uses Tailwind's `data-active` / `group-data-vertical` shorthands, Deploybot the bracket forms and a focus ring on `tabs-content`. bits-ui 2.18 sets only `data-orientation` and `data-state` on tabs, so DD's shorthands never match (no active-tab styling, horizontal tabs not stacked) |
 | tooltip | Deploybot, DD | Near-identical: DD wraps the arrow so only the inner square rotates (a positioning fix) |
 | sonner | Deploybot, DD | Near-identical: only the theme source differs. Deploybot follows the `dark` class on `<html>` with a MutationObserver; DD reads its own `theme.mode` store, which toggles the same class |
-| breadcrumb, combobox | Deploybot | Product-only |
+| breadcrumb | Deploybot (SKF, Tutored Ops hand-write it) | In the kit from `web/v0.17.0`; see "Badge tones, breadcrumbs and pager" below |
+| combobox | Deploybot | Product-only |
 | command | DD | Product-only (Tutored has one too, 34 lines apart; held) |
 | collapsible, dialog, input-group, radio-group, textarea | DD, Deploybot (dialog), Briefed, Tutored | In the kit from `web/v0.7.0`; see "dialog, textarea, input-group, collapsible, radio-group" below |
 
@@ -760,7 +761,7 @@ Items marked Open wait for Tutored's Go port to reach them.
    since `web/v0.7.0`, under `console/src/lib/components/ui/`: DD `dialog` (14 importing files),
    `textarea` (13), `radio-group` (4), `collapsible` (2), `input-group` (1); Deploybot `dialog`
    (21 importing files, 16 lines apart from the kit's). They go when each product takes
-   `web/v0.10.0`. Deploybot's `breadcrumb` and `combobox` have one product and stay. `command` is
+   `web/v0.10.0`. Deploybot's `combobox` has one product and stays (`breadcrumb` moved in `web/v0.17.0`). `command` is
    now in DD and Tutored and joins item 5. Briefed's local copies are covered by its adoption of
    the kit.
 2. **Guard test.** Deploybot `console/tests/components-reuse.test.ts` and `kit-tables.test.ts`,
@@ -1062,73 +1063,89 @@ less 48 px (the same upper limit the keys and drag use, following a window resiz
 capture ends the drag like `pointerup`: the tint goes, later moves do nothing, and `oncommit` gets
 the width reached. A bug fix; no prop changes.
 
+### `web/`: badge tones, breadcrumbs and pager (`web/v0.17.0`)
+
+Product Kit items `uy9r`, `diwh` and `47kq`, from the Tutored Ops survey (2026-12-13), checked
+against all six products' `dev` branches that day.
+
+- **Badge tones.** DD `console/src/lib/components/StatusBadge.svelte` (neutral, success, warning,
+  error, info; solid or outline), Briefed `src/lib/components/ui/Badge.svelte` (neutral, info,
+  warning, success, danger), Deploybot `StatusBadge.svelte` (an outline kit badge with its own
+  status colours) and Tutored Ops (`TextFlagChips`, `BriefFieldName`: classes on the kit badge).
+  The kit `Badge` takes `tone` (`neutral`, `info`, `success`, `warning`, `error`, the `Notice`
+  names): DD's soft fill over any variant but `outline`, which takes DD's tinted border. Each
+  product keeps its own status-word-to-tone map, and Deploybot keeps its `text-status-*` colours.
+- **Breadcrumbs.** Deploybot's shadcn `breadcrumb` primitive and `Breadcrumbs.svelte`
+  (bot-control-plane 700b1bb) move as they are. The `items` wrapper adds a nav `label` and plain
+  text for an earlier item without `href`, which SKF's repository page needs (its hand-written
+  crumbs on 3 pages). Tutored Ops' `PdfCrumbs` is the same trail.
+- **Pager.** The `DataTable` pager is now `Pager`, and the table renders it. Tutored Ops'
+  `ListPager.svelte` was a copy of it, and Tutored's practice issue pages (`practice/issues`,
+  `backlog`) hand-build translated previous and next links. So `Pager` takes every word as a prop
+  and `href(page)` for server-paged links. The range text's `data-slot` is now `pager-range`
+  (it was `data-table-range`; no product reads it).
+
 ## Tutored Ops, the sixth product
 
 Tutored Ops is Tutored's operator tool for authoring course packs: pack lists and previews, an
-image catalog with inspect and redraw jobs, PDF textbook ingest, audio clips and a jobs grid. Joe
-made it the kit's sixth product on 2026-12-13, with a full rewrite: the backend from Fastify on
-Node to Go on the kit's `server/` package, and the console from React and MUI to Svelte on the
-kit's `web/` package. Both repositories are read-only from here, like the other five.
+image catalog with inspect jobs, PDF textbook ingest, audio clips and a jobs grid. Joe made it the
+kit's sixth product on 2026-12-13, with a full rewrite: the backend from Fastify on Node to Go on
+the kit's `server/` package, and the console from React and MUI to Svelte on the kit's `web/`
+package. Both repositories are read-only from here, like the other five.
 
-| Repository | Read at | Today | After the rewrite |
+| Repository | Read at | Before (`dev` until 2026-12-13) | Now |
 |---|---|---|---|
-| `binartist/ttd-ops-backend` (private) | `dev` 0bc60c6, 2026-09-21 | Fastify 5, TypeScript, Postgres (`pg`) plus a SQLite image index (`better-sqlite3`), `sharp`; about 31,000 lines with tests | Go on `server/` |
-| `binartist/ttd-ops-console` (private) | `dev` 8082267, 2026-09-21 | React 19, Vite, MUI 6 with `@mui/x-data-grid`, React Router 7; about 19,500 lines | Svelte on `web/` |
+| `binartist/ttd-ops-backend` (private) | `dev` d3201ee, 2026-12-13 | Fastify 5, TypeScript, Postgres plus a SQLite image index | Go module `server/` (`go 1.25.0`, kit `server/v0.13.0`, `pgx`) in front of Node, answering every route; Node is still in the repository and can sit behind Go as the rollback |
+| `binartist/ttd-ops-console` (private) | `dev` a74fc13, 2026-12-13 | React 19, Vite, MUI 6 | SvelteKit static SPA on kit `web/v0.16.1`, served by the Go server |
 
-Neither repository has moved since 2026-09-21, so the rewrite has not started in them. Both are
-packages of a pnpm workspace outside these repositories (they import
-`@tutored-ops/pack-schema` with `workspace:*`) and need it to install.
+The rewrite's plan is in the product: `ttd-ops-backend` `docs/go-rewrite/00-plan.md`. Its rules
+match the other ports: contract tests first (`contract/`, recorded against Node), answers kept
+exactly as Node gave them until one later contract change, shell code only from the kit by tag,
+and a missing kit piece filed in the Product Kit DD project. Both repositories still need a pnpm
+workspace outside them (`@tutored-ops/pack-schema` as `workspace:*`) to install, and neither has
+CI.
 
-Today the backend is a local tool: it binds `127.0.0.1` (`src/app.ts`), has no sign-in, sessions,
-roles, tokens or MCP server, and allows the console through a CORS list of local ports. So most of
-what the kit holds is new to Tutored Ops rather than a copy to replace, and the rewrite takes it
-from the kit from the start.
+Tutored Ops is a local tool: it binds `127.0.0.1`, with no sign-in, user, session, MCP or deploy.
+So the plan leaves out the kit's `signin`, `session`, `account`, `password`, `oauth`, `mcpkit` and
+request safety packages; path and id checks take their place. That changes if it is ever hosted.
 
 ### Backend (`ttd-ops-backend`)
 
-| Area | Today | Kit part | Verdict |
+| Area | Tutored Ops | Kit part | Verdict |
 |---|---|---|---|
-| Refusal answers | `reply.code(n).send({ error: '<snake_case>' })` across `src/app.ts` and `src/pdf-routes.ts` | `server/httpx` `WriteError` | **Near-identical** shape (DD's): adopt at the port |
-| Console served by the API | none: Vite proxies `/api` to the backend; CORS list in `src/app.ts` | `server/console` | **New**: the Svelte build embedded in the Go binary, as in the three consoles; the CORS list goes |
-| Console sign-in, sessions, roles | none (loopback only) | `signin`, `signin/google`, `session`, `role`, `writecheck` | **New**: needed once it leaves loopback; which sign-in (Google like DD, GitHub like SKF) is open |
-| Request safety | none | `clientip`, `ratelimit` | **New**: needed once it leaves loopback |
-| Outbound fetch | fixed provider addresses only (`LLM_BASE_URL`, `api.x.ai` in `src/inspect-llm.ts`, `src/pdf-art.ts`, `src/pdf-ingest.ts`, `src/generate-creation-prompt.ts`), plus image URLs the provider returns (`src/sticker/jobs/imagineAdapter.ts`) | `safefetch` | **Not needed** today: no address comes from a user. Revisit if one does |
-| LLM calls | OpenAI-compatible chat completions (ICA, xAI Grok, Gemini) and xAI image edits, through plain `fetch` | `server/llm` (Claude only) | **Divergent** provider: stays local unless Tutored Ops moves to Claude |
-| AI cost per job | `jobs.cost_usd` and token counts (`src/jobs-db.ts`, `src/llm-usage.ts` reads the provider's `usage`) | `usage/price` (Claude prices) | **Divergent**: no shared price table for these providers |
-| Background jobs | Postgres `jobs` table with `queued`, `running`, `waiting_external`, `done`, `failed`, `cancelled`; batches; handoff to an outside worker (`src/jobs-db.ts`, `src/jobs-list.ts`) | none | Same status words as DD's jobs, but job running is product logic: **stays local** |
-| Database and migrations | `DB_*` env as in Briefed, SQL files in `migrations/` run by its own code (`src/db.ts`) | none | **Divergent**, left in each product as for the others |
-| Release notes | none | `release` | **New**: one `CHANGELOG.md` if it gets a What's new page or MCP |
-| Uploads | multipart PDF upload, 80 MB, to local disk (`src/pdf-routes.ts`) | none | Joins phase 4 item 13 (file storage) only if it moves to a bucket |
+| Access log, safety headers, JSON writer | `server/internal/app/app.go`, `health.go`, `proxy.go` | `server/httpx` (`AccessLog`, `Headers`, `WriteJSON`) | **Adopted** |
+| Serving the built console | `server/internal/app/console.go` (`TTD_OPS_CONSOLE_DIR`) | `server/console` | **Adopted**; same origin, so the console needs no CORS |
+| Refusal answers | `{"error": ...}` with Node's codes and some sentences (`pack required`); Fastify's own 404 and 400 bodies (`server/internal/app/answer.go`) | `httpx.WriteError` | **Divergent until after the port**, as for Tutored and Briefed (`docs/api-answers.md`); the plan moves to snake_case codes in one change with the console |
+| CORS for the Vite dev server | `server/internal/app/cors.go` | none | Local; only the dev setup needs it |
+| Sign-in, sessions, roles, MCP, request safety | none (loopback only) | `signin`, `session`, `role`, `mcpkit`, `clientip`, `ratelimit`, `writecheck` | **Not used** while it is local |
+| Model calls | inspect through the Claude Code CLI (`inspect_claude.go`; its own cost from the CLI's `total_cost_usd`); prompt generation and PDF extract through an OpenAI-compatible API (`LLM_BASE_URL`) | `server/llm`, `usage/price` | **Divergent**: a CLI run and an OpenAI-compatible API, not the kit's Claude adapter; stays local |
+| Background jobs | Postgres `jobs` (`queued`, `running`, `waiting_external`, `done`, `failed`, `cancelled`), batches, recovery at start (`inspect_recover.go`) | none | Same status words as DD's jobs, but job running is product logic: **stays local** |
+| Database and migrations | `DB_*` env as in Briefed; SQL files in `migrations/`, run at start when Go runs alone | none | **Divergent**, left in each product as for the others |
+| Image encoding (WebP) | `nativewebp`, `golang.org/x/image` | none | Product-only |
+| Release notes | none | `release` | Not used: no What's new page or MCP |
 
 ### Console (`ttd-ops-console`)
 
-The console's shared pieces are copies of DD's old React console (`src/components/README.md`
-names each source: `defect-drainer/console`, which DD later archived as
-`defect-drainer-console-react`, and `mohiguide/mo-webadmin-next`). DD's Svelte console replaced
-those same pieces with the kit's, so the Svelte rewrite maps onto the kit one for one:
+The React console's shared pieces were copies of DD's old React console. The Svelte port takes
+the kit's for each, the same way DD's Svelte console did: `app-shell`, `page-header`, `state`,
+`notice`, `confirm`, `dialog`, `data-table`, `table`, `filter-bar`, `native-select`, `select`,
+`sheet` with `sheet-resize`, `collapsible`, `sonner`, `theme` (with `theme-init.js` in
+`static/`), `badge`, `row-action` and the primitives (30 kit entries, imports counted at a74fc13).
+Its own `test/kitGuard.test.ts` refuses local copies.
 
-| Today (`src/components/`, `src/`) | Kit `web/` part |
-|---|---|
-| `Layout` (app bar and nav), `SkipToContentLink`, `RouteFocusRegion` | `app-shell` (`AppShell`, `AppNav`) |
-| `ListPage`, `PageHeader`, `PageBody` | `page-header` |
-| `LoadingState`, `ErrorState`, `EmptyState` | `state` |
-| `ConfirmDialog` (every delete) | `confirm` |
-| `AdminDataGrid` (MUI DataGrid), `JobLogTable` with its all, none or partial header checkbox | `data-table` (sort, paging, selection) |
-| `SearchField`, `FilterSelect`, filters in the query string | `filter-bar`, `native-select`, `url-filters` |
-| `SnackbarQueue`, `toast.tsx`, `JobsStatusToasts` | `sonner` |
-| `ImageQueryPalette` (Ctrl+K query) | `command` |
-| Right-hand item drawer over the catalog | `sheet` with `sheet-resize` |
-| `SectionAccordion` | `collapsible` |
-| `JobDetailDialog` and other modals | `dialog` |
-| MUI theme, light only, one brand colour (`src/main.tsx`) | `theme` and `ThemeSwitch`; colours become Tutored Ops tokens in its own `app.css` |
+Still local, each with one product:
 
-Left in Tutored Ops: `CardGrid` and `Pager` (the image and audio grids), the image panels, PDF
-and pack previews and everything else under `src/` that knows packs, images or jobs.
+- `ListPager.svelte` and `PdfCrumbs.svelte`: the kit's `Pager` and `Breadcrumbs` (`web/v0.17.0`)
+  replace them when Tutored Ops takes that tag.
+- `MultiSelectFilter.svelte`: a multi-choice filter on the kit `select`, kept in the URL as a
+  comma list, because `filter-bar` has only single choices. No other product has one yet, so it
+  stays until a second does.
+- `ImageQueryPalette.svelte`: the Ctrl+K query, built on the kit `dialog` and `input` rather than
+  `command`, since its results come from the API as you type.
+- Everything that knows packs, images, PDFs or jobs (`CardGrid`-style grids, previews, panels).
 
-One gap: the Jobs page pages on the server (50 rows, a `total`, and Select all fetching every
-matching id, `GET /api/images/jobs/page` and `/ids`), while the kit `data-table` pages rows the
-page already holds. No other product's console pages on the server today, so by the two-product
-rule this stays local; a kit option waits for a second user.
+One pin differs: Tutored Ops uses Tailwind 4.1.18, where the kit and the other consoles pin
+4.3.2. Raising it is Tutored Ops' change.
 
 ## Open questions for Joe
 
