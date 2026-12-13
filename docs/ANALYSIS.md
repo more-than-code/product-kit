@@ -1059,6 +1059,33 @@ less 48 px (the same upper limit the keys and drag use, following a window resiz
 capture ends the drag like `pointerup`: the tint goes, later moves do nothing, and `oncommit` gets
 the width reached. A bug fix; no prop changes.
 
+### `server/jsjson`: JSON as Node writes it (`server/v0.14.0`)
+
+Product Kit item `ur46` (Joe, 2026-12-13, "Build as recommended"). Tutored
+(ttd-backend `go/internal/jsjson`, dev 80f1995, 713 lines) and Tutored Ops (ttd-ops-backend
+`server/internal/jsv`, 433 lines) both hold JSON as JavaScript does so their Go ports answer
+and store files byte for byte as the Node servers did. Same design: an ordered `*Object`
+(array-index keys first, ascending), JSON.parse into nil, bool, float64, string, `[]any` or
+`*Object`, JSON.stringify with JS number formatting and escaping.
+
+What each had alone, and where it went:
+
+- Tutored: Fastify's body rules (byte order mark, `__proto__`, `constructor.prototype`), now
+  `ParseBody` beside a plain `Parse`; lone surrogates kept as WTF-8 and written as `\uXXXX`;
+  `int`, `int64`, `json.Number`, `[]string` and `Raw` in `Marshal`; `NewObject(kv...)`; the
+  shallow `Object.Clone`. All kept.
+- Tutored Ops: indented output (`JSON.stringify(v, null, 2)`), now `MarshalIndent`; keys placed
+  when set rather than sorted when read; the deep `Clone(v)`; `Value`. All kept.
+- Shared JS helpers both had: `String`, `Truthy`, `Trim`, `IsSpace`, `Len16`. Moved.
+- One product only, staying local: Tutored's `ToNumber`, `Slice16`, `SliceUnits`, `USV`, `Join`;
+  Tutored Ops' `TypeName` (zod's names), `Less16`, `Sort16`.
+
+Behaviour that changes for a product moving to it: Tutored's `Parse` is the kit's `ParseBody`,
+and its `Number` wrote `null` for NaN and Infinity where the kit's writes `NaN` and `Infinity`
+(as Number#toString; `Marshal` still writes `null`). Tutored Ops' `Stringify` dropped a value it
+could not write, where `Marshal` returns an error; its `NumberString` is `Number`. The tests
+compare with output from Node 22 (`jsjson/testdata/gen.mjs`).
+
 ## Open questions for Joe
 
 1. ~~**UI distribution.**~~ Decided (Joe, 2026-12-06, in the project's standing rules): products
