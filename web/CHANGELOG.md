@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
-## Unreleased
+## v0.24.2 — 2026-12-14
 
 - `badge` and `dropdown-menu`: the `destructive` badge, the `tone="error"` fill badge and a focused `destructive` menu item (and so `RowMenu`'s destructive rows from 640 px up) use the button's `--destructive-tint-foreground` for their text, so it reaches 4.5:1 on its red tint in light and dark (SKF light was 3.41:1 on the error fill). Outline badges and destructive text on the page keep `--destructive`. Not breaking: same props; the text is a darker red in light themes and a lighter one in dark themes.
 
