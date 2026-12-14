@@ -5,6 +5,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -67,6 +68,73 @@ func IsSpace(r rune) bool {
 
 // Trim is String.prototype.trim.
 func Trim(s string) string { return strings.TrimFunc(s, IsSpace) }
+
+// ToLower is String.prototype.toLowerCase: Unicode's full lower-case mapping without a locale.
+// It differs from strings.ToLower in two places: U+0130 (İ) becomes "i\u0307", two characters,
+// not "i"; and a capital sigma that ends a word becomes the final form ς, not σ (Unicode's
+// Final_Sigma rule). Characters Go and the JavaScript engine map alike are left to
+// strings.ToLower, which uses Go's Unicode 15 tables, so letters that Unicode 16 and later added
+// or changed are not covered.
+func ToLower(s string) string {
+	if !strings.ContainsAny(s, "\u0130\u03a3") {
+		return strings.ToLower(s)
+	}
+	var b strings.Builder
+	b.Grow(len(s) + 2)
+	for i, r := range s {
+		switch {
+		case r == 0x130:
+			b.WriteString("i\u0307")
+		case r == 0x3a3 && finalSigma(s, i):
+			b.WriteRune(0x3c2)
+		default:
+			b.WriteString(strings.ToLower(string(r)))
+		}
+	}
+	return b.String()
+}
+
+// finalSigma is Unicode's Final_Sigma condition for the character at byte i: a cased letter
+// comes before it, past any case-ignorable characters, and none comes after it in the same way.
+func finalSigma(s string, i int) bool {
+	before := false
+	for j := i; j > 0; {
+		r, size := utf8.DecodeLastRuneInString(s[:j])
+		j -= size
+		if caseIgnorable(r) {
+			continue
+		}
+		before = cased(r)
+		break
+	}
+	if !before {
+		return false
+	}
+	for _, r := range s[i+utf8.RuneLen(0x3a3):] {
+		if caseIgnorable(r) {
+			continue
+		}
+		return !cased(r)
+	}
+	return true
+}
+
+// cased is Unicode's Cased property: Lowercase, Uppercase or a title-case letter.
+func cased(r rune) bool {
+	return unicode.IsUpper(r) || unicode.IsLower(r) || unicode.IsTitle(r) ||
+		unicode.Is(unicode.Other_Lowercase, r) || unicode.Is(unicode.Other_Uppercase, r)
+}
+
+// caseIgnorable is Unicode's Case_Ignorable property: marks, format characters, modifier letters
+// and symbols, and the Word_Break MidLetter, MidNumLet and Single_Quote characters.
+func caseIgnorable(r rune) bool {
+	switch r {
+	case '\'', '.', ':', 0xb7, 0x387, 0x55f, 0x5f4, 0x2018, 0x2019, 0x2024, 0x2027,
+		0xfe13, 0xfe52, 0xfe55, 0xff07, 0xff0e, 0xff1a:
+		return true
+	}
+	return unicode.In(r, unicode.Mn, unicode.Me, unicode.Cf, unicode.Lm, unicode.Sk)
+}
 
 // Len16 is a string's .length: its UTF-16 code units (a WTF-8 lone surrogate is one).
 func Len16(s string) int {

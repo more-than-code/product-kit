@@ -620,6 +620,12 @@ Changes from the sources:
   before calling), Tutored's MCP disconnect on reset (its store does it inside `ResetPassword`),
   and running without a limiter salt in development (the limiter needs one; tests use
   `accounttest.MemStore`). `SkipVerification` covers local sign-up with no mail.
+- Addresses and names are trimmed, lower-cased and cut as Node did (DD hg77, Tutored's Go port
+  found the gap): `jsjson.Trim` and `jsjson.ToLower` (`value.trim().toLowerCase()`, so U+FEFF is
+  trimmed, U+0085 is not, and "İ" lower-cases to "i" plus U+0307, which the address pattern
+  refuses) and a name cut at 200 UTF-16 units, a halved surrogate pair stored as U+FFFD as node-pg
+  sent it. No product had used `account` yet, so no stored account reads differently; Briefed's own
+  rules (a looser address pattern, an uncut name) stay its port's to choose.
 
 ### `server/`: personal sign-in, `signin/google` (`server/v0.7.0`)
 
