@@ -179,6 +179,23 @@ describe("NotificationsBell", () => {
 		expect(document.activeElement?.textContent).toBe("Notifications");
 	});
 
+	it("does not leak a rejected onmarkall as an unhandled rejection", async () => {
+		const onmarkall = vi.fn(() => Promise.reject(new Error("offline")));
+		const unhandled = vi.fn();
+		process.on("unhandledRejection", unhandled);
+		try {
+			render({ rows: ROWS, onmarkall, markError: "Could not mark them read." });
+			markAll()!.click();
+			await wait();
+			await wait();
+			expect(onmarkall).toHaveBeenCalledTimes(1);
+			expect(unhandled).not.toHaveBeenCalled();
+			expect(markAll()!.disabled).toBe(false);
+		} finally {
+			process.off("unhandledRejection", unhandled);
+		}
+	});
+
 	it("renders the bottom sheet on a phone, with Mark all read in its header and the sheet footer", () => {
 		forcePhone(true);
 		render({ rows: ROWS, onmarkall: () => {} });

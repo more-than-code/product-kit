@@ -93,9 +93,16 @@
 		if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey) setOpen(false);
 	}
 
-	/** Mark all read disables itself when nothing is left unread: keep focus inside, on the title. */
+	/**
+	 * Mark all read disables itself when nothing is left unread: keep focus inside, on the title. A
+	 * failure is the product's to show (`markError`), so a rejected `onmarkall` is not rethrown.
+	 */
 	async function markAll(button: HTMLElement): Promise<void> {
-		await onmarkall?.();
+		try {
+			await onmarkall?.();
+		} catch {
+			// The product reports it through markError.
+		}
 		await tick();
 		if (button.matches(":disabled") && (document.activeElement === button || document.activeElement === document.body)) titleEl?.focus();
 	}
