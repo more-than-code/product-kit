@@ -4,6 +4,10 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## Unreleased
+
+- `notifications-bell`: after Mark all read, focus goes back to the button when it is enabled again (a failed mark, or new unread rows), and to the title when it stays disabled. Before, a failed mark left focus on the page, or on the popover's container, while the bell stayed open. Focus the person moved elsewhere meanwhile is left alone. Not breaking: same props.
+
 ## v0.24.3 — 2026-12-14
 
 - `command`: `CommandInput` text is 16 px below 768 px and 14 px from there up, like `Input`, so iOS Safari no longer zooms the page when the field is focused on a phone (it was 14 px everywhere). Not breaking: same props; a product's `max-sm:text-base` workaround on `Command.Input` can go.

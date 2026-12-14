@@ -25,6 +25,8 @@ afterEach(() => {
 });
 
 const wait = () => new Promise((r) => setTimeout(r, 0));
+// The popover moves focus inside on the next frame after it opens: let that happen first.
+const frame = () => new Promise((r) => requestAnimationFrame(() => r(undefined)));
 const q = <T extends HTMLElement = HTMLElement>(s: string) => document.querySelector<T>(s);
 const trigger = () => q<HTMLButtonElement>("[data-slot=notifications-bell]")!;
 const markAll = () => q<HTMLButtonElement>("[data-bell-mark-all]");
@@ -177,6 +179,70 @@ describe("NotificationsBell", () => {
 		expect(markAll()!.disabled).toBe(true);
 		expect(document.activeElement?.getAttribute("data-slot")).toBe("popover-title");
 		expect(document.activeElement?.textContent).toBe("Notifications");
+	});
+
+	// While `marking` disables the focused button, a browser drops focus without moving it to another
+	// element: bits-ui's focus scope then puts it on the popover's container, or it stays on the page.
+	// jsdom keeps focus on a disabled button, so these tests move it the way a browser does.
+	function dropFocus(to: "container" | "page") {
+		q("[data-slot=popover-content]")!.focus();
+		if (to === "page") {
+			Object.defineProperty(document, "activeElement", { configurable: true, get: () => document.body });
+			document.addEventListener("focusin", () => delete (document as { activeElement?: unknown }).activeElement, { once: true, capture: true });
+		}
+	}
+
+	function renderMarking(after: Record<string, unknown>, to: "container" | "page") {
+		const props = $state<Record<string, unknown>>({ rows: ROWS });
+		props.onmarkall = async () => {
+			props.marking = true;
+			flushSync();
+			dropFocus(to);
+			await wait();
+			props.marking = false;
+			Object.assign(props, after);
+		};
+		app = mount(NotificationsBellFixture, { target: document.body, props: props as never });
+		flushSync();
+	}
+
+	async function clickMarkAll() {
+		await frame();
+		markAll()!.focus();
+		markAll()!.click();
+		await wait();
+		await wait();
+		flushSync();
+	}
+
+	for (const to of ["container", "page"] as const) {
+		it(`puts focus back on Mark all read when a failed mark enables it again, focus dropped to the ${to} (p7d9)`, async () => {
+			renderMarking({ markError: "Could not mark as read." }, to);
+			await clickMarkAll();
+			expect(q("[data-mark-error]")?.textContent).toBe("Could not mark as read.");
+			expect(markAll()!.disabled).toBe(false);
+			expect(document.activeElement).toBe(markAll());
+		});
+
+		it(`moves focus to the title when nothing is left unread, focus dropped to the ${to}`, async () => {
+			renderMarking({ rows: ROWS.map((row) => ({ ...row, unread: false })) }, to);
+			await clickMarkAll();
+			expect(markAll()!.disabled).toBe(true);
+			expect(document.activeElement?.getAttribute("data-slot")).toBe("popover-title");
+		});
+	}
+
+	it("leaves focus alone when the person moved it to a row while marking", async () => {
+		const props = $state<Record<string, unknown>>({ rows: ROWS });
+		props.onmarkall = async () => {
+			q<HTMLAnchorElement>("[data-notification=d1]")!.focus();
+			await wait();
+			props.markError = "Could not mark as read.";
+		};
+		app = mount(NotificationsBellFixture, { target: document.body, props: props as never });
+		flushSync();
+		await clickMarkAll();
+		expect(document.activeElement?.getAttribute("data-notification")).toBe("d1");
 	});
 
 	it("does not leak a rejected onmarkall as an unhandled rejection", async () => {
