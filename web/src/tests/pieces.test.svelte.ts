@@ -122,6 +122,39 @@ describe("SecretOnce", () => {
 		document.querySelectorAll("button")[1].click();
 		expect(ondismiss).toHaveBeenCalledOnce();
 	});
+
+	it("draws Done as an outline button, or the primary one with donePrimary", () => {
+		const props = { id: "tok", label: "New token", value: "v", note: "n", ondismiss: () => {} };
+		app = mount(SecretOnce, { target: document.body, props });
+		let done = document.querySelectorAll("button")[1];
+		expect(done.className).toContain("border-border");
+		expect(done.className).not.toContain("bg-primary");
+		unmount(app);
+		app = mount(SecretOnce, { target: document.body, props: { ...props, donePrimary: true } });
+		done = document.querySelectorAll("button")[1];
+		expect(done.className).toContain("bg-primary");
+	});
+
+	it("reports each copy with oncopy", async () => {
+		const writeText = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("denied"));
+		vi.stubGlobal("navigator", { clipboard: { writeText } });
+		try {
+			const oncopy = vi.fn();
+			app = mount(SecretOnce, {
+				target: document.body,
+				props: { id: "tok", label: "New token", value: "dd_ing_123", note: "n", oncopy, ondismiss: () => {} },
+			});
+			const copy = document.querySelectorAll("button")[0];
+			copy.click();
+			await settle();
+			copy.click();
+			await settle();
+			expect(writeText).toHaveBeenCalledWith("dd_ing_123");
+			expect(oncopy.mock.calls).toEqual([[true], [false]]);
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
 });
 
 describe("states", () => {
