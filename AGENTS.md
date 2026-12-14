@@ -42,6 +42,7 @@ Report pass, fail and skip counts; a skipped test is not a pass.
 
 - Pull requests go into `dev`. `main` moves only by a fast-forward from `dev`, and tags are cut
   from `main`.
+- Work items: Defect Drainer project "Product Kit" (prj_1ce084d9e2f47608). Every fix or feature starts from an item there.
 - One package per PR where possible. A change to an exported Go identifier or a UI component's
   props is a public contract change for every product: say in the PR whether it is breaking,
   and below 1.0 bump the minor version for a breaking change.
