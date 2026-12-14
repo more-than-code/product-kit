@@ -10,6 +10,7 @@
 package uistream
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"sync"
@@ -86,8 +87,13 @@ func (s *Writer) write(line string) {
 // whose JSON has a "type" the client schema accepts (for example a data- part).
 // A chunk that cannot be encoded as JSON is neither written nor kept, and its
 // error is returned; the stream goes on.
+//
+// The JSON is written as JSON.stringify writes it as far as encoding/json
+// can: <, > and & are not escaped. Go still escapes U+2028 and U+2029 in a
+// string; a value whose MarshalJSON writes them (a jsjson.Object, or a
+// json.RawMessage made by jsjson) keeps them as written.
 func (s *Writer) Chunk(c any) error {
-	b, err := json.Marshal(c)
+	b, err := marshal(c)
 	if err != nil {
 		return err
 	}
@@ -227,4 +233,15 @@ func (s *Writer) ReasoningEnd(id string) { s.Chunk(Part{Type: "reasoning-end", I
 func (s *Writer) Error(text string)      { s.Chunk(Error{Type: "error", ErrorText: text}) }
 func (s *Writer) Finish(reason string, metadata any) {
 	s.Chunk(Finish{Type: "finish", FinishReason: reason, MessageMetadata: metadata})
+}
+
+// marshal is json.Marshal without HTML escaping.
+func marshal(v any) ([]byte, error) {
+	var b bytes.Buffer
+	e := json.NewEncoder(&b)
+	e.SetEscapeHTML(false)
+	if err := e.Encode(v); err != nil {
+		return nil, err
+	}
+	return bytes.TrimSuffix(b.Bytes(), []byte("\n")), nil
 }

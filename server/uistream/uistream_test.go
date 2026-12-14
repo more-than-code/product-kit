@@ -107,3 +107,17 @@ func TestUnencodableChunkIsDroppedAndStreamGoesOn(t *testing.T) {
 		t.Fatalf("err %v, chunks %d, body %q", w.Err(), len(w.Chunks()), rec.Body.String())
 	}
 }
+
+// Chunks are written as JSON.stringify writes them: <, > and & stay as they
+// are, and a value with its own MarshalJSON keeps its bytes (here U+2028).
+func TestChunkIsNotHTMLEscaped(t *testing.T) {
+	rec := httptest.NewRecorder()
+	w := New(rec)
+	w.TextDelta("t1", "a < b & c > d")
+	w.Chunk(ToolOutputAvailable{Type: "tool-output-available", ToolCallID: "c1", Output: json.RawMessage("{\"s\":\"<\u2028>\"}")})
+	want := `data: {"type":"text-delta","id":"t1","delta":"a < b & c > d"}` + "\n\n" +
+		"data: {\"type\":\"tool-output-available\",\"toolCallId\":\"c1\",\"output\":{\"s\":\"<\u2028>\"}}\n\n"
+	if got := rec.Body.String(); got != want {
+		t.Errorf("got  %q\nwant %q", got, want)
+	}
+}
