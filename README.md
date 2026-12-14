@@ -44,7 +44,7 @@ its own.
 | `server/mcpkit` | The `/mcp` endpoint: `NewHandler(Options, Bind)` (go-sdk Streamable HTTP, stateless, JSON responses, a fresh server per request, one schema cache) and its call log, one `Call` record per request | `server/v0.4.0` |
 | `server/oauth/authserver` | The MCP host's OAuth 2.1 server behind a product `Store[R]`: metadata, client registration, authorize, token (PKCE S256, rotation, reuse revokes), `Bearer`, `AccessHash`, `SetChallenge`; `authservertest` has an in-memory store and `Run`, the Store contract suite | `server/v0.5.0` |
 | `server/uistream` | Writer for the AI SDK UI message stream v1: headers, typed chunks, `[DONE]`, and every chunk written (`Chunks`), so a turn whose client left can still be stored | `server/v0.6.0` |
-| `server/agent` | One chat turn: the `Model` interface, `Tool`, `Run` with a step cap, a 780 s deadline, an `abort` part on Stop or deadline, a last step that may not call tools, tools in order, and an `Outcome` with token usage; since `server/v0.13.0` `Outcome.Calls` lists each model call (answering model, usage with 1-hour cache writes apart, cut off or not, bytes streamed) | `server/v0.6.0` |
+| `server/agent` | One chat turn: the `Model` interface, `Tool`, `Run` with a step cap, a 780 s deadline, an `abort` part on Stop or deadline, a last step that may not call tools, tools in order, and an `Outcome` with token usage; since `server/v0.13.0` `Outcome.Calls` lists each model call (answering model, usage with 1-hour cache writes apart, cut off or not, bytes streamed); `Tool.ModelOutput` gives the model its own text for a tool's result while the stream keeps the result, and `Options.MessageID` sets the start part's `messageId` | `server/v0.6.0` |
 | `server/turns` | Stop for a chat turn on any instance: `IsTurnID`, `Registry` (`Start`, `Stop`) over the product's two-method stop-flag `Store`, polled once a second; `MemoryStore` for tests | `server/v0.6.0` |
 | `server/password` | Personal-account passwords in the apps' stored scrypt format (`saltHex:hashHex`, N=16384, r=8, p=1, 64-byte key): `Hash`, `Verify` (one scrypt whatever is stored, constant-time compare), `DummyHash`, `MinLength`, `MaxLength`, `Len` | `server/v0.7.0` |
 | `server/session` | Personal-account sessions behind a product `Store`: one opaque prefixed token for the web cookie and the mobile bearer, only its SHA-256 stored; `Manager` with `Issue`, `Start`, `End`, `Resolve`, `List` (the devices list), `Revoke`, `RevokeOthers`, `CrossSiteWrite`; `sessiontest` has an in-memory store and `Run`, the Store contract suite | `server/v0.7.0` |
@@ -523,6 +523,10 @@ defer done()
 sw := uistream.New(w)
 out := agent.Run(ctx, model, tools, sw, agent.Options{}) // model: one per turn
 saveTurn(userID, turnID, sw.Chunks(), out)                 // out.UsagePartial: a cut-off call
+
+// A tool whose result the model should see cut down or wrapped, not as streamed:
+lookup := agent.Tool{Name: "lookup", Schema: schema, Run: runLookup,
+	ModelOutput: func(callID string, out any) string { return wrapUntrusted("tool:lookup", callID, out) }}
 
 // POST /api/chat/turns/{turn}/stop
 here, err := registry.Stop(r.Context(), userID, turn) // cancels here, flags for other instances

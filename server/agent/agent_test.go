@@ -404,3 +404,73 @@ func TestCutOffCallIsMarked(t *testing.T) {
 		t.Errorf("cut-off call = %+v", c)
 	}
 }
+
+// ModelOutput changes what the model gets; the stream keeps Run's result.
+func TestModelOutputIsForTheModelOnly(t *testing.T) {
+	var gotID string
+	var gotOut any
+	note := Tool{Name: "note", Schema: map[string]any{"type": "object"},
+		Run: func(context.Context, json.RawMessage) (any, error) {
+			return map[string]string{"text": "<b>hi</b> & bye"}, nil
+		},
+		ModelOutput: func(callID string, output any) string {
+			gotID, gotOut = callID, output
+			return "<data source=\"tool:note\">" + output.(map[string]string)["text"] + "</data>"
+		},
+	}
+	m := &script{steps: []func(context.Context, Request, *uistream.Writer) (Step, error){
+		calls(Call{ID: "c1", Name: "note", Input: json.RawMessage(`{}`)}),
+		text("t", "Done."),
+	}}
+	out, got, _ := run(t, context.Background(), m, []Tool{note}, Options{})
+	if out.End != EndFinish {
+		t.Fatalf("outcome = %+v", out)
+	}
+	if gotID != "c1" || gotOut.(map[string]string)["text"] != "<b>hi</b> & bye" {
+		t.Errorf("ModelOutput got %q, %v", gotID, gotOut)
+	}
+	r := m.results[0][0]
+	if r.IsError || r.CallID != "c1" || r.Output != `<data source="tool:note"><b>hi</b> & bye</data>` {
+		t.Errorf("result = %+v", r)
+	}
+	want := `{"type":"tool-output-available","toolCallId":"c1","output":{"text":"\u003cb\u003ehi\u003c/b\u003e \u0026 bye"}}`
+	if !strings.Contains(got, want) || strings.Contains(got, "tool:note") {
+		t.Errorf("stream:\n%s", got)
+	}
+}
+
+// A ModelOutput that panics fails the call, as a Run panic does.
+func TestModelOutputPanicIsAFailedCall(t *testing.T) {
+	bad := Tool{Name: "bad",
+		Run:         func(context.Context, json.RawMessage) (any, error) { return 1, nil },
+		ModelOutput: func(string, any) string { panic("secret detail") },
+	}
+	m := &script{steps: []func(context.Context, Request, *uistream.Writer) (Step, error){
+		calls(Call{ID: "1", Name: "bad", Input: json.RawMessage(`{}`)}),
+		text("t", "Sorry."),
+	}}
+	var tool string
+	out, got, _ := run(t, context.Background(), m, []Tool{bad}, Options{OnToolPanic: func(n string, _ any, _ []byte) { tool = n }})
+	if out.End != EndFinish || tool != "bad" {
+		t.Fatalf("outcome %+v, panic tool %q", out, tool)
+	}
+	r := m.results[0][0]
+	if !r.IsError || r.Output != ToolPanicText || strings.Contains(got, "secret detail") || strings.Contains(got, "tool-output-available") {
+		t.Fatalf("result %+v\n%s", r, got)
+	}
+	if !strings.Contains(got, `"tool-output-error","toolCallId":"1","errorText":"the tool failed"`) {
+		t.Fatalf("stream:\n%s", got)
+	}
+}
+
+func TestMessageIDOnStart(t *testing.T) {
+	m := &script{steps: []func(context.Context, Request, *uistream.Writer) (Step, error){text("t", "Hi.")}}
+	_, got, _ := run(t, context.Background(), m, nil, Options{MessageID: "msg_1"})
+	if !strings.HasPrefix(got, `data: {"type":"start","messageId":"msg_1"}`+"\n\n") {
+		t.Fatalf("stream start:\n%s", got)
+	}
+	_, got, _ = run(t, context.Background(), &script{steps: m.steps}, nil, Options{})
+	if !strings.HasPrefix(got, `data: {"type":"start"}`+"\n\n") {
+		t.Fatalf("stream start without id:\n%s", got)
+	}
+}

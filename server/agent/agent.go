@@ -48,6 +48,12 @@ type Tool struct {
 	// result, and its text is shown on the stream: keep it free of internal
 	// detail. A panic is recovered and answered with ToolPanicText.
 	Run func(ctx context.Context, input json.RawMessage) (any, error)
+	// ModelOutput, when set, makes the text the model gets for a call that
+	// succeeded, from the call's id and Run's result: for example the
+	// result cut down and wrapped as untrusted data. The stream still gets
+	// Run's result as JSON. Unset, the model gets that same JSON. A panic
+	// is recovered and the call fails with ToolPanicText.
+	ModelOutput func(callID string, output any) string
 }
 
 // Call is one tool call the model asked for in a step.
@@ -139,6 +145,9 @@ type Options struct {
 	// panic value and the stack, for the product's log. They never reach
 	// the stream or the model.
 	OnToolPanic func(tool string, value any, stack []byte)
+	// MessageID, when set, is the start part's messageId, the id of the
+	// assistant message the turn writes.
+	MessageID string
 }
 
 // How a turn ended: Outcome.End.
@@ -227,7 +236,7 @@ func Run(ctx context.Context, m Model, tools []Tool, w *uistream.Writer, opt Opt
 		return end(kind), true
 	}
 
-	w.Chunk(uistream.Start{Type: "start"})
+	w.Start(opt.MessageID)
 	for step := 0; step < opt.MaxSteps; step++ {
 		out.Steps = step + 1
 		w.StartStep()
@@ -324,8 +333,29 @@ func runTool(ctx context.Context, byName map[string]Tool, c Call, w *uistream.Wr
 	if err != nil {
 		return fail("tool output could not be encoded")
 	}
+	text := string(b)
+	if t.ModelOutput != nil {
+		var ok bool
+		if text, ok = modelOutput(t, c.ID, v, onPanic); !ok {
+			return fail(ToolPanicText)
+		}
+	}
 	w.Chunk(uistream.ToolOutputAvailable{Type: "tool-output-available", ToolCallID: c.ID, Output: json.RawMessage(b)})
-	return Result{CallID: c.ID, Output: string(b)}
+	return Result{CallID: c.ID, Output: text}
+}
+
+// modelOutput runs a tool's ModelOutput, turning a panic into a failed call
+// as call does for Run.
+func modelOutput(t Tool, callID string, v any, onPanic func(string, any, []byte)) (text string, ok bool) {
+	defer func() {
+		if p := recover(); p != nil {
+			if onPanic != nil {
+				onPanic(t.Name, p, debug.Stack())
+			}
+			text, ok = "", false
+		}
+	}()
+	return t.ModelOutput(callID, v), true
 }
 
 // call runs a tool, turning a panic into a failed call so the turn still
