@@ -32,6 +32,15 @@ describe("command", () => {
 		expect(document.querySelector('[data-slot="command-input"]')).not.toBeNull();
 		expect([...document.querySelectorAll('[data-slot="command-item"]')].map((e) => e.textContent?.trim())).toEqual(["Defects", "Settings"]);
 	});
+
+	it("keeps 16 px input text on a phone so iOS does not zoom (aiyk)", () => {
+		app = mount(CommandFixture, { target: document.body });
+		flushSync();
+		const classes = document.querySelector('[data-slot="command-input"]')!.className.split(/\s+/);
+		expect(classes).toContain("text-base");
+		expect(classes).toContain("md:text-sm");
+		expect(classes).not.toContain("text-sm");
+	});
 });
 
 describe("copyText", () => {
