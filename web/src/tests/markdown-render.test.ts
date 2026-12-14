@@ -62,6 +62,41 @@ describe("renderMarkdown with no DOM", () => {
 		expect(html("[a](/p)", { showHost: true })).not.toContain("link-host");
 	});
 
+	// Product Kit 11u4: a protocol-relative link names a host too, and the browser opens it there.
+	it.each([
+		["//evil.example", "evil.example"],
+		["\\\\\\\\evil.example", "evil.example"],
+		["/\\\\evil.example/a", "evil.example"],
+		["///evil.example", "evil.example"],
+		["//evil.example\\\\@good.example", "evil.example"],
+		["http:evil.example", "evil.example"],
+	])("shows the host of %j with showHost", (href, host) => {
+		const out = html(`[x](${href})`, { showHost: true });
+		expect(out).toContain('target="_blank"');
+		expect(out).toContain(`</a> <span class="link-host">(${host})</span>`);
+	});
+
+	it("names no host for a single-backslash path or a mailto link", () => {
+		expect(html("[x](\\\\p)", { showHost: true })).not.toContain("link-host");
+		expect(html("[x](mailto:a@b.example)", { showHost: true })).not.toContain("link-host");
+	});
+
+	// Product Kit ir8d: a link left out as text can say why.
+	it("writes a text link's reason as an escaped title on a span", () => {
+		const link = () => ({ kind: "text" as const, title: 'Link left out: "not" <allowed>' });
+		expect(html("[a *b*](https://x.example)", { link })).toBe(
+			'<p><span title="Link left out: &quot;not&quot; &lt;allowed&gt;">a <em>b</em></span></p>\n',
+		);
+		expect(html("[a](https://x.example)", { link: () => ({ kind: "text" as const }) })).toBe("<p>a</p>\n");
+		expect(html("![cat](https://x.example/c.png)", { link: () => ({ kind: "text" as const, title: "no" }) })).toBe(
+			'<p><span title="no">cat</span></p>\n',
+		);
+	});
+
+	it("still answers a plain LinkKind", () => {
+		expect(html("[a](https://x.example)", { link: () => "text" })).toBe("<p>a</p>\n");
+	});
+
 	it("handles images as a link, alt text or <img>", () => {
 		const src = "![a cat](https://img.example/cat.png)";
 		expect(html(src)).toBe('<p><a href="https://img.example/cat.png" target="_blank" rel="noopener noreferrer nofollow">a cat</a></p>\n');
