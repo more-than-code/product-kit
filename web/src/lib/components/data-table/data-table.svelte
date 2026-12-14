@@ -5,7 +5,7 @@
 	import ArrowUpDown from "@lucide/svelte/icons/arrow-up-down";
 	import ChevronRight from "@lucide/svelte/icons/chevron-right";
 	import * as Table from "../table/index.js";
-	import { Pager } from "../pager/index.js";
+	import { LoadMore, Pager } from "../pager/index.js";
 	import { Button, buttonVariants } from "../button/index.js";
 	import { Checkbox } from "../checkbox/index.js";
 	import { BottomSheet } from "../bottom-sheet/index.js";
@@ -42,6 +42,10 @@
 	 * `stack={false}` keeps the table layout below 640 px, for a table that hides columns itself;
 	 * the Sort button still shows there, listing the columns hidden below 640 px too.
 	 *
+	 * Optional, from SKF Cloud's Skills page: `phoneMore` swaps the pager below 640 px for "25 of 57"
+	 * and a full-width Load more button (`LoadMore`) that grows the list by a page a tap. It starts
+	 * again at one page when `page` would go back to 1; wide screens keep the pager.
+	 *
 	 * Optional, from Deploybot's catalog: a detail row under a row (`detail`). A leading arrow
 	 * button toggles it (`aria-expanded`, `aria-controls`), and so does a click on the row's
 	 * background when there is no `onrowclick`. The detail row stays in the page, `hidden`, while
@@ -76,6 +80,9 @@
 		ontoggle,
 		expandable,
 		expandLabel,
+		phoneMore = false,
+		moreLabel,
+		moreText,
 	}: {
 		rows: readonly Row[];
 		columns: Column<Row>[];
@@ -130,6 +137,12 @@
 		expandable?: (row: Row) => boolean;
 		/** The arrow's accessible name; default "Details of" and the row's label or key. */
 		expandLabel?: (row: Row) => string;
+		/** Below 640 px with paging: Load more in place of the pager. */
+		phoneMore?: boolean;
+		/** The Load more button's text; default "Load more". */
+		moreLabel?: string;
+		/** The line above Load more; default "25 of 57". */
+		moreText?: (shown: number, count: number) => string;
 	} = $props();
 
 	const uid = $props.id();
@@ -158,11 +171,15 @@
 	const sortedRows = $derived(sortRows(rows, columns, current));
 	const size = $derived(pageSize ?? pageSizes?.[0]);
 	const paged = $derived(size ? pageRows(sortedRows, page, size) : { rows: sortedRows, page: 1, pages: 1 });
-	const shown = $derived(paged.rows);
+	/** Pages shown below 640 px with `phoneMore`. */
+	let more = $state(1);
+	const growing = $derived(phoneMore && size !== undefined && phone.current);
+	const shown = $derived(growing && size ? sortedRows.slice(0, more * size) : paged.rows);
 	const pageKeys = $derived(shown.map(rowKey));
 	const headerState = $derived(pageState(selected, pageKeys));
 	const smallest = $derived(Math.min(...(pageSizes?.length ? pageSizes : [size ?? Infinity])));
-	const showPager = $derived(size !== undefined && sortedRows.length > smallest);
+	const showPager = $derived(size !== undefined && sortedRows.length > smallest && !growing);
+	const showMore = $derived(growing && size !== undefined && sortedRows.length > size);
 
 	// Back to page 1 on a new sort, a new page size or a new `resetOn` (the page's search and
 	// filters): a different list. New rows alone (a refresh) keep the page, clamped into range,
@@ -177,7 +194,10 @@
 	let seen: string | undefined;
 	$effect.pre(() => {
 		const next = `${current?.key ?? ""}:${current?.dir ?? ""}:${size ?? ""}\u0000${signature(resetOn)}`;
-		if (seen !== undefined && next !== seen && untrack(() => page) !== 1) untrack(() => (page = 1));
+		if (seen !== undefined && next !== seen) {
+			if (untrack(() => page) !== 1) untrack(() => (page = 1));
+			untrack(() => (more = 1));
+		}
 		seen = next;
 	});
 
@@ -456,6 +476,9 @@
 			{/each}
 		</Table.Body>
 	</Table.Root>
+	{#if showMore && size !== undefined}
+		<LoadMore count={sortedRows.length} shown={shown.length} onmore={() => (more += 1)} label={moreLabel} text={moreText} />
+	{/if}
 	{#if showPager || (selectable && selected.size > 0)}
 		<div class="text-muted-foreground flex flex-wrap items-center justify-end gap-x-3 gap-y-1 py-2 text-sm" data-slot="data-table-pager">
 			{#if selectable && selected.size > 0}
