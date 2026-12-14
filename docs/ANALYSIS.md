@@ -746,7 +746,7 @@ Items marked Open wait for Tutored's Go port to reach them.
 | 4 | Release notes ("What's new") | all five | **Divergent** storage, same uses | Yes |
 | 5 | Small page pieces | all five, each for some | **Divergent**: same names, different code | Yes, design first |
 | 6 | Console Google sign-in | DD, Deploybot | DD **identical** in design to `signin/google`; Deploybot divergent | Later |
-| 7 | Notifications bell | Deploybot, DD | **Near-identical** job, different code | Later |
+| 7 | Notifications bell | Deploybot, DD (SKF needs one) | **Near-identical** job, different code | View: yes (`web/notifications-bell`, `web/v0.24.0`); read and mark logic later |
 | 8 | Consent page and connected agents | Deploybot, DD, SKF, Briefed, Tutored | **Near-identical** job, different grants | Card: yes (`web/consent`, `web/v0.20.0`); agents list later |
 | 9 | Organization screens | Deploybot, DD, SKF | **Divergent** invite models | No |
 | 10 | Account mail sender | Briefed, Tutored | **Near-identical** | Yes |
@@ -803,9 +803,18 @@ Items marked Open wait for Tutored's Go port to reach them.
 6. **Console Google sign-in.** `server/signin/google` was lifted from DD's
    `internal/auth/service.go`, which DD still holds. Deploybot's `api/internal/auth/auth.go` keeps
    its state on the server and is tied to the cookie it keeps.
-7. **Notifications bell.** DD's `NotificationsBell.svelte` was written after Deploybot's: unread
-   dot, popover (a bottom sheet on phones in Deploybot), Mark all read, the desktop-notifications
-   switch. What a notification is stays in each product.
+7. **Notifications bell.** Deploybot (`console/src/lib/components/NotificationsBell.svelte`,
+   `NotificationsList.svelte`, dev 2e17bcd) and DD (`console/src/lib/components/NotificationsBell.svelte`,
+   dev a4165a9) share the trigger, the dot, the header with Mark all read, the error, loading and
+   empty lines and the row; both files were last changed at the 2026-12-06 cutover. Deploybot's has
+   the phone bottom sheet, two-line phone rows, the focus fix after Mark all read and the list as its
+   own part, so it is the base; DD adds the popover's collision padding and the urgent row's
+   screen-reader prefix. SKF needs a bell (platform issue 63, DD c9m9); Briefed, Tutored and Tutored
+   Ops do not. The view moved to the kit in `web/v0.24.0` (Product Kit fn94; design
+   `notifications-bell/design.md`). What a notification is, read state, marking, the poll, alerts,
+   the desktop switch and the time wording stay in each product. The read and mark controller
+   (Deploybot `createBell`, DD `BellModel`) and the desktop-notification preference are near-identical
+   too and could follow once the view is adopted.
 8. **Consent page and connected agents.** DD and SKF both run `oauth/authserver` and each has its
    own `console/src/routes/oauth/consent/+page.svelte` and agents list; DD's page handles several
    organizations, SKF's one. Briefed and Tutored each have one as well

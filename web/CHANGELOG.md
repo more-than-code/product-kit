@@ -4,6 +4,11 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## Unreleased
+
+- New `notifications-bell` entry: `NotificationsBell`, the header bell as a view only (a trigger with an unread dot that turns red for an urgent row, the rows in a popover at 640 px and wider and in the kit's bottom sheet below, Mark all read, error, loading and empty lines, `icon` and `footer` snippets, every word a prop), the `BellRow` type and `bellLabel`. Fetching, read state, marking and alerts stay in the product. Lifted from Deploybot's console, with DD's popover collision padding and urgent screen-reader prefix.
+- Not breaking: a new entry only.
+
 ## v0.21.1 — 2026-12-14
 
 - `data-table`: in a stacked title or field cell (below 640 px), a Badge link keeps its 20 px pill height. Since v0.14.0 the 44 px link rule made it a tall blob; it now skips `[data-slot=badge]`, and every other link still gets 44 px. Not breaking.

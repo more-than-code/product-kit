@@ -784,6 +784,31 @@ this entry installs.
 | `sanitizeMarkdown(html, options?)` | Layer 2: the kit's own DOMPurify instance with the html profile, no `style`, forms, form fields or `button`, no `style` attribute, and `rel` kept on new-tab links. `allow: { tags, attrs }` keeps a product's extension markup. Without a DOM it returns its input. A heading keeps its slug id even where DOMPurify would drop it as a `document` property ("Images", "Title") |
 | `Markdown` | `source`, `breaks`, `options` (the render options), `sanitize` (the clean options), `dense`, `demoteHeadings`, `copyCode` (default on) with `copyLabel`, `copiedLabel`, `copyFailedLabel`, `onheadings(headings)`, `serverRendered`, `class`. Renders, cleans and writes the HTML. Styles in `em` and tokens (`--border`, `--muted`, `--muted-foreground`, `--primary`, `--ring`, `--background`, `--foreground`, `--font-mono`) under `:where(.kit-markdown)`, so the product's own rules win. On a page the server rendered, set `serverRendered`: DOMPurify writes entities differently from marked, so the first client render keeps layer 1's HTML and the cleaned HTML replaces it after mount |
 
+Notifications bell (`web/v0.24.0`), entry `/notifications-bell`: the header bell, view only. It
+holds no fetch, timer or storage: the product builds the rows from its own notifications, keeps
+read state, marks rows read, reads the list again and raises its own alerts. Put it in
+`AppShell`'s `actions`.
+
+| Export | What it is |
+|---|---|
+| `NotificationsBell` | `rows` (`BellRow[]`, or `null` while loading), bindable `open`, `onOpenChange` (also called when a row click closes it), `unread` (the count for the name and dot; default the unread rows), `loadError` (shown above a kept list, in place of Loading), `markError`, `onopen(row)` (a plain left click: the kit prevents the default and closes the bell, the product marks the row read and navigates; ctrl, meta, shift, alt and middle clicks are left to the browser; without it the row is a plain link), `onmarkall` with `marking` (Mark all read, shown while there are rows, disabled while `marking` or with nothing unread; focus moves to the title when it disables itself), `icon` (snippet, the row's icon), `footer` (snippet, gets `'popover'` or `'sheet'`), the words `title`, `markAllLabel`, `emptyText`, `loadingText`, `unreadPrefix`, `urgentPrefix` and `label(unread, urgent)`, and `class` on the trigger. A popover (`w-80`, list at most `max-h-96`) at 640 px and wider; the kit `BottomSheet` below, with Mark all read in its header, 56 px rows whose title and detail wrap to two lines, and a 44 px trigger |
+| `BellRow` | `key`, `title`, `detail?`, `href`, `unread`, `urgent?` (red dot and icon; an unread urgent row turns the bell's dot red), `time?` (worded by the product: "5 minutes ago", "open 25 min"), `timeTitle?` (its hover text), `at?` (for `<time datetime>`) |
+| `bellLabel(unread, urgent)` | The default trigger name: "Notifications", "Notifications, 3 unread", "Notifications, 3 unread, 1 need action" |
+
+```svelte
+<script lang="ts">
+	import { NotificationsBell, type BellRow } from '@more-than-code/product-kit-web/notifications-bell';
+	import Sparkles from '@lucide/svelte/icons/sparkles';
+	// rows, open and the handlers come from the product's own bell logic.
+	const rows: BellRow[] | null = $derived(list && list.items.map(toRow));
+</script>
+
+<NotificationsBell {rows} bind:open onOpenChange={readOnOpen} onopen={openRow} onmarkall={markAll} {marking}>
+	{#snippet icon(row)}<Sparkles />{/snippet}
+	{#snippet footer()}<a href="/whats-new">See all changes</a>{/snippet}
+</NotificationsBell>
+```
+
 Release notes (`web/v0.12.0`), entry `/release-notes`: the same changelog format and rules as
 `server/release` in TypeScript (`parseChangelog`, `parseChangelogSet`, `latestRelease`,
 `isUnseen`, `releaseTitle`, `releaseAnchor`, `inlineParts`), and `ReleaseList`, the What's new

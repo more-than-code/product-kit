@@ -101,6 +101,7 @@ describe("package layout", () => {
 				"input",
 				"label",
 				"native-select",
+				"notifications-bell",
 				"popover",
 				"select",
 				"separator",
