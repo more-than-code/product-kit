@@ -10,6 +10,9 @@ package. It is a snapshot; re-check a row against the products before extracting
 | Defect Drainer (DD) | `more-than-code/defect-drainer-control-plane` (private) | `dev` 131b9c1, 2026-12-06 | `go 1.25.0` | SvelteKit SPA, embedded with the `embedui` build tag |
 | Skill Forge Cloud (SKF) | `more-than-code/skill-forge-platform` (private) | `dev` b347474, 2026-12-06 | `go 1.25.0` (module in `api/`) | SvelteKit SPA, embedded in the API binary |
 
+Briefed and Tutored joined in the phase 4 scan ("After phase 3: what is still shared"), and
+Tutored Ops is the sixth product ("Tutored Ops, the sixth product"). Every scan covers all six.
+
 Paths below are relative to each repository's root. Labels:
 
 - **Identical**: the same code, or the same code with formatting or comment differences only.
@@ -1107,6 +1110,68 @@ and its `Number` wrote `null` for NaN and Infinity where the kit's writes `NaN` 
 (as Number#toString; `Marshal` still writes `null`). Tutored Ops' `Stringify` dropped a value it
 could not write, where `Marshal` returns an error; its `NumberString` is `Number`. The tests
 compare with output from Node 22 (`jsjson/testdata/gen.mjs`).
+
+## Tutored Ops, the sixth product
+
+Tutored Ops is Tutored's operator tool for authoring course packs: pack lists and previews, an
+image catalog with inspect jobs, PDF textbook ingest, audio clips and a jobs grid. Joe made it the
+kit's sixth product on 2026-12-13, with a full rewrite: the backend from Fastify on Node to Go on
+the kit's `server/` package, and the console from React and MUI to Svelte on the kit's `web/`
+package. Both repositories are read-only from here, like the other five.
+
+| Repository | Read at | Before (`dev` until 2026-12-13) | Now |
+|---|---|---|---|
+| `binartist/ttd-ops-backend` (private) | `dev` d3201ee, 2026-12-13 | Fastify 5, TypeScript, Postgres plus a SQLite image index | Go module `server/` (`go 1.25.0`, kit `server/v0.13.0`, `pgx`) in front of Node, answering every route; Node is still in the repository and can sit behind Go as the rollback |
+| `binartist/ttd-ops-console` (private) | `dev` a74fc13, 2026-12-13 | React 19, Vite, MUI 6 | SvelteKit static SPA on kit `web/v0.16.1`, served by the Go server |
+
+The rewrite's plan is in the product: `ttd-ops-backend` `docs/go-rewrite/00-plan.md`. Its rules
+match the other ports: contract tests first (`contract/`, recorded against Node), answers kept
+exactly as Node gave them until one later contract change, shell code only from the kit by tag,
+and a missing kit piece filed in the Product Kit DD project. Both repositories still need a pnpm
+workspace outside them (`@tutored-ops/pack-schema` as `workspace:*`) to install, and neither has
+CI.
+
+Tutored Ops is a local tool: it binds `127.0.0.1`, with no sign-in, user, session, MCP or deploy.
+So the plan leaves out the kit's `signin`, `session`, `account`, `password`, `oauth`, `mcpkit` and
+request safety packages; path and id checks take their place. That changes if it is ever hosted.
+
+### Backend (`ttd-ops-backend`)
+
+| Area | Tutored Ops | Kit part | Verdict |
+|---|---|---|---|
+| Access log, safety headers, JSON writer | `server/internal/app/app.go`, `health.go`, `proxy.go` | `server/httpx` (`AccessLog`, `Headers`, `WriteJSON`) | **Adopted** |
+| Serving the built console | `server/internal/app/console.go` (`TTD_OPS_CONSOLE_DIR`) | `server/console` | **Adopted**; same origin, so the console needs no CORS |
+| Refusal answers | `{"error": ...}` with Node's codes and some sentences (`pack required`); Fastify's own 404 and 400 bodies (`server/internal/app/answer.go`) | `httpx.WriteError` | **Divergent until after the port**, as for Tutored and Briefed (`docs/api-answers.md`); the plan moves to snake_case codes in one change with the console |
+| CORS for the Vite dev server | `server/internal/app/cors.go` | none | Local; only the dev setup needs it |
+| Sign-in, sessions, roles, MCP, request safety | none (loopback only) | `signin`, `session`, `role`, `mcpkit`, `clientip`, `ratelimit`, `writecheck` | **Not used** while it is local |
+| Model calls | inspect through the Claude Code CLI (`inspect_claude.go`; its own cost from the CLI's `total_cost_usd`); prompt generation and PDF extract through an OpenAI-compatible API (`LLM_BASE_URL`) | `server/llm`, `usage/price` | **Divergent**: a CLI run and an OpenAI-compatible API, not the kit's Claude adapter; stays local |
+| Background jobs | Postgres `jobs` (`queued`, `running`, `waiting_external`, `done`, `failed`, `cancelled`), batches, recovery at start (`inspect_recover.go`) | none | Same status words as DD's jobs, but job running is product logic: **stays local** |
+| Database and migrations | `DB_*` env as in Briefed; SQL files in `migrations/`, run at start when Go runs alone | none | **Divergent**, left in each product as for the others |
+| Image encoding (WebP) | `nativewebp`, `golang.org/x/image` | none | Product-only |
+| Release notes | none | `release` | Not used: no What's new page or MCP |
+
+### Console (`ttd-ops-console`)
+
+The React console's shared pieces were copies of DD's old React console. The Svelte port takes
+the kit's for each, the same way DD's Svelte console did: `app-shell`, `page-header`, `state`,
+`notice`, `confirm`, `dialog`, `data-table`, `table`, `filter-bar`, `native-select`, `select`,
+`sheet` with `sheet-resize`, `collapsible`, `sonner`, `theme` (with `theme-init.js` in
+`static/`), `badge`, `row-action` and the primitives (30 kit entries, imports counted at a74fc13).
+Its own `test/kitGuard.test.ts` refuses local copies.
+
+Still local, each with one product:
+
+- `ListPager.svelte` and `PdfCrumbs.svelte`: the kit's `Pager` and `Breadcrumbs` (`web/v0.17.0`)
+  replace them when Tutored Ops takes that tag.
+- `MultiSelectFilter.svelte`: a multi-choice filter on the kit `select`, kept in the URL as a
+  comma list, because `filter-bar` has only single choices. No other product has one yet, so it
+  stays until a second does.
+- `ImageQueryPalette.svelte`: the Ctrl+K query, built on the kit `dialog` and `input` rather than
+  `command`, since its results come from the API as you type.
+- Everything that knows packs, images, PDFs or jobs (`CardGrid`-style grids, previews, panels).
+
+One pin differs: Tutored Ops uses Tailwind 4.1.18, where the kit and the other consoles pin
+4.3.2. Raising it is Tutored Ops' change.
 
 ## Open questions for Joe
 
