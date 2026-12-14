@@ -1,6 +1,8 @@
 import { mount, unmount } from "svelte";
 import { afterEach, describe, expect, it } from "vitest";
 import BriefedPrimitivesFixture from "./BriefedPrimitivesFixture.svelte";
+import NotificationsBellFixture from "./NotificationsBellFixture.svelte";
+import { forcePhone } from "../lib/index.js";
 import { buttonVariants } from "../lib/components/button/index.js";
 
 // Below 640 px (Tailwind `max-sm`) every kit button is at least 44 x 44 px; desktop sizes stay.
@@ -53,5 +55,22 @@ describe("Small close and clear buttons", () => {
 		expect(classes(clear)).toContain("size-6");
 		expect(classes(group)).toContain("max-sm:min-h-11");
 		expect(classes(clear!.parentElement)).toContain("max-sm:has-[>button]:py-0");
+	});
+});
+
+describe("Notifications bell trigger", () => {
+	it("is 44 x 44 below 640 px and on the phone sheet", async () => {
+		app = mount(NotificationsBellFixture, { target: document.body, props: { rows: [], open: false } });
+		await tick();
+		expect(classes(document.querySelector("[data-slot=notifications-bell]"))).toContain("max-sm:size-11");
+		unmount(app);
+		forcePhone(true);
+		try {
+			app = mount(NotificationsBellFixture, { target: document.body, props: { rows: [], open: false } });
+			await tick();
+			expect(classes(document.querySelector("[data-slot=notifications-bell]"))).toContain("size-11");
+		} finally {
+			forcePhone(null);
+		}
 	});
 });
