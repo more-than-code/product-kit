@@ -4,6 +4,10 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## v0.21.2 — 2026-12-14
+
+- `state`: `ErrorState` puts the message, Try again and the Technical details disclosure on rows of their own. The button used to flow inline after the message's last line (DD dwtm). Not breaking: same props, and the message now sits in a `data-slot="error-state-message"` block.
+
 ## v0.21.1 — 2026-12-14
 
 - `data-table`: in a stacked title or field cell (below 640 px), a Badge link keeps its 20 px pill height. Since v0.14.0 the 44 px link rule made it a tall blob; it now skips `[data-slot=badge]`, and every other link still gets 44 px. Not breaking.
