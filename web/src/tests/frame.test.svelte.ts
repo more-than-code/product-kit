@@ -1,7 +1,7 @@
 import { flushSync, mount, tick, unmount } from "svelte";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import Folder from "@lucide/svelte/icons/folder";
-import { isCurrentPath, splitNav, type NavItem } from "../lib/components/app-shell/index.js";
+import { groupNav, isCurrentPath, splitNav, type NavItem } from "../lib/components/app-shell/index.js";
 import { avatarInitial, avatarSrc } from "../lib/components/account-menu/index.js";
 import { createTheme } from "../lib/components/theme/index.js";
 import FrameFixture from "./FrameFixture.svelte";
@@ -51,6 +51,66 @@ describe("AppNav functions", () => {
 		expect(splitNav([1, 2, 3, 4, 5])).toEqual({ bar: [1, 2, 3, 4, 5], more: [] });
 		expect(splitNav([1, 2, 3, 4, 5, 6])).toEqual({ bar: [1, 2, 3, 4], more: [5, 6] });
 		expect(splitNav([1, 2, 3], 2)).toEqual({ bar: [1], more: [2, 3] });
+	});
+
+
+	it("groupNav starts a section wherever the group changes, no group being a value of its own", () => {
+		const items = [{ n: 1 }, { n: 2 }, { n: 3, group: "Reference" }, { n: 4, group: "Reference" }, { n: 5 }, { n: 6, group: "B" }];
+		expect(groupNav(items).map((s) => [s.group, s.items.map((i) => i.n)])).toEqual([
+			[undefined, [1, 2]],
+			["Reference", [3, 4]],
+			[undefined, [5]],
+			["B", [6]],
+		]);
+		expect(groupNav([])).toEqual([]);
+	});
+});
+
+// Tutored Ops' nine pages (DD asuw): work pages, a "Reference" section, then the rest.
+const opsNav: NavItem[] = ["Packs", "Images", "Jobs", "PDF", "Templates", "Audios", "Library", "Analytics", "Settings"].map((label, i) => ({
+	href: `/${label.toLowerCase()}`,
+	label,
+	icon: Folder,
+	group: i >= 4 && i <= 6 ? "Reference" : undefined,
+}));
+
+describe("AppNav groups", () => {
+	it("draws no divider or heading for a list without groups", () => {
+		app = mount(FrameFixture, { target: document.body, props: { nav: nav(7) } });
+		flushSync();
+		expect(document.querySelector("[data-nav-divider], [data-nav-heading], [role=group]")).toBeNull();
+	});
+
+	it("divides the tabs into sections and names the Reference section", () => {
+		app = mount(FrameFixture, { target: document.body, props: { nav: opsNav, pathname: "/audios" } });
+		flushSync();
+		const tabs = document.querySelector("[data-slot=app-nav-tabs]")!;
+		expect(tabs.querySelectorAll("[data-nav-divider]")).toHaveLength(2);
+		const group = tabs.querySelector<HTMLElement>("[role=group]")!;
+		expect(group.getAttribute("aria-label")).toBe("Reference");
+		expect(group.querySelector("[data-nav-heading]")!.textContent).toBe("Reference");
+		expect([...group.querySelectorAll("a")].map((a) => a.textContent)).toEqual(["Templates", "Audios", "Library"]);
+		expect(links("[data-slot=app-nav-tabs]").map((a) => a.textContent)).toEqual(opsNav.map((i) => i.label));
+		expect(group.querySelectorAll("a")[1].getAttribute("aria-current")).toBe("page");
+	});
+
+	it("keeps the phone bar as before and shows the sections in the More sheet", async () => {
+		app = mount(FrameFixture, { target: document.body, props: { nav: opsNav, pathname: "/settings" } });
+		flushSync();
+		const bar = document.querySelector("[data-slot=app-nav-bar]")!;
+		expect(links("[data-slot=app-nav-bar]").map((a) => a.textContent?.trim())).toEqual(["Packs", "Images", "Jobs", "PDF"]);
+		expect(bar.querySelector(":scope > [data-nav-heading], :scope > [data-nav-divider]")).toBeNull();
+		bar.querySelector<HTMLButtonElement>("button")!.click();
+		flushSync();
+		await tick();
+		const sheet = document.querySelector<HTMLElement>("[data-phone-sheet]")!;
+		const lists = [...sheet.querySelectorAll("ul")];
+		expect(lists.map((ul) => [ul.getAttribute("aria-label"), [...ul.querySelectorAll("a")].map((a) => a.textContent?.trim())])).toEqual([
+			["Reference", ["Templates", "Audios", "Library"]],
+			[null, ["Analytics", "Settings"]],
+		]);
+		expect(sheet.querySelector("[data-nav-heading]")!.textContent).toBe("Reference");
+		expect(sheet.querySelectorAll("[data-nav-divider]")).toHaveLength(1);
 	});
 });
 
