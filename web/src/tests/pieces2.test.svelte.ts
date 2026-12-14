@@ -67,6 +67,9 @@ describe("RowMenu on a wide screen", () => {
 		expect(menuItems[1].tagName).toBe("A");
 		expect(menuItems[1].getAttribute("href")).toBe("/docs/api");
 		expect(menuItems[2].getAttribute("data-variant")).toBe("destructive");
+		// The highlight is a token a product can set (--menu-highlight), falling back to --accent.
+		expect(menuItems[0].className).toContain("focus:bg-[color:var(--menu-highlight,var(--accent))]");
+		expect(menuItems[0].className).not.toMatch(/(^|\s)focus:bg-accent(\s|$)/);
 		expect(menuItems[2].hasAttribute("data-disabled")).toBe(true);
 		expect(document.querySelector('[data-slot="dropdown-menu-separator"]')).not.toBeNull();
 		(menuItems[0] as HTMLElement).click();
