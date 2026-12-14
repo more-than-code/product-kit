@@ -7,7 +7,7 @@
 			variant: {
 				default: "bg-primary text-primary-foreground [a]:hover:bg-primary/80",
 				secondary: "bg-secondary text-secondary-foreground [a]:hover:bg-secondary/80",
-				destructive: "bg-destructive/10 [a]:hover:bg-destructive/20 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 text-destructive dark:bg-destructive/20",
+				destructive: "bg-destructive/10 [a]:hover:bg-destructive/20 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 text-[color:var(--destructive-tint-foreground,color-mix(in_oklch,var(--destructive),var(--foreground)_30%))] dark:bg-destructive/20",
 				outline: "border-border text-foreground [a]:hover:bg-muted [a]:hover:text-muted-foreground",
 				ghost: "hover:bg-muted hover:text-muted-foreground dark:hover:bg-muted/50",
 				link: "text-primary underline-offset-4 hover:underline",
@@ -33,7 +33,7 @@
 		info: { fill: "bg-info/15 text-info [a]:hover:bg-info/25", outline: "border-info/50 text-info" },
 		success: { fill: "bg-success/15 text-success [a]:hover:bg-success/25", outline: "border-success/50 text-success" },
 		warning: { fill: "bg-warning/15 text-warning [a]:hover:bg-warning/25", outline: "border-warning/50 text-warning" },
-		error: { fill: "bg-destructive/15 text-destructive [a]:hover:bg-destructive/25", outline: "border-destructive/50 text-destructive" },
+		error: { fill: "bg-destructive/15 text-[color:var(--destructive-tint-foreground,color-mix(in_oklch,var(--destructive),var(--foreground)_30%))] [a]:hover:bg-destructive/25", outline: "border-destructive/50 text-destructive" },
 	};
 </script>
 

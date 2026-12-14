@@ -4,6 +4,10 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## Unreleased
+
+- `badge` and `dropdown-menu`: the `destructive` badge, the `tone="error"` fill badge and a focused `destructive` menu item (and so `RowMenu`'s destructive rows from 640 px up) use the button's `--destructive-tint-foreground` for their text, so it reaches 4.5:1 on its red tint in light and dark (SKF light was 3.41:1 on the error fill). Outline badges and destructive text on the page keep `--destructive`. Not breaking: same props; the text is a darker red in light themes and a lighter one in dark themes.
+
 ## v0.24.1 — 2026-12-14
 
 - `button`: the `destructive` variant's label (and so `Confirm`'s destructive button) uses `--destructive-tint-foreground`, which falls back to `--destructive` mixed 30% toward `--foreground`, so it reaches 4.5:1 on its own tint in light and dark. Plain `text-destructive` on the 10% (dark 20%) tint measured 3.55:1 in SKF Cloud. A product that wants another colour sets `--destructive-tint-foreground` in its `app.css`. Not breaking: same props; the label is a darker red in light themes and a lighter one in dark themes.
