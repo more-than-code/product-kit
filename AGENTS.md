@@ -46,10 +46,15 @@ Report pass, fail and skip counts; a skipped test is not a pass.
 - One package per PR where possible. A change to an exported Go identifier or a UI component's
   props is a public contract change for every product: say in the PR whether it is breaking,
   and below 1.0 bump the minor version for a breaking change.
-- Release: tag `server/vX.Y.Z` or `web/vX.Y.Z` on `main` with the `tag` workflow
-  (`.github/workflows/tag.yml`; agent sessions cannot push tags), then add release notes that
-  list breaking changes and how to move. `web/package.json` `version` matches its tag. For `web`
-  the workflow also creates the tag's GitHub release with the packed `.tgz` that products install;
+- Release notes: every PR that changes a package adds a `- ` line to that package's
+  `CHANGELOG.md` (`web/`, `server/`, `server/llm/`) under the version it claims
+  (`## vX.Y.Z — YYYY-MM-DD`), or under `## Unreleased` until a version is claimed; a breaking change
+  starts with `Breaking:` and says how to move. The release turns `Unreleased` into the version.
+- Release: tag `server/vX.Y.Z`, `server/llm/vX.Y.Z` or `web/vX.Y.Z` on `main` with the `tag`
+  workflow (`.github/workflows/tag.yml`; agent sessions cannot push tags). It refuses a version
+  with no changelog entry and makes the entry the tag's GitHub release text; `notes.yml` rewrites
+  an existing release's text. `web/package.json` `version` matches its tag. For `web`
+  the workflow also attaches the packed `.tgz` that products install;
   `scripts/check-web-tarball.sh` (run in CI too) keeps the tarball free of install scripts.
 - Docs with code: a new package or a changed usage updates `README.md` (how products use it) and
   `docs/ANALYSIS.md` (what moved) in the same PR.

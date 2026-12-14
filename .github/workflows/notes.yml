@@ -1,0 +1,66 @@
+name: notes
+# Writes the GitHub release text of existing package tags from the CHANGELOG.md files on main:
+# the tag's "## vX.Y.Z — YYYY-MM-DD" changes and its install line. It edits a release that exists
+# (a web release keeps its .tgz) and creates one for a tag that has none (the server tags before
+# tag.yml made releases). It creates no tag and changes no file. Run it on main, with tags such as
+# "web/v0.19.0 server/v0.14.0", or "all" for every server/, server/llm/ and web/ tag.
+on:
+  workflow_dispatch:
+    inputs:
+      tags:
+        description: Tags separated by spaces, or all
+        required: true
+        type: string
+permissions:
+  contents: write
+concurrency:
+  group: tag
+  cancel-in-progress: false
+jobs:
+  notes:
+    runs-on: ubuntu-latest
+    env:
+      TAGS: ${{ inputs.tags }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Run from main only
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Run this workflow on main, not $GITHUB_REF."
+          exit 1
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Write the release notes
+        run: |
+          set -euo pipefail
+          if [[ "$TAGS" == all ]]; then
+            tags="$(git tag -l 'server/v*' 'server/llm/v*' 'web/v*')"
+          else
+            tags="$TAGS"
+          fi
+          for tag in $tags; do
+            if ! [[ "$tag" =~ ^(server|server/llm|web)/v((0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))$ ]]; then
+              echo "::error::$tag is not a package tag such as web/v0.19.0."
+              exit 1
+            fi
+            package="${BASH_REMATCH[1]}"
+            version="${BASH_REMATCH[2]}"
+            git rev-parse -q --verify "refs/tags/$tag" >/dev/null || { echo "::error::No tag $tag."; exit 1; }
+            notes="$RUNNER_TEMP/notes.md"
+            if [[ "$package" == web ]]; then
+              url="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/more-than-code-product-kit-web-$version.tgz"
+              install="pnpm add $url"
+            else
+              install="go get github.com/$GITHUB_REPOSITORY/$package@v$version"
+            fi
+            { scripts/release-notes.sh "$package/CHANGELOG.md" "$version"; printf '\nInstall with:\n\n```\n%s\n```\n' "$install"; } > "$notes"
+            if gh release view "$tag" >/dev/null 2>&1; then
+              gh release edit "$tag" --notes-file "$notes"
+              echo "Updated $tag" >> "$GITHUB_STEP_SUMMARY"
+            else
+              gh release create "$tag" --verify-tag --title "$tag" --notes-file "$notes" --latest=false
+              echo "Created $tag" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
