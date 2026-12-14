@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
-## Unreleased
+## v0.25.0 — 2026-12-14
 
 - New `stat` entry: `StatRow` (a `dl` grid, 2 columns below 640 px and `columns` (2, 3 or 4, default 4) from there up) and `Stat` (`label`, `value` as text or the children snippet, and an optional `hint` line as text or a snippet; the value in tabular numbers). It draws no card; wrap it in `Card.Root size="sm"` where the page wants a box. Lifted from SKF Cloud's usage totals (DD 1zpj).
 - Not breaking: a new entry only.
