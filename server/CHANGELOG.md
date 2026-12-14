@@ -6,7 +6,7 @@ whether it breaks anything; a breaking change starts with `Breaking:` and says h
 
 ## Unreleased
 
-- `agent`: new `Tool.ModelOutput func(callID string, output any) string`. When set, the model gets its text for a call that succeeded (for example the result cut down and wrapped as untrusted data), while the stream's `tool-output-available` keeps `Run`'s result as JSON. A panic in it fails the call with `ToolPanicText`, as a panic in `Run` does.
+- `agent`: new `Tool.ModelOutput func(c Call, output any) string`. When set, the model gets its text for a call whose `Run` succeeded (for example the result cut down and wrapped as untrusted data), while the stream's `tool-output-available` keeps `Run`'s result as JSON. A panic in it fails the call with `ToolPanicText`, as a panic in `Run` does. It covers this turn's calls only: a product that replays stored tool results to the model calls it itself.
 - `agent`: new `Options.MessageID`, written as the start part's `messageId` when set.
 - Not breaking: additions only; unset, both behave as before.
 

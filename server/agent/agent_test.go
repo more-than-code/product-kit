@@ -407,27 +407,27 @@ func TestCutOffCallIsMarked(t *testing.T) {
 
 // ModelOutput changes what the model gets; the stream keeps Run's result.
 func TestModelOutputIsForTheModelOnly(t *testing.T) {
-	var gotID string
+	var gotCall Call
 	var gotOut any
 	note := Tool{Name: "note", Schema: map[string]any{"type": "object"},
 		Run: func(context.Context, json.RawMessage) (any, error) {
 			return map[string]string{"text": "<b>hi</b> & bye"}, nil
 		},
-		ModelOutput: func(callID string, output any) string {
-			gotID, gotOut = callID, output
+		ModelOutput: func(c Call, output any) string {
+			gotCall, gotOut = c, output
 			return "<data source=\"tool:note\">" + output.(map[string]string)["text"] + "</data>"
 		},
 	}
 	m := &script{steps: []func(context.Context, Request, *uistream.Writer) (Step, error){
-		calls(Call{ID: "c1", Name: "note", Input: json.RawMessage(`{}`)}),
+		calls(Call{ID: "c1", Name: "note", Input: json.RawMessage(`{"q":1}`)}),
 		text("t", "Done."),
 	}}
 	out, got, _ := run(t, context.Background(), m, []Tool{note}, Options{})
 	if out.End != EndFinish {
 		t.Fatalf("outcome = %+v", out)
 	}
-	if gotID != "c1" || gotOut.(map[string]string)["text"] != "<b>hi</b> & bye" {
-		t.Errorf("ModelOutput got %q, %v", gotID, gotOut)
+	if gotCall.ID != "c1" || gotCall.Name != "note" || string(gotCall.Input) != `{"q":1}` || gotOut.(map[string]string)["text"] != "<b>hi</b> & bye" {
+		t.Errorf("ModelOutput got %+v, %v", gotCall, gotOut)
 	}
 	r := m.results[0][0]
 	if r.IsError || r.CallID != "c1" || r.Output != `<data source="tool:note"><b>hi</b> & bye</data>` {
@@ -443,16 +443,17 @@ func TestModelOutputIsForTheModelOnly(t *testing.T) {
 func TestModelOutputPanicIsAFailedCall(t *testing.T) {
 	bad := Tool{Name: "bad",
 		Run:         func(context.Context, json.RawMessage) (any, error) { return 1, nil },
-		ModelOutput: func(string, any) string { panic("secret detail") },
+		ModelOutput: func(Call, any) string { panic("secret detail") },
 	}
 	m := &script{steps: []func(context.Context, Request, *uistream.Writer) (Step, error){
 		calls(Call{ID: "1", Name: "bad", Input: json.RawMessage(`{}`)}),
 		text("t", "Sorry."),
 	}}
 	var tool string
-	out, got, _ := run(t, context.Background(), m, []Tool{bad}, Options{OnToolPanic: func(n string, _ any, _ []byte) { tool = n }})
-	if out.End != EndFinish || tool != "bad" {
-		t.Fatalf("outcome %+v, panic tool %q", out, tool)
+	var value any
+	out, got, _ := run(t, context.Background(), m, []Tool{bad}, Options{OnToolPanic: func(n string, v any, _ []byte) { tool, value = n, v }})
+	if out.End != EndFinish || tool != "bad" || value != "secret detail" {
+		t.Fatalf("outcome %+v, panic %q %v", out, tool, value)
 	}
 	r := m.results[0][0]
 	if !r.IsError || r.Output != ToolPanicText || strings.Contains(got, "secret detail") || strings.Contains(got, "tool-output-available") {
@@ -469,8 +470,26 @@ func TestMessageIDOnStart(t *testing.T) {
 	if !strings.HasPrefix(got, `data: {"type":"start","messageId":"msg_1"}`+"\n\n") {
 		t.Fatalf("stream start:\n%s", got)
 	}
-	_, got, _ = run(t, context.Background(), &script{steps: m.steps}, nil, Options{})
+	m = &script{steps: []func(context.Context, Request, *uistream.Writer) (Step, error){text("t", "Hi.")}}
+	_, got, _ = run(t, context.Background(), m, nil, Options{})
 	if !strings.HasPrefix(got, `data: {"type":"start"}`+"\n\n") {
 		t.Fatalf("stream start without id:\n%s", got)
+	}
+}
+
+// ModelOutput is not called for a failed call: the model gets the error.
+func TestModelOutputSkippedOnRunError(t *testing.T) {
+	called := false
+	failing := Tool{Name: "fails",
+		Run:         func(context.Context, json.RawMessage) (any, error) { return nil, errors.New("not found") },
+		ModelOutput: func(Call, any) string { called = true; return "x" },
+	}
+	m := &script{steps: []func(context.Context, Request, *uistream.Writer) (Step, error){
+		calls(Call{ID: "1", Name: "fails", Input: json.RawMessage(`{}`)}),
+		text("t", "Sorry."),
+	}}
+	run(t, context.Background(), m, []Tool{failing}, Options{})
+	if r := m.results[0][0]; called || !r.IsError || r.Output != "not found" {
+		t.Fatalf("called %v, result %+v", called, r)
 	}
 }

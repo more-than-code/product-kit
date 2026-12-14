@@ -526,7 +526,8 @@ saveTurn(userID, turnID, sw.Chunks(), out)                 // out.UsagePartial: 
 
 // A tool whose result the model should see cut down or wrapped, not as streamed:
 lookup := agent.Tool{Name: "lookup", Schema: schema, Run: runLookup,
-	ModelOutput: func(callID string, out any) string { return wrapUntrusted("tool:lookup", callID, out) }}
+	ModelOutput: func(c agent.Call, out any) string { return wrapUntrusted("tool:"+c.Name, c.ID, out) }}
+// ModelOutput covers this turn's calls; replaying stored results on a later turn, call it yourself.
 
 // POST /api/chat/turns/{turn}/stop
 here, err := registry.Stop(r.Context(), userID, turn) // cancels here, flags for other instances
