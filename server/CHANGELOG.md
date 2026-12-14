@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## Unreleased
+
+- `account` trims and lower-cases addresses, and trims and cuts names, as the Node servers it replaces did (`value.trim().toLowerCase()`, `name.trim().slice(0, 200)`): a leading or trailing U+FEFF is trimmed and U+0085 is not; "İ" lower-cases to "i" plus a combining dot, so `NormalEmail` and `SignIn` refuse such an address instead of reading it as "i"; a capital sigma ending a word lower-cases to "ς"; a name is cut at 200 UTF-16 units (a halved emoji is stored as U+FFFD), not 200 characters.
+- New `jsjson.ToLower`: String.prototype.toLowerCase.
+- Not breaking: no product uses `account` yet; the API is unchanged and `jsjson` gains a function.
+
 ## v0.15.0 — 2026-12-14
 
 - `ratelimit`: `Limiter.Blocked` reads a window without taking a slot, so a product can count only failed attempts: refuse a key that is `Blocked` before the work, and call `Allow` only when an attempt fails. It needs the Store to be a `Counter` (new optional interface, `Count`); `MemStore` is one, any other Store gets `ErrNoCount`.
