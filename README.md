@@ -79,11 +79,18 @@ The packages were first released as `go/v0.1.0` and `ui/v0.1.0` (module
 tags stay and still install, but get no new versions; `server/v0.2.0` and `web/v0.2.0` have the
 same contents under the new names, so moving is an import path or package name change.
 
-Below 1.0 a minor bump may break callers; each tag's release notes say how to move. Tags are cut
-from `main` by the `tag` workflow (Actions tab, or
+Below 1.0 a minor bump may break callers; each tag's release notes say how to move. The notes
+live in each package's changelog (`web/CHANGELOG.md`, `server/CHANGELOG.md`,
+`server/llm/CHANGELOG.md`), in the same changelog format the products use (`server/release`): a
+breaking change starts with `Breaking:`. Read every entry between your version and the new one
+before moving. Tags are cut from `main` by the `tag` workflow (Actions tab, or
 `gh workflow run tag.yml --ref main -f package=server -f version=0.2.0`). It tags the head of `main`,
 or the full SHA given as `commit`, after checking that the commit is on `main`, the tag is new,
-`web/package.json` has that version (for `web`) and the package's CI job passed on that commit.
+`web/package.json` has that version (for `web`), the package's `CHANGELOG.md` has an entry for that
+version, and the package's CI job passed on that commit. That entry becomes the text of the tag's
+GitHub release (one for every package). The `notes` workflow rewrites the text of existing releases
+from the changelogs on `main` (`gh workflow run notes.yml --ref main -f tags="web/v0.19.0"`, or
+`-f tags=all`).
 For `server/llm` it also runs `scripts/check-llm-release.sh`: the module's `go.mod` must have no
 `replace` and must require `server` at a version whose `server/vX.Y.Z` tag exists. So the order
 is: tag `server`, merge a PR that drops the `replace` and requires that tag, then tag

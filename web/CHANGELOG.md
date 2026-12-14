@@ -1,0 +1,107 @@
+# @more-than-code/product-kit-web release notes
+
+Newest first, in the kit's one changelog format (`server/release`). Every release before 1.0 says
+whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
+a release from its GitHub release tarball (README, "Install").
+
+## v0.19.0 — 2026-12-14
+
+- `dropdown-menu`: a highlighted item uses `--menu-highlight` and `--menu-highlight-foreground`, which fall back to `--accent` and `--accent-foreground`. A product whose `--accent` is a brand colour sets the two tokens in its `app.css` (Briefed: `var(--muted)` and `var(--foreground)`). Not breaking: without the tokens nothing changes.
+
+## v0.18.0 — 2026-12-14
+
+- `row-menu`: `RowMenuItem` takes `newTab` for a link item that opens in a new tab.
+- `state`: `ErrorState` takes `details` (a technical details disclosure) and `variant="default"` (a calm, not red, error).
+- Not breaking: new optional props only.
+
+## v0.17.1 — 2026-12-13
+
+- `badge`: a toned link badge hovers in its own tone.
+
+## v0.17.0 — 2026-12-13
+
+- `badge`: `tone` (`info`, `success`, `warning`, `error`, the same names as `Notice`); `outline` gives a tinted border, the other variants a soft fill.
+- New `breadcrumb` entry: `Breadcrumbs` for a detail page's trail.
+- New `pager` entry: the data table's pager as a standalone `Pager` (pages count from 1; `href(page)` for server-paged links). `data-table` uses it; its range span's `data-slot` is now `pager-range`.
+- Not breaking: new entries and optional props only.
+
+## v0.16.1 — 2026-12-08
+
+- `sheet-resize`: the handle sets `aria-valuemax`, and a lost pointer capture ends the drag.
+- Tests pin `Sheet.Root` passing other props to bits-ui and the place of its `after` snippet.
+
+## v0.16.0 — 2026-12-07
+
+- `sheet-resize`: `step`, `largeStep` and `onreset` (double-click), for Deploybot's drawer keys. Not breaking: the defaults are the old behaviour.
+
+## v0.15.0 — 2026-12-07
+
+- New `native-select` entry: a styled native `select` for forms, 44 px with 16 px text on a phone.
+
+## v0.14.0 — 2026-12-07
+
+- `data-table`: with `stack={false}` the phone Sort button and sheet show for sortable columns.
+- `data-table`: new optional `rowOpenLabel(row)` names a clickable row ("Open DEF-1"); `rowLabel` keeps naming the checkbox and detail arrow.
+- `data-table`: stacked links are 44 px tall below 640 px, stacked cells wrap `truncate` text, and a blank stacked field stays when its column is `interactive`. Products can drop their own stand-ins for these.
+- `row-action`: a click on a disabled action no longer reaches the row.
+- `theme`: each `ThemeSwitch` choice is 44 px below 640 px.
+
+## v0.13.0 — 2026-12-07
+
+- New page pieces, each its own entry: `command`, `copy-button`, `secret-once`, `notice` (tones `info`, `warning`, `success`, `error`), `state` (`LoadingState`, `ErrorState`, `EmptyState`), `empty`, `row-menu`, `row-action`, `page-header` and `sheet-resize`.
+
+## v0.12.0 — 2026-12-07
+
+- New `release-notes` entry: `parseChangelog` and `ReleaseList` for a What's new page, in the same changelog format as `server/release`.
+
+## v0.11.0 — 2026-12-07
+
+- New `guard` entry: `checkKitGuard`, a test check that refuses a local copy of a kit component under `src/lib/components/ui/` and a colour literal in a `.svelte` file.
+
+## v0.10.0 — 2026-12-07
+
+- `button`: every size is a 44 px touch target below 640 px (`max-sm:`); desktop sizes do not change. A product can drop its own phone button rule.
+- `input-group` and the dialog and sheet close buttons are 44 px on a phone too.
+
+## v0.9.0 — 2026-12-07
+
+- `data-table`: expandable detail rows (`detail`), from Deploybot's catalog. Not breaking: a table without `detail` renders as before.
+
+## v0.8.0 — 2026-12-07
+
+- New `sidebar` entry, from Briefed: required `menuLabel`, `showCloseButton` passed through, width through `--sidebar-width`, 768 px breakpoint.
+
+## v0.7.0 — 2026-12-07
+
+- New entries from Briefed: `dialog`, `textarea`, `input-group`, `collapsible` and `radio-group`.
+
+## v0.6.0 — 2026-12-07
+
+- New `app-shell` and `account-menu` entries: `AppShell`, `AppNav` (header tabs, the phone's bottom tab bar and More sheet) and `AccountMenu` (avatar menu, phone account sheet).
+
+## v0.5.0 — 2026-12-07
+
+- New `theme` entry: `createTheme`, `ThemeSwitch` and `theme-init.js` (light, dark, system).
+- `data-table`: paging, row selection, row click and `searchRows`. Not breaking: every new prop is optional.
+
+## v0.4.1 — 2026-12-06
+
+- `bottom-sheet`: `SHEET_ROW` keeps its rows 48 px tall over a product's 44 px button rule.
+
+## v0.4.0 — 2026-12-06
+
+- New entries for list pages: `bottom-sheet`, `confirm`, `data-table`, `filter-bar`, `star-toggle` and `url-filters`.
+
+## v0.3.0 — 2026-12-06
+
+- Twelve more shadcn primitives, each its own entry: `alert-dialog`, `checkbox`, `dropdown-menu`, `popover`, `select`, `separator`, `skeleton`, `sonner`, `switch`, `tabs`, `toggle` and `toggle-group`. `svelte-sonner` is an optional peer.
+- `withCsrf`: wraps `fetch` to add the product's console write header.
+
+## v0.2.1 — 2026-12-06
+
+- Breaking: install from the `.tgz` on the tag's GitHub release, not the git dependency (a git install no longer builds). The components are those of v0.2.0.
+
+## v0.2.0 — 2026-12-06
+
+- Breaking: the package is renamed from `@more-than-code/product-kit-ui` (tag `ui/v0.1.0`) to `@more-than-code/product-kit-web`; change the imports and the dependency.
+- `cn()` and nine shadcn primitives, each its own entry: `alert`, `badge`, `button`, `card`, `input`, `label`, `sheet`, `table` and `tooltip`.

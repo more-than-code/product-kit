@@ -1,0 +1,73 @@
+# github.com/more-than-code/product-kit/server release notes
+
+Newest first, in the kit's one changelog format (`server/release`). Every release before 1.0 says
+whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
+`server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
+
+## v0.14.0 — 2026-12-13
+
+- New `jsjson`: JSON written byte for byte as Node's `JSON.stringify` writes it (key order, escaping, numbers), for the Go ports that must answer as Node did. `Number(NaN)` is `"NaN"`; `Marshal` still writes `null`.
+- Not breaking: a new package only.
+
+## v0.13.0 — 2026-12-07
+
+- New `usage/price`: dated AI price rows in micro-USD, with Anthropic's Claude list as `price.Claude()`; `Cost` for reports, `Meter` for allowances (a model with no price never counts as free).
+- New `usage`: the usage meter (`Record`, `TurnRows`, `Check`, `Summary`, periods `Cycle`, `Window` and `Day`) over a product's store, with `MemStore` for tests.
+- `agent`: `Outcome.Calls` lists each model call's usage; a call cut off before it streamed anything is still billed for what it reported.
+- Not breaking: new packages, and `agent` gains fields only.
+
+## v0.12.0 — 2026-12-07
+
+- `httpx`: `RequestID` and `RequestIDFrom`, `AccessLog` (route pattern and status, never the path's values or the query), and the API answer writers `WriteJSON` and `WriteError` (`{"error": "<snake_case>"}` plus the product's fields; `docs/api-answers.md`).
+- Not breaking: additions only.
+
+## v0.11.0 — 2026-12-07
+
+- `console`: `Options.Prerendered` serves pages the build wrote as HTML, `Options.NotFound` replaces the fallback page, `Options.ImmutableCacheControl` lets a CDN keep hashed files, `Redirect(origin)` sends a 308 to a fixed origin, and `ByHost` picks a handler by host.
+- Not breaking: the zero values keep the old behaviour.
+
+## v0.10.1 — 2026-12-07
+
+- `ratelimit`: a full `MemStore` gives up a bucket to make room instead of refusing every new caller.
+- `safefetch`: `Get` never returns a body cut off by its deadline as a success; it fails with `timeout`, as documented.
+- `oauth/authserver`: the `invalid_redirect_uri` text names both loopback callback paths.
+
+## v0.10.0 — 2026-12-07
+
+- New `release`: reads a product's release notes in the one changelog format (`Parse`, `ParseSet`, `Latest`, `Highlights`, `IsUnseen`, `Anchor`) for its What's new page, MCP `whats_new` tool and MCP instructions.
+
+## v0.9.0 — 2026-12-07
+
+- New request safety packages: `clientip` (the caller's address behind trusted proxies), `ratelimit` (fixed clock-aligned windows over a store, `MemStore` in memory), `writecheck` (the console write check: header, `Origin`, `Sec-Fetch-Site`) and `httpx` (`Headers` for the safety headers, `Recorder` for a status-recording writer).
+- New `safefetch`: fetches a user-given address without reaching private networks (checked at dial time, on every redirect).
+- `account` counts through `ratelimit`; `session` and `mcpkit` use `writecheck` and `httpx`. `session.Config.Origins` now matches `Origin` in any letter case.
+- Not breaking. `go vet` now asks for named fields in an `account.Rule{...}` literal.
+
+## v0.8.0 — 2026-12-07
+
+- New `mail`: the account mail sender (Resend over plain HTTP) for verify, reset and change-address mail; `mailtest.Recorder` for tests. The mail text stays in the product.
+
+## v0.7.0 — 2026-12-07
+
+- Personal sign-in, new packages: `password` (scrypt hashes), `session` (sessions by cookie or bearer, the signed-in devices list, revoke, cross-site write check), `account` (sign-up, sign-in, verify, reset and change flows) and `signin/google` (the Google sign-in handshake).
+
+## v0.6.0 — 2026-12-07
+
+- Chat turns, new packages: `uistream` (the AI SDK UI message stream), `agent` (the model and tool loop) and `turns` (stopping a running turn, also from another instance).
+
+## v0.5.0 — 2026-12-06
+
+- New `oauth/authserver`: the MCP OAuth server (metadata, registration, authorize, token, PKCE, refresh rotation, `Bearer`), over the product's store; `authservertest.Run` checks a store.
+
+## v0.4.0 — 2026-12-06
+
+- New `mcpkit`: the `/mcp` Streamable HTTP handler and its call log.
+
+## v0.3.0 — 2026-12-06
+
+- New packages: `oauth/redirect` (MCP OAuth redirect-URI rules), `signin` (session, sign-in state and next cookies), `role` (the org role names and `AtLeast`) and `console` (the embedded console handler).
+
+## v0.2.0 — 2026-12-06
+
+- Breaking: the module moves from `github.com/more-than-code/product-kit/go` (tag `go/v0.1.0`) to `github.com/more-than-code/product-kit/server`; change the imports and the `go.mod` line.
+- `token`: bearer token minting, hashing (`Hash` raw SHA-256, `HashHex`) and shape check.
