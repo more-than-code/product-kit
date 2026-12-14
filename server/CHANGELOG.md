@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
-## Unreleased
+## v0.17.0 — 2026-12-14
 
 - `agent`: new `Tool.ModelOutput func(c Call, output any) string`. When set, the model gets its text for a call whose `Run` succeeded (for example the result cut down and wrapped as untrusted data), while the stream's `tool-output-available` keeps `Run`'s result as JSON. A panic in it fails the call with `ToolPanicText`, as a panic in `Run` does. It covers this turn's calls only: a product that replays stored tool results to the model calls it itself.
 - `agent`: new `Options.MessageID`, written as the start part's `messageId` when set.
