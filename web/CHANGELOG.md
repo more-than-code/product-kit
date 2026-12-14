@@ -4,6 +4,10 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## v0.24.1 — 2026-12-14
+
+- `button`: the `destructive` variant's label (and so `Confirm`'s destructive button) uses `--destructive-tint-foreground`, which falls back to `--destructive` mixed 30% toward `--foreground`, so it reaches 4.5:1 on its own tint in light and dark. Plain `text-destructive` on the 10% (dark 20%) tint measured 3.55:1 in SKF Cloud. A product that wants another colour sets `--destructive-tint-foreground` in its `app.css`. Not breaking: same props; the label is a darker red in light themes and a lighter one in dark themes.
+
 ## v0.24.0 — 2026-12-14
 
 - New `notifications-bell` entry: `NotificationsBell`, the header bell as a view only (a trigger with an unread dot that turns red for an urgent row, the rows in a popover at 640 px and wider and in the kit's bottom sheet below, Mark all read, error, loading and empty lines, `icon` and `footer` snippets, every word a prop), the `BellRow` type and `bellLabel`. Fetching, read state, marking and alerts stay in the product. Lifted from Deploybot's console, with DD's popover collision padding and urgent screen-reader prefix.

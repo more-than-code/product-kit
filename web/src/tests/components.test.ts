@@ -32,6 +32,14 @@ describe("Button", () => {
 		expect(button.textContent).toBe("Delete");
 	});
 
+	it("gives the destructive label a colour that passes 4.5:1 on its tint (DD mhsr)", () => {
+		const classes = buttonVariants({ variant: "destructive" }).split(" ");
+		expect(classes).toContain(
+			"text-[color:var(--destructive-tint-foreground,color-mix(in_oklch,var(--destructive),var(--foreground)_30%))]",
+		);
+		expect(classes).not.toContain("text-destructive");
+	});
+
 	it("renders a link when given href", () => {
 		app = mount(Button, { target: document.body, props: { href: "/x", children: text("Go") } });
 		expect(document.querySelector("a")?.getAttribute("href")).toBe("/x");
