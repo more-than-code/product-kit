@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
-## Unreleased
+## v0.18.0 — 2026-12-14
 
 - `agent` and `uistream` write JSON without escaping `<`, `>` and `&` (as `JSON.stringify` writes them, not as `\u003c`, `\u003e`, `\u0026`): every stream part, and a tool's `Run` result on the stream and for the model. A result whose `MarshalJSON` writes its own bytes, such as a `jsjson.Object`, keeps them as written (key order, U+2028). Clients that parse the JSON see the same values.
 - `agent`: new `Tool.SchemaJSON json.RawMessage`, the input schema as written, keys in order, for a model adapter to send in place of `Schema` (a Go map sorts its keys). `server/llm` sends it from its next release.
