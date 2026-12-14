@@ -73,7 +73,8 @@ func Trim(s string) string { return strings.TrimFunc(s, IsSpace) }
 // It differs from strings.ToLower in two places: U+0130 (İ) becomes "i\u0307", two characters,
 // not "i"; and a capital sigma that ends a word becomes the final form ς, not σ (Unicode's
 // Final_Sigma rule). Characters Go and the JavaScript engine map alike are left to
-// strings.ToLower, so a difference in the two Unicode versions is not covered.
+// strings.ToLower, which uses Go's Unicode 15 tables, so letters that Unicode 16 and later added
+// or changed are not covered.
 func ToLower(s string) string {
 	if !strings.ContainsAny(s, "\u0130\u03a3") {
 		return strings.ToLower(s)

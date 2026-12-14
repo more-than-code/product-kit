@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
-## Unreleased
+## v0.16.0 — 2026-12-14
 
 - `account` trims and lower-cases addresses, and trims and cuts names, as the Node servers it replaces did (`value.trim().toLowerCase()`, `name.trim().slice(0, 200)`): a leading or trailing U+FEFF is trimmed and U+0085 is not; "İ" lower-cases to "i" plus a combining dot, so `NormalEmail` and `SignIn` refuse such an address instead of reading it as "i"; a capital sigma ending a word lower-cases to "ς"; a name is cut at 200 UTF-16 units (a halved emoji is stored as U+FFFD), not 200 characters.
 - New `jsjson.ToLower`: String.prototype.toLowerCase.
