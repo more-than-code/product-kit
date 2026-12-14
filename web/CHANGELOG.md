@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
-## Unreleased
+## v0.23.0 — 2026-12-14
 
 - `data-table`: new `phoneMore` (with `moreLabel` and `moreText`): below 640 px a paged table shows "25 of 57" and a full-width Load more button in place of the pager, and grows by a page a tap; it goes back to one page on a new sort, page size or `resetOn`. Wide screens keep the pager.
 - `pager`: new `LoadMore`, the same line and button for lists that are not a table.

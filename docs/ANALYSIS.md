@@ -1103,7 +1103,7 @@ against all six products' `dev` branches that day.
   `backlog`) hand-build translated previous and next links. So `Pager` takes every word as a prop
   and `href(page)` for server-paged links. The range text's `data-slot` is now `pager-range`
   (it was `data-table-range`; no product reads it).
-- **Load more on phones** (DD `2n1r`, next web release). Not an extraction: Joe asked for it on
+- **Load more on phones** (DD `2n1r`, `web/v0.23.0`). Not an extraction: Joe asked for it on
   SKF Cloud's Skills page (SKF DD `hyrr`, 2026-12-14), and no product has a paged Load more
   today (checked on every product's `dev`, 2026-12-14). `DataTable`'s opt-in `phoneMore` swaps
   the pager for `LoadMore` below 640 px; `LoadMore` is exported beside `Pager` for lists that are
