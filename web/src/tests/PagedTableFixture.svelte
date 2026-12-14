@@ -16,6 +16,9 @@
 		sort = $bindable(null),
 		emptySnippet = false,
 		resetOn,
+		phoneMore = false,
+		moreLabel,
+		moreText,
 	}: {
 		rows: Item[];
 		page?: number;
@@ -29,6 +32,9 @@
 		sort?: Sort;
 		emptySnippet?: boolean;
 		resetOn?: unknown;
+		phoneMore?: boolean;
+		moreLabel?: string;
+		moreText?: (shown: number, count: number) => string;
 	} = $props();
 
 	const columns: Column<Item>[] = [
@@ -54,6 +60,9 @@
 	{activeKey}
 	{stack}
 	{resetOn}
+	{phoneMore}
+	{moreLabel}
+	{moreText}
 	bind:page
 	bind:pageSize
 	bind:selected
