@@ -5,7 +5,7 @@
 	import { BottomSheet } from "../bottom-sheet/index.js";
 	import { phone, SHEET_ROW, SHEET_RULE } from "../../phone.js";
 	import { cn } from "../../utils.js";
-	import { itemName, menuOnWide, sheetItemLabel, type RowMenuAction, type RowMenuItem } from "./row-menu.js";
+	import { itemName, linkTarget, menuOnWide, sheetItemLabel, type RowMenuAction, type RowMenuItem } from "./row-menu.js";
 
 	/**
 	 * A row's ⋯ menu (Deploybot's behaviour, DD's item shape): a dropdown from 640 px up and the kit's
@@ -92,7 +92,7 @@
 					{#if item === "separator"}
 						<div class={SHEET_RULE} role="separator"></div>
 					{:else if item.href && item.disabledReason == null}
-						<a href={item.href} class={cn(SHEET_ROW, item.destructive && "text-destructive")} data-menu-key={item.key ?? item.label} onclick={() => (sheetOpen = false)}>
+						<a href={item.href} {...linkTarget(item)} class={cn(SHEET_ROW, item.destructive && "text-destructive")} data-menu-key={item.key ?? item.label} onclick={() => (sheetOpen = false)}>
 							<span class="break-words">{sheetItemLabel(item.label, dropped)}</span>
 						</a>
 					{:else}
@@ -137,7 +137,7 @@
 							>
 								{#snippet child({ props })}
 									{#if item.href && item.disabledReason == null}
-										<a {...props} href={item.href}>{#if Icon}<Icon />{/if}{item.label}</a>
+										<a {...props} href={item.href} {...linkTarget(item)}>{#if Icon}<Icon />{/if}{item.label}</a>
 									{:else}
 										<div {...props}>{#if Icon}<Icon />{/if}{item.label}{#if item.disabledReason}<span class="sr-only">. {item.disabledReason}</span>{/if}</div>
 									{/if}

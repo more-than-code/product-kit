@@ -7,19 +7,27 @@
 
 	/**
 	 * A failed load (DD's), with Briefed's optional Try again: `onretry` may return a promise, and
-	 * the button is disabled and its icon spins until it settles.
+	 * the button is disabled and its icon spins until it settles. Briefed's `details` keep the raw
+	 * error behind a closed disclosure, and `variant="default"` draws a calm card instead of a red one.
 	 */
 	let {
 		message,
 		title,
 		onretry,
 		retryLabel = "Try again",
+		details,
+		detailsLabel = "Technical details",
+		variant = "destructive",
 		class: className,
 	}: {
 		message: string;
 		title?: string;
 		onretry?: () => unknown;
 		retryLabel?: string;
+		/** Raw technical detail, shown only when the disclosure is opened. */
+		details?: string | null;
+		detailsLabel?: string;
+		variant?: "destructive" | "default";
 		class?: string;
 	} = $props();
 
@@ -35,7 +43,7 @@
 	}
 </script>
 
-<Alert.Root data-slot="error-state" variant="destructive" class={cn("my-2", className)}>
+<Alert.Root data-slot="error-state" {variant} class={cn("my-2", className)}>
 	<CircleAlert />
 	{#if title}<Alert.Title>{title}</Alert.Title>{/if}
 	<Alert.Description class="break-words whitespace-pre-wrap">
@@ -44,6 +52,12 @@
 			<Button variant="outline" size="sm" class="mt-2" disabled={retrying} onclick={retry}>
 				<RefreshCw class={cn("size-4", retrying && "animate-spin")} aria-hidden="true" />{retryLabel}
 			</Button>
+		{/if}
+		{#if details}
+			<details class="mt-2 whitespace-normal">
+				<summary class="cursor-pointer text-xs">{detailsLabel}</summary>
+				<p class="mt-1 font-mono text-xs break-all whitespace-pre-wrap">{details}</p>
+			</details>
 		{/if}
 	</Alert.Description>
 </Alert.Root>

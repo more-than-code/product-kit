@@ -151,6 +151,27 @@ describe("states", () => {
 		expect(button.disabled).toBe(false);
 	});
 
+	it("ErrorState is red by default, calm with variant default, and keeps details behind a closed disclosure", () => {
+		app = mount(ErrorState, { target: document.body, props: { message: "Could not load." } });
+		let el = document.querySelector('[data-slot="error-state"]')!;
+		expect(el.className).toContain("text-destructive");
+		expect(el.querySelector("details")).toBeNull();
+		unmount(app);
+		app = mount(ErrorState, {
+			target: document.body,
+			props: { message: "This is usually temporary.", variant: "default", details: "fetch failed: 502", detailsLabel: "Détails" },
+		});
+		el = document.querySelector('[data-slot="error-state"]')!;
+		expect(el.className).not.toContain("text-destructive");
+		const details = el.querySelector("details")!;
+		expect(details.open).toBe(false);
+		expect(details.querySelector("summary")?.textContent).toBe("Détails");
+		expect(details.querySelector("p")?.textContent).toBe("fetch failed: 502");
+		unmount(app);
+		app = mount(ErrorState, { target: document.body, props: { message: "x", details: null } });
+		expect(document.querySelector("details")).toBeNull();
+	});
+
 	it("EmptyState shows title, description, icon and action", () => {
 		app = mount(EmptyState, {
 			target: document.body,

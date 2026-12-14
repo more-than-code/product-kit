@@ -11,6 +11,8 @@ export type RowMenuItem =
 			onselect?: () => void;
 			/** A real link instead of an action. */
 			href?: string;
+			/** With `href`: open the link in a new tab (`target="_blank"`, `rel="noopener"`). */
+			newTab?: boolean;
 			destructive?: boolean;
 			/** Why it cannot run now: the item is disabled and says so. */
 			disabledReason?: string | null;
@@ -40,4 +42,9 @@ export function sheetItemLabel(label: string, subjects: readonly string[]): stri
 /** An item's accessible name: its full label and, when it is blocked, why. */
 export function itemName(item: RowMenuAction): string {
 	return item.disabledReason ? `${item.label}. ${item.disabledReason}` : item.label;
+}
+
+/** A link item's `target` and `rel`: a new tab only when it asks for one. */
+export function linkTarget(item: RowMenuAction): { target?: "_blank"; rel?: "noopener" } {
+	return item.newTab ? { target: "_blank", rel: "noopener" } : {};
 }
