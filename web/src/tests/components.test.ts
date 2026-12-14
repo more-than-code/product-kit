@@ -129,6 +129,7 @@ describe("package layout", () => {
 				"skeleton",
 				"sonner",
 				"star-toggle",
+				"stat",
 				"switch",
 				"table",
 				"theme",

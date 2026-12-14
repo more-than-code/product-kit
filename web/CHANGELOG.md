@@ -6,6 +6,8 @@ a release from its GitHub release tarball (README, "Install").
 
 ## Unreleased
 
+- New `stat` entry: `StatRow` (a `dl` grid, 2 columns below 640 px and `columns` (2, 3 or 4, default 4) from there up) and `Stat` (`label`, `value` as text or the children snippet, and an optional `hint` line as text or a snippet; the value in tabular numbers). It draws no card; wrap it in `Card.Root size="sm"` where the page wants a box. Lifted from SKF Cloud's usage totals (DD 1zpj).
+- Not breaking: a new entry only.
 - `app-shell`: a `NavItem` can name its `group`. Consecutive items with the same group form a section: from 640 px the tabs get a thin divider between sections and a named section's small heading before its tabs (a `role="group"` with that name); in the phone's More sheet each section is a list, a named one under its heading. The bottom bar is unchanged. New `groupNav(items)` helper and `NavSection` type. Not breaking: a list without `group` renders as before.
 
 ## v0.24.3 — 2026-12-14
