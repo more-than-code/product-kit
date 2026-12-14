@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## v0.18.0 — 2026-12-14
+
+- `agent` and `uistream` write JSON without escaping `<`, `>` and `&` (as `JSON.stringify` writes them, not as `\u003c`, `\u003e`, `\u0026`): every stream part, and a tool's `Run` result on the stream and for the model. A result whose `MarshalJSON` writes its own bytes, such as a `jsjson.Object`, keeps them as written (key order, U+2028). Clients that parse the JSON see the same values.
+- `agent`: new `Tool.SchemaJSON json.RawMessage`, the input schema as written, keys in order, for a model adapter to send in place of `Schema` (a Go map sorts its keys). `server/llm` sends it from its next release.
+- Not breaking: an addition, and the same JSON values; only the bytes of escaped characters change.
+
 ## v0.17.0 — 2026-12-14
 
 - `agent`: new `Tool.ModelOutput func(c Call, output any) string`. When set, the model gets its text for a call whose `Run` succeeded (for example the result cut down and wrapped as untrusted data), while the stream's `tool-output-available` keeps `Run`'s result as JSON. A panic in it fails the call with `ToolPanicText`, as a panic in `Run` does. It covers this turn's calls only: a product that replays stored tool results to the model calls it itself.

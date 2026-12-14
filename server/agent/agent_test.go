@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/more-than-code/product-kit/server/jsjson"
 	"github.com/more-than-code/product-kit/server/turns"
 	"github.com/more-than-code/product-kit/server/uistream"
 )
@@ -433,7 +434,7 @@ func TestModelOutputIsForTheModelOnly(t *testing.T) {
 	if r.IsError || r.CallID != "c1" || r.Output != `<data source="tool:note"><b>hi</b> & bye</data>` {
 		t.Errorf("result = %+v", r)
 	}
-	want := `{"type":"tool-output-available","toolCallId":"c1","output":{"text":"\u003cb\u003ehi\u003c/b\u003e \u0026 bye"}}`
+	want := `{"type":"tool-output-available","toolCallId":"c1","output":{"text":"<b>hi</b> & bye"}}`
 	if !strings.Contains(got, want) || strings.Contains(got, "tool:note") {
 		t.Errorf("stream:\n%s", got)
 	}
@@ -491,5 +492,40 @@ func TestModelOutputSkippedOnRunError(t *testing.T) {
 	run(t, context.Background(), m, []Tool{failing}, Options{})
 	if r := m.results[0][0]; called || !r.IsError || r.Output != "not found" {
 		t.Fatalf("called %v, result %+v", called, r)
+	}
+}
+
+// Tool results are written as JSON.stringify writes them: <, > and & are not
+// escaped, on the stream or for the model, and a jsjson.Object keeps its key
+// order and its U+2028.
+func TestToolOutputIsNotHTMLEscaped(t *testing.T) {
+	gloss := Tool{Name: "gloss", Schema: map[string]any{"type": "object"},
+		Run: func(context.Context, json.RawMessage) (any, error) {
+			return map[string]string{"text": "a < b && c > d"}, nil
+		},
+	}
+	ordered := Tool{Name: "ordered", Schema: map[string]any{"type": "object"},
+		Run: func(context.Context, json.RawMessage) (any, error) {
+			return jsjson.NewObject("z", "<i>\u2028", "a", 1), nil
+		},
+	}
+	m := &script{steps: []func(context.Context, Request, *uistream.Writer) (Step, error){
+		calls(Call{ID: "c1", Name: "gloss", Input: json.RawMessage(`{}`)}, Call{ID: "c2", Name: "ordered", Input: json.RawMessage(`{}`)}),
+		text("t", "Done."),
+	}}
+	out, got, _ := run(t, context.Background(), m, []Tool{gloss, ordered}, Options{})
+	if out.End != EndFinish {
+		t.Fatalf("outcome = %+v", out)
+	}
+	if r := m.results[0]; r[0].Output != `{"text":"a < b && c > d"}` || r[1].Output != "{\"z\":\"<i>\u2028\",\"a\":1}" {
+		t.Errorf("results = %+v", r)
+	}
+	for _, want := range []string{
+		`{"type":"tool-output-available","toolCallId":"c1","output":{"text":"a < b && c > d"}}`,
+		"{\"type\":\"tool-output-available\",\"toolCallId\":\"c2\",\"output\":{\"z\":\"<i>\u2028\",\"a\":1}}",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("stream lacks %s:\n%s", want, got)
+		}
 	}
 }

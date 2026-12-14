@@ -36,6 +36,12 @@ describe("both layers", () => {
 		expect(sanitizeMarkdown('<a href="/p" data-internal="">a</a>')).toBe('<a href="/p" data-internal="">a</a>');
 	});
 
+	it("keeps a text link's reason (ir8d) and a protocol-relative link's host note (11u4)", () => {
+		const link = () => ({ kind: "text" as const, title: "Link left out: not an allowed host" });
+		expect(both("[a](https://x.example)", { link })).toBe('<p><span title="Link left out: not an allowed host">a</span></p>\n');
+		expect(both("[x](//evil.example)", { showHost: true })).toContain('</a> <span class="link-host">(evil.example)</span>');
+	});
+
 	it("keeps tags and attributes a product allows", () => {
 		const html = '<button type="button" data-speak="x" aria-label="Speak">s</button>';
 		expect(sanitizeMarkdown(html)).toBe("s");

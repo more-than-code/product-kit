@@ -20,6 +20,7 @@
 package agent
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -43,8 +44,15 @@ type Tool struct {
 	Description string
 	// Schema is the JSON Schema of the input, an object schema.
 	Schema map[string]any
+	// SchemaJSON, when set, is the input's JSON Schema as written, for a
+	// Model to send in place of Schema with its keys in their order (a Go
+	// map sorts them). It must be a JSON object schema. A Model that does
+	// not read it sends Schema.
+	SchemaJSON json.RawMessage
 	// Run executes the call. Its result is encoded as JSON for the stream,
-	// and for the model unless ModelOutput is set. A returned error goes back to the model as an error
+	// and for the model unless ModelOutput is set, without escaping <, > and
+	// & (as JSON.stringify writes them). A result whose MarshalJSON writes
+	// its own bytes, such as a jsjson.Object, keeps them as written. A returned error goes back to the model as an error
 	// result, and its text is shown on the stream: keep it free of internal
 	// detail. A panic is recovered and answered with ToolPanicText.
 	Run func(ctx context.Context, input json.RawMessage) (any, error)
@@ -335,7 +343,7 @@ func runTool(ctx context.Context, byName map[string]Tool, c Call, w *uistream.Wr
 	if err != nil {
 		return fail(err.Error())
 	}
-	b, err := json.Marshal(v)
+	b, err := marshal(v)
 	if err != nil {
 		return fail("tool output could not be encoded")
 	}
@@ -378,4 +386,15 @@ func call(ctx context.Context, t Tool, input json.RawMessage, onPanic func(strin
 	}()
 	v, err = t.Run(ctx, input)
 	return v, err, false
+}
+
+// marshal is json.Marshal without HTML escaping.
+func marshal(v any) ([]byte, error) {
+	var b bytes.Buffer
+	e := json.NewEncoder(&b)
+	e.SetEscapeHTML(false)
+	if err := e.Encode(v); err != nil {
+		return nil, err
+	}
+	return bytes.TrimSuffix(b.Bytes(), []byte("\n")), nil
 }

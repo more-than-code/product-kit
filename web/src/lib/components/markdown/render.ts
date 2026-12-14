@@ -10,6 +10,9 @@ export type MarkdownHeading = { depth: number; text: string; id: string };
 /** How a link is shown: a new tab, this tab (`data-internal`), or its text only. */
 export type LinkKind = "external" | "internal" | "text";
 
+/** What `link(url)` answers: a kind, or a link left out as text with the reason as its hover title. */
+export type LinkDecision = LinkKind | { kind: "text"; title?: string };
+
 export type MarkdownOptions = {
 	/** One newline is a line break. Default false. */
 	breaks?: boolean;
@@ -17,8 +20,11 @@ export type MarkdownOptions = {
 	rawHtml?: "text" | "drop";
 	/** An image: a link to it (`link`, the default), its alt text (`omit`) or `<img loading="lazy">` (`allow`). */
 	images?: "link" | "omit" | "allow";
-	/** Decides each link that passed the scheme check. Default: `defaultLinkKind`. */
-	link?: (url: string) => LinkKind;
+	/**
+	 * Decides each link that passed the scheme check. Default: `defaultLinkKind`. Answer
+	 * `{ kind: "text", title }` to leave the link out with a reason: its label in a `<span title>`.
+	 */
+	link?: (url: string) => LinkDecision;
 	/** The host in brackets after an outside link's label. Default false. */
 	showHost?: boolean;
 	/** Ids on headings and the outline in `headings`. Default false. */
@@ -55,9 +61,14 @@ export function defaultLinkKind(url: string): LinkKind {
 	return "internal";
 }
 
+/**
+ * The host the browser would open. A protocol-relative address (`//host`, `\\host`, `/\host`)
+ * is resolved against a placeholder https base, as the page's own scheme would be; a single `\`
+ * or `/` is a path on this site and names no host.
+ */
 function linkHost(url: string): string {
 	try {
-		return new URL(url).host;
+		return /^[/\\]{2}/.test(url) ? new URL(url, "https://base.invalid").host : new URL(url).host;
 	} catch {
 		return "";
 	}
@@ -95,8 +106,12 @@ export function renderMarkdown(source: string, options: MarkdownOptions = {}): {
 	const used = new Map<string, number>();
 
 	function anchor(url: string, inner: string, title: string | null | undefined): string {
-		const kind = link(url);
-		if (kind === "text") return inner;
+		const decision = link(url);
+		const kind = typeof decision === "string" ? decision : decision.kind;
+		if (kind === "text") {
+			const reason = typeof decision === "string" ? undefined : decision.title;
+			return reason ? `<span title="${escapeHtml(reason)}">${inner}</span>` : inner;
+		}
 		const t = title ? ` title="${escapeHtml(title)}"` : "";
 		if (kind === "internal") return `<a href="${escapeHtml(url)}"${t} data-internal>${inner}</a>`;
 		const host = showHost ? linkHost(url) : "";
