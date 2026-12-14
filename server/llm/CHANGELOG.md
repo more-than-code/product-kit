@@ -3,6 +3,11 @@
 Newest first, in the kit's one changelog format (`server/release`). Every release before 1.0 says
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 
+## v0.3.1 — 2026-12-14
+
+- `anthropic`: `Model.Call` sends no cache mark for the conversation or `System`, so a one-shot call is no longer billed a cache write it never reads back. A `SystemBlocks` block with `Cache` keeps its mark. `Stream` is unchanged.
+- Not breaking: requests change only in their cache marks; replies and fields are as before.
+
 ## v0.3.0 — 2026-12-14
 
 - `anthropic`: `Model.Call` runs one call with no tools and returns a `Reply` (text, finish reason, refused, answering model, usage, and `CutOff` and `Bytes` for a cut-off call), with an optional callback for each text delta.

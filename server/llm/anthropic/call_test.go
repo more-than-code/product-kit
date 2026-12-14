@@ -69,6 +69,35 @@ func TestCall(t *testing.T) {
 	}
 }
 
+// Call is a one-shot call: it sends no cache mark for the conversation or
+// for System, so a prompt that is never read back is not billed as a cache
+// write. A SystemBlock that sets Cache keeps its mark, for a prefix that
+// many calls share.
+func TestCallNoCacheMarks(t *testing.T) {
+	p := &provider{files: []string{"answer", "answer"}}
+	m := newModel(t, p)
+	m.System = "write a short recap"
+	m.Messages = []sdk.MessageParam{sdk.NewUserMessage(sdk.NewTextBlock("hi"))}
+	if _, err := m.Call(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if body := jsonOf(p.bodies[0]); strings.Contains(body, "cache_control") {
+		t.Errorf("Call sent a cache mark:\n%s", body)
+	}
+	m.System = ""
+	m.SystemBlocks = []SystemBlock{{Text: "shared rules", Cache: true}, {Text: "this learner"}}
+	if _, err := m.Call(context.Background(), nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := p.bodies[1]["cache_control"]; ok {
+		t.Errorf("Call sent the conversation's cache mark:\n%s", jsonOf(p.bodies[1]))
+	}
+	const want = `[{"cache_control":{"type":"ephemeral"},"text":"shared rules","type":"text"},{"text":"this learner","type":"text"}]`
+	if got := jsonOf(p.bodies[1]["system"]); got != want {
+		t.Errorf("system = %s", got)
+	}
+}
+
 func TestCallFinishes(t *testing.T) {
 	for _, c := range []struct {
 		file, finish string
