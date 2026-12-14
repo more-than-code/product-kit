@@ -46,15 +46,17 @@
 <Alert.Root data-slot="error-state" {variant} class={cn("my-2", className)}>
 	<CircleAlert />
 	{#if title}<Alert.Title>{title}</Alert.Title>{/if}
-	<Alert.Description class="break-words whitespace-pre-wrap">
-		{message}
+	<Alert.Description class="break-words">
+		<div data-slot="error-state-message" class="whitespace-pre-wrap">{message}</div>
 		{#if onretry}
-			<Button variant="outline" size="sm" class="mt-2" disabled={retrying} onclick={retry}>
-				<RefreshCw class={cn("size-4", retrying && "animate-spin")} aria-hidden="true" />{retryLabel}
-			</Button>
+			<div class="mt-2">
+				<Button variant="outline" size="sm" disabled={retrying} onclick={retry}>
+					<RefreshCw class={cn("size-4", retrying && "animate-spin")} aria-hidden="true" />{retryLabel}
+				</Button>
+			</div>
 		{/if}
 		{#if details}
-			<details class="mt-2 whitespace-normal">
+			<details class="mt-2">
 				<summary class="cursor-pointer text-xs">{detailsLabel}</summary>
 				<p class="mt-1 font-mono text-xs break-all whitespace-pre-wrap">{details}</p>
 			</details>

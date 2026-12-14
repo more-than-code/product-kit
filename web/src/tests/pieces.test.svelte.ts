@@ -205,6 +205,25 @@ describe("states", () => {
 		expect(document.querySelector("details")).toBeNull();
 	});
 
+	it("ErrorState puts the message, Try again and the details on rows of their own (DD dwtm)", () => {
+		app = mount(ErrorState, {
+			target: document.body,
+			props: { message: "Nothing has been lost.", variant: "default", details: "job-postings 502", onretry: () => {} },
+		});
+		const description = document.querySelector('[data-slot="alert-description"]')!;
+		// No bare text beside the button: the message is its own block, so the button can't share its line.
+		const textNodes = [...description.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim());
+		expect(textNodes).toEqual([]);
+		const message = description.querySelector('[data-slot="error-state-message"]')!;
+		expect(message.tagName).toBe("DIV");
+		expect(message.textContent).toBe("Nothing has been lost.");
+		const row = description.querySelector("button")!.parentElement!;
+		expect(row.tagName).toBe("DIV");
+		expect(row.parentElement).toBe(description);
+		const order = [...description.children].map((c) => c.tagName);
+		expect(order).toEqual(["DIV", "DIV", "DETAILS"]);
+	});
+
 	it("EmptyState shows title, description, icon and action", () => {
 		app = mount(EmptyState, {
 			target: document.body,
