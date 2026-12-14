@@ -25,6 +25,10 @@ type LogOptions struct {
 //
 //	msg=request method=GET route="GET /api/items/{id}" status=200 ms=12 request_id=…
 //
+// method is one of the methods net/http names (GET, HEAD, POST, PUT, PATCH,
+// DELETE, CONNECT, OPTIONS, TRACE) and "other" for any other token, so a
+// client cannot choose the field's text or make it long.
+//
 // route is the pattern the http.ServeMux matched (r.Pattern), never the path
 // or its query, and "-" when no pattern matched; request_id is present only
 // under RequestID. Headers, cookies and bodies are never logged. A handler
@@ -65,7 +69,7 @@ func AccessLog(logger *slog.Logger, o LogOptions) func(http.Handler) http.Handle
 					route = "-"
 				}
 				attrs := []slog.Attr{
-					slog.String("method", r.Method),
+					slog.String("method", logMethod(r.Method)),
 					slog.String("route", route),
 					slog.Int("status", status),
 					slog.Int64("ms", time.Since(start).Milliseconds()),
@@ -82,4 +86,15 @@ func AccessLog(logger *slog.Logger, o LogOptions) func(http.Handler) http.Handle
 			returned = true
 		})
 	}
+}
+
+// logMethod returns m when it is a method net/http names, else "other".
+func logMethod(m string) string {
+	switch m {
+	case http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut,
+		http.MethodPatch, http.MethodDelete, http.MethodConnect,
+		http.MethodOptions, http.MethodTrace:
+		return m
+	}
+	return "other"
 }
