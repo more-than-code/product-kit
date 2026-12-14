@@ -9,6 +9,11 @@ whether it breaks anything; a breaking change starts with `Breaking:` and says h
 - `ratelimit`: `Limiter.Blocked` reads a window without taking a slot, so a product can count only failed attempts: refuse a key that is `Blocked` before the work, and call `Allow` only when an attempt fails. It needs the Store to be a `Counter` (new optional interface, `Count`); `MemStore` is one, any other Store gets `ErrNoCount`.
 - Not breaking: additions only; the `Store` interface is unchanged.
 
+## v0.14.1 — 2026-12-14
+
+- `httpx.AccessLog` logs a method net/http does not name (GET, HEAD, POST, PUT, PATCH, DELETE, CONNECT, OPTIONS, TRACE) as `other`, so a client can no longer put a long or chosen token in the log line. A product that logs WebDAV-style methods sees them as `other`.
+- Not breaking: the field and its key are unchanged.
+
 ## v0.14.0 — 2026-12-13
 
 - New `jsjson`: JSON written byte for byte as Node's `JSON.stringify` writes it (key order, escaping, numbers), for the Go ports that must answer as Node did. `Number(NaN)` is `"NaN"`; `Marshal` still writes `null`.

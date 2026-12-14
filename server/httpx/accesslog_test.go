@@ -152,3 +152,26 @@ func TestAccessLogPanic(t *testing.T) {
 		t.Fatalf("line %v", l)
 	}
 }
+
+func TestAccessLogMethod(t *testing.T) {
+	var buf bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&buf, nil))
+	h := httpx.AccessLog(logger, httpx.LogOptions{})(testMux())
+	long := strings.Repeat("A", 100000)
+	for _, m := range []string{"DELETE", "PATCH", "PROPFIND", "get", long} {
+		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(m, "/api/items", nil))
+	}
+	want := []string{"DELETE", "PATCH", "other", "other", "other"}
+	lines := logLines(t, &buf)
+	if len(lines) != len(want) {
+		t.Fatalf("%d lines: %s", len(lines), buf.String())
+	}
+	for i, l := range lines {
+		if l["method"] != want[i] {
+			t.Errorf("line %d method = %v, want %s", i, l["method"], want[i])
+		}
+	}
+	if buf.Len() > 2000 {
+		t.Errorf("log is %d bytes; the method must not reach it", buf.Len())
+	}
+}

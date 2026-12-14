@@ -40,7 +40,7 @@ Every request can carry an id and one access-log line:
 h := httpx.RequestID(httpx.AccessLog(logger, httpx.LogOptions{})(mux)) // RequestID is opt-in
 ```
 
-`AccessLog` logs the method, the route pattern the `ServeMux` matched (never the path or its
+`AccessLog` logs the method (one net/http names, else `other`), the route pattern the `ServeMux` matched (never the path or its
 query), the status, the time taken and, under `RequestID`, the request id. A product adds its own
 fields (a client address, database counts) with `LogOptions.Fields`; headers, cookies and bodies
 are never logged. `RequestID` makes a new UUID for every request, ignores one the client sends,
