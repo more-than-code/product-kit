@@ -411,7 +411,12 @@ From the same design (choices B1 and C1), at the same product heads:
 - `AppNav` is SKF's page navigation (`console/src/routes/+layout.svelte`, `lib/nav.ts`
   `BAR_MAX`, the `.tab` and `.pill` rules in `app.css` as classes): tabs under the header, a
   bottom tab bar with "More" on phones. DD's header page buttons and phone side sheet
-  (`MobileMenu.svelte`) are replaced by it on adoption.
+  (`MobileMenu.svelte`) are replaced by it on adoption. Since the release after `web/v0.24.3` a
+  `NavItem` may name a `group` (DD asuw, for Tutored Ops' nine pages: work pages, a "Reference"
+  section, then Analytics and Settings): tab dividers and headings, and sections in the More
+  sheet, the shape of Briefed's labelled `Sidebar` groups. SKF and DD (six flat pages each) need
+  none; Deploybot has no page navigation; Briefed and Tutored use the kit `Sidebar`, which already
+  groups.
 - `AccountMenu` is Deploybot's avatar dropdown and `AccountSheet.svelte` (`lib/avatar.ts`
   `avatarSrc`, `avatarInitial`), with Sign out as a callback instead of Deploybot's form post and
   the desktop-notifications row as the product's `extra` snippet. SKF's "signed in as" line and

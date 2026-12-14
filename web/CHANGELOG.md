@@ -4,6 +4,10 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## Unreleased
+
+- `app-shell`: a `NavItem` can name its `group`. Consecutive items with the same group form a section: from 640 px the tabs get a thin divider between sections and a named section's small heading before its tabs (a `role="group"` with that name); in the phone's More sheet each section is a list, a named one under its heading. The bottom bar is unchanged. New `groupNav(items)` helper and `NavSection` type. Not breaking: a list without `group` renders as before.
+
 ## v0.24.3 — 2026-12-14
 
 - `command`: `CommandInput` text is 16 px below 768 px and 14 px from there up, like `Input`, so iOS Safari no longer zooms the page when the field is focused on a phone (it was 14 px everywhere). Not breaking: same props; a product's `max-sm:text-base` workaround on `Command.Input` can go.
