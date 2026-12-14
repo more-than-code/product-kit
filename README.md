@@ -774,6 +774,16 @@ and keeps its grant model, scope wording and the page around the card.
 | `ConsentUnavailable` | `title`, `message`, `retryHref` and `retryLabel` (Try again, only with `retryHref`), `homeHref`, `homeLabel`: the card for an expired, used or failed request |
 | `consentRedirect(value)` | The last check before following the redirect the API returned: the original string when it is absolute `https:`, or `http:` on `localhost`, `127.0.0.1` or `[::1]`, with no user info, no control characters or surrounding spaces and at most 8192 characters; otherwise `null`. No DOM, so server actions can call it |
 
+Markdown view (`web/v0.21.0`), entry `/markdown`: Markdown from untrusted text in two layers.
+It imports `marked` (`^18.1.2`) and `dompurify` (`^3.5.1`), optional peers that a product using
+this entry installs.
+
+| Export | What it is |
+|---|---|
+| `renderMarkdown(source, options?)` | Layer 1 and the security boundary: marked (GFM), no DOM, so it runs on a server. Returns `{ html, headings }`. Raw HTML is never markup; every link and image address passes `safeUrl` (`http`, `https`, `mailto`, `tel`, a path, `#` or `?`, after control characters and spaces are stripped); a refused link is its text; an outside link opens in a new tab with `rel="noopener noreferrer nofollow"`, an internal one stays in the tab with `data-internal`; a linked image is the outer link's label; tables sit in a scrolling `div.md-table`. Options: `breaks`, `rawHtml` (`text`, default, or `drop`), `images` (`link`, default, `omit` or `allow` for `<img loading="lazy">`), `link(url)` returning `external`, `internal` or `text` (default `defaultLinkKind`: a scheme or `//host` is external), `showHost` (the host after an outside link), `headingIds` (ids and the outline, Briefed's slugs), `extensions` (marked extensions for product syntax; the kit's html, link, image and heading renderers always win). `escapeHtml` and `safeUrl` are exported for extensions |
+| `sanitizeMarkdown(html, options?)` | Layer 2: the kit's own DOMPurify instance with the html profile, no `style`, forms, form fields or `button`, no `style` attribute, and `rel` kept on new-tab links. `allow: { tags, attrs }` keeps a product's extension markup. Without a DOM it returns its input. DOMPurify drops an `id` that would shadow a `document` property (a heading named "Location") |
+| `Markdown` | `source`, `breaks`, `options` (the render options), `sanitize` (the clean options), `dense`, `demoteHeadings`, `copyCode` (default on) with `copyLabel`, `copiedLabel`, `copyFailedLabel`, `onheadings(headings)`, `serverRendered`, `class`. Renders, cleans and writes the HTML. Styles in `em` and tokens (`--border`, `--muted`, `--muted-foreground`, `--primary`, `--ring`, `--background`, `--foreground`, `--font-mono`) under `:where(.kit-markdown)`, so the product's own rules win. On a page the server rendered, set `serverRendered`: DOMPurify writes entities differently from marked, so the first client render keeps layer 1's HTML and the cleaned HTML replaces it after mount |
+
 Release notes (`web/v0.12.0`), entry `/release-notes`: the same changelog format and rules as
 `server/release` in TypeScript (`parseChangelog`, `parseChangelogSet`, `latestRelease`,
 `isUnseen`, `releaseTitle`, `releaseAnchor`, `inlineParts`), and `ReleaseList`, the What's new
