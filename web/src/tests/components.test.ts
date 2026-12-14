@@ -88,6 +88,7 @@ describe("package layout", () => {
 				"secret-once",
 				"state",
 				"confirm",
+				"consent",
 				"dialog",
 				"input-group",
 				"radio-group",

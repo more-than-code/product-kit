@@ -747,7 +747,7 @@ Items marked Open wait for Tutored's Go port to reach them.
 | 5 | Small page pieces | all five, each for some | **Divergent**: same names, different code | Yes, design first |
 | 6 | Console Google sign-in | DD, Deploybot | DD **identical** in design to `signin/google`; Deploybot divergent | Later |
 | 7 | Notifications bell | Deploybot, DD | **Near-identical** job, different code | Later |
-| 8 | Consent page and connected agents | DD, SKF, Briefed, Tutored | **Near-identical** job, different grants | Later |
+| 8 | Consent page and connected agents | Deploybot, DD, SKF, Briefed, Tutored | **Near-identical** job, different grants | Card: yes (`web/consent`, `web/v0.20.0`); agents list later |
 | 9 | Organization screens | Deploybot, DD, SKF | **Divergent** invite models | No |
 | 10 | Account mail sender | Briefed, Tutored | **Near-identical** | Yes |
 | 11 | Safe outbound fetch | Tutored, Briefed, Deploybot | **Near-identical** job, different code | Yes, with item 3 |
@@ -810,7 +810,16 @@ Items marked Open wait for Tutored's Go port to reach them.
    own `console/src/routes/oauth/consent/+page.svelte` and agents list; DD's page handles several
    organizations, SKF's one. Briefed and Tutored each have one as well
    (`src/routes/oauth/consent/+page.svelte`, `src/lib/oauth-consent.ts`) and move to
-   `oauth/authserver` at their Go port.
+   `oauth/authserver` at their Go port. Deploybot's (`console/src/routes/oauth/consent`,
+   `lib/consent-page.ts`) is the fifth. The card moved to the kit in `web/v0.20.0` (Product Kit
+   doeo; design `consent-markdown/design.md`, read at Deploybot 9af7b1a, DD a4165a9, SKF a5cb1b1,
+   Briefed web 98d457c, Tutored web fcbd969): `ConsentCard` from DD's page (every state: warning,
+   the reason Allow is off, busy, error), its form mode from Briefed, `ConsentUnavailable` from
+   Briefed and Tutored, `ConsentScopes` for the list four of them show, and `consentRedirect`,
+   Deploybot's and Tutored's rule (https, or http on loopback). Loading the request, posting the
+   decision, the grant model (DD's several orgs, SKF's one), scope wording, remembered grants and
+   the page around the card stay in each product. The connected-agents list is still each
+   product's.
 9. **Organization screens.** Switcher, new-organization dialog, members and invites exist in all
    three consoles with the same roles, but SKF invites a GitHub login, DD an email or a link, and
    Deploybot a link. Sharing the screens needs one invite model first, which is a product

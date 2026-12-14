@@ -1,0 +1,145 @@
+<script lang="ts">
+	import type { Snippet } from "svelte";
+	import type { Attachment } from "svelte/attachments";
+	import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
+	import * as Alert from "../alert/index.js";
+	import { Button } from "../button/index.js";
+	import * as Card from "../card/index.js";
+	import { Notice } from "../notice/index.js";
+	import { cn } from "../../utils.js";
+
+	/**
+	 * The card an agent's OAuth consent page shows (DD's, with Briefed's form mode): who is asking,
+	 * the warning for an app that named itself, where the browser goes next, who it acts as, the
+	 * product's grant choices, why Allow is off, an error, then Allow and Deny.
+	 *
+	 * The card is always a form around the choices and the buttons. In callback mode (`onallow`,
+	 * `ondeny`) submit is prevented and the callbacks run. In form mode (`allowAction`,
+	 * `denyAction`) the buttons post the form to those actions, without JavaScript too; with it,
+	 * submit sets `busy`. Loading the request, posting the decision and following the redirect stay
+	 * in the product (`consentRedirect` checks the address).
+	 */
+	let {
+		title,
+		headingId,
+		lead,
+		unverified,
+		unverifiedTitle = "Unverified app",
+		unverifiedHint = "This app named itself and has not been checked. Allow it only if you started connecting it yourself.",
+		returnsTo,
+		returnsToLabel = "After you choose, you go back to",
+		actsAs,
+		actsAsLabel = "Signed in as",
+		children,
+		problem,
+		error,
+		busy = $bindable(false),
+		allowLabel = "Allow",
+		denyLabel = "Deny",
+		onallow,
+		ondeny,
+		allowAction,
+		denyAction,
+		attach,
+		class: className,
+	}: {
+		title: string;
+		/** The `h1`'s id, for the product's own `aria-labelledby`. */
+		headingId?: string;
+		lead?: Snippet;
+		/** Shows the warning. Required, so each product decides in code. */
+		unverified: boolean;
+		unverifiedTitle?: string;
+		unverifiedHint?: string;
+		/** The host or URI as the API gave it. */
+		returnsTo: string;
+		returnsToLabel?: string;
+		/** E-mail or name; the line is left out when empty. */
+		actsAs?: string;
+		actsAsLabel?: string;
+		/** The product's grant choices. */
+		children?: Snippet;
+		/** Why Allow is off: non-empty disables Allow and describes it. */
+		problem?: string;
+		/** A refused or failed decision. */
+		error?: string;
+		busy?: boolean;
+		allowLabel?: string;
+		denyLabel?: string;
+		onallow?: () => void;
+		ondeny?: () => void;
+		allowAction?: string;
+		denyAction?: string;
+		attach?: Attachment<HTMLFormElement>;
+		class?: string;
+	} = $props();
+
+	const uid = $props.id();
+	const titleId = $derived(headingId ?? `${uid}-title`);
+	const problemId = `${uid}-problem`;
+	const formMode = $derived(allowAction !== undefined || denyAction !== undefined);
+
+	function submit(event: SubmitEvent) {
+		const which = (event.submitter as HTMLElement | null)?.dataset.consent;
+		if (formMode) {
+			// A product's enhancer may prevent the page post and send it itself; it resets `busy`
+			// when the answer is an error.
+			busy = true;
+			return;
+		}
+		event.preventDefault();
+		if (busy) return;
+		if (which === "deny") ondeny?.();
+		else if (which === "allow" && !problem) onallow?.();
+	}
+
+	// Implicit submission (Enter in a field) presses the first button, Allow, which is disabled
+	// while there is a problem, so the browser submits nothing then.
+	const noop: Attachment<HTMLFormElement> = () => {};
+</script>
+
+<Card.Root data-slot="consent-card" class={cn("w-full", className)}>
+	<form method="POST" class="contents" onsubmit={submit} {@attach attach ?? noop}>
+		<Card.Header>
+			<Card.Title><h1 id={titleId} class="text-2xl font-bold break-words">{title}</h1></Card.Title>
+			{#if lead}<Card.Description>{@render lead()}</Card.Description>{/if}
+		</Card.Header>
+		<Card.Content class="flex flex-col gap-5">
+			{#if unverified}
+				<Alert.Root data-slot="consent-unverified" class="border-warning/40">
+					<TriangleAlert class="text-warning" />
+					<Alert.Title>{unverifiedTitle}</Alert.Title>
+					<Alert.Description>{unverifiedHint}</Alert.Description>
+				</Alert.Root>
+			{/if}
+			<dl class="flex flex-col gap-3 text-sm">
+				<div>
+					<dt class="text-muted-foreground">{returnsToLabel}</dt>
+					<dd data-slot="consent-returns-to" class="font-mono break-all">{returnsTo}</dd>
+				</div>
+				{#if actsAs}
+					<div>
+						<dt class="text-muted-foreground">{actsAsLabel}</dt>
+						<dd data-slot="consent-acts-as" class="font-medium break-all">{actsAs}</dd>
+					</div>
+				{/if}
+			</dl>
+			{@render children?.()}
+			{#if error}<Notice tone="error" text={error} />{/if}
+			<div class="flex flex-col gap-2 sm:flex-row">
+				<Button
+					type="submit"
+					data-consent="allow"
+					class="w-full sm:w-auto"
+					formaction={allowAction}
+					disabled={busy || !!problem}
+					aria-describedby={problem ? problemId : undefined}>{allowLabel}</Button
+				>
+				<Button type="submit" data-consent="deny" variant="outline" class="w-full sm:w-auto" formaction={denyAction} formnovalidate disabled={busy}
+					>{denyLabel}</Button
+				>
+			</div>
+			<p id={problemId} data-slot="consent-problem" class="text-xs text-muted-foreground empty:hidden" role="status">{problem ?? ""}</p>
+		</Card.Content>
+	</form>
+</Card.Root>
