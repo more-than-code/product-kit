@@ -1,7 +1,7 @@
-# What the three products share
+# What the six products share
 
-This is the starting analysis for product-kit: which parts of the product shell are identical,
-near-identical or divergent across the three products, and what to extract first into each
+This began as the starting analysis for product-kit: which parts of the product shell are identical,
+near-identical or divergent across the first three products, and what to extract first into each
 package. It is a snapshot; re-check a row against the products before extracting it.
 
 | Product | Repository | Read at | Go | Console |
@@ -12,6 +12,66 @@ package. It is a snapshot; re-check a row against the products before extracting
 
 Briefed and Tutored joined in the phase 4 scan ("After phase 3: what is still shared"), and
 Tutored Ops is the sixth product ("Tutored Ops, the sixth product"). Every scan covers all six.
+
+## Kit versions in use
+
+Read at each product's `dev` head on 2026-12-15 (kit `dev` 5011e80; latest tags `server/v0.17.0`,
+`server/llm/v0.3.0`, `web/v0.24.3`). Re-read before relying on a row: products move often.
+
+| Product | Read at | `server` | `server/llm` | `web` |
+|---|---|---|---|---|
+| Deploybot | `bot-control-plane` 5487533 | v0.17.0 | none | v0.24.0 |
+| Defect Drainer | `defect-drainer-control-plane` 6dd91f4 | v0.13.0 | none | v0.23.0 |
+| Skill Forge Cloud | `skill-forge-platform` 1d60d3a (`api/`) | v0.16.0 | none | v0.24.2 |
+| Briefed | `bfd-backend` 502759d (`go/`), `bfd-webapp` 9d4ee4b | v0.14.0 | none | v0.19.0 |
+| Tutored | `ttd-backend` 303ec2e (`go/`), `ttd-webapp` e84a9aa | v0.14.0 | v0.3.0 | v0.17.1 |
+| Tutored Ops | `ttd-ops-backend` 8933391 (`server/`), `ttd-ops-console` d127058 | v0.14.0 | none | v0.17.1 |
+
+Briefed and Tutored each have a Go module in `go/` that sits in front of the TypeScript API during
+their port, answering the routes it owns and passing the rest to Node.
+
+Kit `server` packages each product imports (Go import paths, test helpers left out):
+
+- Deploybot: `clientip`, `console`, `httpx`, `ratelimit`, `release`, `role`, `safefetch`, `token`,
+  `writecheck`.
+- Defect Drainer and Skill Forge Cloud (the same list): `clientip`, `console`, `httpx`, `mcpkit`,
+  `oauth/authserver`, `oauth/redirect`, `ratelimit`, `release`, `role`, `signin`, `token`,
+  `usage/price`, `writecheck`.
+- Briefed: `account`, `clientip`, `httpx`, `jsjson`, `mail`, `password`, `ratelimit`, `session`,
+  `signin/google`, `token`, `writecheck`.
+- Tutored: `account`, `agent`, `httpx`, `jsjson`, `llm/anthropic`, `mail`, `password`,
+  `ratelimit`, `session`, `signin`, `signin/google`, `token`, `turns`, `usage`, `usage/price`.
+- Tutored Ops: `account`, `console`, `httpx`, `jsjson`, `session`, `signin`, `signin/google`,
+  `writecheck`.
+
+Kit `web` entries each product imports:
+
+- Deploybot (37): `account-menu`, `alert-dialog`, `app-shell`, `badge`, `bottom-sheet`,
+  `breadcrumb`, `button`, `card`, `checkbox`, `consent`, `copy-button`, `data-table`, `dialog`,
+  `dropdown-menu`, `filter-bar`, `guard`, `input`, `label`, `notice`, `notifications-bell`,
+  `page-header`, `release-notes`, `row-action`, `row-menu`, `select`, `sheet`, `sheet-resize`,
+  `skeleton`, `sonner`, `switch`, `table`, `tabs`, `textarea`, `theme`, `toggle-group`, `tooltip`,
+  `url-filters`.
+- Defect Drainer (37): `account-menu`, `alert`, `app-shell`, `badge`, `button`, `card`,
+  `checkbox`, `collapsible`, `command`, `confirm`, `data-table`, `dialog`, `dropdown-menu`,
+  `guard`, `input`, `label`, `notice`, `page-header`, `popover`, `radio-group`, `release-notes`,
+  `row-action`, `row-menu`, `secret-once`, `select`, `sheet`, `sheet-resize`, `sonner`, `state`,
+  `switch`, `table`, `tabs`, `textarea`, `theme`, `toggle-group`, `tooltip`, `url-filters`.
+- Skill Forge Cloud (27): `account-menu`, `app-shell`, `badge`, `breadcrumb`, `button`, `card`,
+  `command`, `confirm`, `copy-button`, `data-table`, `dialog`, `filter-bar`, `guard`, `input`,
+  `label`, `native-select`, `notice`, `notifications-bell`, `page-header`, `release-notes`,
+  `secret-once`, `star-toggle`, `state`, `table`, `theme`, `toggle`, `url-filters`.
+- Briefed (23): `alert`, `badge`, `button`, `checkbox`, `collapsible`, `confirm`, `dialog`,
+  `dropdown-menu`, `input`, `input-group`, `label`, `popover`, `radio-group`, `row-menu`,
+  `separator`, `sheet`, `sidebar`, `state`, `switch`, `table`, `tabs`, `textarea`,
+  `toggle-group`.
+- Tutored (11): `button`, `checkbox`, `command`, `dialog`, `dropdown-menu`, `input`, `popover`,
+  `sidebar`, `switch`, `textarea`, `toggle-group`.
+- Tutored Ops (32): `account-menu`, `app-shell`, `badge`, `breadcrumb`, `button`, `card`,
+  `checkbox`, `collapsible`, `confirm`, `data-table`, `dialog`, `dropdown-menu`, `filter-bar`,
+  `input`, `label`, `native-select`, `notice`, `page-header`, `pager`, `row-action`, `select`,
+  `separator`, `sheet`, `sheet-resize`, `sonner`, `state`, `switch`, `table`, `tabs`, `theme`,
+  `toggle-group`, `tooltip`.
 
 Paths below are relative to each repository's root. Labels:
 
@@ -1176,19 +1236,23 @@ package. Both repositories are read-only from here, like the other five.
 
 | Repository | Read at | Before (`dev` until 2026-12-13) | Now |
 |---|---|---|---|
-| `binartist/ttd-ops-backend` (private) | `dev` d3201ee, 2026-12-13 | Fastify 5, TypeScript, Postgres plus a SQLite image index | Go module `server/` (`go 1.25.0`, kit `server/v0.13.0`, `pgx`) in front of Node, answering every route; Node is still in the repository and can sit behind Go as the rollback |
-| `binartist/ttd-ops-console` (private) | `dev` a74fc13, 2026-12-13 | React 19, Vite, MUI 6 | SvelteKit static SPA on kit `web/v0.16.1`, served by the Go server |
+| `binartist/ttd-ops-backend` (private) | `dev` 8933391, 2026-12-15 | Fastify 5, TypeScript, Postgres plus a SQLite image index | Go module `server/` only (`go 1.25.0`, kit `server/v0.14.0`, `pgx`); Node is gone from the repository |
+| `binartist/ttd-ops-console` (private) | `dev` d127058, 2026-12-15 | React 19, Vite, MUI 6 | SvelteKit static SPA on kit `web/v0.17.1`, served by the Go server |
 
 The rewrite's plan is in the product: `ttd-ops-backend` `docs/go-rewrite/00-plan.md`. Its rules
 match the other ports: contract tests first (`contract/`, recorded against Node), answers kept
 exactly as Node gave them until one later contract change, shell code only from the kit by tag,
-and a missing kit piece filed in the Product Kit DD project. Both repositories still need a pnpm
-workspace outside them (`@tutored-ops/pack-schema` as `workspace:*`) to install, and neither has
-CI.
+and a missing kit piece filed in the Product Kit DD project. The console still needs a pnpm
+workspace outside it (`@tutored-ops/pack-schema` as `workspace:*`) to install; both repositories
+now have CI (`.github/workflows/ci.yml`, on every pull request and on pushes to `dev` and `main`),
+which builds that workspace from a pinned `ttd-pack-schema` commit (`ci/README.md`).
 
-Tutored Ops is a local tool: it binds `127.0.0.1`, with no sign-in, user, session, MCP or deploy.
-So the plan leaves out the kit's `signin`, `session`, `account`, `password`, `oauth`, `mcpkit` and
-request safety packages; path and id checks take their place. That changes if it is ever hosted.
+Tutored Ops is now hosted: the image runs on a Deploybot host at its own domain, with Cloudflare
+Access in front and the server's own Google sign-in behind it (`ttd-ops-backend`
+`docs/operations.md`, `docs/signin.md`, approved by Joe on 2026-12-14). Sign-in is for an
+allow-list of operator addresses (`TTD_OPS_ALLOWED_EMAILS`), with no accounts table, roles, MCP or
+password. Without the sign-in settings it starts only on a loopback address, which local
+development and the contract suite use.
 
 ### Backend (`ttd-ops-backend`)
 
@@ -1198,7 +1262,8 @@ request safety packages; path and id checks take their place. That changes if it
 | Serving the built console | `server/internal/app/console.go` (`TTD_OPS_CONSOLE_DIR`) | `server/console` | **Adopted**; same origin, so the console needs no CORS |
 | Refusal answers | `{"error": ...}` with Node's codes and some sentences (`pack required`); Fastify's own 404 and 400 bodies (`server/internal/app/answer.go`) | `httpx.WriteError` | **Divergent until after the port**, as for Tutored and Briefed (`docs/api-answers.md`); the plan moves to snake_case codes in one change with the console |
 | CORS for the Vite dev server | `server/internal/app/cors.go` | none | Local; only the dev setup needs it |
-| Sign-in, sessions, roles, MCP, request safety | none (loopback only) | `signin`, `session`, `role`, `mcpkit`, `clientip`, `ratelimit`, `writecheck` | **Not used** while it is local |
+| Google sign-in and sessions | `server/internal/app/auth.go`, `auth_store.go`: one gate in front of every route, session cookie `__Host-ttd_ops_session`, the allow-list checked on every request | `signin`, `signin/google`, `session`, `account`, `writecheck` | **Adopted**; the gate, allow-list and session store stay local |
+| Roles, MCP, per-IP limits | none (one operator, behind Cloudflare Access) | `role`, `mcpkit`, `clientip`, `ratelimit` | **Not used** |
 | Model calls | inspect through the Claude Code CLI (`inspect_claude.go`; its own cost from the CLI's `total_cost_usd`); prompt generation and PDF extract through an OpenAI-compatible API (`LLM_BASE_URL`) | `server/llm`, `usage/price` | **Divergent**: a CLI run and an OpenAI-compatible API, not the kit's Claude adapter; stays local |
 | Background jobs | Postgres `jobs` (`queued`, `running`, `waiting_external`, `done`, `failed`, `cancelled`), batches, recovery at start (`inspect_recover.go`) | none | Same status words as DD's jobs, but job running is product logic: **stays local** |
 | Database and migrations | `DB_*` env as in Briefed; SQL files in `migrations/`, run at start when Go runs alone | none | **Divergent**, left in each product as for the others |
@@ -1211,13 +1276,13 @@ The React console's shared pieces were copies of DD's old React console. The Sve
 the kit's for each, the same way DD's Svelte console did: `app-shell`, `page-header`, `state`,
 `notice`, `confirm`, `dialog`, `data-table`, `table`, `filter-bar`, `native-select`, `select`,
 `sheet` with `sheet-resize`, `collapsible`, `sonner`, `theme` (with `theme-init.js` in
-`static/`), `badge`, `row-action` and the primitives (30 kit entries, imports counted at a74fc13).
-Its own `test/kitGuard.test.ts` refuses local copies.
+`static/`), `badge`, `row-action`, `pager`, `breadcrumb`, `account-menu` and the primitives (32 kit
+entries at d127058, listed under "Kit versions in use"). Its own `test/kitGuard.test.ts` refuses
+local copies. The former `ListPager.svelte` and `PdfCrumbs.svelte` are gone: the console uses the
+kit's `Pager` and `Breadcrumbs` (`web/v0.17.0`).
 
 Still local, each with one product:
 
-- `ListPager.svelte` and `PdfCrumbs.svelte`: the kit's `Pager` and `Breadcrumbs` (`web/v0.17.0`)
-  replace them when Tutored Ops takes that tag.
 - `MultiSelectFilter.svelte`: a multi-choice filter on the kit `select`, kept in the URL as a
   comma list, because `filter-bar` has only single choices. No other product has one yet, so it
   stays until a second does.
