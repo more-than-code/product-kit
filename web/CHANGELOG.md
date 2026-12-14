@@ -6,6 +6,8 @@ a release from its GitHub release tarball (README, "Install").
 
 ## Unreleased
 
+- New `stat` entry: `StatRow` (a `dl` grid, 2 columns below 640 px and `columns` (2, 3 or 4, default 4) from there up) and `Stat` (`label`, `value` as text or the children snippet, and an optional `hint` line as text or a snippet; the value in tabular numbers). It draws no card; wrap it in `Card.Root size="sm"` where the page wants a box. Lifted from SKF Cloud's usage totals (DD 1zpj).
+- Not breaking: a new entry only.
 - `notifications-bell`: after Mark all read, focus goes back to the button when it is enabled again (a failed mark, or new unread rows), and to the title when it stays disabled. Before, a failed mark left focus on the page, or on the popover's container, while the bell stayed open. Focus the person moved elsewhere meanwhile is left alone. Not breaking: same props.
 
 ## v0.24.3 — 2026-12-14
