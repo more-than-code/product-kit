@@ -14,16 +14,21 @@
 //     against its schema, so each Tool.Run validates its own input.
 //   - When the app rebuilds earlier turns for a later request, it keeps every
 //     thinking block unchanged or drops all of them, never some.
+//
+// Call runs one call with no tools outside a turn (a title, a recap, a JSON
+// answer), with the same prompt, effort, fallback and usage rules.
 package anthropic
 
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
 
 	sdk "github.com/anthropics/anthropic-sdk-go/v2"
+	"github.com/anthropics/anthropic-sdk-go/v2/option"
 	"github.com/more-than-code/product-kit/server/agent"
 	"github.com/more-than-code/product-kit/server/uistream"
 )
@@ -35,8 +40,13 @@ type Model struct {
 	Client sdk.Client
 	// ModelID is the Claude model id, such as "claude-haiku-5-5".
 	ModelID string
-	// System is the system prompt, cached with the tools.
+	// System is the system prompt, cached with the tools. Set System or
+	// SystemBlocks, not both.
 	System string
+	// SystemBlocks is the system prompt in blocks, in place of System, so
+	// the parts that change on every turn can follow the cached ones
+	// uncached. At most MaxCachedSystemBlocks of them may set Cache.
+	SystemBlocks []SystemBlock
 	// Effort is output_config.effort; empty leaves the model's default.
 	Effort    sdk.OutputConfigEffort
 	MaxTokens int64
@@ -47,13 +57,45 @@ type Model struct {
 	// search, and the code execution step web search runs in) for its
 	// tool-output-available part. Nil uses DefaultServerToolOutput.
 	ServerToolOutput func(ServerToolResult) any
+	// Fallbacks asks the API to answer a refused call from the model
+	// Anthropic recommends for the refusal's category (fallbacks "default",
+	// beta server-side-fallback-2026-07-01). It is not sent for a Haiku
+	// model, which has no server-side fallback. Step.Model and Reply.Model
+	// name the model that answered; usage is what the API reports for the
+	// answer.
+	Fallbacks bool
+	// RefusalText, when set, ends a refused agent step with a text part
+	// holding it and finish reason FinishContentFilter. Empty keeps the
+	// refusal's finish reason "other" and adds no text. Call does not use
+	// it: Reply.Refused tells the app.
+	RefusalText string
 	// Messages is the conversation so far. The app sets the turns before
-	// this one and the user's message; Stream and AddResults append to it.
+	// this one and the user's message; Stream, Call and AddResults append to
+	// it. Images go in as sdk.NewImageBlockBase64 blocks.
 	Messages []sdk.MessageParam
 
 	// container is the last code execution container of this turn (web
 	// search runs in one), sent back on each later call.
 	container string
+}
+
+// FinishContentFilter is the finish reason of a refused step when
+// RefusalText is set, and of a refused Call: the AI SDK's "content-filter".
+const FinishContentFilter = "content-filter"
+
+// MaxCachedSystemBlocks is how many SystemBlocks may set Cache: the API
+// takes four cache marks, and the conversation's own takes the fourth.
+const MaxCachedSystemBlocks = 3
+
+// fallbackBeta is the beta header the fallbacks parameter needs.
+const fallbackBeta = sdk.AnthropicBetaServerSideFallback2026_07_01
+
+// SystemBlock is one block of a system prompt given in blocks.
+type SystemBlock struct {
+	Text string
+	// Cache puts a cache mark after this block, so the prompt up to here
+	// (tools included) is read from the cache on the next call.
+	Cache bool
 }
 
 // ServerToolResult is a result block of a tool the provider ran.
@@ -126,6 +168,13 @@ func (m *Model) params(req agent.Request) sdk.MessageNewParams {
 			CacheControl: sdk.NewCacheControlEphemeralParam(),
 		}}
 	}
+	for _, b := range m.SystemBlocks {
+		tb := sdk.TextBlockParam{Text: b.Text}
+		if b.Cache {
+			tb.CacheControl = sdk.NewCacheControlEphemeralParam()
+		}
+		p.System = append(p.System, tb)
+	}
 	if m.container != "" {
 		p.Container = sdk.MessageCreateParamsContainerUnion{OfString: sdk.String(m.container)}
 	}
@@ -153,6 +202,83 @@ func (m *Model) params(req agent.Request) sdk.MessageNewParams {
 		p.ToolChoice = sdk.ToolChoiceUnionParam{OfNone: &none}
 	}
 	return p
+}
+
+// check refuses a Model the API would refuse, before any call.
+func (m *Model) check() error {
+	if m.System != "" && len(m.SystemBlocks) > 0 {
+		return errors.New("anthropic: set System or SystemBlocks, not both")
+	}
+	cached := 0
+	for _, b := range m.SystemBlocks {
+		if b.Cache {
+			cached++
+		}
+	}
+	if cached > MaxCachedSystemBlocks {
+		return fmt.Errorf("anthropic: %d cached system blocks, at most %d", cached, MaxCachedSystemBlocks)
+	}
+	return nil
+}
+
+// requestOptions adds the fallbacks parameter and its beta header when
+// Fallbacks is set and the model has a server-side fallback.
+func (m *Model) requestOptions() []option.RequestOption {
+	if !m.Fallbacks || strings.HasPrefix(m.ModelID, "claude-haiku") {
+		return nil
+	}
+	return []option.RequestOption{
+		option.WithHeaderAdd("anthropic-beta", string(fallbackBeta)),
+		option.WithJSONSet("fallbacks", "default"),
+	}
+}
+
+// fallbackTo returns the model a fallback block hands the answer to.
+func fallbackTo(raw string) string {
+	var f struct {
+		To struct {
+			Model string `json:"model"`
+		} `json:"to"`
+	}
+	_ = json.Unmarshal([]byte(raw), &f)
+	return f.To.Model
+}
+
+// replyParam is the reply as it goes back in the next request. After a
+// fallback, the blocks before the last fallback block that the API does not
+// take back are left out: thinking, tool calls, provider tool calls without
+// their result, and any block type this package does not know. The fallback
+// block stays where it was.
+func replyParam(msg sdk.Message) sdk.MessageParam {
+	last := -1
+	for i, cb := range msg.Content {
+		if cb.Type == "fallback" {
+			last = i
+		}
+	}
+	if last < 0 {
+		return msg.ToParam()
+	}
+	answered := map[string]bool{}
+	for _, cb := range msg.Content {
+		if strings.HasSuffix(cb.Type, "_tool_result") && cb.ToolUseID != "" {
+			answered[cb.ToolUseID] = true
+		}
+	}
+	kept := msg
+	kept.Content = nil
+	for i, cb := range msg.Content {
+		if i < last {
+			switch {
+			case cb.Type == "text", cb.Type == "fallback", strings.HasSuffix(cb.Type, "_tool_result"):
+			case cb.Type == "server_tool_use" && answered[cb.ID]:
+			default:
+				continue
+			}
+		}
+		kept.Content = append(kept.Content, cb)
+	}
+	return kept.ToParam()
 }
 
 // inputSchema maps an object JSON Schema onto the SDK's input schema,
@@ -193,7 +319,10 @@ type open struct {
 
 // Stream runs one Messages call and writes its parts to w.
 func (m *Model) Stream(ctx context.Context, req agent.Request, w *uistream.Writer) (agent.Step, error) {
-	stream := m.Client.Messages.NewStreaming(ctx, m.params(req))
+	if err := m.check(); err != nil {
+		return agent.Step{}, err
+	}
+	stream := m.Client.Messages.NewStreaming(ctx, m.params(req), m.requestOptions()...)
 	defer stream.Close()
 	output := m.ServerToolOutput
 	if output == nil {
@@ -202,6 +331,15 @@ func (m *Model) Stream(ctx context.Context, req agent.Request, w *uistream.Write
 	msg := sdk.Message{}
 	blocks := map[int64]*open{}
 	var res agent.Step
+	// pending are provider tool calls whose result has not come yet.
+	pending := map[string]bool{}
+	fallbackModel := ""
+	answeredBy := func() string {
+		if fallbackModel != "" {
+			return fallbackModel
+		}
+		return string(msg.Model)
+	}
 	// closeBlock ends a block's part. A tool call's whole input is shown,
 	// and a call of the app's tools is kept to run.
 	closeBlock := func(b *open) {
@@ -228,13 +366,30 @@ func (m *Model) Stream(ctx context.Context, req agent.Request, w *uistream.Write
 			w.Chunk(avail)
 			if b.kind == "tool" {
 				res.Calls = append(res.Calls, agent.Call{ID: b.callID, Name: b.name, Input: input})
+			} else {
+				pending[b.callID] = true
 			}
 		}
+	}
+	// closeOpen closes the blocks still open, in order.
+	closeOpen := func() []*open {
+		left := make([]int64, 0, len(blocks))
+		for i := range blocks {
+			left = append(left, i)
+		}
+		slices.Sort(left)
+		closed := make([]*open, 0, len(left))
+		for _, i := range left {
+			closeBlock(blocks[i])
+			closed = append(closed, blocks[i])
+			delete(blocks, i)
+		}
+		return closed
 	}
 	for stream.Next() {
 		ev := stream.Current()
 		if err := msg.Accumulate(ev); err != nil {
-			res.Usage, res.Model = usage(msg.Usage), string(msg.Model)
+			res.Usage, res.Model = usage(msg.Usage), answeredBy()
 			return res, err
 		}
 		switch ev.Type {
@@ -254,6 +409,22 @@ func (m *Model) Stream(ctx context.Context, req agent.Request, w *uistream.Write
 			case "server_tool_use":
 				blocks[ev.Index] = &open{kind: "server-tool", callID: cb.ID, name: cb.Name}
 				w.Chunk(uistream.ToolInputStart{Type: "tool-input-start", ToolCallID: cb.ID, ToolName: cb.Name, ProviderExecuted: true})
+			case "fallback":
+				// The model declined and another one continues the answer.
+				// What streamed before stays shown, but the tool calls
+				// before the boundary are not run, and the provider's are
+				// closed: neither goes back to the model.
+				fallbackModel = fallbackTo(cb.RawJSON())
+				closeOpen()
+				const why = "not run: the answer moved to another model"
+				for id := range pending {
+					w.Chunk(uistream.ToolOutputError{Type: "tool-output-error", ToolCallID: id, ErrorText: why, ProviderExecuted: true})
+				}
+				clear(pending)
+				for _, c := range res.Calls {
+					w.Chunk(uistream.ToolOutputError{Type: "tool-output-error", ToolCallID: c.ID, ErrorText: why})
+				}
+				res.Calls = nil
 			default:
 				// A provider tool's result (web search, the code execution
 				// step web search runs in, web fetch) completes its part.
@@ -262,6 +433,7 @@ func (m *Model) Stream(ctx context.Context, req agent.Request, w *uistream.Write
 						Content json.RawMessage `json:"content"`
 					}
 					_ = json.Unmarshal([]byte(cb.RawJSON()), &raw)
+					delete(pending, cb.ToolUseID)
 					r := ServerToolResult{Type: cb.Type, ToolUseID: cb.ToolUseID, Content: raw.Content}
 					if code := serverToolError(r.Content); code != "" {
 						w.Chunk(uistream.ToolOutputError{Type: "tool-output-error", ToolCallID: cb.ToolUseID, ErrorText: code, ProviderExecuted: true})
@@ -302,26 +474,20 @@ func (m *Model) Stream(ctx context.Context, req agent.Request, w *uistream.Write
 	}
 	// On a cut-off call these are what message_start reported: the input
 	// exactly, the output only as far as the first count.
-	res.Usage, res.Model = usage(msg.Usage), string(msg.Model)
+	res.Usage, res.Model = usage(msg.Usage), answeredBy()
 	if err := stream.Err(); err != nil {
 		return res, err
 	}
 	// A block cut off by max_tokens gets no content_block_stop (recorded in
 	// testdata/anthropic/max-tokens.sse): close what is still open, in
 	// order, so no part is left running.
-	left := make([]int64, 0, len(blocks))
-	for i := range blocks {
-		left = append(left, i)
-	}
-	slices.Sort(left)
-	for _, i := range left {
-		b := blocks[i]
-		closeBlock(b)
+	for _, b := range closeOpen() {
 		if b.kind == "server-tool" {
+			delete(pending, b.callID)
 			w.Chunk(uistream.ToolOutputError{Type: "tool-output-error", ToolCallID: b.callID, ErrorText: "not run: the answer was cut off", ProviderExecuted: true})
 		}
 	}
-	m.Messages = append(m.Messages, msg.ToParam())
+	m.Messages = append(m.Messages, replyParam(msg))
 	if msg.Container.ID != "" {
 		m.container = msg.Container.ID
 	}
@@ -347,10 +513,100 @@ func (m *Model) Stream(ctx context.Context, req agent.Request, w *uistream.Write
 	case sdk.StopReasonRefusal:
 		res.Finish = uistream.FinishOther
 		dropCalls("not run: the answer was declined")
+		if m.RefusalText != "" {
+			id := fmt.Sprintf("s%d-refusal", req.Step)
+			w.TextStart(id)
+			w.TextDelta(id, m.RefusalText)
+			w.TextEnd(id)
+			res.Finish = FinishContentFilter
+		}
 	default:
 		res.Finish = uistream.FinishStop
 	}
 	return res, nil
+}
+
+// Reply is what Call returns.
+type Reply struct {
+	// Text is the answer's text, every text block joined, without the
+	// thinking. After a fallback it holds what streamed before the boundary
+	// and the fallback model's continuation, as the client saw them.
+	Text string
+	// Finish is a uistream finish reason: FinishStop, FinishLength,
+	// FinishContentFilter for a refusal, or FinishOther.
+	Finish string
+	// Refused is set when the call (and any fallback) declined; Text is
+	// then empty or a partial answer to discard.
+	Refused bool
+	// Model is the model that answered (a fallback's, after one).
+	Model string
+	Usage agent.Usage
+	// CutOff is set when the call ended by an error or ctx, so the output
+	// count is missing or short; Bytes is the text streamed until then, as
+	// in agent.ModelCall.
+	CutOff bool
+	Bytes  int64
+}
+
+// Call runs one Messages call with no tools (WebSearchMaxUses is not used)
+// over System or SystemBlocks and Messages, with adaptive thinking, Effort,
+// MaxTokens and Fallbacks, and appends the reply to Messages. It streams, so
+// a large MaxTokens does not hit a request timeout; onText, when not nil, is
+// called with each text delta as it comes, in order. On an error (ctx ended,
+// the API failed) the Reply holds what came so far, with CutOff set. Give it
+// a history without tool_use or tool_result blocks: with no tools on offer,
+// the API refuses one that has them.
+func (m *Model) Call(ctx context.Context, onText func(delta string)) (Reply, error) {
+	if err := m.check(); err != nil {
+		return Reply{}, err
+	}
+	p := m.params(agent.Request{})
+	p.Tools = nil
+	stream := m.Client.Messages.NewStreaming(ctx, p, m.requestOptions()...)
+	defer stream.Close()
+	msg := sdk.Message{}
+	var text strings.Builder
+	var r Reply
+	fallbackModel := ""
+	done := func(err error) (Reply, error) {
+		r.Text, r.Usage, r.Model = text.String(), usage(msg.Usage), string(msg.Model)
+		if fallbackModel != "" {
+			r.Model = fallbackModel
+		}
+		r.Bytes = int64(text.Len())
+		r.CutOff = err != nil
+		return r, err
+	}
+	for stream.Next() {
+		ev := stream.Current()
+		if err := msg.Accumulate(ev); err != nil {
+			return done(err)
+		}
+		switch {
+		case ev.Type == "content_block_start" && ev.ContentBlock.Type == "fallback":
+			fallbackModel = fallbackTo(ev.ContentBlock.RawJSON())
+		case ev.Type == "content_block_delta" && ev.Delta.Type == "text_delta":
+			text.WriteString(ev.Delta.Text)
+			if onText != nil {
+				onText(ev.Delta.Text)
+			}
+		}
+	}
+	if err := stream.Err(); err != nil {
+		return done(err)
+	}
+	m.Messages = append(m.Messages, replyParam(msg))
+	switch msg.StopReason {
+	case sdk.StopReasonMaxTokens, sdk.StopReasonModelContextWindowExceeded:
+		r.Finish = uistream.FinishLength
+	case sdk.StopReasonRefusal:
+		r.Finish, r.Refused = FinishContentFilter, true
+	case sdk.StopReasonEndTurn, sdk.StopReasonStopSequence:
+		r.Finish = uistream.FinishStop
+	default:
+		r.Finish = uistream.FinishOther
+	}
+	return done(nil)
 }
 
 // usage maps the message's usage. The 1-hour cache writes come from

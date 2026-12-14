@@ -541,6 +541,17 @@ Since `server/llm/v0.2.0` (usage meter, item qqcy) each step reports the model t
 (`Usage.CacheWrite1hTokens`, from `message_start`'s breakdown, capped at the final count), so
 `server/usage` prices a turn call by call as Anthropic bills it. Additive.
 
+Next (DD qwm9, for Tutored's Go phase 5, DD u0ku): Tutored's Node backend makes 15 single Claude
+calls with no tools (`ttd-backend` `src/llm.ts` `CLAUDE_CALLS`: chat recap and title, practice
+onboard, generate, OCR, translate items and wrap-up, dictionary, study notes, the material
+synthesizer; practice evaluate and summary stream plain text), sends `fallbacks: "default"` on
+every non-Haiku call, ends a refused chat turn with its safe reply and `content-filter`
+(`src/agents/chat.ts` `withRefusalReply`), and sends the chat system prompt as three blocks, two
+cached (`src/skills/chat.ts` `claudeChatSystemBlocks`). The adapter gains `Model.Call` and
+`Reply`, `Fallbacks`, `RefusalText` and `SystemBlocks` for these. No other product calls Claude
+from Go (Deploybot, DD, SKF and Ops checked). Additive: an unset field keeps today's requests and
+streams.
+
 ### `server/`: personal sign-in, `password` and `session` (`server/v0.7.0`)
 
 "Personal sign-in" is accounts for individual people (Tutored learners, Briefed job seekers), as

@@ -3,6 +3,14 @@
 Newest first, in the kit's one changelog format (`server/release`). Every release before 1.0 says
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 
+## v0.3.0 — 2026-12-14
+
+- `anthropic`: `Model.Call` runs one call with no tools and returns a `Reply` (text, finish reason, refused, answering model, usage, and `CutOff` and `Bytes` for a cut-off call), with an optional callback for each text delta.
+- `anthropic`: `Fallbacks` sends the server-side refusal fallback (`fallbacks: "default"`, beta `server-side-fallback-2026-07-01`; not for Haiku). Thinking and tool calls before a fallback are not sent back or run, and the answering model is the fallback's.
+- `anthropic`: `RefusalText` ends a refused step with that text and finish reason `content-filter` (`FinishContentFilter`).
+- `anthropic`: `SystemBlocks` sends the system prompt as blocks, each with or without a cache mark, in place of `System`.
+- Not breaking: with the new fields unset, requests and streams are as before.
+
 ## v0.2.0 — 2026-12-13
 
 - `anthropic`: reports the answering model and 1-hour cache writes for the usage meter; 1-hour writes seen only in `message_delta` count as 5-minute writes.
