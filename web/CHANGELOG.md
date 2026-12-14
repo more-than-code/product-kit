@@ -9,6 +9,10 @@ a release from its GitHub release tarball (README, "Install").
 - New `notifications-bell` entry: `NotificationsBell`, the header bell as a view only (a trigger with an unread dot that turns red for an urgent row, the rows in a popover at 640 px and wider and in the kit's bottom sheet below, Mark all read, error, loading and empty lines, `icon` and `footer` snippets, every word a prop), the `BellRow` type and `bellLabel`. Fetching, read state, marking and alerts stay in the product. Lifted from Deploybot's console, with DD's popover collision padding and urgent screen-reader prefix.
 - Not breaking: a new entry only.
 
+## v0.22.0 — 2026-12-14
+
+- `secret-once`: Done is an outline button instead of a ghost one, so it reads as a button. New `donePrimary` makes it the primary button, and `oncopy(copied)` reports each press of its copy button, so a product can make Done primary once everything is copied. Not breaking: no prop changes; Done looks different in products that use `SecretOnce` (SKF Cloud, Defect Drainer).
+
 ## v0.21.2 — 2026-12-14
 
 - `state`: `ErrorState` puts the message, Try again and the Technical details disclosure on rows of their own. The button used to flow inline after the message's last line (DD dwtm). Not breaking: same props, and the message now sits in a `data-slot="error-state-message"` block.
