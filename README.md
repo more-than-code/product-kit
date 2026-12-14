@@ -763,6 +763,17 @@ The theme contract gains three colour names beside shadcn's `destructive`: `info
 `success` (used by `Notice`). Each product defines them in its own `app.css`, as
 `--color-info: var(--info);` and the like in its `@theme inline` block, with the values it chooses.
 
+Consent card (`web/v0.20.0`), entry `/consent`: the card an agent's OAuth consent page shows.
+Every word is a prop with an English default; the product loads the request, posts the decision
+and keeps its grant model, scope wording and the page around the card.
+
+| Export | What it is |
+|---|---|
+| `ConsentCard` | `title`, `headingId`, `lead` (snippet), `unverified` (required: the "Unverified app" warning, `unverifiedTitle`, `unverifiedHint`), `returnsTo` (required, shown in mono), `returnsToLabel`, `actsAs` (left out when empty), `actsAsLabel`, `children` (the grant choices), `problem` (non-empty disables Allow and describes it), `error` (an error `Notice`), bindable `busy`, `allowLabel`, `denyLabel`, and either `onallow`/`ondeny` (callback mode: submit is prevented) or `allowAction`/`denyAction` (form mode: the buttons post the card's form there, without JavaScript too, and submit sets `busy`; reset it when an enhancer reports an error), `attach` for a form enhancer, `class`. Allow comes first; the buttons stack full width on a phone |
+| `ConsentScopes` | `legend`, `items` of `{ value, label, locked? }` (a locked item is always granted and shows a check mark), bindable `value` (the ticked optional values, in `items` order), `name` (each box becomes a form field of that name), `children` (a note under the list) |
+| `ConsentUnavailable` | `title`, `message`, `retryHref` and `retryLabel` (Try again, only with `retryHref`), `homeHref`, `homeLabel`: the card for an expired, used or failed request |
+| `consentRedirect(value)` | The last check before following the redirect the API returned: the original string when it is absolute `https:`, or `http:` on `localhost`, `127.0.0.1` or `[::1]`, with no user info, no control characters or surrounding spaces and at most 8192 characters; otherwise `null`. No DOM, so server actions can call it |
+
 Release notes (`web/v0.12.0`), entry `/release-notes`: the same changelog format and rules as
 `server/release` in TypeScript (`parseChangelog`, `parseChangelogSet`, `latestRelease`,
 `isUnseen`, `releaseTitle`, `releaseAnchor`, `inlineParts`), and `ReleaseList`, the What's new

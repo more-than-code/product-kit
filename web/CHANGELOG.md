@@ -4,6 +4,11 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## v0.20.0 — 2026-12-14
+
+- New `consent` entry: `ConsentCard` (an agent's OAuth consent card, callback or form-post mode), `ConsentScopes` (the "It will be able to" list), `ConsentUnavailable` (an expired or failed request) and `consentRedirect` (https, or http on loopback, before following the API's redirect).
+- Not breaking: a new entry only.
+
 ## v0.19.0 — 2026-12-14
 
 - `dropdown-menu`: a highlighted item uses `--menu-highlight` and `--menu-highlight-foreground`, which fall back to `--accent` and `--accent-foreground`. A product whose `--accent` is a brand colour sets the two tokens in its `app.css` (Briefed: `var(--muted)` and `var(--foreground)`). Not breaking: without the tokens nothing changes.
