@@ -217,8 +217,9 @@
 	const UNCUT =
 		"max-sm:[&_.truncate]:max-w-none max-sm:[&_.truncate]:overflow-visible max-sm:[&_.truncate]:whitespace-normal max-sm:[&_.truncate]:[text-overflow:clip] max-sm:[&_.truncate]:[overflow-wrap:anywhere]";
 	const CELL = `max-sm:block max-sm:min-w-0 max-sm:max-w-full max-sm:p-0 max-sm:text-left max-sm:whitespace-normal max-sm:[overflow-wrap:anywhere] ${UNCUT}`;
-	/** A link in a stacked title or field: 44 px tall to tap. */
-	const LINK = "max-sm:[&_a]:inline-flex max-sm:[&_a]:min-h-11 max-sm:[&_a]:items-center";
+	/** A link in a stacked title or field: 44 px tall to tap. A Badge link keeps its pill height (i1dp). */
+	const LINK =
+		"max-sm:[&_a:not([data-slot=badge])]:inline-flex max-sm:[&_a:not([data-slot=badge])]:min-h-11 max-sm:[&_a:not([data-slot=badge])]:items-center";
 	const KIND = {
 		title: `max-sm:order-first max-sm:basis-full max-sm:text-base max-sm:font-medium ${LINK}`,
 		field: `max-sm:before:content-[attr(data-label)] max-sm:before:text-muted-foreground max-sm:before:mr-1 max-sm:before:text-xs ${LINK}`,
