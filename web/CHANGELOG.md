@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## Unreleased
+
+- `data-table`: new `phoneMore` (with `moreLabel` and `moreText`): below 640 px a paged table shows "25 of 57" and a full-width Load more button in place of the pager, and grows by a page a tap; it goes back to one page on a new sort, page size or `resetOn`. Wide screens keep the pager.
+- `pager`: new `LoadMore`, the same line and button for lists that are not a table.
+- Not breaking: both are opt-in.
+
 ## v0.22.0 — 2026-12-14
 
 - `secret-once`: Done is an outline button instead of a ghost one, so it reads as a button. New `donePrimary` makes it the primary button, and `oncopy(copied)` reports each press of its copy button, so a product can make Done primary once everything is copied. Not breaking: no prop changes; Done looks different in products that use `SecretOnce` (SKF Cloud, Defect Drainer).
