@@ -193,6 +193,26 @@ func TestJSHelpers(t *testing.T) {
 	if Trim("\u0085a") != "\u0085a" || IsSpace(0x85) {
 		t.Error("U+0085 is not JS white space")
 	}
+	// Expected values are Node 22's toLowerCase().
+	for in, want := range map[string]string{
+		"ABC":       "abc",
+		"\u0130nfo": "i\u0307nfo",
+		"\u212A":    "k",
+		"ΟΔΟΣ":      "οδος",
+		"ΑΣ@x":      "ας@x",
+		"ΑΣ.com":    "ασ.com",
+		"ΑΣ'":       "ας'",
+		"ΑΣ\u0301Β": "ασ\u0301β",
+		"Σ":         "σ",
+		" Σ ":       " σ ",
+		"1Σ":        "1σ",
+		"ǅΣ":        "ǆς",
+		"ΑΣΣ":       "ασς",
+	} {
+		if got := ToLower(in); got != want {
+			t.Errorf("ToLower(%q) = %q, want %q", in, got, want)
+		}
+	}
 	if Len16("a\U0001F600\u00e9") != 4 {
 		t.Error("Len16")
 	}

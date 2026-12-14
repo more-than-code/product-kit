@@ -163,6 +163,10 @@ func TestNormalEmail(t *testing.T) {
 	for raw, want := range map[string]string{
 		"  Ada@Example.COM ":    "ada@example.com",
 		"a.b+c@sub.example.org": "a.b+c@sub.example.org",
+		// As JavaScript's trim(): U+FEFF is white space.
+		"\ufeffJoe@Example.com\ufeff": "joe@example.com",
+		// U+212A KELVIN SIGN lower-cases to "k" in JavaScript too.
+		"\u212Aate@example.com": "kate@example.com",
 	} {
 		if got, ok := account.NormalEmail(raw); !ok || got != want {
 			t.Errorf("NormalEmail(%q) = %q, %v", raw, got, ok)
@@ -172,9 +176,30 @@ func TestNormalEmail(t *testing.T) {
 		"", "ada", "ada@", "@example.com", "ada@example", "ada@-example.com", "ada@example..com",
 		"Ada <ada@example.com>", "a@example.com,b@example.com", "a b@example.com", "\"a\"@example.com",
 		"a@example.com\nbcc:x@example.com", strings.Repeat("a", 320) + "@example.com",
+		// JavaScript lower-cases "İ" to "i\u0307", which the pattern refuses,
+		// and its trim() leaves U+0085 in place.
+		"\u0130nfo@example.com", "\u0085ada@example.com",
 	} {
 		if got, ok := account.NormalEmail(raw); ok {
 			t.Errorf("NormalEmail(%q) accepted as %q", raw, got)
+		}
+	}
+}
+
+// The stored name is Node's raw.trim().slice(0, 200) || local part, as
+// node-pg sent it to Postgres (a halved surrogate pair as U+FFFD).
+func TestDisplayName(t *testing.T) {
+	for _, c := range []struct{ raw, want string }{
+		{"\ufeff Ada \u3000", "Ada"},
+		{"\u0085Ada", "\u0085Ada"},
+		{"  ", "ada"},
+		{strings.Repeat("a", 199) + "\U0001F600b", strings.Repeat("a", 199) + "\uFFFD"},
+		{strings.Repeat("a", 198) + "\U0001F600b", strings.Repeat("a", 198) + "\U0001F600"},
+		{strings.Repeat("\U0001F600", 150), strings.Repeat("\U0001F600", 100)},
+		{strings.Repeat("é", 250), strings.Repeat("é", 200)},
+	} {
+		if got := account.DisplayName(c.raw, "ada@example.com"); got != c.want {
+			t.Errorf("displayName(%q) = %q, want %q", c.raw, got, c.want)
 		}
 	}
 }
