@@ -57,6 +57,18 @@ type Store interface {
 	Prune(ctx context.Context, before time.Time) error
 }
 
+// Counter is a Store that can also read a count without changing it, which
+// Limiter.Blocked needs. MemStore is one; a product's database Store adds
+// Count to use Blocked. Allow does not need it.
+type Counter interface {
+	// Count is the count of (bucket, windowStart): zero when there is no
+	// row. It never adds one.
+	Count(ctx context.Context, bucket string, windowStart time.Time) (int, error)
+}
+
+// ErrNoCount is Blocked's error when the Limiter's Store is not a Counter.
+var ErrNoCount = errors.New("ratelimit: Blocked needs a Store that is a Counter")
+
 // Limiter takes slots from a Store. Safe for concurrent use.
 type Limiter struct {
 	store Store
@@ -96,10 +108,7 @@ func (l *Limiter) Allow(ctx context.Context, rule Rule, key string) (ok bool, re
 	}
 	now := l.now()
 	l.prune(ctx, now)
-	// From the Unix epoch, not time.Truncate's year 1: the two differ for a
-	// window that does not divide a day.
-	ns := now.UnixNano()
-	start := time.Unix(0, ns-ns%int64(rule.Window)).UTC()
+	start := windowStart(now, rule.Window)
 	if m, isMem := l.store.(*MemStore); isMem {
 		ok = m.takeWindow(rule.Kind+":"+key, now, start, rule.Window, rule.Limit)
 	} else {
@@ -108,9 +117,52 @@ func (l *Limiter) Allow(ctx context.Context, rule Rule, key string) (ok bool, re
 	if err != nil || ok {
 		return ok, 0, err
 	}
-	left := start.Add(rule.Window).Sub(now)
+	return false, timeLeft(now, start, rule.Window), nil
+}
+
+// Blocked reports whether rule's window for key is full, without taking a
+// slot; when it is, retryAfter is as Allow's. It lets a product count only
+// failures: refuse a caller when Blocked says so, before the work (such as
+// a token lookup), and call Allow only for an attempt that failed, so good
+// requests from the same key never spend its budget.
+//
+// The Store must be a Counter, or the error is ErrNoCount. Other errors are
+// the Store's or a bad rule, as Allow's; the caller decides whether that
+// lets the request through. Between Blocked and a later Allow other
+// requests can fill the window: a few failures past the limit can then be
+// worked on, never counted past it.
+func (l *Limiter) Blocked(ctx context.Context, rule Rule, key string) (blocked bool, retryAfter time.Duration, err error) {
+	if err := rule.check(); err != nil {
+		return false, 0, err
+	}
+	c, ok := l.store.(Counter)
+	if !ok {
+		return false, 0, ErrNoCount
+	}
+	now := l.now()
+	l.prune(ctx, now)
+	start := windowStart(now, rule.Window)
+	n, err := c.Count(ctx, rule.Kind+":"+key, start)
+	if err != nil || n < rule.Limit {
+		return false, 0, err
+	}
+	return true, timeLeft(now, start, rule.Window), nil
+}
+
+// windowStart is the start of the window of length w that holds now. From
+// the Unix epoch, not time.Truncate's year 1: the two differ for a window
+// that does not divide a day.
+func windowStart(now time.Time, w time.Duration) time.Time {
+	ns := now.UnixNano()
+	return time.Unix(0, ns-ns%int64(w)).UTC()
+}
+
+// timeLeft is the time left in the window in whole seconds, rounded up, at
+// least one.
+func timeLeft(now, start time.Time, w time.Duration) time.Duration {
+	left := start.Add(w).Sub(now)
 	left = (left + time.Second - 1).Truncate(time.Second)
-	return false, max(left, time.Second), nil
+	return max(left, time.Second)
 }
 
 // prune never fails the request that triggered it.

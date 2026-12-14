@@ -143,6 +143,18 @@ func cheaper(a, b memHit) bool {
 	return a.end.Before(b.end)
 }
 
+// Count is the Counter method: the bucket's count in the window that
+// starts at windowStart, zero when the store holds no such window (or gave
+// the bucket up to make room).
+func (m *MemStore) Count(_ context.Context, bucket string, windowStart time.Time) (int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if h, ok := m.hits[bucket]; ok && h.start.Equal(windowStart) {
+		return h.n, nil
+	}
+	return 0, nil
+}
+
 // Prune is the Store method.
 func (m *MemStore) Prune(_ context.Context, before time.Time) error {
 	m.mu.Lock()

@@ -662,6 +662,11 @@ safety headers and the safe outbound fetch follow).
   From `server/v0.10.1` a `MemStore` that is full of live buckets no longer refuses a caller it
   has not seen (DD's review of its adoption found that a flood of distinct keys locked everyone
   else out): it gives up one bucket instead, one under its limit before one at it.
+  From `server/v0.15.0` `Limiter.Blocked` checks a window without taking a slot, so a product can
+  count only failed attempts (SKF's failed token and session checks, DD item 0fbl): refuse a key
+  that is `Blocked` before the lookup, `Allow` only on a failure. No product counted failures
+  this way on 2026-12-14, so nothing was lifted. A Store opts in by adding `Count` (`Counter`);
+  `MemStore` has it, and a Postgres Store at the apps' Go ports reads its row the same way.
 - `account` now counts through `ratelimit`: `account.Rule` and `account.LimitStore` are aliases, and
   the buckets and waits are unchanged. Not breaking; `go vet` asks for named fields in a
   `Rule{...}` literal written outside the kit.
