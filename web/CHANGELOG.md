@@ -8,6 +8,10 @@ a release from its GitHub release tarball (README, "Install").
 
 - `secret-once`: Done is an outline button instead of a ghost one, so it reads as a button. New `donePrimary` makes it the primary button, and `oncopy(copied)` reports each press of its copy button, so a product can make Done primary once everything is copied. Not breaking: no prop changes; Done looks different in products that use `SecretOnce` (SKF Cloud, Defect Drainer).
 
+## v0.21.1 — 2026-12-14
+
+- `data-table`: in a stacked title or field cell (below 640 px), a Badge link keeps its 20 px pill height. Since v0.14.0 the 44 px link rule made it a tall blob; it now skips `[data-slot=badge]`, and every other link still gets 44 px. Not breaking.
+
 ## v0.21.0 — 2026-12-14
 
 - New `markdown` entry: `renderMarkdown` (marked, no DOM: raw HTML is never markup, one scheme check for links and images, options for breaks, raw HTML, images, links, hosts, heading ids and marked extensions), `sanitizeMarkdown` (DOMPurify, the html profile) and `Markdown` (both layers, a Copy button per code block, token styles under `:where()`).
