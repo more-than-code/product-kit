@@ -63,14 +63,24 @@ describe("DataTable rowOpenLabel (n9nz)", () => {
 
 describe("DataTable stacked cells", () => {
 	const cellOf = (selector: string) => document.querySelector(selector)!.closest("td");
+	/** The stacked link variant: every link but a Badge. */
+	const LINK = "max-sm:[&_a:not([data-slot=badge])]";
 
 	it("gives links in the title and fields a 44 px tap height (l9ev)", () => {
 		app = mount(BacklogTableFixture, { target: document.body, props: { rows } });
 		flushSync();
 		const title = cellOf('a[href="/x/a"]');
 		expect(title!.getAttribute("data-stack")).toBe("title");
-		for (const c of ["max-sm:[&_a]:inline-flex", "max-sm:[&_a]:min-h-11", "max-sm:[&_a]:items-center"]) expect(classes(title)).toContain(c);
-		expect(classes(cellOf("[data-path=a]"))).toContain("max-sm:[&_a]:min-h-11");
+		for (const c of ["inline-flex", "min-h-11", "items-center"]) expect(classes(title)).toContain(`${LINK}:${c}`);
+		expect(classes(cellOf("[data-path=a]"))).toContain(`${LINK}:min-h-11`);
+	});
+
+	it("leaves a Badge link its pill height (i1dp)", () => {
+		app = mount(BacklogTableFixture, { target: document.body, props: { rows } });
+		flushSync();
+		const c = classes(cellOf('a[href="/x/a"]'));
+		expect(c.filter((k) => k.startsWith("max-sm:[&_a]:"))).toEqual([]);
+		for (const k of ["inline-flex", "min-h-11", "items-center"]) expect(c).toContain(`${LINK}:${k}`);
 	});
 
 	it("keeps an interactive field whose value is blank, and still hides a plain blank one (s3lc)", () => {
@@ -92,7 +102,7 @@ describe("DataTable stacked cells", () => {
 	it("adds none of the stacked classes with stack={false}", () => {
 		app = mount(BacklogTableFixture, { target: document.body, props: { rows, stack: false } });
 		flushSync();
-		expect(classes(cellOf('a[href="/x/a"]'))).not.toContain("max-sm:[&_a]:min-h-11");
+		expect(classes(cellOf('a[href="/x/a"]'))).not.toContain(`${LINK}:min-h-11`);
 	});
 });
 

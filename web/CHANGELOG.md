@@ -4,6 +4,10 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## v0.21.1 — 2026-12-14
+
+- `data-table`: in a stacked title or field cell (below 640 px), a Badge link keeps its 20 px pill height. Since v0.14.0 the 44 px link rule made it a tall blob; it now skips `[data-slot=badge]`, and every other link still gets 44 px. Not breaking.
+
 ## v0.21.0 — 2026-12-14
 
 - New `markdown` entry: `renderMarkdown` (marked, no DOM: raw HTML is never markup, one scheme check for links and images, options for breaks, raw HTML, images, links, hosts, heading ids and marked extensions), `sanitizeMarkdown` (DOMPurify, the html profile) and `Markdown` (both layers, a Copy button per code block, token styles under `:where()`).
