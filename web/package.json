@@ -1,6 +1,6 @@
 {
 	"name": "@more-than-code/product-kit-web",
-	"version": "0.20.0",
+	"version": "0.21.0",
 	"description": "Shared Svelte UI shell for the more-than-code products",
 	"license": "Apache-2.0",
 	"repository": {
@@ -46,12 +46,20 @@
 		"@sveltejs/kit": "^2.70.3",
 		"bits-ui": "^2.18.1",
 		"clsx": "^2.1.1",
+		"dompurify": "^3.5.1",
+		"marked": "^18.1.2",
 		"svelte": "^5.57.2",
 		"svelte-sonner": "^1.2.1",
 		"tailwind-merge": "^3.6.0",
 		"tailwind-variants": "^3.3.1"
 	},
 	"peerDependenciesMeta": {
+		"dompurify": {
+			"optional": true
+		},
+		"marked": {
+			"optional": true
+		},
 		"svelte-sonner": {
 			"optional": true
 		}
@@ -64,7 +72,9 @@
 		"@types/node": "26.6.5",
 		"bits-ui": "2.18.1",
 		"clsx": "2.1.1",
+		"dompurify": "3.5.1",
 		"jsdom": "31.0.1",
+		"marked": "18.4.1",
 		"svelte": "5.57.2",
 		"svelte-check": "4.7.6",
 		"svelte-sonner": "1.2.1",

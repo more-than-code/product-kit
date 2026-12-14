@@ -753,7 +753,7 @@ Items marked Open wait for Tutored's Go port to reach them.
 | 11 | Safe outbound fetch | Tutored, Briefed, Deploybot | **Near-identical** job, different code | Yes, with item 3 |
 | 12 | Personal sign-in pages | Briefed, Tutored | **Near-identical** job, different code | Open |
 | 13 | File storage and signed upload links | Briefed, Tutored, DD | **Divergent** stores, same job | Open |
-| 14 | Markdown display | Briefed, Tutored, DD | **Near-identical** job, different code | Open |
+| 14 | Markdown display | Briefed, Tutored, DD | **Near-identical** job, different code | Yes (`web/markdown`, `web/v0.21.0`) |
 | 15 | Voice input | Briefed, Tutored | **Near-identical** (same API) | With the chat composer |
 | 16 | Confirm step and retry keys for agent writes | Deploybot, Tutored, Briefed | **Divergent** | Later |
 
@@ -842,6 +842,16 @@ Items marked Open wait for Tutored's Go port to reach them.
     bucket and one-time upload links in DD (`internal/objstore`, `internal/mcp/uploads.go`).
 14. **Markdown display.** `marked` in all three: Briefed `Markdown.svelte` (with Mermaid), Tutored
     `Markdown.svelte` and DD `MarkdownBody.svelte` with `lib/markdown.ts` (both with DOMPurify).
+    Moved to the kit in `web/v0.21.0` (Product Kit qceh; design `consent-markdown/design.md`
+    part 2, read at DD a4165a9, Briefed web 98d457c, Tutored web fcbd969): DD's two layers are
+    the base. `renderMarkdown` (layer 1, no DOM, the boundary: raw HTML never becomes markup,
+    one scheme check, the kit writes every link, image and raw HTML tag) with Briefed's document
+    options (images, heading ids), `sanitizeMarkdown` (DOMPurify) and the `Markdown` component
+    with DD's Copy button and styles. Briefed's Mermaid, Tutored's stickers, speak buttons, nav
+    links and streaming writer, and DD's per-job link policy stay in each product, as marked
+    extensions or the `link` option. DD's `sanitizeHtml` passed `USE_PROFILE`, which DOMPurify
+    does not read (it is `USE_PROFILES`), so its layer 2 ran on DOMPurify's defaults; the kit
+    passes the html profile.
 15. **Voice input.** `src/lib/speech-input.ts` in both apps, the same API; it rides with the chat
     composer's extraction.
 16. **Confirm step and retry keys for agent writes.** Deploybot's MCP `confirm` tool, Tutored's

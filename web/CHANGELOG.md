@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## v0.21.0 — 2026-12-14
+
+- New `markdown` entry: `renderMarkdown` (marked, no DOM: raw HTML is never markup, one scheme check for links and images, options for breaks, raw HTML, images, links, hosts, heading ids and marked extensions), `sanitizeMarkdown` (DOMPurify, the html profile) and `Markdown` (both layers, a Copy button per code block, token styles under `:where()`).
+- `marked` (`^18.1.2`) and `dompurify` (`^3.5.1`) are optional peer dependencies; only the `markdown` entry imports them.
+- Not breaking: a new entry only.
+
 ## v0.20.0 — 2026-12-14
 
 - New `consent` entry: `ConsentCard` (an agent's OAuth consent card, callback or form-post mode), `ConsentScopes` (the "It will be able to" list), `ConsentUnavailable` (an expired or failed request) and `consentRedirect` (https, or http on loopback, before following the API's redirect).
