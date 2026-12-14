@@ -837,6 +837,30 @@ read state, marks rows read, reads the list again and raises its own alerts. Put
 </NotificationsBell>
 ```
 
+Stat row (unreleased), entry `/stat`: a few labelled totals above a table or on a page. It
+draws no card; wrap it in the kit card where the page wants a box.
+
+| Export | What it is |
+|---|---|
+| `StatRow` (`Root`) | A `dl` grid: 2 columns below 640 px, `columns` (2, 3 or 4, default 4) from there up; `class` and the `dl`'s attributes, such as `aria-label` |
+| `Stat` (`Item`) | `label`, `value` (text or a number, or the `children` snippet for a value with markup) in tabular numbers, `hint` (text or a snippet), a muted line under the value; `class` |
+
+```svelte
+<script lang="ts">
+	import * as Card from '@more-than-code/product-kit-web/card';
+	import { Stat, StatRow } from '@more-than-code/product-kit-web/stat';
+</script>
+
+<Card.Root size="sm">
+	<Card.Content>
+		<StatRow aria-label="Last 30 days">
+			<Stat label="Sessions" value={count(totals.sessions)} />
+			<Stat label="Spend" value={usd(totals.usd)} hint="3 turns unpriced" />
+		</StatRow>
+	</Card.Content>
+</Card.Root>
+```
+
 Release notes (`web/v0.12.0`), entry `/release-notes`: the same changelog format and rules as
 `server/release` in TypeScript (`parseChangelog`, `parseChangelogSet`, `latestRelease`,
 `isUnseen`, `releaseTitle`, `releaseAnchor`, `inlineParts`), and `ReleaseList`, the What's new

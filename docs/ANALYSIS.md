@@ -1226,6 +1226,21 @@ and its `Number` wrote `null` for NaN and Infinity where the kit's writes `NaN` 
 could not write, where `Marshal` returns an error; its `NumberString` is `Number`. The tests
 compare with output from Node 22 (`jsjson/testdata/gen.mjs`).
 
+### `web/`: stat row (`/stat`, DD 1zpj)
+
+Scan of all six products' dev heads, 2026-12-14:
+
+- **SKF Cloud** `console/src/lib/components/UsageTotals.svelte` (dev 1d60d3a): a kit card holding a
+  2-column, `sm:` 4-column grid of a muted `text-xs` label over a `text-lg font-medium
+  tabular-nums` value, with an optional muted sub-line. Used on the Skills and Project pages.
+- **Deploybot** `console/src/routes/hosts/[id]/OverviewTab.svelte` (dev 5487533): the same
+  label-over-value shape as a `dl` grid (Status, Last seen, CPU, Memory, Load), 2 columns.
+- **Defect Drainer, Briefed, Tutored, Tutored Ops**: none. Their `dl`s are label/value rows in
+  dialogs and detail pages, not tiles.
+
+So the kit takes SKF's markup as `StatRow` and `Stat`, as a `dl` so the pairs read as pairs, with
+no card of its own (SKF keeps its card, Deploybot's host page can use it bare).
+
 ## Tutored Ops, the sixth product
 
 Tutored Ops is Tutored's operator tool for authoring course packs: pack lists and previews, an

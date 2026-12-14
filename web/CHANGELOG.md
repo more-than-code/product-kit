@@ -4,6 +4,11 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## Unreleased
+
+- New `stat` entry: `StatRow` (a `dl` grid, 2 columns below 640 px and `columns` (2, 3 or 4, default 4) from there up) and `Stat` (`label`, `value` as text or the children snippet, and an optional `hint` line as text or a snippet; the value in tabular numbers). It draws no card; wrap it in `Card.Root size="sm"` where the page wants a box. Lifted from SKF Cloud's usage totals (DD 1zpj).
+- Not breaking: a new entry only.
+
 ## v0.24.3 — 2026-12-14
 
 - `command`: `CommandInput` text is 16 px below 768 px and 14 px from there up, like `Input`, so iOS Safari no longer zooms the page when the field is focused on a phone (it was 14 px everywhere). Not breaking: same props; a product's `max-sm:text-base` workaround on `Command.Input` can go.
