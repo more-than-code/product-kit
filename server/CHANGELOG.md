@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## v0.17.0 — 2026-12-14
+
+- `agent`: new `Tool.ModelOutput func(c Call, output any) string`. When set, the model gets its text for a call whose `Run` succeeded (for example the result cut down and wrapped as untrusted data), while the stream's `tool-output-available` keeps `Run`'s result as JSON. A panic in it fails the call with `ToolPanicText`, as a panic in `Run` does. It covers this turn's calls only: a product that replays stored tool results to the model calls it itself.
+- `agent`: new `Options.MessageID`, written as the start part's `messageId` when set.
+- Not breaking: additions only; unset, both behave as before.
+
 ## v0.16.1 — 2026-12-14
 
 - Security: `github.com/go-jose/go-jose/v4` (indirect, through go-oidc in `signin/google`) moves from v4.1.4 to v4.1.6 for GO-2026-6810, GO-2026-6812 and GO-2026-6813, so a product that imports `signin/google` passes govulncheck without its own override.

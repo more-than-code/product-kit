@@ -43,11 +43,23 @@ type Tool struct {
 	Description string
 	// Schema is the JSON Schema of the input, an object schema.
 	Schema map[string]any
-	// Run executes the call. Its result is encoded as JSON for the stream
-	// and the model. A returned error goes back to the model as an error
+	// Run executes the call. Its result is encoded as JSON for the stream,
+	// and for the model unless ModelOutput is set. A returned error goes back to the model as an error
 	// result, and its text is shown on the stream: keep it free of internal
 	// detail. A panic is recovered and answered with ToolPanicText.
 	Run func(ctx context.Context, input json.RawMessage) (any, error)
+	// ModelOutput, when set, makes the text the model gets for a call whose
+	// Run succeeded, from the call (id, name, input) and the Go value Run
+	// returned (not a JSON round trip): for example the result cut down and
+	// wrapped as untrusted data. The stream still gets Run's result as JSON.
+	// Unset, the model gets that same JSON. The text is sent as is, even
+	// when empty. It should not fail: a panic is recovered, told to
+	// OnToolPanic, and the call fails with ToolPanicText.
+	//
+	// It applies to the calls of this turn only. A product that replays a
+	// stored turn's tool results to the model on a later turn must call it
+	// for each stored result itself, or the model sees them as streamed.
+	ModelOutput func(c Call, output any) string
 }
 
 // Call is one tool call the model asked for in a step.
@@ -139,6 +151,9 @@ type Options struct {
 	// panic value and the stack, for the product's log. They never reach
 	// the stream or the model.
 	OnToolPanic func(tool string, value any, stack []byte)
+	// MessageID, when set, is the start part's messageId, the id of the
+	// assistant message the turn writes.
+	MessageID string
 }
 
 // How a turn ended: Outcome.End.
@@ -227,7 +242,7 @@ func Run(ctx context.Context, m Model, tools []Tool, w *uistream.Writer, opt Opt
 		return end(kind), true
 	}
 
-	w.Chunk(uistream.Start{Type: "start"})
+	w.Start(opt.MessageID)
 	for step := 0; step < opt.MaxSteps; step++ {
 		out.Steps = step + 1
 		w.StartStep()
@@ -324,8 +339,30 @@ func runTool(ctx context.Context, byName map[string]Tool, c Call, w *uistream.Wr
 	if err != nil {
 		return fail("tool output could not be encoded")
 	}
+	text := string(b)
+	if t.ModelOutput != nil {
+		mt, done := modelOutput(t, c, v, onPanic)
+		if !done {
+			return fail(ToolPanicText)
+		}
+		text = mt
+	}
 	w.Chunk(uistream.ToolOutputAvailable{Type: "tool-output-available", ToolCallID: c.ID, Output: json.RawMessage(b)})
-	return Result{CallID: c.ID, Output: string(b)}
+	return Result{CallID: c.ID, Output: text}
+}
+
+// modelOutput runs a tool's ModelOutput, turning a panic into a failed call
+// as call does for Run.
+func modelOutput(t Tool, c Call, v any, onPanic func(string, any, []byte)) (text string, ok bool) {
+	defer func() {
+		if p := recover(); p != nil {
+			if onPanic != nil {
+				onPanic(t.Name, p, debug.Stack())
+			}
+			text, ok = "", false
+		}
+	}()
+	return t.ModelOutput(c, v), true
 }
 
 // call runs a tool, turning a panic into a failed call so the turn still
