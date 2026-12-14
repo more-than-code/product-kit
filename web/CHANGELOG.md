@@ -4,6 +4,11 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## Unreleased
+
+- `markdown`: `link(url)` may answer `{ kind: "text", title }`, so a link a product leaves out says why: its label is written as `<span title="…">` with the title escaped, and `sanitizeMarkdown` keeps it (Product Kit ir8d). New type `LinkDecision`. Not breaking: a plain `LinkKind` answer works as before.
+- `markdown`: with `showHost`, a protocol-relative link (`//host`, `\\host`, `/\host`) now gets its `(host)` note too; it opened in a new tab with no note, so its label could hide where it went (Product Kit 11u4). Not breaking.
+
 ## v0.24.3 — 2026-12-14
 
 - `command`: `CommandInput` text is 16 px below 768 px and 14 px from there up, like `Input`, so iOS Safari no longer zooms the page when the field is focused on a phone (it was 14 px everywhere). Not breaking: same props; a product's `max-sm:text-base` workaround on `Command.Input` can go.
