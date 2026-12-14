@@ -26,9 +26,10 @@ var update = flag.Bool("update", false, "rewrite the golden UI streams in testda
 // provider replays recorded Messages streams (testdata/anthropic), one per
 // call, and keeps each request body.
 type provider struct {
-	mu     sync.Mutex
-	files  []string
-	bodies []map[string]any
+	mu      sync.Mutex
+	files   []string
+	bodies  []map[string]any
+	headers []http.Header
 }
 
 func (p *provider) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -37,6 +38,7 @@ func (p *provider) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	p.mu.Lock()
 	n := len(p.bodies)
 	p.bodies = append(p.bodies, body)
+	p.headers = append(p.headers, r.Header.Clone())
 	p.mu.Unlock()
 	if n >= len(p.files) {
 		http.Error(w, `{"type":"error","error":{"type":"invalid_request_error","message":"no more recordings"}}`, http.StatusBadRequest)
