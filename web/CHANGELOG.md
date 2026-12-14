@@ -6,6 +6,8 @@ a release from its GitHub release tarball (README, "Install").
 
 ## Unreleased
 
+- New `stat` entry: `StatRow` (a `dl` grid, 2 columns below 640 px and `columns` (2, 3 or 4, default 4) from there up) and `Stat` (`label`, `value` as text or the children snippet, and an optional `hint` line as text or a snippet; the value in tabular numbers). It draws no card; wrap it in `Card.Root size="sm"` where the page wants a box. Lifted from SKF Cloud's usage totals (DD 1zpj).
+- Not breaking: a new entry only.
 - `markdown`: `link(url)` may answer `{ kind: "text", title }`, so a link a product leaves out says why: its label is written as `<span title="…">` with the title escaped, and `sanitizeMarkdown` keeps it (Product Kit ir8d). New type `LinkDecision`. Not breaking: a plain `LinkKind` answer works as before.
 - `markdown`: with `showHost`, a protocol-relative link (`//host`, `\\host`, `/\host`) now gets its `(host)` note too; it opened in a new tab with no note, so its label could hide where it went (Product Kit 11u4). Not breaking.
 
