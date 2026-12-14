@@ -4,6 +4,10 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## Unreleased
+
+- `state`: `ErrorState` puts the message, Try again and the Technical details disclosure on rows of their own. The button used to flow inline after the message's last line (DD dwtm). Not breaking: same props, and the message now sits in a `data-slot="error-state-message"` block.
+
 ## v0.21.0 — 2026-12-14
 
 - New `markdown` entry: `renderMarkdown` (marked, no DOM: raw HTML is never markup, one scheme check for links and images, options for breaks, raw HTML, images, links, hosts, heading ids and marked extensions), `sanitizeMarkdown` (DOMPurify, the html profile) and `Markdown` (both layers, a Copy button per code block, token styles under `:where()`).
