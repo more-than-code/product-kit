@@ -29,6 +29,7 @@ import (
 
 	sdk "github.com/anthropics/anthropic-sdk-go/v2"
 	"github.com/anthropics/anthropic-sdk-go/v2/option"
+	"github.com/anthropics/anthropic-sdk-go/v2/packages/param"
 	"github.com/more-than-code/product-kit/server/agent"
 	"github.com/more-than-code/product-kit/server/uistream"
 )
@@ -192,7 +193,7 @@ func (m *Model) params(req agent.Request, cache bool) sdk.MessageNewParams {
 		tp := sdk.ToolParam{
 			Name:                t.Name,
 			Description:         sdk.String(t.Description),
-			InputSchema:         inputSchema(t.Schema),
+			InputSchema:         toolSchema(t),
 			EagerInputStreaming: sdk.Bool(true),
 		}
 		p.Tools = append(p.Tools, sdk.ToolUnionParam{OfTool: &tp})
@@ -286,6 +287,15 @@ func replyParam(msg sdk.Message) sdk.MessageParam {
 		kept.Content = append(kept.Content, cb)
 	}
 	return kept.ToParam()
+}
+
+// toolSchema is the tool's SchemaJSON as written, keys in order, when set,
+// and otherwise its Schema.
+func toolSchema(t agent.Tool) sdk.ToolInputSchemaParam {
+	if len(t.SchemaJSON) > 0 {
+		return param.Override[sdk.ToolInputSchemaParam](t.SchemaJSON)
+	}
+	return inputSchema(t.Schema)
 }
 
 // inputSchema maps an object JSON Schema onto the SDK's input schema,

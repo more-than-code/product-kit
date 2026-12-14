@@ -1,6 +1,7 @@
 package anthropic
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -426,5 +427,22 @@ func TestCallsReportModelAndCacheSplit(t *testing.T) {
 				t.Errorf("call = %+v", c)
 			}
 		})
+	}
+}
+
+// A tool's SchemaJSON goes to the model as written, keys in order, in place
+// of Schema.
+func TestSchemaJSONKeepsKeyOrder(t *testing.T) {
+	var body []byte
+	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ = io.ReadAll(r.Body)
+		http.Error(w, `{"type":"error","error":{"type":"invalid_request_error","message":"stop"}}`, http.StatusBadRequest)
+	})
+	tool := add
+	tool.SchemaJSON = json.RawMessage(`{"type":"object","properties":{"z":{"type":"string","description":"last first"},"a":{"type":"number"}},"required":["z","a"],"additionalProperties":false}`)
+	turn(t, newModel(t, h), []agent.Tool{tool}, agent.Options{})
+	want := `"input_schema":{"type":"object","properties":{"z":{"type":"string","description":"last first"},"a":{"type":"number"}},"required":["z","a"],"additionalProperties":false}`
+	if !bytes.Contains(body, []byte(want)) {
+		t.Fatalf("request lacks %s:\n%s", want, body)
 	}
 }
