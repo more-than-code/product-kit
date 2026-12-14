@@ -79,6 +79,22 @@ describe("RowMenu on a wide screen", () => {
 		expect(onrow).not.toHaveBeenCalled();
 	});
 
+	it("opens a newTab link item in a new tab, and other links in the same tab", async () => {
+		const items: RowMenuItem[] = [
+			{ key: "print", label: "Print", href: "/cvs/1/print", newTab: true },
+			{ key: "docs", label: "Docs", href: "/docs/api" },
+		];
+		app = mount(RowFixture, { target: document.body, props: { items, onrow: vi.fn() } });
+		flushSync();
+		document.querySelector("#menu-api")!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerType: "mouse" }));
+		flushSync();
+		await tick();
+		const print = document.querySelector('[data-menu-key="print"]')!;
+		expect(print.getAttribute("target")).toBe("_blank");
+		expect(print.getAttribute("rel")).toBe("noopener");
+		expect(document.querySelector('[data-menu-key="docs"]')!.hasAttribute("target")).toBe(false);
+	});
+
 	it("hides the button from 640 px up when every item is phone-only", () => {
 		app = mount(RowFixture, { target: document.body, props: { items: [{ label: "Deploy api", phoneOnly: true }], onrow: vi.fn() } });
 		flushSync();
@@ -120,6 +136,25 @@ describe("RowMenu on a phone", () => {
 		flushSync();
 		expect(deploy).toHaveBeenCalledOnce();
 		expect(blocked).not.toHaveBeenCalled();
+	});
+});
+
+describe("RowMenu newTab on a phone", () => {
+	it("opens a newTab link item in a new tab from the sheet", async () => {
+		forcePhone(true);
+		const items: RowMenuItem[] = [
+			{ key: "open", label: "Open in new tab", href: "/library/1/file", newTab: true },
+			{ key: "docs", label: "Docs", href: "/docs/api" },
+		];
+		app = mount(RowFixture, { target: document.body, props: { items, onrow: vi.fn() } });
+		flushSync();
+		document.querySelector<HTMLButtonElement>("#menu-api")!.click();
+		flushSync();
+		await tick();
+		const open = document.querySelector('a[data-menu-key="open"]')!;
+		expect(open.getAttribute("target")).toBe("_blank");
+		expect(open.getAttribute("rel")).toBe("noopener");
+		expect(document.querySelector('a[data-menu-key="docs"]')!.hasAttribute("target")).toBe(false);
 	});
 });
 
