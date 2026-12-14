@@ -40,7 +40,8 @@ type Model struct {
 	Client sdk.Client
 	// ModelID is the Claude model id, such as "claude-haiku-5-5".
 	ModelID string
-	// System is the system prompt, cached with the tools. Set System or
+	// System is the system prompt, cached with the tools by Stream (not by
+	// Call). Set System or
 	// SystemBlocks, not both.
 	System string
 	// SystemBlocks is the system prompt in blocks, in place of System, so
@@ -152,21 +153,27 @@ func (m *Model) AddResults(results []agent.Result) {
 	m.Messages = append(m.Messages, sdk.NewUserMessage(blocks...))
 }
 
-func (m *Model) params(req agent.Request) sdk.MessageNewParams {
+// params builds the request. cache adds the marks for the conversation and
+// System, which a one-shot Call leaves out; a SystemBlock's own Cache is
+// sent either way.
+func (m *Model) params(req agent.Request, cache bool) sdk.MessageNewParams {
 	adaptive := sdk.ThinkingConfigAdaptiveParam{Display: sdk.ThinkingConfigAdaptiveDisplaySummarized}
 	p := sdk.MessageNewParams{
 		Model:     m.ModelID,
 		MaxTokens: m.MaxTokens,
 		Thinking:  sdk.ThinkingConfigParamUnion{OfAdaptive: &adaptive},
 		Messages:  m.Messages,
+	}
+	if cache {
 		// Caches the conversation so far, so the next step and turn read it.
-		CacheControl: sdk.NewCacheControlEphemeralParam(),
+		p.CacheControl = sdk.NewCacheControlEphemeralParam()
 	}
 	if m.System != "" {
-		p.System = []sdk.TextBlockParam{{
-			Text:         m.System,
-			CacheControl: sdk.NewCacheControlEphemeralParam(),
-		}}
+		tb := sdk.TextBlockParam{Text: m.System}
+		if cache {
+			tb.CacheControl = sdk.NewCacheControlEphemeralParam()
+		}
+		p.System = []sdk.TextBlockParam{tb}
 	}
 	for _, b := range m.SystemBlocks {
 		tb := sdk.TextBlockParam{Text: b.Text}
@@ -322,7 +329,7 @@ func (m *Model) Stream(ctx context.Context, req agent.Request, w *uistream.Write
 	if err := m.check(); err != nil {
 		return agent.Step{}, err
 	}
-	stream := m.Client.Messages.NewStreaming(ctx, m.params(req), m.requestOptions()...)
+	stream := m.Client.Messages.NewStreaming(ctx, m.params(req, true), m.requestOptions()...)
 	defer stream.Close()
 	output := m.ServerToolOutput
 	if output == nil {
@@ -550,9 +557,12 @@ type Reply struct {
 
 // Call runs one Messages call with no tools (WebSearchMaxUses is not used)
 // over System or SystemBlocks and Messages, with adaptive thinking, Effort,
-// MaxTokens and Fallbacks, and appends the reply to Messages. It streams, so
-// a large MaxTokens does not hit a request timeout; onText, when not nil, is
-// called with each text delta as it comes, in order. On an error (ctx ended,
+// MaxTokens and Fallbacks, and appends the reply to Messages. It is meant for
+// a single call, so it sends no cache mark for the conversation or System (a
+// cache write that is never read back costs 1.25 times the input); a
+// SystemBlock that sets Cache keeps its mark, for a prefix many calls share.
+// It streams, so a large MaxTokens does not hit a request timeout; onText,
+// when not nil, is called with each text delta as it comes, in order. On an error (ctx ended,
 // the API failed) the Reply holds what came so far, with CutOff set. Give it
 // a history without tool_use or tool_result blocks: with no tools on offer,
 // the API refuses one that has them.
@@ -560,7 +570,7 @@ func (m *Model) Call(ctx context.Context, onText func(delta string)) (Reply, err
 	if err := m.check(); err != nil {
 		return Reply{}, err
 	}
-	p := m.params(agent.Request{})
+	p := m.params(agent.Request{}, false)
 	p.Tools = nil
 	stream := m.Client.Messages.NewStreaming(ctx, p, m.requestOptions()...)
 	defer stream.Close()
