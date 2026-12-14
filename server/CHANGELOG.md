@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
-## Unreleased
+## v0.14.1 — 2026-12-14
 
 - `httpx.AccessLog` logs a method net/http does not name (GET, HEAD, POST, PUT, PATCH, DELETE, CONNECT, OPTIONS, TRACE) as `other`, so a client can no longer put a long or chosen token in the log line. A product that logs WebDAV-style methods sees them as `other`.
 - Not breaking: the field and its key are unchanged.
