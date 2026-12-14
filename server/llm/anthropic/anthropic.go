@@ -553,7 +553,9 @@ type Reply struct {
 // MaxTokens and Fallbacks, and appends the reply to Messages. It streams, so
 // a large MaxTokens does not hit a request timeout; onText, when not nil, is
 // called with each text delta as it comes, in order. On an error (ctx ended,
-// the API failed) the Reply holds what came so far, with CutOff set.
+// the API failed) the Reply holds what came so far, with CutOff set. Give it
+// a history without tool_use or tool_result blocks: with no tools on offer,
+// the API refuses one that has them.
 func (m *Model) Call(ctx context.Context, onText func(delta string)) (Reply, error) {
 	if err := m.check(); err != nil {
 		return Reply{}, err
