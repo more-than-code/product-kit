@@ -457,3 +457,81 @@ func TestPerIPPanicsOnBadWiring(t *testing.T) {
 		}()
 	}
 }
+
+// Blocked reads the window without taking a slot, so only the failures a
+// product reports with Allow count.
+func TestBlockedCountsOnlyFailures(t *testing.T) {
+	c := &clock{t: at("2026-01-02T03:04:10Z")}
+	l := newLimiter(t, ratelimit.NewMemStore(0), c)
+	rule := ratelimit.Rule{Kind: "auth-fail", Window: time.Minute, Limit: 2}
+	ctx := context.Background()
+
+	// Any number of checks take nothing.
+	for i := range 10 {
+		if blocked, wait, err := l.Blocked(ctx, rule, "a"); blocked || wait != 0 || err != nil {
+			t.Fatalf("check %d: %v %v %v", i, blocked, wait, err)
+		}
+	}
+	// Two failures fill the window.
+	for i := range 2 {
+		if ok, _, err := l.Allow(ctx, rule, "a"); !ok || err != nil {
+			t.Fatalf("failure %d: %v %v", i, ok, err)
+		}
+		blocked, _, _ := l.Blocked(ctx, rule, "a")
+		if want := i == 1; blocked != want {
+			t.Fatalf("after failure %d: blocked %v, want %v", i, blocked, want)
+		}
+	}
+	// Blocked tells the time left, as Allow does, and stays blocked.
+	for range 3 {
+		if blocked, wait, err := l.Blocked(ctx, rule, "a"); !blocked || wait != 50*time.Second || err != nil {
+			t.Fatalf("full window: %v %v %v", blocked, wait, err)
+		}
+	}
+	// Another key and another kind are not blocked.
+	if blocked, _, _ := l.Blocked(ctx, rule, "b"); blocked {
+		t.Error("key b blocked by key a's failures")
+	}
+	if blocked, _, _ := l.Blocked(ctx, ratelimit.Rule{Kind: "other", Window: time.Minute, Limit: 2}, "a"); blocked {
+		t.Error("kind other blocked by kind auth-fail")
+	}
+	// The next window starts empty.
+	c.set(at("2026-01-02T03:05:00Z"))
+	if blocked, _, err := l.Blocked(ctx, rule, "a"); blocked || err != nil {
+		t.Errorf("next window: %v %v", blocked, err)
+	}
+}
+
+type countingStore struct {
+	failingStore
+	n   int
+	err error
+}
+
+func (s *countingStore) Count(context.Context, string, time.Time) (int, error) { return s.n, s.err }
+
+func TestBlockedErrors(t *testing.T) {
+	c := &clock{t: at("2026-01-02T03:04:05Z")}
+	ctx := context.Background()
+	rule := ratelimit.Rule{Kind: "k", Window: time.Minute, Limit: 1}
+
+	// A Store that cannot count.
+	l := newLimiter(t, &failingStore{}, c)
+	if blocked, _, err := l.Blocked(ctx, rule, "a"); blocked || !errors.Is(err, ratelimit.ErrNoCount) {
+		t.Errorf("no Counter: %v %v", blocked, err)
+	}
+	// A bad rule.
+	if _, _, err := l.Blocked(ctx, ratelimit.Rule{Kind: "k", Window: time.Minute}, "a"); err == nil || errors.Is(err, ratelimit.ErrNoCount) {
+		t.Errorf("a rule with no limit: %v", err)
+	}
+	// The Counter's error is returned, and its count is read.
+	down := errors.New("store down")
+	l = newLimiter(t, &countingStore{err: down}, c)
+	if blocked, _, err := l.Blocked(ctx, rule, "a"); blocked || !errors.Is(err, down) {
+		t.Errorf("Count error: %v %v", blocked, err)
+	}
+	l = newLimiter(t, &countingStore{n: 1}, c)
+	if blocked, wait, err := l.Blocked(ctx, rule, "a"); !blocked || wait != 55*time.Second || err != nil {
+		t.Errorf("count at the limit: %v %v %v", blocked, wait, err)
+	}
+}
