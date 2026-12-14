@@ -4,6 +4,11 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## v0.15.0 — 2026-12-14
+
+- `ratelimit`: `Limiter.Blocked` reads a window without taking a slot, so a product can count only failed attempts: refuse a key that is `Blocked` before the work, and call `Allow` only when an attempt fails. It needs the Store to be a `Counter` (new optional interface, `Count`); `MemStore` is one, any other Store gets `ErrNoCount`.
+- Not breaking: additions only; the `Store` interface is unchanged.
+
 ## v0.14.0 — 2026-12-13
 
 - New `jsjson`: JSON written byte for byte as Node's `JSON.stringify` writes it (key order, escaping, numbers), for the Go ports that must answer as Node did. `Number(NaN)` is `"NaN"`; `Marshal` still writes `null`.
