@@ -42,6 +42,24 @@ describe("both layers", () => {
 		expect(sanitizeMarkdown(html, { allow: { tags: ["button"] } })).toBe(html);
 	});
 
+	it("keeps heading ids that DOMPurify would take for document properties", () => {
+		const src = "## Images\n## Title\n## Setup\n## Cookie\n## Location";
+		const { html, headings } = renderMarkdown(src, { headingIds: true });
+		const div = document.createElement("div");
+		div.innerHTML = sanitizeMarkdown(html);
+		expect([...div.querySelectorAll("h2")].map((h) => h.id)).toEqual(headings.map((h) => h.id));
+		expect(headings.map((h) => h.id)).toEqual(["images", "title", "setup", "cookie", "location"]);
+		div.innerHTML = sanitizeMarkdown('<img id="images" src="/a.png"><p id="title">x</p>');
+		expect(div.querySelector("img")!.id).toBe("");
+		expect(div.querySelector("p")!.id).toBe("");
+	});
+
+	it("shows a task list's boxes as marks", () => {
+		expect(both("- [x] done\n- [ ] todo")).toBe(
+			'<ul>\n<li><span data-task="done">☑</span> done</li>\n<li><span data-task="todo">☐</span> todo</li>\n</ul>\n',
+		);
+	});
+
 	it("rewrites entities, which is why a server-rendered page cleans after mount", () => {
 		const out = renderMarkdown("it's").html;
 		expect(out).toBe("<p>it&#39;s</p>\n");
@@ -65,6 +83,19 @@ describe("Markdown", () => {
 		expect(root.textContent).toContain("<b>x</b>");
 		await tick();
 		expect(onheadings).toHaveBeenLastCalledWith([{ depth: 1, text: "Hi", id: "hi" }]);
+	});
+
+	it("keeps heading ids in the component, with serverRendered too, after mount", async () => {
+		const onheadings = vi.fn();
+		app = mount(Markdown, { target: document.body, props: { source: "## Images\n## Title", options: { headingIds: true }, serverRendered: true, onheadings } });
+		flushSync();
+		await tick();
+		const ids = [...document.querySelectorAll("[data-slot=markdown] h2")].map((h) => h.id);
+		expect(ids).toEqual(["images", "title"]);
+		expect(onheadings).toHaveBeenLastCalledWith([
+			{ depth: 2, text: "Images", id: "images" },
+			{ depth: 2, text: "Title", id: "title" },
+		]);
 	});
 
 	it("takes breaks, dense, demoteHeadings and class", () => {

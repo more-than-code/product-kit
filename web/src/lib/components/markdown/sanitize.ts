@@ -21,6 +21,12 @@ function instance(): Purifier | null {
 	p.addHook("afterSanitizeAttributes", (node) => {
 		if (node.tagName === "A" && node.getAttribute("target") === "_blank") node.setAttribute("rel", "noopener noreferrer nofollow");
 	});
+	// DOMPurify drops an id that is a property of `document` or a form ("images", "title"). A
+	// heading's id is the kit's own slug (letters, digits and hyphens), so it is kept, or the
+	// outline in `headings` would point at nothing. Not SANITIZE_NAMED_PROPS: it renames every id.
+	p.addHook("uponSanitizeAttribute", (node, data) => {
+		if (data.attrName === "id" && /^H[1-6]$/.test(node.tagName) && /^[\p{L}\p{N}-]+$/u.test(data.attrValue)) data.forceKeepAttr = true;
+	});
 	return (purifier = p);
 }
 

@@ -140,6 +140,10 @@ export function renderMarkdown(source: string, options: MarkdownOptions = {}): {
 				headings.push({ depth: token.depth, text: decodeEntities(plain), id });
 				return `<h${token.depth} id="${escapeHtml(id)}">${inner}</h${token.depth}>\n`;
 			},
+			// A task list's box is a mark, not a form field (layer 2 removes inputs).
+			checkbox(token: Tokens.Checkbox) {
+				return token.checked ? '<span data-task="done">☑</span> ' : '<span data-task="todo">☐</span> ';
+			},
 			table(this: Renderer, token: Tokens.Table) {
 				return `<div class="md-table">${Renderer.prototype.table.call(this, token)}</div>\n`;
 			},
