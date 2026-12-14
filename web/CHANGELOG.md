@@ -4,10 +4,11 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
-## Unreleased
+## v0.25.0 — 2026-12-14
 
 - New `stat` entry: `StatRow` (a `dl` grid, 2 columns below 640 px and `columns` (2, 3 or 4, default 4) from there up) and `Stat` (`label`, `value` as text or the children snippet, and an optional `hint` line as text or a snippet; the value in tabular numbers). It draws no card; wrap it in `Card.Root size="sm"` where the page wants a box. Lifted from SKF Cloud's usage totals (DD 1zpj).
 - Not breaking: a new entry only.
+- `notifications-bell`: after Mark all read, focus goes back to the button when it is enabled again (a failed mark, or new unread rows), and to the title when it stays disabled. Before, a failed mark left focus on the page, or on the popover's container, while the bell stayed open. Focus the person moved elsewhere meanwhile is left alone. Not breaking: same props.
 - `markdown`: `link(url)` may answer `{ kind: "text", title }`, so a link a product leaves out says why: its label is written as `<span title="…">` with the title escaped, and `sanitizeMarkdown` keeps it (Product Kit ir8d). New type `LinkDecision`. Not breaking: a plain `LinkKind` answer works as before.
 - `markdown`: with `showHost`, a protocol-relative link (`//host`, `\\host`, `/\host`) now gets its `(host)` note too; it opened in a new tab with no note, so its label could hide where it went (Product Kit 11u4). Not breaking.
 - `app-shell`: a `NavItem` can name its `group`. Consecutive items with the same group form a section: from 640 px the tabs get a thin divider between sections and a named section's small heading before its tabs (a `role="group"` with that name); in the phone's More sheet each section is a list, a named one under its heading. The bottom bar is unchanged. New `groupNav(items)` helper and `NavSection` type. Not breaking: a list without `group` renders as before.

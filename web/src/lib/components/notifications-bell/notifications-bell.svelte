@@ -94,8 +94,11 @@
 	}
 
 	/**
-	 * Mark all read disables itself when nothing is left unread: keep focus inside, on the title. A
-	 * failure is the product's to show (`markError`), so a rejected `onmarkall` is not rethrown.
+	 * Keep focus inside the bell after Mark all read. While `marking` disables the button, a browser
+	 * drops its focus to the page (or the popover moves it to its own container). Afterwards focus goes
+	 * back to the button when it is enabled again (a failed mark, new unread rows), else to the title.
+	 * Focus the person moved elsewhere is left alone. A failure is the product's to show
+	 * (`markError`), so a rejected `onmarkall` is not rethrown.
 	 */
 	async function markAll(button: HTMLElement): Promise<void> {
 		try {
@@ -104,7 +107,11 @@
 			// The product reports it through markError.
 		}
 		await tick();
-		if (button.matches(":disabled") && (document.activeElement === button || document.activeElement === document.body)) titleEl?.focus();
+		const active = document.activeElement;
+		const lost = !active || active === button || active === document.body || active.contains(button);
+		if (!lost) return;
+		if (button.isConnected && !button.matches(":disabled")) button.focus();
+		else titleEl?.focus();
 	}
 </script>
 
