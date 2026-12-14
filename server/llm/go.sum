@@ -67,8 +67,8 @@ github.com/invopop/jsonschema v0.14.0 h1:MHQqLhvpNUZfw+hM3AZDYK7jxO8FZoQeQM77g8i
 github.com/invopop/jsonschema v0.14.0/go.mod h1:ygm6C2EaVNMBDPpaPlnOA2pFAxBnxGjFlMZABxm9n2I=
 github.com/modelcontextprotocol/go-sdk v1.8.0 h1:KIvahhYqwtbeniWVPs3TcXEA7b8jEtwfBpOTAI+Urx4=
 github.com/modelcontextprotocol/go-sdk v1.8.0/go.mod h1:dL7u98E/zjJTGzEq+j30jQ8K2k1mb6LeAH4inEcSGts=
-github.com/more-than-code/product-kit/server v0.13.0 h1:UF/XO5OkNHJEcCY3Zl1VTtbUwGOkB+YnH6o0kjGSYoQ=
-github.com/more-than-code/product-kit/server v0.13.0/go.mod h1:glq73diB4aqCPNh4BR1CAM47u4YbhhJAv/BKkodiwW4=
+github.com/more-than-code/product-kit/server v0.18.0 h1:X3s/Hoaxv1+i9vgEUCagaOPKNXUq6UsGYIorpn6e4cc=
+github.com/more-than-code/product-kit/server v0.18.0/go.mod h1:8iDzBDg80luV2lnGL6x2LK7Dge8j2SrUvY1kchTyE10=
 github.com/pb33f/ordered-map/v2 v2.3.1 h1:5319HDO0aw4DA4gzi+zv4FXU9UlSs3xGZ40wcP1nBjY=
 github.com/pb33f/ordered-map/v2 v2.3.1/go.mod h1:qxFQgd0PkVUtOMCkTapqotNgzRhMPL7VvaHKbd1HnmQ=
 github.com/pmezard/go-difflib v1.0.0 h1:4DBwDE0NGyQoBHbLQYPwSUPoCMWR5BEzIk/f1lZbAQM=

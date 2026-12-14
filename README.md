@@ -536,7 +536,7 @@ here, err := registry.Stop(r.Context(), userID, turn) // cancels here, flags for
 The stream and the tool results the model gets are JSON as `JSON.stringify` writes it: `<`, `>`
 and `&` are not escaped. Go still escapes U+2028 and U+2029 in a string; a port that must match
 Node byte for byte returns a `jsjson.Object` from `Run`, whose bytes are kept. `Tool.SchemaJSON`
-holds a schema as written, keys in order, for a model adapter to send in place of `Schema`.
+holds a schema as written, keys in order; `server/llm` (v0.4.0 on) sends it in place of `Schema`.
 
 The Claude adapter is its own module, so only an app that talks to a model carries the SDK:
 

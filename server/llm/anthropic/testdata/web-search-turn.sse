@@ -38,15 +38,15 @@ data: {"type":"tool-input-delta","toolCallId":"srvtoolu_01JM1xQNr6Gf1uSeMvqcP54N
 
 data: {"type":"tool-input-available","toolCallId":"srvtoolu_01JM1xQNr6Gf1uSeMvqcP54N","toolName":"web_search","input":{"query":"Go programming language new version released"},"providerExecuted":true}
 
-data: {"type":"tool-output-available","toolCallId":"srvtoolu_01UkxyJW57P5YHvPAmq4CpKm","output":[{"url":"https://tecadmin.net/software/go/","title":"Go Versions, Release History \u0026 EOL Dates"},{"url":"https://go.dev/doc/go1.25","title":"Go 1.25 Release Notes - The Go Programming Language"},{"url":"https://go.dev/doc/go1.27","title":"Go 1.27 Release Notes - The Go Programming Language"},{"url":"https://www.versio.io/en/product-release-end-of-life-eol-google-go.html","title":"Go releases, versions \u0026 end-of-life (EOL) dates"},{"url":"https://en.wikipedia.org/wiki/Go_(programming_language)","title":"Go (programming language)"},{"url":"https://en.wikipedia.org/wiki/Go!_(programming_language)","title":"Go! (programming language)"},{"url":"https://go.dev/blog/go1.26","title":"Go 1.26 is released - The Go Programming Language"},{"url":"https://go.dev/blog/go1.27","title":"Go 1.27 is released - The Go Programming Language"},{"url":"https://versionlog.com/golang/","title":"Go Latest Version - Support Lifecycle \u0026 EOL — VersionLog"}],"providerExecuted":true}
+data: {"type":"tool-output-available","toolCallId":"srvtoolu_01UkxyJW57P5YHvPAmq4CpKm","output":[{"url":"https://tecadmin.net/software/go/","title":"Go Versions, Release History & EOL Dates"},{"url":"https://go.dev/doc/go1.25","title":"Go 1.25 Release Notes - The Go Programming Language"},{"url":"https://go.dev/doc/go1.27","title":"Go 1.27 Release Notes - The Go Programming Language"},{"url":"https://www.versio.io/en/product-release-end-of-life-eol-google-go.html","title":"Go releases, versions & end-of-life (EOL) dates"},{"url":"https://en.wikipedia.org/wiki/Go_(programming_language)","title":"Go (programming language)"},{"url":"https://en.wikipedia.org/wiki/Go!_(programming_language)","title":"Go! (programming language)"},{"url":"https://go.dev/blog/go1.26","title":"Go 1.26 is released - The Go Programming Language"},{"url":"https://go.dev/blog/go1.27","title":"Go 1.27 is released - The Go Programming Language"},{"url":"https://versionlog.com/golang/","title":"Go Latest Version - Support Lifecycle & EOL — VersionLog"}],"providerExecuted":true}
 
-data: {"type":"source-url","sourceId":"srvtoolu_01UkxyJW57P5YHvPAmq4CpKm-0","url":"https://tecadmin.net/software/go/","title":"Go Versions, Release History \u0026 EOL Dates"}
+data: {"type":"source-url","sourceId":"srvtoolu_01UkxyJW57P5YHvPAmq4CpKm-0","url":"https://tecadmin.net/software/go/","title":"Go Versions, Release History & EOL Dates"}
 
 data: {"type":"source-url","sourceId":"srvtoolu_01UkxyJW57P5YHvPAmq4CpKm-1","url":"https://go.dev/doc/go1.25","title":"Go 1.25 Release Notes - The Go Programming Language"}
 
 data: {"type":"source-url","sourceId":"srvtoolu_01UkxyJW57P5YHvPAmq4CpKm-2","url":"https://go.dev/doc/go1.27","title":"Go 1.27 Release Notes - The Go Programming Language"}
 
-data: {"type":"source-url","sourceId":"srvtoolu_01UkxyJW57P5YHvPAmq4CpKm-3","url":"https://www.versio.io/en/product-release-end-of-life-eol-google-go.html","title":"Go releases, versions \u0026 end-of-life (EOL) dates"}
+data: {"type":"source-url","sourceId":"srvtoolu_01UkxyJW57P5YHvPAmq4CpKm-3","url":"https://www.versio.io/en/product-release-end-of-life-eol-google-go.html","title":"Go releases, versions & end-of-life (EOL) dates"}
 
 data: {"type":"source-url","sourceId":"srvtoolu_01UkxyJW57P5YHvPAmq4CpKm-4","url":"https://en.wikipedia.org/wiki/Go_(programming_language)","title":"Go (programming language)"}
 
@@ -56,7 +56,7 @@ data: {"type":"source-url","sourceId":"srvtoolu_01UkxyJW57P5YHvPAmq4CpKm-6","url
 
 data: {"type":"source-url","sourceId":"srvtoolu_01UkxyJW57P5YHvPAmq4CpKm-7","url":"https://go.dev/blog/go1.27","title":"Go 1.27 is released - The Go Programming Language"}
 
-data: {"type":"source-url","sourceId":"srvtoolu_01UkxyJW57P5YHvPAmq4CpKm-8","url":"https://versionlog.com/golang/","title":"Go Latest Version - Support Lifecycle \u0026 EOL — VersionLog"}
+data: {"type":"source-url","sourceId":"srvtoolu_01UkxyJW57P5YHvPAmq4CpKm-8","url":"https://versionlog.com/golang/","title":"Go Latest Version - Support Lifecycle & EOL — VersionLog"}
 
 data: {"type":"tool-output-available","toolCallId":"srvtoolu_01JM1xQNr6Gf1uSeMvqcP54N","output":[{"url":"https://go.dev/blog/go1.26","title":"Go 1.26 is released - The Go Programming Language"},{"url":"https://go.dev/doc/go1.26","title":"Go 1.26 Release Notes - The Go Programming Language"},{"url":"https://go.dev/blog/go1.24","title":"Go 1.24 is released! - The Go Programming Language"},{"url":"https://tip.golang.org/doc/go1.25","title":"Go 1.25 Release Notes - The Go Programming Language"},{"url":"https://go.dev/blog/go1.27","title":"Go 1.27 is released - The Go Programming Language"},{"url":"https://go.dev/blog/go1.25","title":"Go 1.25 is released - The Go Programming Language"},{"url":"https://www.linuxnews.net/articles/go-1-27-released","title":"Go 1.27 released - Linux News"},{"url":"https://www.vespernews.com/en/articles/tech/b3216f42-3fac-418a-bb05-69590f0cadbc","title":"What's new in Go 1.27: the changes developers should know · Vesper"},{"url":"https://mungomash.com/software/go/versions/","title":"Go Version History — Every Release of the Go Programming Language"}],"providerExecuted":true}
 
