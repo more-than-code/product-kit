@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { cn } from "../lib/index.js";
 import { Button, buttonVariants } from "../lib/components/button/index.js";
 import { Input } from "../lib/components/input/index.js";
-import { Badge } from "../lib/components/badge/index.js";
+import { Badge, badgeToneClass, badgeVariants } from "../lib/components/badge/index.js";
 
 const text = (s: string) => createRawSnippet(() => ({ render: () => `<span>${s}</span>` }));
 
@@ -38,6 +38,17 @@ describe("Button", () => {
 			"text-[color:var(--destructive-tint-foreground,color-mix(in_oklch,var(--destructive),var(--foreground)_30%))]",
 		);
 		expect(classes).not.toContain("text-destructive");
+	});
+
+	it("gives the destructive and error-fill badges and a focused destructive menu item the same tint label (DD 6jvr)", () => {
+		const tint =
+			"text-[color:var(--destructive-tint-foreground,color-mix(in_oklch,var(--destructive),var(--foreground)_30%))]";
+		expect(badgeVariants({ variant: "destructive" }).split(" ")).toContain(tint);
+		expect(badgeToneClass.error.fill.split(" ")).toContain(tint);
+		expect(badgeToneClass.error.outline.split(" ")).toContain("text-destructive");
+		const item = readFileSync(join(process.cwd(), "src/lib/components/dropdown-menu/dropdown-menu-item.svelte"), "utf8");
+		expect(item).toContain(`data-[variant=destructive]:focus:${tint}`);
+		expect(item).not.toContain("data-[variant=destructive]:focus:text-destructive");
 	});
 
 	it("renders a link when given href", () => {
