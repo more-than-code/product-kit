@@ -4,6 +4,10 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## v0.24.3 — 2026-12-14
+
+- `command`: `CommandInput` text is 16 px below 768 px and 14 px from there up, like `Input`, so iOS Safari no longer zooms the page when the field is focused on a phone (it was 14 px everywhere). Not breaking: same props; a product's `max-sm:text-base` workaround on `Command.Input` can go.
+
 ## v0.24.2 — 2026-12-14
 
 - `badge` and `dropdown-menu`: the `destructive` badge, the `tone="error"` fill badge and a focused `destructive` menu item (and so `RowMenu`'s destructive rows from 640 px up) use the button's `--destructive-tint-foreground` for their text, so it reaches 4.5:1 on its red tint in light and dark (SKF light was 3.41:1 on the error fill). Outline badges and destructive text on the page keep `--destructive`. Not breaking: same props; the text is a darker red in light themes and a lighter one in dark themes.
