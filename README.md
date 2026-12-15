@@ -287,8 +287,9 @@ func TestOAuthStoreContract(t *testing.T) {
 ```
 
 A store with one fixed scope sets `Fixture.Scopes`; one whose grants reach only the user's own
-account sets `Fixture.NoReach` and leaves `RemoveAccess` out (the "lost access" subtest is
-skipped). The "revoke" subtest runs when the store is a `Revoker`.
+account sets `Fixture.NoReach` and leaves `RemoveAccess` out (the "lost access" subtest does
+not run). The "revoke" subtest runs only when the store is a `Revoker`. `Run` calls the fixture
+function once more, outside the subtests, to see which apply.
 
 `password` and `session` are the first two packages of personal sign-in: accounts for individual
 people (Tutored learners, Briefed job seekers), as opposed to the consoles' organization sign-in.
