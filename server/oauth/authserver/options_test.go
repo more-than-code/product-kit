@@ -86,9 +86,16 @@ func TestCodeTTLOption(t *testing.T) {
 
 func TestClientNameMaxOption(t *testing.T) {
 	e := newOptEnv(t, func(c *authserver.Config[string]) { c.ClientNameMax = 64 })
-	w := do(e.s.Register, "POST", "/oauth/register", `{"redirect_uris":["`+cbURI+`"],"client_name":"`+strings.Repeat("n", 100)+`"}`, "application/json")
-	if got := decode(t, w)["client_name"]; got != strings.Repeat("n", 64) {
-		t.Errorf("client_name = %q", got)
+	for raw, want := range map[string]string{
+		strings.Repeat("n", 100): strings.Repeat("n", 64),
+		// Three-byte characters: adding stops once 64 bytes are reached, so
+		// the name has 22 characters (66 bytes), within 64 characters.
+		strings.Repeat("名", 40): strings.Repeat("名", 22),
+	} {
+		w := do(e.s.Register, "POST", "/oauth/register", `{"redirect_uris":["`+cbURI+`"],"client_name":"`+raw+`"}`, "application/json")
+		if got := decode(t, w)["client_name"]; got != want {
+			t.Errorf("client_name = %q, want %q", got, want)
+		}
 	}
 }
 
@@ -254,6 +261,13 @@ func TestRevoke(t *testing.T) {
 	wantOAuthError(t, do(e.s.Revoke, "POST", "/oauth/revoke", `{"token":"x"}`, "application/json"), http.StatusBadRequest, "invalid_request", "body must be form-encoded")
 	wantOAuthError(t, do(e.s.Revoke, "POST", "/oauth/revoke", "token=x", ""), http.StatusBadRequest, "invalid_request", "body must be form-encoded")
 
+	big := url.Values{"token": {access}, "pad": {strings.Repeat("p", 16<<10)}}
+	wantOAuthError(t, do(e.s.Revoke, "POST", "/oauth/revoke", big.Encode(), "application/x-www-form-urlencoded"),
+		http.StatusBadRequest, "invalid_request", "body must be form-encoded")
+	if !e.live(t, access) {
+		t.Fatal("a body over 16 KiB revoked the grant")
+	}
+
 	empty200("revoke", url.Values{"token": {refresh}, "client_id": {a}, "token_type_hint": {"access_token"}}, true)
 	if e.live(t, access) {
 		t.Error("access token still live after revoke")
@@ -265,6 +279,22 @@ func TestRevoke(t *testing.T) {
 	if last.Kind != authserver.TokenRevoked || last.ClientID != a || last.UserID != "usr_1" || last.GrantID == "" || last.Kind.String() != "token_revoked" {
 		t.Errorf("event = %+v", last)
 	}
+}
+
+// Revoking by access token, with no client_id, revokes the whole grant.
+func TestRevokeByAccessToken(t *testing.T) {
+	e := newOptEnv(t, nil)
+	id := e.register(t)
+	tok := decode(t, e.token(exchangeForm(id, e.approve(t, id))))
+	access, refresh := tok["access_token"].(string), tok["refresh_token"].(string)
+	w := do(e.s.Revoke, "POST", "/oauth/revoke", url.Values{"token": {access}}.Encode(), "application/x-www-form-urlencoded; charset=utf-8")
+	if w.Code != http.StatusOK || w.Body.Len() != 0 {
+		t.Fatalf("revoke = %d %q", w.Code, w.Body.String())
+	}
+	if e.live(t, access) {
+		t.Error("access token still live")
+	}
+	wantOAuthError(t, e.token(refreshForm(id, refresh)), http.StatusBadRequest, "invalid_grant", "")
 }
 
 // Without a Revoker, Revoke is 404 and the metadata has no revocation_endpoint.

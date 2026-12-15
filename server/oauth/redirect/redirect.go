@@ -62,9 +62,12 @@ var (
 	Claude = Rule{valid: Valid, matches: Matches, desc: claudeDesc}
 	// AnyHTTPS accepts any https URI with a host, or an http URI on
 	// localhost, 127.0.0.1 or [::1] with any port and path, at most 2000
-	// bytes, with no userinfo, fragment, "*", backslash or control
-	// character. A loopback http URI matches on any port (RFC 8252 §7.3),
-	// with the same host, path and query; anything else matches exactly.
+	// bytes, ASCII only (an international host is registered in its xn--
+	// form, so the consent page never shows a look-alike), with no userinfo,
+	// fragment, "*", backslash, control character or port outside 1 to
+	// 65535. A loopback http URI matches on any port (RFC 8252 §7.3), with
+	// the same host (any case), path ("" and "/" alike) and query ("?" and
+	// none alike); anything else matches exactly.
 	// For a product whose MCP clients are not only Claude's (Tutored and
 	// Briefed: their validRedirectUri and redirectMatches).
 	AnyHTTPS = Rule{valid: anyHTTPSValid, matches: anyHTTPSMatches,
@@ -83,14 +86,19 @@ func parseAnyHTTPS(raw string) (u *url.URL, ok bool) {
 	if raw == "" || len(raw) > 2000 || strings.ContainsAny(raw, "#*\\") {
 		return nil, false
 	}
-	for _, c := range raw {
-		if c < 0x20 || c == 0x7f || (c >= 0x80 && c < 0xa0) {
+	for i := 0; i < len(raw); i++ {
+		if c := raw[i]; c < 0x20 || c >= 0x7f {
 			return nil, false
 		}
 	}
 	u, err := url.Parse(raw)
 	if err != nil || u.Opaque != "" || u.User != nil || u.Hostname() == "" {
 		return nil, false
+	}
+	if p := u.Port(); p != "" {
+		if n, err := strconv.Atoi(p); err != nil || n < 1 || n > 65535 {
+			return nil, false
+		}
 	}
 	switch u.Scheme {
 	case "https":
@@ -101,7 +109,18 @@ func parseAnyHTTPS(raw string) (u *url.URL, ok bool) {
 	return nil, false
 }
 
-func isLoopbackHost(h string) bool { return h == "localhost" || h == "127.0.0.1" || h == "::1" }
+func isLoopbackHost(h string) bool {
+	h = strings.ToLower(h)
+	return h == "localhost" || h == "127.0.0.1" || h == "::1"
+}
+
+// loopbackPath is a loopback URI's path for matching: "" and "/" alike.
+func loopbackPath(u *url.URL) string {
+	if p := u.EscapedPath(); p != "" {
+		return p
+	}
+	return "/"
+}
 
 func anyHTTPSMatches(registered []string, requested string) bool {
 	if slices.Contains(registered, requested) {
@@ -113,8 +132,8 @@ func anyHTTPSMatches(registered []string, requested string) bool {
 	}
 	for _, r := range registered {
 		reg, ok := parseAnyHTTPS(r)
-		if ok && reg.Scheme == "http" && reg.Hostname() == req.Hostname() &&
-			reg.EscapedPath() == req.EscapedPath() && reg.RawQuery == req.RawQuery && reg.ForceQuery == req.ForceQuery {
+		if ok && reg.Scheme == "http" && strings.EqualFold(reg.Hostname(), req.Hostname()) &&
+			loopbackPath(reg) == loopbackPath(req) && reg.RawQuery == req.RawQuery {
 			return true
 		}
 	}

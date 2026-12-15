@@ -258,7 +258,9 @@ func Run[R any](t *testing.T, newFixture func(t *testing.T) Fixture[R]) {
 	probe := newFixture(t)
 	_, isRevoker := probe.Store.(authserver.Revoker)
 
-	if !probe.NoReach {
+	if probe.NoReach {
+		t.Log(`"lost access" not run: Fixture.NoReach`)
+	} else {
 		t.Run("lost access", func(t *testing.T) {
 			f := newFixture(t)
 			c := register(t, f)
@@ -278,6 +280,7 @@ func Run[R any](t *testing.T, newFixture func(t *testing.T) Fixture[R]) {
 	}
 
 	if !isRevoker {
+		t.Log(`"revoke" not run: the Store is not an authserver.Revoker`)
 		return
 	}
 	t.Run("revoke", func(t *testing.T) {

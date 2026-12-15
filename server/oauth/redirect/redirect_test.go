@@ -87,6 +87,7 @@ func TestAnyHTTPSValid(t *testing.T) {
 		ClaudeCallback, "https://example.com", "https://example.com/cb?x=1", "https://a.example:8443/oauth/callback",
 		"http://localhost/cb", "http://localhost:3000/anything", "http://127.0.0.1:65535/callback?x=1",
 		"http://[::1]:3000/callback", "http://[::1]/", "https://example.com/" + strings.Repeat("a", 2000-len("https://example.com/")),
+		"https://xn--r8jz45g.jp/cb", "http://LOCALHOST:3000/cb", "https://example.com/caf%C3%A9", "https://example.com:65535/cb",
 	}
 	bad := []string{
 		"", "example.com/cb", "ftp://example.com/cb", "javascript:alert(1)", "https:example.com", "https:///cb",
@@ -96,6 +97,9 @@ func TestAnyHTTPSValid(t *testing.T) {
 		"https://example.com/c\nb", "https://example.com/c\tb", "https://example.com/c\u0085b",
 		"https://example.com/" + strings.Repeat("a", 2001-len("https://example.com/")),
 		"custom.scheme:/callback",
+		// Non-ASCII: an IDN host must be in its xn-- form; no invisible or bidi characters.
+		"https://例え.jp/cb", "https://exa\u00a0mple.com/cb", "https://example.com/c\u202eb", "https://еxample.com/cb",
+		"https://example.com/café", "https://example.com:0/cb", "https://example.com:65536/cb", "https://example.com:99999/cb",
 	}
 	for _, u := range good {
 		if !AnyHTTPS.Valid(u) {
@@ -130,6 +134,20 @@ func TestAnyHTTPSMatches(t *testing.T) {
 		"https://app.example/cb?a=b":         false,
 		"https://evil.example/cb":            false,
 		"":                                   false,
+	} {
+		if got := AnyHTTPS.Matches(reg, u); got != want {
+			t.Errorf("%q: %v, want %v", u, got, want)
+		}
+	}
+	// What WHATWG URL parsing (the Node rule) treats as the same loopback URI.
+	reg = []string{"http://127.0.0.1:3000", "http://localhost:3000/cb?"}
+	for u, want := range map[string]bool{
+		"http://127.0.0.1:4000/":    true, // "" and "/" alike
+		"http://127.0.0.1:4000":     true,
+		"http://LOCALHOST:4000/cb":  true, // host in any case
+		"http://localhost:4000/cb":  true, // "?" and none alike
+		"http://localhost:4000/cb?": true,
+		"http://127.0.0.1:4000/x":   false,
 	} {
 		if got := AnyHTTPS.Matches(reg, u); got != want {
 			t.Errorf("%q: %v, want %v", u, got, want)
