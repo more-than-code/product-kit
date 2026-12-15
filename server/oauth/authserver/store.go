@@ -45,6 +45,18 @@ type Store[R any] interface {
 	Rotate(ctx context.Context, refreshHash []byte, clientID string, p NewPair) (Result, error)
 }
 
+// Revoker is an optional Store method. With it the server offers RFC 7009
+// revocation (Revoke, and revocation_endpoint in the metadata).
+type Revoker interface {
+	// RevokeToken revokes the grant of a live or spent access or refresh
+	// token, by hash, when clientID is empty or is the token's client: every
+	// token of the grant stops working, in one atomic step. It returns OK
+	// when it revoked a grant (UserID and GrantID for Event, which may be
+	// empty). An unknown token or another client's does nothing and is
+	// Invalid, with no error.
+	RevokeToken(ctx context.Context, tokenHash []byte, clientID string) (Result, error)
+}
+
 // Client is a registered OAuth client. Every client is public (PKCE, no
 // secret).
 type Client struct {
@@ -102,7 +114,7 @@ func (o Outcome) String() string {
 	return "invalid"
 }
 
-// Result is the outcome of RedeemCode or Rotate.
+// Result is the outcome of RedeemCode, Rotate or RevokeToken.
 type Result struct {
 	Outcome Outcome
 	Scopes  []string // Rotate, OK: the grant's scopes

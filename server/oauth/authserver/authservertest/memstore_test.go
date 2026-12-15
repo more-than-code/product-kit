@@ -3,22 +3,47 @@ package authservertest
 import (
 	"sync"
 	"testing"
+
+	"github.com/more-than-code/product-kit/server/oauth/authserver"
 )
 
-// The in-memory store meets the contract it ships with.
+// storeOnly hides MemStore's RevokeToken: a Store that is not a Revoker, as
+// a product's store is before it adds one.
+type storeOnly struct{ authserver.Store[string] }
+
+func memFixture(t *testing.T, revoker bool) Fixture[string] {
+	var mu sync.Mutex
+	members := map[string]bool{"usr_1/org_1": true}
+	m := NewMemStore[string]()
+	m.Access = func(user, org string) bool { mu.Lock(); defer mu.Unlock(); return members[user+"/"+org] }
+	var s authserver.Store[string] = storeOnly{m}
+	if revoker {
+		s = m
+	}
+	return Fixture[string]{
+		Store: s, UserID: "usr_1", Reach: "org_1",
+		RemoveAccess: func(*testing.T) { mu.Lock(); delete(members, "usr_1/org_1"); mu.Unlock() },
+		AccessLive: func(_ *testing.T, h []byte) bool {
+			_, ok := m.Lookup(h)
+			return ok
+		},
+	}
+}
+
+// The in-memory store meets the contract it ships with: as a plain Store,
+// with one fixed scope and no reach to lose, and as a Revoker.
 func TestMemStoreContract(t *testing.T) {
-	Run(t, func(t *testing.T) Fixture[string] {
-		var mu sync.Mutex
-		members := map[string]bool{"usr_1/org_1": true}
-		m := NewMemStore[string]()
-		m.Access = func(user, org string) bool { mu.Lock(); defer mu.Unlock(); return members[user+"/"+org] }
-		return Fixture[string]{
-			Store: m, UserID: "usr_1", Reach: "org_1",
-			RemoveAccess: func(*testing.T) { mu.Lock(); delete(members, "usr_1/org_1"); mu.Unlock() },
-			AccessLive: func(_ *testing.T, h []byte) bool {
-				_, ok := m.Lookup(h)
-				return ok
-			},
-		}
+	t.Run("default", func(t *testing.T) {
+		Run(t, func(t *testing.T) Fixture[string] { return memFixture(t, false) })
+	})
+	t.Run("one scope, no reach", func(t *testing.T) {
+		Run(t, func(t *testing.T) Fixture[string] {
+			f := memFixture(t, false)
+			f.Scopes, f.NoReach, f.RemoveAccess = []string{"tutored"}, true, nil
+			return f
+		})
+	})
+	t.Run("revoker", func(t *testing.T) {
+		Run(t, func(t *testing.T) Fixture[string] { return memFixture(t, true) })
 	})
 }

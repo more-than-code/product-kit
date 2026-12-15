@@ -37,12 +37,12 @@ its own.
 | Package | What it holds | Since |
 |---|---|---|
 | `server/token` | Bearer tokens: `New(prefix)`, `NewHashed`, `Hash` (raw SHA-256) and `HashHex` (hex), constant-time `Equal`, `WellFormed(t, prefixes...)`, `HasPrefix` | `server/v0.2.0` |
-| `server/oauth/redirect` | MCP OAuth redirect-URI rules: `ClaudeCallback`, `Valid(uri)` for client registration, `Matches(registered, requested)` (loopback: any port) | `server/v0.3.0` |
+| `server/oauth/redirect` | MCP OAuth redirect-URI rules: `ClaudeCallback`, `Valid(uri)` for client registration, `Matches(registered, requested)` (loopback: any port); `Rule` with `Claude` (the same rule) and `AnyHTTPS` (any https, loopback http) | `server/v0.3.0`; `Rule` unreleased |
 | `server/signin` | Browser sign-in plumbing: `SetCookie` and `ClearCookie` (Path=/, Secure, HttpOnly, SameSite=Lax, for `__Host-` names), `SafeNext(next)` | `server/v0.3.0` |
 | `server/role` | Organization role names `Owner`, `Admin`, `Member`; `Rank`, `AtLeast(role, min)`, `Valid` | `server/v0.3.0` |
 | `server/console` | The embedded console handler: `Handler(fsys, Options{Header, Pages, PageCacheControl, Page})`; for a web app with public pages on its own host, `Options{Prerendered, NotFound, ImmutableCacheControl}`, `Redirect(origin)` and `ByHost(hosts, other)` | `server/v0.3.0`, host options `server/v0.11.0` |
 | `server/mcpkit` | The `/mcp` endpoint: `NewHandler(Options, Bind)` (go-sdk Streamable HTTP, stateless, JSON responses, a fresh server per request, one schema cache) and its call log, one `Call` record per request | `server/v0.4.0` |
-| `server/oauth/authserver` | The MCP host's OAuth 2.1 server behind a product `Store[R]`: metadata, client registration, authorize, token (PKCE S256, rotation, reuse revokes), `Bearer`, `AccessHash`, `SetChallenge`; `authservertest` has an in-memory store and `Run`, the Store contract suite | `server/v0.5.0` |
+| `server/oauth/authserver` | The MCP host's OAuth 2.1 server behind a product `Store[R]`: metadata, client registration, authorize, token (PKCE S256, rotation, reuse revokes), `Bearer`, `AccessHash`, `SetChallenge`; revocation with an optional `Revoker` store; options to keep a ported server's clients; `authservertest` has an in-memory store and `Run`, the Store contract suite | `server/v0.5.0`; revocation and options unreleased |
 | `server/uistream` | Writer for the AI SDK UI message stream v1: headers, typed chunks, `[DONE]`, and every chunk written (`Chunks`), so a turn whose client left can still be stored | `server/v0.6.0` |
 | `server/agent` | One chat turn: the `Model` interface, `Tool`, `Run` with a step cap, a 780 s deadline, an `abort` part on Stop or deadline, a last step that may not call tools, tools in order, and an `Outcome` with token usage; since `server/v0.13.0` `Outcome.Calls` lists each model call (answering model, usage with 1-hour cache writes apart, cut off or not, bytes streamed); `Tool.ModelOutput` gives the model its own text for a tool's result while the stream keeps the result, and `Options.MessageID` sets the start part's `messageId` | `server/v0.6.0` |
 | `server/turns` | Stop for a chat turn on any instance: `IsTurnID`, `Registry` (`Start`, `Stop`) over the product's two-method stop-flag `Store`, polled once a second; `MemoryStore` for tests | `server/v0.6.0` |
@@ -249,6 +249,28 @@ if !ok || !ok2 || verify(h) == nil {
 }
 ```
 
+A store that also implements `authserver.Revoker` (`RevokeToken`) gets RFC 7009 revocation:
+mount `POST authserver.PathRevoke` on `as.Revoke`, behind the same per-address limit; the metadata
+then lists `revocation_endpoint`.
+
+A product that moves its own OAuth server onto the kit keeps its connected apps with five options,
+each a no-op at its zero value:
+
+```go
+as, err := authserver.New(authserver.Config[struct{}]{
+	// ... as above, with the product's own token prefixes ...
+	Redirect:       redirect.AnyHTTPS,                                   // default redirect.Claude
+	AcceptClientID: func(id string) bool { return token.WellFormed(id) }, // the old server's bare ids
+	CodeTTL:        60 * time.Second,                                    // default 5 minutes, at most 10
+	ClientNameMax:  64,                                                  // default 100 bytes
+	Handoff:        storeRequestAndRedirect,                             // default: 302 to the consent page with the query
+})
+```
+
+`Handoff` gets only a request `ParseAuthorize` accepted, writes the response (for example a stored
+request and a 303 to the consent page with its id) and later passes the rebuilt `AuthRequest` to
+`Approve`. New clients always get `ClientPrefix` ids.
+
 Every product runs the Store contract against its real store, on each database driver it
 supports. Every `Fixture` field is required: `AccessLive` is the product's own `Verify`, so the
 suite checks that revoking a grant stops its access tokens.
@@ -263,6 +285,10 @@ func TestOAuthStoreContract(t *testing.T) {
 	})
 }
 ```
+
+A store with one fixed scope sets `Fixture.Scopes`; one whose grants reach only the user's own
+account sets `Fixture.NoReach` and leaves `RemoveAccess` out (the "lost access" subtest is
+skipped). The "revoke" subtest runs when the store is a `Revoker`.
 
 `password` and `session` are the first two packages of personal sign-in: accounts for individual
 people (Tutored learners, Briefed job seekers), as opposed to the consoles' organization sign-in.

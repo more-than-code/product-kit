@@ -21,12 +21,20 @@ type Fixture[R any] struct {
 	UserID string
 	Reach  R
 	// RemoveAccess takes UserID's access to Reach away, as the product does
-	// when a member leaves.
+	// when a member leaves. Not needed with NoReach.
 	RemoveAccess func(t *testing.T)
 	// AccessLive reports whether an access token (by hash) still passes the
 	// product's Verify, so Run checks that revoking a grant stops its access
 	// tokens. Required.
 	AccessLive func(t *testing.T, accessHash []byte) bool
+	// Scopes are the scopes the suite's codes carry; nil means {"a:read",
+	// "b:write"}. A product with one fixed scope sets it, and its store may
+	// ignore NewCode.Scopes.
+	Scopes []string
+	// NoReach says a grant reaches only the user's own account, so there is
+	// no access to lose: the "lost access" subtest does not run and
+	// RemoveAccess is not needed.
+	NoReach bool
 }
 
 // Run is the Store contract. newFixture is called once per subtest and must
@@ -40,7 +48,11 @@ type Fixture[R any] struct {
 // OK; and a spent refresh token revoking the grant;
 // another client's refresh token is Invalid and spends nothing; a zero
 // lifetime is Expired (a refresh token: Expired or Invalid); a user who lost
-// access gets Gone; IssueCode refuses a user without access.
+// access gets Gone; IssueCode refuses a user without access (not with
+// NoReach). When the Store is an authserver.Revoker, it also checks
+// revocation: by access or refresh hash the grant stops working, another
+// client's id changes nothing, an unknown hash is no error, and two
+// concurrent revokes both succeed.
 func Run[R any](t *testing.T, newFixture func(t *testing.T) Fixture[R]) {
 	newFixture = required(newFixture)
 	t.Run("client", func(t *testing.T) {
@@ -242,6 +254,9 @@ func Run[R any](t *testing.T, newFixture func(t *testing.T) Fixture[R]) {
 
 	t.Run("lost access", func(t *testing.T) {
 		f := newFixture(t)
+		if f.NoReach {
+			t.Skip("Fixture.NoReach: a grant reaches only the user's own account")
+		}
 		c := register(t, f)
 		pending := issue(t, f, c, authserver.CodeTTL)
 		redeemed := issue(t, f, c, authserver.CodeTTL)
@@ -251,10 +266,82 @@ func Run[R any](t *testing.T, newFixture func(t *testing.T) Fixture[R]) {
 		redeem(t, f, pending.Hash, newPair(time.Hour), authserver.Gone)
 		rotate(t, f, p1.RefreshHash, c.ID, newPair(time.Hour), authserver.Gone)
 		accessLive(t, f, p1.AccessHash, false)
-		nc := newCode(c, f.UserID, authserver.CodeTTL)
+		nc := newCode(c, f.UserID, f.Scopes, authserver.CodeTTL)
 		if err := f.Store.IssueCode(context.Background(), nc, f.Reach); err == nil {
 			t.Fatal("IssueCode for a user without access: no error")
 		}
+	})
+
+	t.Run("revoke", func(t *testing.T) {
+		if _, ok := newFixture(t).Store.(authserver.Revoker); !ok {
+			t.Skip("the Store is not an authserver.Revoker")
+		}
+		for _, byRefresh := range []bool{false, true} {
+			f := newFixture(t)
+			rv := f.Store.(authserver.Revoker)
+			ctx := context.Background()
+			a, b := register(t, f), register(t, f)
+			p1 := newPair(time.Hour)
+			redeem(t, f, issue(t, f, a, authserver.CodeTTL).Hash, p1, authserver.OK)
+			h := p1.AccessHash
+			if byRefresh {
+				h = p1.RefreshHash
+			}
+			if res, err := rv.RevokeToken(ctx, hash(), ""); err != nil || res.Outcome == authserver.OK {
+				t.Fatalf("revoke unknown = %v, %v; want invalid, no error", res.Outcome, err)
+			}
+			if res, err := rv.RevokeToken(ctx, h, b.ID); err != nil || res.Outcome == authserver.OK {
+				t.Fatalf("revoke as another client = %v, %v; want invalid, no error", res.Outcome, err)
+			}
+			accessLive(t, f, p1.AccessHash, true)
+			res, err := rv.RevokeToken(ctx, h, a.ID)
+			if err != nil || res.Outcome != authserver.OK {
+				t.Fatalf("revoke (refresh %v) = %v, %v; want ok", byRefresh, res.Outcome, err)
+			}
+			accessLive(t, f, p1.AccessHash, false)
+			rotate(t, f, p1.RefreshHash, a.ID, newPair(time.Hour), authserver.Invalid)
+		}
+
+		// A spent refresh token still names its grant, and an empty client id
+		// revokes for any client.
+		f := newFixture(t)
+		rv := f.Store.(authserver.Revoker)
+		c := register(t, f)
+		p1, p2 := newPair(time.Hour), newPair(time.Hour)
+		redeem(t, f, issue(t, f, c, authserver.CodeTTL).Hash, p1, authserver.OK)
+		rotate(t, f, p1.RefreshHash, c.ID, p2, authserver.OK)
+		if res, err := rv.RevokeToken(context.Background(), p1.RefreshHash, ""); err != nil || res.Outcome != authserver.OK {
+			t.Fatalf("revoke by a spent refresh token = %v, %v; want ok", res.Outcome, err)
+		}
+		accessLive(t, f, p2.AccessHash, false)
+		rotate(t, f, p2.RefreshHash, c.ID, newPair(time.Hour), authserver.Invalid)
+
+		// Two concurrent revokes of one grant both succeed.
+		f = newFixture(t)
+		rv = f.Store.(authserver.Revoker)
+		c = register(t, f)
+		p1 = newPair(time.Hour)
+		redeem(t, f, issue(t, f, c, authserver.CodeTTL).Hash, p1, authserver.OK)
+		var wg sync.WaitGroup
+		errs := make([]error, 2)
+		start := make(chan struct{})
+		for i, h := range [][]byte{p1.AccessHash, p1.RefreshHash} {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				<-start
+				_, errs[i] = rv.RevokeToken(context.Background(), h, c.ID)
+			}()
+		}
+		close(start)
+		wg.Wait()
+		for _, err := range errs {
+			if err != nil {
+				t.Fatalf("concurrent RevokeToken: %v", err)
+			}
+		}
+		accessLive(t, f, p1.AccessHash, false)
+		rotate(t, f, p1.RefreshHash, c.ID, newPair(time.Hour), authserver.Invalid)
 	})
 }
 
@@ -274,16 +361,19 @@ func register[R any](t *testing.T, f Fixture[R]) authserver.Client {
 	return c
 }
 
-func newCode(c authserver.Client, userID string, ttl time.Duration) authserver.NewCode {
+func newCode(c authserver.Client, userID string, scopes []string, ttl time.Duration) authserver.NewCode {
+	if scopes == nil {
+		scopes = []string{"a:read", "b:write"}
+	}
 	return authserver.NewCode{
-		Hash: hash(), ClientID: c.ID, UserID: userID, Scopes: []string{"a:read", "b:write"},
+		Hash: hash(), ClientID: c.ID, UserID: userID, Scopes: slices.Clone(scopes),
 		RedirectURI: c.RedirectURIs[0], Challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM", TTL: ttl,
 	}
 }
 
 func issue[R any](t *testing.T, f Fixture[R], c authserver.Client, ttl time.Duration) authserver.NewCode {
 	t.Helper()
-	nc := newCode(c, f.UserID, ttl)
+	nc := newCode(c, f.UserID, f.Scopes, ttl)
 	if err := f.Store.IssueCode(context.Background(), nc, f.Reach); err != nil {
 		t.Fatalf("IssueCode: %v", err)
 	}
@@ -313,8 +403,8 @@ func required[R any](newFixture func(t *testing.T) Fixture[R]) func(t *testing.T
 	return func(t *testing.T) Fixture[R] {
 		t.Helper()
 		f := newFixture(t)
-		if f.Store == nil || f.UserID == "" || f.RemoveAccess == nil || f.AccessLive == nil {
-			t.Fatal("authservertest: Fixture needs Store, UserID, RemoveAccess and AccessLive")
+		if f.Store == nil || f.UserID == "" || (f.RemoveAccess == nil && !f.NoReach) || f.AccessLive == nil {
+			t.Fatal("authservertest: Fixture needs Store, UserID, AccessLive and, without NoReach, RemoveAccess")
 		}
 		return f
 	}

@@ -30,6 +30,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"mime"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -51,12 +52,15 @@ const (
 	PathAuthorize          = "/oauth/authorize"
 	PathRegister           = "/oauth/register"
 	PathToken              = "/oauth/token"
+	PathRevoke             = "/oauth/revoke"
 	ConsentPath            = "/oauth/consent"
 )
 
 // Lifetimes and limits.
 const (
+	// CodeTTL is a code's lifetime when Config.CodeTTL is 0.
 	CodeTTL    = 5 * time.Minute
+	maxCodeTTL = 10 * time.Minute
 	AccessTTL  = time.Hour
 	RefreshTTL = 30 * 24 * time.Hour
 
@@ -94,9 +98,35 @@ type Config[R any] struct {
 	// Store is the product's storage.
 	Store Store[R]
 	// Event, when set, is called after a client registers, a code is
-	// exchanged for tokens, and a code or refresh token is reused. For audit;
-	// it must not write to w.
+	// exchanged for tokens, a code or refresh token is reused, and a client
+	// revokes its grant. For audit; it must not write to w.
 	Event func(r *http.Request, e Event)
+
+	// The fields below are for a product that moves an existing OAuth server
+	// onto the kit and keeps its clients. Their zero values are the kit's
+	// defaults.
+
+	// Redirect is the redirect-URI rule. The zero value is redirect.Claude.
+	Redirect redirect.Rule
+	// AcceptClientID, when set, lets client ids of another shape through to
+	// the Store besides ClientPrefix ones: the ids a ported server issued.
+	// New clients still get ClientPrefix ids. Ids over 64 bytes are refused
+	// before it is called.
+	AcceptClientID func(id string) bool
+	// CodeTTL is a code's lifetime: 0 means the package's CodeTTL (5
+	// minutes); New refuses a negative value or more than 10 minutes.
+	CodeTTL time.Duration
+	// ClientNameMax is where a client's name is cut: characters stop being
+	// added once it reaches this many bytes, so it holds at most this many
+	// characters. 0 means 100; New refuses a negative value or more than
+	// 100.
+	ClientNameMax int
+	// Handoff, when set, replaces Authorize's redirect to the consent page:
+	// it gets the checked request and writes the response (store it,
+	// redirect with its id). Cache-Control: no-store is already set. The
+	// product later rebuilds the AuthRequest it stored and passes it to
+	// Approve. It is never called for a refused request.
+	Handoff func(w http.ResponseWriter, r *http.Request, req *AuthRequest)
 }
 
 // EventKind names an Event.
@@ -107,13 +137,8 @@ const (
 	TokenIssued                // a code was exchanged for the grant's first pair
 	CodeReused                 // the grant is revoked
 	RefreshReused              // the grant is revoked
+	TokenRevoked               // a client revoked its grant (Revoke)
 )
-
-// redirectRule is the invalid_redirect_uri message: the URIs redirect.Valid
-// accepts, loopback paths included (TestRegisterRedirectRule keeps the two
-// in step).
-const redirectRule = "only " + redirect.ClaudeCallback + " and http://localhost:<port> or http://127.0.0.1:<port> " +
-	"with the path /callback or /oauth/callback are accepted"
 
 func (k EventKind) String() string {
 	switch k {
@@ -125,6 +150,8 @@ func (k EventKind) String() string {
 		return "code_reused"
 	case RefreshReused:
 		return "refresh_reused"
+	case TokenRevoked:
+		return "token_revoked"
 	}
 	return "unknown"
 }
@@ -157,6 +184,16 @@ func New[R any](c Config[R]) (*Server[R], error) {
 		return nil, errors.New("authserver: AccessPrefix, RefreshPrefix and CodePrefix must differ")
 	case c.Store == nil:
 		return nil, errors.New("authserver: Store is required")
+	case c.CodeTTL < 0 || c.CodeTTL > maxCodeTTL:
+		return nil, errors.New("authserver: CodeTTL must be 0 (the default) or at most 10 minutes")
+	case c.ClientNameMax < 0 || c.ClientNameMax > maxClientNameLen:
+		return nil, errors.New("authserver: ClientNameMax must be 0 (the default) or 1 to 100")
+	}
+	if c.CodeTTL == 0 {
+		c.CodeTTL = CodeTTL
+	}
+	if c.ClientNameMax == 0 {
+		c.ClientNameMax = maxClientNameLen
 	}
 	all := []string{c.BaseScope}
 	for _, s := range append([]string{c.BaseScope}, c.OptionalScopes...) {
@@ -200,7 +237,7 @@ func (s *Server[R]) ProtectedResourceMetadata(w http.ResponseWriter, _ *http.Req
 
 // AuthServerMetadata is GET PathAuthServerMetadata.
 func (s *Server[R]) AuthServerMetadata(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{
+	m := map[string]any{
 		"issuer":                                         s.c.Issuer,
 		"authorization_endpoint":                         s.c.Issuer + PathAuthorize,
 		"token_endpoint":                                 s.c.Issuer + PathToken,
@@ -211,7 +248,11 @@ func (s *Server[R]) AuthServerMetadata(w http.ResponseWriter, _ *http.Request) {
 		"code_challenge_methods_supported":               []string{"S256"},
 		"token_endpoint_auth_methods_supported":          []string{"none"},
 		"authorization_response_iss_parameter_supported": true,
-	})
+	}
+	if _, ok := s.c.Store.(Revoker); ok {
+		m["revocation_endpoint"] = s.c.Issuer + PathRevoke
+	}
+	writeJSON(w, http.StatusOK, m)
 }
 
 // ---- registration (RFC 7591) ----
@@ -237,8 +278,8 @@ func (s *Server[R]) Register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, u := range req.RedirectURIs {
-		if !redirect.Valid(u) {
-			oauthError(w, http.StatusBadRequest, "invalid_redirect_uri", redirectRule)
+		if !s.c.Redirect.Valid(u) {
+			oauthError(w, http.StatusBadRequest, "invalid_redirect_uri", s.c.Redirect.Describe())
 			return
 		}
 	}
@@ -255,7 +296,7 @@ func (s *Server[R]) Register(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	now := s.now()
-	c := Client{ID: token.New(ClientPrefix), Name: cleanName(req.ClientName), RedirectURIs: req.RedirectURIs, CreatedAt: now}
+	c := Client{ID: token.New(ClientPrefix), Name: cleanName(req.ClientName, s.c.ClientNameMax), RedirectURIs: req.RedirectURIs, CreatedAt: now}
 	stored, err := s.c.Store.RegisterClient(r.Context(), c, MaxRegistrationsPerHour)
 	if err != nil {
 		oauthError(w, http.StatusInternalServerError, "server_error", "")
@@ -279,14 +320,14 @@ func (s *Server[R]) Register(w http.ResponseWriter, r *http.Request) {
 }
 
 // cleanName keeps a client name printable and short: the consent page shows
-// it (as text, never HTML).
-func cleanName(raw string) string {
+// it (as text, never HTML). Runes stop being added once it reaches max bytes.
+func cleanName(raw string, max int) string {
 	var b strings.Builder
 	for _, r := range strings.TrimSpace(raw) {
 		if unicode.IsPrint(r) {
 			b.WriteRune(r)
 		}
-		if b.Len() >= maxClientNameLen {
+		if b.Len() >= max {
 			break
 		}
 	}
@@ -297,12 +338,22 @@ func cleanName(raw string) string {
 }
 
 // Client returns a registered client, or nil when id is unknown or not a
-// client id's shape. For the consent API (the client's name).
+// client id's shape (ClientPrefix, or one AcceptClientID accepts). For the
+// consent API (the client's name).
 func (s *Server[R]) Client(ctx context.Context, id string) (*Client, error) {
-	if !strings.HasPrefix(id, ClientPrefix) || len(id) > maxClientID {
+	if !s.clientIDShape(id) {
 		return nil, nil
 	}
 	return s.c.Store.Client(ctx, id)
+}
+
+// clientIDShape reports whether id may be looked up: at most 64 bytes, and
+// ClientPrefix or accepted by AcceptClientID.
+func (s *Server[R]) clientIDShape(id string) bool {
+	if len(id) > maxClientID {
+		return false
+	}
+	return strings.HasPrefix(id, ClientPrefix) || (s.c.AcceptClientID != nil && s.c.AcceptClientID(id))
 }
 
 // ---- authorization ----
@@ -345,7 +396,7 @@ func (s *Server[R]) ParseAuthorize(ctx context.Context, q url.Values) (*AuthRequ
 		return nil, &AuthError{Code: "invalid_client", Description: "unknown client_id"}
 	}
 	ru := q.Get("redirect_uri")
-	if ru == "" || !redirect.Matches(c.RedirectURIs, ru) {
+	if ru == "" || !s.c.Redirect.Matches(c.RedirectURIs, ru) {
 		return nil, &AuthError{Code: "invalid_request", Description: "redirect_uri is not registered for this client"}
 	}
 	req := &AuthRequest{Client: c, RedirectURI: ru, State: q.Get("state")}
@@ -420,7 +471,8 @@ func (s *Server[R]) GrantScopes(ticked []string) ([]string, error) {
 // Authorize is GET PathAuthorize on the MCP host. It cannot see the console
 // session, so after checking the request it sends the browser to the
 // console's consent page with the same query, which the consent API checks
-// again with ParseAuthorize.
+// again with ParseAuthorize. With Config.Handoff set, the checked request
+// goes to Handoff instead.
 func (s *Server[R]) Authorize(w http.ResponseWriter, r *http.Request) {
 	req, err := s.ParseAuthorize(r.Context(), r.URL.Query())
 	var ae *AuthError
@@ -437,6 +489,10 @@ func (s *Server[R]) Authorize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
+	if s.c.Handoff != nil {
+		s.c.Handoff(w, r, req)
+		return
+	}
 	http.Redirect(w, r, s.c.ConsoleOrigin+ConsentPath+"?"+r.URL.RawQuery, http.StatusFound)
 }
 
@@ -467,7 +523,7 @@ func (s *Server[R]) Approve(ctx context.Context, req *AuthRequest, userID string
 	code := token.New(s.c.CodePrefix)
 	if err := s.c.Store.IssueCode(ctx, NewCode{
 		Hash: token.Hash(code), ClientID: req.Client.ID, UserID: userID, Scopes: scopes,
-		RedirectURI: req.RedirectURI, Challenge: req.Challenge, TTL: CodeTTL,
+		RedirectURI: req.RedirectURI, Challenge: req.Challenge, TTL: s.c.CodeTTL,
 	}, reach); err != nil {
 		return "", err
 	}
@@ -604,6 +660,50 @@ func (s *Server[R]) refresh(w http.ResponseWriter, r *http.Request, c *Client, f
 	default:
 		oauthError(w, http.StatusBadRequest, "invalid_grant", descBadRefresh)
 	}
+}
+
+// ---- revocation (RFC 7009) ----
+
+// Revoke is POST PathRevoke, served when the Store is a Revoker (else 404):
+// a client revokes the grant of an access or refresh token it holds. Holding
+// the token is the proof, as RFC 7009 allows for public clients; with a
+// client_id, only that client's token is revoked. Every form request is 200
+// with an empty body, whether or not anything was revoked; a body that is
+// not a form is 400 invalid_request. token_type_hint is ignored. The store
+// is called only for a token of this server's access or refresh shape. Put
+// a per-address limit in front, as with the other endpoints.
+func (s *Server[R]) Revoke(w http.ResponseWriter, r *http.Request) {
+	rv, ok := s.c.Store.(Revoker)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	r.Body = http.MaxBytesReader(w, r.Body, maxBody)
+	mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || mt != "application/x-www-form-urlencoded" {
+		oauthError(w, http.StatusBadRequest, "invalid_request", "body must be form-encoded")
+		return
+	}
+	if err := r.ParseForm(); err != nil {
+		oauthError(w, http.StatusBadRequest, "invalid_request", "body must be form-encoded")
+		return
+	}
+	f := r.PostForm
+	plain, clientID := f.Get("token"), f.Get("client_id")
+	shaped := len(plain) <= maxToken &&
+		(strings.HasPrefix(plain, s.c.AccessPrefix) || strings.HasPrefix(plain, s.c.RefreshPrefix))
+	if shaped && (clientID == "" || s.clientIDShape(clientID)) {
+		res, err := rv.RevokeToken(r.Context(), token.Hash(plain), clientID)
+		if err != nil {
+			oauthError(w, http.StatusInternalServerError, "server_error", "")
+			return
+		}
+		if res.Outcome == OK {
+			s.event(r, Event{Kind: TokenRevoked, ClientID: clientID, UserID: res.UserID, GrantID: res.GrantID})
+		}
+	}
+	w.WriteHeader(http.StatusOK)
 }
 
 func (s *Server[R]) newPair(access, refresh string) NewPair {
