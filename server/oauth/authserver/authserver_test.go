@@ -53,7 +53,9 @@ func newEnv(t *testing.T) *env {
 	t.Helper()
 	e := &env{m: authservertest.NewMemStore[string](), access: map[string]bool{"usr_1/org_1": true}}
 	e.m.Access = func(u, org string) bool { e.mu.Lock(); defer e.mu.Unlock(); return e.access[u+"/"+org] }
-	c := config(e.m)
+	// The store is wrapped so it is not a Revoker: the zero-value
+	// configuration, as DD and SKF run it (options_test.go covers Revoker).
+	c := config(storeOnly{e.m})
 	c.Event = func(_ *http.Request, ev authserver.Event) {
 		e.mu.Lock()
 		e.events = append(e.events, ev)
@@ -66,6 +68,9 @@ func newEnv(t *testing.T) *env {
 	e.s = s
 	return e
 }
+
+// storeOnly hides MemStore's RevokeToken.
+type storeOnly struct{ authserver.Store[string] }
 
 func (e *env) kinds() []authserver.EventKind {
 	e.mu.Lock()

@@ -4,6 +4,14 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## v0.19.0 — 2026-12-15
+
+- `oauth/redirect`: new `Rule` (`Valid`, `Matches`, `Describe`) with two rules: `Claude`, today's rule (the package functions `Valid` and `Matches` stay and mean it), and `AnyHTTPS`, any https URI or an http URI on `localhost`, `127.0.0.1` or `[::1]` with any port and path (loopback matches on any port with the same host, path and query). Lifted from Briefed's and Tutored's identical rules, with one tightening: `AnyHTTPS` accepts ASCII only, so an international host is registered in its `xn--` form and no look-alike, invisible or bidi character reaches the consent page.
+- `oauth/authserver`: options for a product that moves its own OAuth server onto the kit and keeps its connected apps: `Config.Redirect` (the redirect rule), `Config.AcceptClientID` (client ids a ported server issued), `Config.CodeTTL`, `Config.ClientNameMax` and `Config.Handoff` (store the checked authorize request and redirect with its id instead of passing the query to the consent page).
+- `oauth/authserver`: RFC 7009 revocation. A store that also implements the new optional `Revoker` (`RevokeToken`) gets `Server.Revoke` at `PathRevoke` (`/oauth/revoke`, 200 with an empty body for every form request, the grant of the token revoked), `revocation_endpoint` in the metadata and the `TokenRevoked` event. Without it `Revoke` answers 404 and the metadata is unchanged.
+- `authservertest`: `Fixture.Scopes` (the scopes the suite's codes carry) and `Fixture.NoReach` (no access to lose: the "lost access" subtest does not run and `RemoveAccess` is not needed), and a "revoke" subtest that runs when the store is a `Revoker`. `MemStore` implements `Revoker`.
+- Not breaking: additions only. Every new field's zero value answers as before, and `Store` is unchanged, so Defect Drainer's and SKF's stores and contract tests need no edit.
+
 ## v0.18.0 — 2026-12-14
 
 - `agent` and `uistream` write JSON without escaping `<`, `>` and `&` (as `JSON.stringify` writes them, not as `\u003c`, `\u003e`, `\u0026`): every stream part, and a tool's `Run` result on the stream and for the model. A result whose `MarshalJSON` writes its own bytes, such as a `jsjson.Object`, keeps them as written (key order, U+2028). Clients that parse the JSON see the same values.

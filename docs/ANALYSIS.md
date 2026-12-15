@@ -242,6 +242,20 @@ grant type, `UserGrants` and `RevokeClient`, the consent API and page, audit (th
 `Config.Event`), rate limits and routes. DD's bearer parsing and 401 challenge (with `scope` and
 `error="invalid_token"`) moved too, as `Bearer` and `SetChallenge`. Deploybot adopts nothing.
 
+Briefed (`bfd-backend` de849e3, `src/lib/oauth/clients.ts`, `src/routes/oauth.ts`) and Tutored
+(`ttd-backend` 4ccfa55, `src/plugins/oauth/`) run the same OAuth server design as each other, not
+DD's: bare 43-character client ids, any https redirect URI (`validRedirectUri`,
+`redirectMatches`, identical in both), `/oauth/revoke`, the authorize request stored and handed to
+the consent page by id, and 60-second codes. Their tokens already have the kit's form
+(`token.New`, raw SHA-256). So that Tutored's Go port (and later Briefed's) keeps every connected
+app, the kit added (DD 4zly, design "Keeping a ported product's OAuth clients and tokens", approved
+2026-12-15): `redirect.AnyHTTPS` (lifted from those two functions), `authserver` options
+`Redirect`, `AcceptClientID`, `CodeTTL`, `ClientNameMax` and `Handoff`, RFC 7009 revocation
+through an optional `Revoker` store method, and `authservertest` `Fixture.Scopes` and
+`Fixture.NoReach`. Differences no OAuth client reads (metadata cache headers, error fields, a
+failed redemption burning the code) were left to the kit's answers. Briefed's client id metadata
+documents and scope narrowing are not covered; they wait for its port.
+
 ### MCP server wiring: near-identical in DD and SKF
 
 DD `internal/mcp/server.go` (`NewHandler`) and SKF `api/internal/httpapi/mcp.go` (`mcpHandler`)

@@ -216,6 +216,22 @@ func (m *MemStore[R]) Rotate(_ context.Context, refreshHash []byte, clientID str
 	return res, nil
 }
 
+// RevokeToken implements authserver.Revoker.
+func (m *MemStore[R]) RevokeToken(_ context.Context, tokenHash []byte, clientID string) (authserver.Result, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	t, ok := m.tokens[key(tokenHash)]
+	if !ok {
+		return authserver.Result{}, nil
+	}
+	g := m.grants[t.grant]
+	if clientID != "" && g.clientID != clientID {
+		return authserver.Result{}, nil
+	}
+	m.revoke(g.id)
+	return authserver.Result{Outcome: authserver.OK, UserID: g.userID, GrantID: g.id}, nil
+}
+
 func (m *MemStore[R]) issue(grant string, p authserver.NewPair) {
 	now := m.now()
 	m.tokens[key(p.AccessHash)] = &memToken{grant: grant, expires: now.Add(p.AccessTTL)}
@@ -254,4 +270,7 @@ func (m *MemStore[R]) Lookup(accessHash []byte) (Grant[R], bool) {
 	return Grant[R]{ClientID: g.clientID, UserID: g.userID, GrantID: g.id, Scopes: slices.Clone(g.scopes), Reach: reach}, true
 }
 
-var _ authserver.Store[string] = (*MemStore[string])(nil)
+var (
+	_ authserver.Store[string] = (*MemStore[string])(nil)
+	_ authserver.Revoker       = (*MemStore[string])(nil)
+)
