@@ -5,7 +5,7 @@ whether it breaks anything; a breaking change starts with `Breaking:` and says h
 
 ## v0.5.0 — 2026-12-17
 
-- `anthropic`: a step's `Request.Note` (server v0.20.0, from `agent.Options.PrepareStep`) is sent as a system message after the conversation, for that call only, and is not kept in `Messages`. Mid-conversation system messages need no beta header; Claude Sonnet 5 does not take them.
+- `anthropic`: a step's `Request.Note` (server v0.20.0, from `agent.Options.PrepareStep`) is appended to `Messages` and kept, so no later request edits the history: as a system message after the conversation (no beta header) on Opus 4.8 and later, Fable, Mythos, Sonnet 5.5 and Haiku 5.5; as a text block ending the last user message (or a user message after a paused step) on Sonnet 5, older models, and Sonnet 5.5 with `Fallbacks`, which may fall back to Sonnet 5.
 - Requires `server` v0.20.0.
 - Not breaking: a request with no note is as before.
 

@@ -209,17 +209,6 @@ func (m *Model) params(req agent.Request, cache bool) sdk.MessageNewParams {
 		none := sdk.NewToolChoiceNoneParam()
 		p.ToolChoice = sdk.ToolChoiceUnionParam{OfNone: &none}
 	}
-	// A note from PrepareStep is a system message after the conversation,
-	// for this call only: it is not kept in Messages. It follows the user's
-	// message or the step's tool results (or a paused server tool use), as
-	// the API requires.
-	if req.Note != "" {
-		msgs := make([]sdk.MessageParam, len(m.Messages), len(m.Messages)+1)
-		copy(msgs, m.Messages)
-		p.Messages = append(msgs, sdk.MessageParam{OfSystem: &sdk.SystemMessageParam{
-			Content: []sdk.TextBlockParam{{Text: req.Note}},
-		}})
-	}
 	return p
 }
 
@@ -336,6 +325,47 @@ func inputSchema(schema map[string]any) sdk.ToolInputSchemaParam {
 	return s
 }
 
+// addNote appends a PrepareStep note to Messages, where it stays: a
+// message sent once and dropped from the next request would be a history
+// edit, which misses the cache and can invalidate later thinking blocks.
+// It goes after the conversation as a system message, which follows the
+// user's message, the step's tool results or a paused server tool use, as
+// the API requires. A model that does not take mid-conversation system
+// messages (Claude Sonnet 5 and models before Opus 4.8, or Sonnet 5.5 with
+// Fallbacks, which may fall back to Sonnet 5) gets it as a text block at
+// the end of the last user message instead, or a user message of its own
+// after a paused step.
+func (m *Model) addNote(note string) {
+	if systemNotes(m.ModelID, m.Fallbacks) {
+		m.Messages = append(m.Messages, sdk.MessageParam{OfSystem: &sdk.SystemMessageParam{
+			Content: []sdk.TextBlockParam{{Text: note}},
+		}})
+		return
+	}
+	if n := len(m.Messages); n > 0 && m.Messages[n-1].OfUser != nil {
+		u := *m.Messages[n-1].OfUser
+		u.Content = append(u.Content[:len(u.Content):len(u.Content)], sdk.NewTextBlock(note))
+		m.Messages[n-1] = sdk.MessageParam{OfUser: &u}
+		return
+	}
+	m.Messages = append(m.Messages, sdk.NewUserMessage(sdk.NewTextBlock(note)))
+}
+
+// systemNotes reports whether a model takes mid-conversation system
+// messages: Opus 4.8 and later, Fable, Mythos, Sonnet 5.5 and Haiku 5.5,
+// not Sonnet 5. Sonnet 5.5 with Fallbacks may be answered by Sonnet 5.
+func systemNotes(model string, fallbacks bool) bool {
+	switch {
+	case strings.HasPrefix(model, "claude-sonnet-5-5"):
+		return !fallbacks
+	case strings.HasPrefix(model, "claude-opus-5"), strings.HasPrefix(model, "claude-opus-4-8"),
+		strings.HasPrefix(model, "claude-fable-"), strings.HasPrefix(model, "claude-mythos-"),
+		strings.HasPrefix(model, "claude-haiku-5-5"):
+		return true
+	}
+	return false
+}
+
 // open is a content block being streamed.
 type open struct {
 	kind   string // text, reasoning, tool, server-tool
@@ -349,6 +379,9 @@ type open struct {
 func (m *Model) Stream(ctx context.Context, req agent.Request, w *uistream.Writer) (agent.Step, error) {
 	if err := m.check(); err != nil {
 		return agent.Step{}, err
+	}
+	if req.Note != "" {
+		m.addNote(req.Note)
 	}
 	stream := m.Client.Messages.NewStreaming(ctx, m.params(req, true), m.requestOptions()...)
 	defer stream.Close()

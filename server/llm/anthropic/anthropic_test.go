@@ -447,37 +447,77 @@ func TestSchemaJSONKeepsKeyOrder(t *testing.T) {
 	}
 }
 
-// A PrepareStep note goes after the conversation as a system message, on
-// that call only, and is not kept.
-func TestNoteIsASystemMessageForOneCall(t *testing.T) {
-	p := &provider{files: []string{"tool-call", "answer"}}
-	m := newModel(t, p)
-	out, got := turn(t, m, []agent.Tool{add}, agent.Options{PrepareStep: func(s agent.StepInfo) agent.StepPlan {
-		if s.Step == 1 {
-			return agent.StepPlan{Final: true, Note: "Do not call add again."}
-		}
-		return agent.StepPlan{}
-	}})
-	if out.End != agent.EndFinish || out.Steps != 2 {
-		t.Fatalf("outcome = %+v", out)
+// A PrepareStep note is appended to Messages and kept, so each request
+// starts with the one before it: as a system message where the model takes
+// one, else as a text block ending the last user message.
+func TestNoteIsKeptInTheConversation(t *testing.T) {
+	for _, tc := range []struct {
+		model     string
+		fallbacks bool
+		system    bool
+	}{
+		{"claude-haiku-5-5", false, true},
+		{"claude-opus-5-5", true, true},
+		{"claude-sonnet-5-5", false, true},
+		{"claude-sonnet-5-5", true, false},
+		{"claude-sonnet-5", false, false},
+		{"claude-haiku-4-5", false, false},
+	} {
+		t.Run(fmt.Sprintf("%s fallbacks=%v", tc.model, tc.fallbacks), func(t *testing.T) {
+			p := &provider{files: []string{"tool-call", "answer"}}
+			m := newModel(t, p)
+			m.ModelID = tc.model
+			m.Fallbacks = tc.fallbacks
+			out, got := turn(t, m, []agent.Tool{add}, agent.Options{PrepareStep: func(s agent.StepInfo) agent.StepPlan {
+				if s.Step == 0 {
+					return agent.StepPlan{Note: "Use add once."}
+				}
+				return agent.StepPlan{}
+			}})
+			if out.End != agent.EndFinish || out.Steps != 2 {
+				t.Fatalf("outcome = %+v", out)
+			}
+			first, _ := p.bodies[0]["messages"].([]any)
+			second, _ := p.bodies[1]["messages"].([]any)
+			if len(second) <= len(first) || jsonOf(second[:len(first)]) != jsonOf(first) {
+				t.Fatalf("second request does not start with the first:\n%s\n%s", jsonOf(first), jsonOf(second))
+			}
+			note := jsonOf(first[len(first)-1])
+			if tc.system {
+				if note != `{"content":[{"text":"Use add once.","type":"text"}],"role":"system"}` || len(first) != 2 {
+					t.Errorf("first request ends with %s", note)
+				}
+			} else {
+				if len(first) != 1 || !strings.Contains(note, `"role":"user"`) || !strings.HasSuffix(note, `{"text":"Use add once.","type":"text"}],"role":"user"}`) || strings.Contains(jsonOf(first), `"role":"system"`) {
+					t.Errorf("first request ends with %s", note)
+				}
+			}
+			if strings.Contains(jsonOf(p.bodies[1]["messages"].([]any)[len(first):]), "Use add once.") {
+				t.Error("the note was sent twice")
+			}
+			if strings.Contains(got, "Use add once.") {
+				t.Error("the note reached the stream")
+			}
+			for _, h := range p.headers {
+				for _, v := range h.Values("anthropic-beta") {
+					if strings.Contains(v, "mid-conversation") {
+						t.Errorf("beta header %s", v)
+					}
+				}
+			}
+		})
 	}
-	msgs, _ := p.bodies[1]["messages"].([]any)
-	if len(msgs) != 4 {
-		t.Fatalf("second request has %d messages:\n%s", len(msgs), jsonOf(msgs))
-	}
-	if last := jsonOf(msgs[3]); last != `{"content":[{"text":"Do not call add again.","type":"text"}],"role":"system"}` {
-		t.Errorf("last message = %s", last)
-	}
-	if !strings.Contains(jsonOf(p.bodies[1]), `"tool_choice":{"type":"none"}`) {
-		t.Error("the locked step may call tools")
-	}
-	if strings.Contains(jsonOf(p.bodies[0]), "Do not call") || strings.Contains(got, "Do not call") {
-		t.Error("the note reached the first call or the stream")
-	}
-	if len(m.Messages) != 4 || strings.Contains(jsonOf(m.Messages), "Do not call") {
-		t.Errorf("the note was kept: %s", jsonOf(m.Messages))
-	}
-	if h := p.headers[1].Values("anthropic-beta"); len(h) != 0 {
-		t.Errorf("beta headers %v", h)
+}
+
+// After a paused step the conversation ends with the assistant's server
+// tool use: a note for a model without system notes is a user message.
+func TestNoteAfterPauseForModelWithoutSystemNotes(t *testing.T) {
+	m := &Model{ModelID: "claude-sonnet-5", Messages: []sdk.MessageParam{
+		sdk.NewUserMessage(sdk.NewTextBlock("hi")),
+		sdk.NewAssistantMessage(sdk.NewTextBlock("searching")),
+	}}
+	m.addNote("n")
+	if len(m.Messages) != 3 || jsonOf(m.Messages[2]) != `{"content":[{"text":"n","type":"text"}],"role":"user"}` || jsonOf(m.Messages[0]) != `{"content":[{"text":"hi","type":"text"}],"role":"user"}` {
+		t.Fatalf("messages = %s", jsonOf(m.Messages))
 	}
 }
