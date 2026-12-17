@@ -593,6 +593,17 @@ f9dd357). Tutored's Go API is their first user, then Briefed's.
 Left open until Tutored's chat route is ported: a hook for Tutored's refusal reply and a wrapper
 for its model logging and budget checks.
 
+Turn controls for Briefed's home chat (DD 1m0e, `server/v0.20.0`), lifted from bfd-backend
+16e09ff `src/agents/chat.ts`, which `agent.Run` could not express: the stop after the ask tools
+(`askedTheUser`, a successful `askUser` or `askForm` result whose output is not `ok: false`)
+becomes `Tool.EndsTurn func(output any) bool`; the repeat guard (`repeatedToolFailure` in
+`prepareStep`, then `toolChoice: 'none'` and `withSystemNote`, a system message after the
+history on that step only) becomes `Options.PrepareStep` with `StepPlan{Final, Note}` and
+`Request.Note`, the guard's rule staying Briefed's; `CHAT_STEP_TIMEOUT_MS` (a timer re-armed at
+each step, covering its tools, ending as a slow step rather than an error) becomes
+`Options.StepTimeout` and `ErrStepTimeout`, the 5 s floor and env reading staying Briefed's.
+Tutored's chat (ttd-backend) has no such controls today; the fields are unset there.
+
 ### `server/llm`: the Claude adapter (`server/llm/v0.1.0`)
 
 A module of its own (design choice 1): the consoles never call a model and should not carry the

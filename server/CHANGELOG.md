@@ -4,6 +4,13 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## v0.20.0 — 2026-12-17
+
+- `agent`: new `Tool.EndsTurn func(output any) bool`. Asked after a call whose `Run` succeeded; when it says true, the turn ends once the step's other calls have run, with no further model call (a tool that asks the person something). The turn ends as `EndFinish` with the step's finish reason, and the results still reach `Model.AddResults`.
+- `agent`: new `Options.PrepareStep func(StepInfo) StepPlan`, called before each model call with the turn's earlier steps (each call, Run's value and the result the model got). `StepPlan.Final` locks the tools for that call, which then ends the turn; `StepPlan.Note` is a system note for that call only, passed to the Model as the new `Request.Note` (`server/llm` sends it from its next release).
+- `agent`: new `Options.StepTimeout`. A step (its model call and its tools) that runs longer ends the turn as the deadline does: an abort part, what was written kept, `End` `EndDeadline`, and `Outcome.Err` the new `ErrStepTimeout`.
+- Not breaking: additions only; unset, each behaves as before. A Model that does not read `Request.Note` sends no note.
+
 ## v0.19.0 — 2026-12-15
 
 - `oauth/redirect`: new `Rule` (`Valid`, `Matches`, `Describe`) with two rules: `Claude`, today's rule (the package functions `Valid` and `Matches` stay and mean it), and `AnyHTTPS`, any https URI or an http URI on `localhost`, `127.0.0.1` or `[::1]` with any port and path (loopback matches on any port with the same host, path and query). Lifted from Briefed's and Tutored's identical rules, with one tightening: `AnyHTTPS` accepts ASCII only, so an international host is registered in its `xn--` form and no look-alike, invisible or bidi character reaches the consent page.
