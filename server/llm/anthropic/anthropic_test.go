@@ -446,3 +446,38 @@ func TestSchemaJSONKeepsKeyOrder(t *testing.T) {
 		t.Fatalf("request lacks %s:\n%s", want, body)
 	}
 }
+
+// A PrepareStep note goes after the conversation as a system message, on
+// that call only, and is not kept.
+func TestNoteIsASystemMessageForOneCall(t *testing.T) {
+	p := &provider{files: []string{"tool-call", "answer"}}
+	m := newModel(t, p)
+	out, got := turn(t, m, []agent.Tool{add}, agent.Options{PrepareStep: func(s agent.StepInfo) agent.StepPlan {
+		if s.Step == 1 {
+			return agent.StepPlan{Final: true, Note: "Do not call add again."}
+		}
+		return agent.StepPlan{}
+	}})
+	if out.End != agent.EndFinish || out.Steps != 2 {
+		t.Fatalf("outcome = %+v", out)
+	}
+	msgs, _ := p.bodies[1]["messages"].([]any)
+	if len(msgs) != 4 {
+		t.Fatalf("second request has %d messages:\n%s", len(msgs), jsonOf(msgs))
+	}
+	if last := jsonOf(msgs[3]); last != `{"content":[{"text":"Do not call add again.","type":"text"}],"role":"system"}` {
+		t.Errorf("last message = %s", last)
+	}
+	if !strings.Contains(jsonOf(p.bodies[1]), `"tool_choice":{"type":"none"}`) {
+		t.Error("the locked step may call tools")
+	}
+	if strings.Contains(jsonOf(p.bodies[0]), "Do not call") || strings.Contains(got, "Do not call") {
+		t.Error("the note reached the first call or the stream")
+	}
+	if len(m.Messages) != 4 || strings.Contains(jsonOf(m.Messages), "Do not call") {
+		t.Errorf("the note was kept: %s", jsonOf(m.Messages))
+	}
+	if h := p.headers[1].Values("anthropic-beta"); len(h) != 0 {
+		t.Errorf("beta headers %v", h)
+	}
+}

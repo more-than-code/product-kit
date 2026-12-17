@@ -3,6 +3,12 @@
 Newest first, in the kit's one changelog format (`server/release`). Every release before 1.0 says
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 
+## v0.5.0 — 2026-12-17
+
+- `anthropic`: a step's `Request.Note` (server v0.20.0, from `agent.Options.PrepareStep`) is sent as a system message after the conversation, for that call only, and is not kept in `Messages`. Mid-conversation system messages need no beta header; Claude Sonnet 5 does not take them.
+- Requires `server` v0.20.0.
+- Not breaking: a request with no note is as before.
+
 ## v0.4.0 — 2026-12-14
 
 - `anthropic`: a tool's `SchemaJSON` (server v0.18.0) is sent as its `input_schema` as written, keys in order, in place of `Schema`.

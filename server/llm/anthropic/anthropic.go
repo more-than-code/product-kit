@@ -209,6 +209,17 @@ func (m *Model) params(req agent.Request, cache bool) sdk.MessageNewParams {
 		none := sdk.NewToolChoiceNoneParam()
 		p.ToolChoice = sdk.ToolChoiceUnionParam{OfNone: &none}
 	}
+	// A note from PrepareStep is a system message after the conversation,
+	// for this call only: it is not kept in Messages. It follows the user's
+	// message or the step's tool results (or a paused server tool use), as
+	// the API requires.
+	if req.Note != "" {
+		msgs := make([]sdk.MessageParam, len(m.Messages), len(m.Messages)+1)
+		copy(msgs, m.Messages)
+		p.Messages = append(msgs, sdk.MessageParam{OfSystem: &sdk.SystemMessageParam{
+			Content: []sdk.TextBlockParam{{Text: req.Note}},
+		}})
+	}
 	return p
 }
 
