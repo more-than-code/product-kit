@@ -717,3 +717,45 @@ func TestStopUnderStepTimeoutIsAStop(t *testing.T) {
 		t.Fatalf("outcome = %+v", out)
 	}
 }
+
+// One slow call is the common case: the turn ends without AddResults or a
+// next model call.
+func TestStepTimeoutCoversAStepsOnlyTool(t *testing.T) {
+	slow := Tool{Name: "slow", Run: func(ctx context.Context, _ json.RawMessage) (any, error) {
+		<-ctx.Done()
+		return "late", nil
+	}}
+	never := false
+	m := &script{steps: []func(context.Context, Request, *uistream.Writer) (Step, error){
+		calls(Call{ID: "1", Name: "slow", Input: json.RawMessage(`{}`)}),
+		func(context.Context, Request, *uistream.Writer) (Step, error) { never = true; return Step{}, nil },
+	}}
+	out, got, _ := run(t, context.Background(), m, []Tool{slow}, Options{StepTimeout: 50 * time.Millisecond})
+	if out.End != EndDeadline || !errors.Is(out.Err, ErrStepTimeout) || never || len(m.results) != 0 || out.Steps != 1 {
+		t.Fatalf("outcome %+v, next step ran %v, results %d", out, never, len(m.results))
+	}
+	if !strings.HasSuffix(got, "data: {\"type\":\"abort\",\"reason\":\"deadline\"}\n\ndata: [DONE]\n\n") {
+		t.Fatalf("stream end:\n%s", got)
+	}
+}
+
+func TestPrepareStepGetsACopy(t *testing.T) {
+	c := Call{ID: "1", Name: "add", Input: json.RawMessage(`{"a":1,"b":2}`)}
+	m := &script{steps: []func(context.Context, Request, *uistream.Writer) (Step, error){
+		calls(c), calls(c), text("t", "3"),
+	}}
+	var kept []StepRun
+	run(t, context.Background(), m, []Tool{add}, Options{PrepareStep: func(s StepInfo) StepPlan {
+		if s.Step == 1 {
+			kept = s.Steps
+			s.Steps[0] = StepRun{}
+		}
+		if s.Step == 2 && len(s.Steps[0].Calls) != 1 {
+			t.Errorf("step 2 saw step 0 changed: %+v", s.Steps)
+		}
+		return StepPlan{}
+	}})
+	if len(kept) != 1 {
+		t.Fatalf("kept %+v", kept)
+	}
+}

@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
-## Unreleased
+## v0.20.0 — 2026-12-17
 
 - `agent`: new `Tool.EndsTurn func(output any) bool`. Asked after a call whose `Run` succeeded; when it says true, the turn ends once the step's other calls have run, with no further model call (a tool that asks the person something). The turn ends as `EndFinish` with the step's finish reason, and the results still reach `Model.AddResults`.
 - `agent`: new `Options.PrepareStep func(StepInfo) StepPlan`, called before each model call with the turn's earlier steps (each call, Run's value and the result the model got). `StepPlan.Final` locks the tools for that call, which then ends the turn; `StepPlan.Note` is a system note for that call only, passed to the Model as the new `Request.Note` (`server/llm` sends it from its next release).

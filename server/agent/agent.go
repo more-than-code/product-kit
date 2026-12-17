@@ -29,6 +29,7 @@ import (
 	"errors"
 	"fmt"
 	"runtime/debug"
+	"slices"
 	"time"
 
 	"github.com/more-than-code/product-kit/server/uistream"
@@ -191,7 +192,8 @@ type Options struct {
 	// turn's steps so far. Its StepPlan can lock the tools for that call
 	// (Final, so the call answers and the turn ends) and give the model a
 	// note (Request.Note), for example after the same tool failed twice.
-	// The last step is final whatever it returns.
+	// The last step is final whatever it returns. It gets its own copy of
+	// the steps so far. A panic in it is not recovered.
 	PrepareStep func(StepInfo) StepPlan
 }
 
@@ -336,7 +338,7 @@ func Run(ctx context.Context, m Model, tools []Tool, w *uistream.Writer, opt Opt
 		w.StartStep()
 		req := Request{Step: step, Tools: tools, Final: step == opt.MaxSteps-1}
 		if opt.PrepareStep != nil {
-			plan := opt.PrepareStep(StepInfo{Step: step, Steps: done})
+			plan := opt.PrepareStep(StepInfo{Step: step, Steps: slices.Clone(done)})
 			req.Final = req.Final || plan.Final
 			req.Note = plan.Note
 		}
@@ -414,6 +416,11 @@ func runStep(ctx context.Context, m Model, req Request, w *uistream.Writer, byNa
 		if !tr.Result.IsError && endsTurnAfter(byName[c.Name], tr.Output, opt.OnToolPanic) {
 			endsTurn = true
 		}
+	}
+	// The step's last call may have run past the step timeout (or a Stop
+	// came while it ran): the turn ends here, as between calls.
+	if interrupted(ctx) {
+		return StepRun{}, true
 	}
 	m.AddResults(results)
 	if endsTurn {
