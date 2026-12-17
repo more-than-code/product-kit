@@ -3,6 +3,12 @@
 Newest first, in the kit's one changelog format (`server/release`). Every release before 1.0 says
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 
+## v0.5.0 — 2026-12-17
+
+- `anthropic`: a step's `Request.Note` (server v0.20.0, from `agent.Options.PrepareStep`) is appended to `Messages` and kept, so no later request edits the history: as a system message after the conversation (no beta header) on Opus 4.8 and later, Fable, Mythos, Sonnet 5.5 and Haiku 5.5; as a text block ending the last user message (or a user message after a paused step) on Sonnet 5, older models, and Sonnet 5.5 with `Fallbacks`, which may fall back to Sonnet 5.
+- Requires `server` v0.20.0.
+- Not breaking: a request with no note is as before.
+
 ## v0.4.0 — 2026-12-14
 
 - `anthropic`: a tool's `SchemaJSON` (server v0.18.0) is sent as its `input_schema` as written, keys in order, in place of `Schema`.

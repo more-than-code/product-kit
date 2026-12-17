@@ -146,10 +146,11 @@ type Request struct {
 	// tools: the model must answer without calling a tool (Anthropic:
 	// tool_choice none).
 	Final bool
-	// Note, when set, is a system note from PrepareStep for this call only,
-	// sent after the conversation (Anthropic: a system message at the end
-	// of messages). It is not kept in the conversation: a later call gets
-	// it only if PrepareStep returns it again. A Model that does not read
+	// Note, when set, is a system note from PrepareStep, given on this call
+	// only, for the Model to add after the conversation (Anthropic: a
+	// system message at the end of messages). The Model keeps it in its
+	// conversation, so later calls do not edit the history; a note
+	// PrepareStep returns again is added again. A Model that does not read
 	// it sends no note.
 	Note string
 }
