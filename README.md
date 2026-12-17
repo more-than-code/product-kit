@@ -44,7 +44,7 @@ its own.
 | `server/mcpkit` | The `/mcp` endpoint: `NewHandler(Options, Bind)` (go-sdk Streamable HTTP, stateless, JSON responses, a fresh server per request, one schema cache) and its call log, one `Call` record per request | `server/v0.4.0` |
 | `server/oauth/authserver` | The MCP host's OAuth 2.1 server behind a product `Store[R]`: metadata, client registration, authorize, token (PKCE S256, rotation, reuse revokes), `Bearer`, `AccessHash`, `SetChallenge`; revocation with an optional `Revoker` store; options to keep a ported server's clients; `authservertest` has an in-memory store and `Run`, the Store contract suite | `server/v0.5.0`; revocation and options `server/v0.19.0` |
 | `server/uistream` | Writer for the AI SDK UI message stream v1: headers, typed chunks, `[DONE]`, and every chunk written (`Chunks`), so a turn whose client left can still be stored | `server/v0.6.0` |
-| `server/agent` | One chat turn: the `Model` interface, `Tool`, `Run` with a step cap, a 780 s deadline, an `abort` part on Stop or deadline, a last step that may not call tools, tools in order, and an `Outcome` with token usage; since `server/v0.13.0` `Outcome.Calls` lists each model call (answering model, usage with 1-hour cache writes apart, cut off or not, bytes streamed); `Tool.ModelOutput` gives the model its own text for a tool's result while the stream keeps the result, and `Options.MessageID` sets the start part's `messageId` | `server/v0.6.0` |
+| `server/agent` | One chat turn: the `Model` interface, `Tool`, `Run` with a step cap, a 780 s deadline, an `abort` part on Stop or deadline, a last step that may not call tools, tools in order, and an `Outcome` with token usage; since `server/v0.13.0` `Outcome.Calls` lists each model call (answering model, usage with 1-hour cache writes apart, cut off or not, bytes streamed); `Tool.ModelOutput` gives the model its own text for a tool's result while the stream keeps the result, and `Options.MessageID` sets the start part's `messageId`; since `server/v0.20.0` `Tool.EndsTurn` ends the turn after a tool, `Options.PrepareStep` locks the tools for a step with a note for the model (`Request.Note`), and `Options.StepTimeout` bounds each step | `server/v0.6.0` |
 | `server/turns` | Stop for a chat turn on any instance: `IsTurnID`, `Registry` (`Start`, `Stop`) over the product's two-method stop-flag `Store`, polled once a second; `MemoryStore` for tests | `server/v0.6.0` |
 | `server/password` | Personal-account passwords in the apps' stored scrypt format (`saltHex:hashHex`, N=16384, r=8, p=1, 64-byte key): `Hash`, `Verify` (one scrypt whatever is stored, constant-time compare), `DummyHash`, `MinLength`, `MaxLength`, `Len` | `server/v0.7.0` |
 | `server/session` | Personal-account sessions behind a product `Store`: one opaque prefixed token for the web cookie and the mobile bearer, only its SHA-256 stored; `Manager` with `Issue`, `Start`, `End`, `Resolve`, `List` (the devices list), `Revoke`, `RevokeOthers`, `CrossSiteWrite`; `sessiontest` has an in-memory store and `Run`, the Store contract suite | `server/v0.7.0` |
@@ -555,6 +555,22 @@ saveTurn(userID, turnID, sw.Chunks(), out)                 // out.UsagePartial: 
 lookup := agent.Tool{Name: "lookup", Schema: schema, Run: runLookup,
 	ModelOutput: func(c agent.Call, out any) string { return wrapUntrusted("tool:"+c.Name, c.ID, out) }}
 // ModelOutput covers this turn's calls; replaying stored results on a later turn, call it yourself.
+
+// A tool that puts a question to the person ends the turn once it has run:
+ask := agent.Tool{Name: "askUser", Schema: schema, Run: runAsk,
+	EndsTurn: func(out any) bool { return out.(askResult).OK }}
+
+// Bound each step (its model call and tools), and lock the tools with a note
+// after a repeated failure; the last step is locked whatever PrepareStep says.
+opt := agent.Options{
+	StepTimeout: 120 * time.Second, // ends as EndDeadline, out.Err == agent.ErrStepTimeout
+	PrepareStep: func(s agent.StepInfo) agent.StepPlan {
+		if tool := repeatedFailure(s.Steps); tool != "" {
+			return agent.StepPlan{Final: true, Note: "Do not call " + tool + " again this turn."}
+		}
+		return agent.StepPlan{}
+	},
+}
 
 // POST /api/chat/turns/{turn}/stop
 here, err := registry.Stop(r.Context(), userID, turn) // cancels here, flags for other instances

@@ -529,3 +529,191 @@ func TestToolOutputIsNotHTMLEscaped(t *testing.T) {
 		}
 	}
 }
+
+func TestEndsTurnAfterATool(t *testing.T) {
+	var ran []string
+	ask := Tool{
+		Name: "ask",
+		Run: func(_ context.Context, in json.RawMessage) (any, error) {
+			ran = append(ran, "ask")
+			return map[string]bool{"ok": string(in) != `{"bad":true}`}, nil
+		},
+		EndsTurn: func(output any) bool { return output.(map[string]bool)["ok"] },
+	}
+	other := Tool{Name: "other", Run: func(context.Context, json.RawMessage) (any, error) {
+		ran = append(ran, "other")
+		return "ok", nil
+	}}
+	m := &script{steps: []func(context.Context, Request, *uistream.Writer) (Step, error){
+		calls(Call{ID: "1", Name: "ask", Input: json.RawMessage(`{}`)}, Call{ID: "2", Name: "other", Input: json.RawMessage(`{}`)}),
+		text("t", "never"),
+	}}
+	out, got, _ := run(t, context.Background(), m, []Tool{ask, other}, Options{})
+	if out.End != EndFinish || out.Finish != uistream.FinishToolCalls || out.Steps != 1 || len(m.requests) != 1 {
+		t.Fatalf("outcome %+v, requests %d", out, len(m.requests))
+	}
+	if strings.Join(ran, ",") != "ask,other" || len(m.results) != 1 || len(m.results[0]) != 2 {
+		t.Fatalf("ran %v, results %+v", ran, m.results)
+	}
+	if !strings.HasSuffix(got, "data: {\"type\":\"finish-step\"}\n\ndata: {\"type\":\"finish\",\"finishReason\":\"tool-calls\"}\n\ndata: [DONE]\n\n") {
+		t.Fatalf("stream end:\n%s", got)
+	}
+}
+
+func TestEndsTurnNotAfterAFailedOrDecliningCall(t *testing.T) {
+	asked := 0
+	ask := Tool{
+		Name: "ask",
+		Run: func(_ context.Context, in json.RawMessage) (any, error) {
+			if string(in) == `{"fail":true}` {
+				return nil, errors.New("no")
+			}
+			return map[string]bool{"ok": false}, nil
+		},
+		EndsTurn: func(any) bool { asked++; return false },
+	}
+	panicky := Tool{
+		Name:     "p",
+		Run:      func(context.Context, json.RawMessage) (any, error) { return "ok", nil },
+		EndsTurn: func(any) bool { panic("boom") },
+	}
+	var panics []string
+	m := &script{steps: []func(context.Context, Request, *uistream.Writer) (Step, error){
+		calls(
+			Call{ID: "1", Name: "ask", Input: json.RawMessage(`{"fail":true}`)},
+			Call{ID: "2", Name: "ask", Input: json.RawMessage(`{}`)},
+			Call{ID: "3", Name: "p", Input: json.RawMessage(`{}`)},
+		),
+		text("t", "answered"),
+	}}
+	out, _, _ := run(t, context.Background(), m, []Tool{ask, panicky}, Options{
+		OnToolPanic: func(tool string, _ any, _ []byte) { panics = append(panics, tool) },
+	})
+	if out.End != EndFinish || out.Finish != uistream.FinishStop || out.Steps != 2 {
+		t.Fatalf("outcome = %+v", out)
+	}
+	if asked != 1 || strings.Join(panics, ",") != "p" {
+		t.Fatalf("EndsTurn asked %d times, panics %v", asked, panics)
+	}
+}
+
+func TestPrepareStepLocksToolsWithANote(t *testing.T) {
+	failing := Tool{Name: "f", Run: func(context.Context, json.RawMessage) (any, error) { return nil, errors.New("refused") }}
+	c := Call{ID: "x", Name: "f", Input: json.RawMessage(`{"a":1}`)}
+	m := &script{steps: []func(context.Context, Request, *uistream.Writer) (Step, error){
+		calls(c), calls(c), calls(c), text("t", "Sorry."),
+	}}
+	var seen []StepInfo
+	out, got, _ := run(t, context.Background(), m, []Tool{failing}, Options{
+		PrepareStep: func(s StepInfo) StepPlan {
+			seen = append(seen, s)
+			if len(s.Steps) >= 2 {
+				last, prev := s.Steps[len(s.Steps)-1].Calls, s.Steps[len(s.Steps)-2].Calls
+				if len(last) == 1 && len(prev) == 1 && last[0].Result.IsError && last[0].Result.Output == prev[0].Result.Output {
+					return StepPlan{Final: true, Note: "Do not call f again."}
+				}
+			}
+			return StepPlan{}
+		},
+	})
+	if out.End != EndFinish || out.Steps != 3 || len(m.results) != 2 {
+		t.Fatalf("outcome %+v, results %d", out, len(m.results))
+	}
+	r := m.requests
+	if r[0].Final || r[1].Final || r[0].Note != "" || r[1].Note != "" || !r[2].Final || r[2].Note != "Do not call f again." {
+		t.Fatalf("requests = %+v", r)
+	}
+	if len(seen) != 3 || seen[2].Step != 2 || len(seen[2].Steps) != 2 || seen[2].Steps[0].Calls[0].Call.ID != "x" || seen[2].Steps[0].Calls[0].Output != nil {
+		t.Fatalf("PrepareStep saw %+v", seen)
+	}
+	if strings.Contains(got, "Do not call") {
+		t.Fatal("the note reached the stream")
+	}
+}
+
+func TestPrepareStepSeesOutputs(t *testing.T) {
+	m := &script{steps: []func(context.Context, Request, *uistream.Writer) (Step, error){
+		calls(Call{ID: "1", Name: "add", Input: json.RawMessage(`{"a":1,"b":2}`)}),
+		text("t", "3"),
+	}}
+	var got any
+	run(t, context.Background(), m, []Tool{add}, Options{PrepareStep: func(s StepInfo) StepPlan {
+		if s.Step == 1 {
+			got = s.Steps[0].Calls[0].Output
+		}
+		return StepPlan{}
+	}})
+	if v, ok := got.(map[string]int); !ok || v["sum"] != 3 {
+		t.Fatalf("output = %#v", got)
+	}
+}
+
+func TestStepTimeoutEndsTurnAsDeadline(t *testing.T) {
+	m := &script{steps: []func(context.Context, Request, *uistream.Writer) (Step, error){
+		calls(Call{ID: "c1", Name: "add", Input: json.RawMessage(`{"a":1,"b":2}`)}),
+		slowText("t", nil),
+	}}
+	start := time.Now()
+	out, got, _ := run(t, context.Background(), m, []Tool{add}, Options{StepTimeout: 150 * time.Millisecond})
+	if d := time.Since(start); d < 150*time.Millisecond || d > 2*time.Second {
+		t.Fatalf("turn took %s", d)
+	}
+	if out.End != EndDeadline || !errors.Is(out.Err, ErrStepTimeout) || !out.UsagePartial || out.Steps != 2 {
+		t.Fatalf("outcome = %+v", out)
+	}
+	if !strings.Contains(got, `"delta":"x `) || !strings.HasSuffix(got, "data: {\"type\":\"abort\",\"reason\":\"deadline\"}\n\ndata: [DONE]\n\n") {
+		t.Fatalf("stream:\n%s", got)
+	}
+}
+
+func TestStepTimeoutCoversTheStepsTools(t *testing.T) {
+	slow := Tool{Name: "slow", Run: func(ctx context.Context, _ json.RawMessage) (any, error) {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}}
+	never := false
+	m := &script{steps: []func(context.Context, Request, *uistream.Writer) (Step, error){
+		calls(Call{ID: "1", Name: "slow", Input: json.RawMessage(`{}`)}, Call{ID: "2", Name: "slow", Input: json.RawMessage(`{}`)}),
+		func(context.Context, Request, *uistream.Writer) (Step, error) { never = true; return Step{}, nil },
+	}}
+	out, _, _ := run(t, context.Background(), m, []Tool{slow}, Options{StepTimeout: 50 * time.Millisecond})
+	if out.End != EndDeadline || !errors.Is(out.Err, ErrStepTimeout) || never || len(m.results) != 0 {
+		t.Fatalf("outcome %+v, next step ran %v", out, never)
+	}
+}
+
+func TestStepTimeoutRestartsEachStep(t *testing.T) {
+	pause := func(next func(context.Context, Request, *uistream.Writer) (Step, error)) func(context.Context, Request, *uistream.Writer) (Step, error) {
+		return func(ctx context.Context, req Request, w *uistream.Writer) (Step, error) {
+			select {
+			case <-ctx.Done():
+				return Step{}, ctx.Err()
+			case <-time.After(60 * time.Millisecond):
+			}
+			return next(ctx, req, w)
+		}
+	}
+	c := Call{ID: "1", Name: "add", Input: json.RawMessage(`{"a":1,"b":2}`)}
+	m := &script{steps: []func(context.Context, Request, *uistream.Writer) (Step, error){
+		pause(calls(c)), pause(calls(c)), pause(text("t", "3")),
+	}}
+	out, _, _ := run(t, context.Background(), m, []Tool{add}, Options{StepTimeout: 150 * time.Millisecond})
+	if out.End != EndFinish || out.Err != nil || out.Steps != 3 {
+		t.Fatalf("outcome = %+v", out)
+	}
+}
+
+func TestStopUnderStepTimeoutIsAStop(t *testing.T) {
+	ctx, cancel := context.WithCancelCause(context.Background())
+	m := &script{steps: []func(context.Context, Request, *uistream.Writer) (Step, error){
+		slowText("t", func(n int) {
+			if n == 2 {
+				cancel(errors.New("stopped by the user"))
+			}
+		}),
+	}}
+	out, _, _ := run(t, ctx, m, nil, Options{StepTimeout: time.Minute})
+	if out.End != EndStopped || out.Err != nil {
+		t.Fatalf("outcome = %+v", out)
+	}
+}

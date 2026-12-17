@@ -17,6 +17,9 @@
 //     platform's 800 s cut, which a client would see as a bare end of stream.
 //   - The last step may not call a tool, so a turn never ends on a tool call.
 //   - The tool calls of one step run in order, not in parallel.
+//   - A turn may also end after a tool (Tool.EndsTurn), when a step runs too
+//     long (Options.StepTimeout), and the product may lock the tools for a
+//     step and add a note for the model (Options.PrepareStep).
 package agent
 
 import (
@@ -68,6 +71,15 @@ type Tool struct {
 	// stored turn's tool results to the model on a later turn must call it
 	// for each stored result itself, or the model sees them as streamed.
 	ModelOutput func(c Call, output any) string
+	// EndsTurn, when set, is asked after a call whose Run succeeded, with
+	// the Go value Run returned. When it says true, the turn ends once the
+	// step's other calls have run: no further model call (for example a
+	// tool that puts a question to the person, who answers on the next
+	// turn). The turn ends as EndFinish with the step's finish reason, and
+	// the results still reach Model.AddResults. Unset, a call never ends
+	// the turn. It should not fail: a panic is recovered, told to
+	// OnToolPanic, and read as false.
+	EndsTurn func(output any) bool
 }
 
 // Call is one tool call the model asked for in a step.
@@ -129,9 +141,16 @@ type Request struct {
 	// Tools are the tools on offer. They are the same on every step, so the
 	// provider's prompt cache holds.
 	Tools []Tool
-	// Final is set on the turn's last step: the model must answer without
-	// calling a tool (Anthropic: tool_choice none).
+	// Final is set on the turn's last step, or when PrepareStep locks the
+	// tools: the model must answer without calling a tool (Anthropic:
+	// tool_choice none).
 	Final bool
+	// Note, when set, is a system note from PrepareStep for this call only,
+	// sent after the conversation (Anthropic: a system message at the end
+	// of messages). It is not kept in the conversation: a later call gets
+	// it only if PrepareStep returns it again. A Model that does not read
+	// it sends no note.
+	Note string
 }
 
 // Model is one provider's side of one turn. It keeps the conversation in
@@ -162,6 +181,56 @@ type Options struct {
 	// MessageID, when set, is the start part's messageId, the id of the
 	// assistant message the turn writes.
 	MessageID string
+	// StepTimeout, when above zero, bounds each step: its model call and
+	// the tools it asks for. A step that runs longer ends the turn as the
+	// deadline does (an abort part, what was written is kept), with End
+	// EndDeadline and Err ErrStepTimeout. Zero means no bound beyond
+	// Deadline.
+	StepTimeout time.Duration
+	// PrepareStep, when set, is called before each model call with the
+	// turn's steps so far. Its StepPlan can lock the tools for that call
+	// (Final, so the call answers and the turn ends) and give the model a
+	// note (Request.Note), for example after the same tool failed twice.
+	// The last step is final whatever it returns.
+	PrepareStep func(StepInfo) StepPlan
+}
+
+// ErrStepTimeout is Outcome.Err when a step ran longer than
+// Options.StepTimeout.
+var ErrStepTimeout = errors.New("agent: a step ran longer than Options.StepTimeout")
+
+// StepInfo is what PrepareStep is told before a model call.
+type StepInfo struct {
+	// Step numbers the coming call, from 0.
+	Step int
+	// Steps are the turn's earlier steps, in order.
+	Steps []StepRun
+}
+
+// StepRun is one earlier step of the turn.
+type StepRun struct {
+	// Calls are the tool calls the step ran, in order, with their results.
+	// A step that called no tool, or paused, has none.
+	Calls []ToolRun
+}
+
+// ToolRun is one tool call of an earlier step and how it went.
+type ToolRun struct {
+	Call Call
+	// Output is the Go value Run returned, nil when the call failed.
+	Output any
+	// Result is what the model got: the output's text, or the failure's
+	// text with IsError.
+	Result Result
+}
+
+// StepPlan is PrepareStep's answer. The zero value changes nothing.
+type StepPlan struct {
+	// Final locks the tools for this call: the model answers without one,
+	// and the turn ends after it.
+	Final bool
+	// Note is a system note for this call only (Request.Note).
+	Note string
 }
 
 // How a turn ended: Outcome.End.
@@ -188,7 +257,9 @@ type Outcome struct {
 	// priced call by call, as providers bill it. Their usage adds up to
 	// Usage.
 	Calls []ModelCall
-	// Err is the model call's error when End is EndError.
+	// Err is the model call's error when End is EndError, and
+	// ErrStepTimeout when End is EndDeadline because a step ran longer
+	// than Options.StepTimeout.
 	Err      error
 	Duration time.Duration
 }
@@ -237,73 +308,135 @@ func Run(ctx context.Context, m Model, tools []Tool, w *uistream.Writer, opt Opt
 		out.Duration = time.Since(start)
 		return out
 	}
-	interrupted := func() (Outcome, bool) {
+	// interrupted ends the turn when ctx (the turn's, or a step's under it)
+	// has ended: Stop, the deadline or the step timeout. It sets out.End and
+	// closes the stream.
+	interrupted := func(ctx context.Context) bool {
 		if ctx.Err() == nil {
-			return Outcome{}, false
+			return false
 		}
 		kind := EndStopped
-		if errors.Is(context.Cause(ctx), context.DeadlineExceeded) {
+		switch cause := context.Cause(ctx); {
+		case errors.Is(cause, ErrStepTimeout):
+			kind = EndDeadline
+			out.Err = ErrStepTimeout
+		case errors.Is(cause, context.DeadlineExceeded):
 			kind = EndDeadline
 		}
+		out.End = kind
 		w.Chunk(uistream.Abort{Type: "abort", Reason: kind})
 		w.Done()
-		return end(kind), true
+		return true
 	}
 
+	var done []StepRun
 	w.Start(opt.MessageID)
 	for step := 0; step < opt.MaxSteps; step++ {
 		out.Steps = step + 1
 		w.StartStep()
-		final := step == opt.MaxSteps-1
-		before := len(w.Chunks())
-		res, err := m.Stream(ctx, Request{Step: step, Tools: tools, Final: final}, w)
-		out.Usage.add(res.Usage)
-		out.Calls = append(out.Calls, ModelCall{Model: res.Model, Usage: res.Usage, CutOff: err != nil, Bytes: streamed(w.Chunks()[before:])})
-		if err != nil {
-			out.UsagePartial = true
+		req := Request{Step: step, Tools: tools, Final: step == opt.MaxSteps-1}
+		if opt.PrepareStep != nil {
+			plan := opt.PrepareStep(StepInfo{Step: step, Steps: done})
+			req.Final = req.Final || plan.Final
+			req.Note = plan.Note
 		}
-		if o, ok := interrupted(); ok {
-			return o
+		run, ended := runStep(ctx, m, req, w, byName, opt, &out, interrupted)
+		if ended {
+			return end(out.End)
 		}
-		if err != nil {
-			out.Err = err
-			w.Error(opt.ErrorText)
-			w.FinishStep()
-			w.Finish(uistream.FinishError, nil)
-			w.Done()
-			return end(EndError)
-		}
-		if res.Continue {
-			w.FinishStep()
-			continue
-		}
-		if len(res.Calls) == 0 || final {
-			// A call on the final step is not run: its answer could not
-			// reach the model. Its part is closed, so no client waits on it.
-			for _, c := range res.Calls {
-				w.Chunk(uistream.ToolOutputError{Type: "tool-output-error", ToolCallID: c.ID, ErrorText: "not run: the turn ended"})
-			}
-			out.Finish = res.Finish
-			w.FinishStep()
-			w.Finish(res.Finish, nil)
-			w.Done()
-			return end(EndFinish)
-		}
-		results := make([]Result, 0, len(res.Calls))
-		for _, c := range res.Calls {
-			if o, ok := interrupted(); ok {
-				return o
-			}
-			results = append(results, runTool(ctx, byName, c, w, opt.OnToolPanic))
-		}
-		m.AddResults(results)
-		w.FinishStep()
+		done = append(done, run)
 	}
 	// Reached only when the final step paused.
 	out.Finish = uistream.FinishOther
 	w.Finish(uistream.FinishOther, nil)
 	w.Done()
 	return end(EndFinish)
+}
+
+// runStep runs one model call and the tools it asks for, under the step
+// timeout, adding to out. ended reports that the turn is over (out.End is
+// set and the stream closed); otherwise run is the step, for PrepareStep.
+func runStep(ctx context.Context, m Model, req Request, w *uistream.Writer, byName map[string]Tool, opt Options, out *Outcome, interrupted func(context.Context) bool) (run StepRun, ended bool) {
+	if opt.StepTimeout > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeoutCause(ctx, opt.StepTimeout, ErrStepTimeout)
+		defer cancel()
+	}
+	finish := func(reason string) (StepRun, bool) {
+		out.Finish = reason
+		out.End = EndFinish
+		w.FinishStep()
+		w.Finish(reason, nil)
+		w.Done()
+		return StepRun{}, true
+	}
+
+	before := len(w.Chunks())
+	res, err := m.Stream(ctx, req, w)
+	out.Usage.add(res.Usage)
+	out.Calls = append(out.Calls, ModelCall{Model: res.Model, Usage: res.Usage, CutOff: err != nil, Bytes: streamed(w.Chunks()[before:])})
+	if err != nil {
+		out.UsagePartial = true
+	}
+	if interrupted(ctx) {
+		return StepRun{}, true
+	}
+	if err != nil {
+		out.Err = err
+		w.Error(opt.ErrorText)
+		w.FinishStep()
+		w.Finish(uistream.FinishError, nil)
+		w.Done()
+		out.End = EndError
+		return StepRun{}, true
+	}
+	if res.Continue {
+		w.FinishStep()
+		return StepRun{}, false
+	}
+	if len(res.Calls) == 0 || req.Final {
+		// A call on the final step is not run: its answer could not
+		// reach the model. Its part is closed, so no client waits on it.
+		for _, c := range res.Calls {
+			w.Chunk(uistream.ToolOutputError{Type: "tool-output-error", ToolCallID: c.ID, ErrorText: "not run: the turn ended"})
+		}
+		return finish(res.Finish)
+	}
+	results := make([]Result, 0, len(res.Calls))
+	endsTurn := false
+	for _, c := range res.Calls {
+		if interrupted(ctx) {
+			return StepRun{}, true
+		}
+		tr := runTool(ctx, byName, c, w, opt.OnToolPanic)
+		results = append(results, tr.Result)
+		run.Calls = append(run.Calls, tr)
+		if !tr.Result.IsError && endsTurnAfter(byName[c.Name], tr.Output, opt.OnToolPanic) {
+			endsTurn = true
+		}
+	}
+	m.AddResults(results)
+	if endsTurn {
+		return finish(res.Finish)
+	}
+	w.FinishStep()
+	return run, false
+}
+
+// endsTurnAfter asks a tool's EndsTurn, reading a panic as false.
+func endsTurnAfter(t Tool, output any, onPanic func(string, any, []byte)) (ends bool) {
+	if t.EndsTurn == nil {
+		return false
+	}
+	defer func() {
+		if p := recover(); p != nil {
+			if onPanic != nil {
+				onPanic(t.Name, p, debug.Stack())
+			}
+			ends = false
+		}
+	}()
+	return t.EndsTurn(output)
 }
 
 // streamed counts the bytes of text, reasoning and tool input in chunks.
@@ -324,10 +457,10 @@ func streamed(chunks []any) int64 {
 // stays out of the stream and the model's view.
 const ToolPanicText = "the tool failed"
 
-func runTool(ctx context.Context, byName map[string]Tool, c Call, w *uistream.Writer, onPanic func(string, any, []byte)) Result {
-	fail := func(msg string) Result {
+func runTool(ctx context.Context, byName map[string]Tool, c Call, w *uistream.Writer, onPanic func(string, any, []byte)) ToolRun {
+	fail := func(msg string) ToolRun {
 		w.Chunk(uistream.ToolOutputError{Type: "tool-output-error", ToolCallID: c.ID, ErrorText: msg})
-		return Result{CallID: c.ID, Output: msg, IsError: true}
+		return ToolRun{Call: c, Result: Result{CallID: c.ID, Output: msg, IsError: true}}
 	}
 	t, ok := byName[c.Name]
 	if !ok {
@@ -356,7 +489,7 @@ func runTool(ctx context.Context, byName map[string]Tool, c Call, w *uistream.Wr
 		text = mt
 	}
 	w.Chunk(uistream.ToolOutputAvailable{Type: "tool-output-available", ToolCallID: c.ID, Output: json.RawMessage(b)})
-	return Result{CallID: c.ID, Output: text}
+	return ToolRun{Call: c, Output: v, Result: Result{CallID: c.ID, Output: text}}
 }
 
 // modelOutput runs a tool's ModelOutput, turning a panic into a failed call
