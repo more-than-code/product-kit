@@ -23,7 +23,9 @@ const PoolerMode = pgx.QueryExecModeExec
 
 // Pooler sets cc for a transaction pooler: PoolerMode and no statement or description cache,
 // since the pooler hands each transaction a different server connection. Simple protocol works
-// through a pooler too; set it instead if the product needs it, the JSON rule is the same.
+// through a pooler too; set it instead if the product needs it, the JSON rule is the same. Below
+// pgx v5.9.2 the simple protocol can be injected through dollar-quoted literals (GO-2026-5004),
+// so this module requires v5.9.2.
 func Pooler(cc *pgx.ConnConfig) {
 	cc.DefaultQueryExecMode = PoolerMode
 	cc.StatementCacheCapacity = 0
