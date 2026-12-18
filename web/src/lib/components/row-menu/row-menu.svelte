@@ -23,7 +23,7 @@
 		keepSlot = false,
 		class: className,
 	}: {
-		/** The ⋯ button's id: a dialog opened from the menu returns focus here. */
+		/** The ⋯ button's id: a dialog opened from the menu returns focus here. Default: a generated one. */
 		id?: string;
 		/** The ⋯ button's accessible name and tooltip, such as "More actions for web". */
 		label: string;
@@ -114,9 +114,12 @@
 			</BottomSheet>
 		{:else}
 			<DropdownMenu.Root>
-				<DropdownMenu.Trigger>
+				<!-- The id goes to bits-ui, which generates one when it is undefined. Set on the button after
+				     its props, an undefined id blanked it, and bits-ui finds outside presses by the trigger's
+				     id: an empty one matched every id-less element, so the menu never closed (DD hb2z). -->
+				<DropdownMenu.Trigger {id}>
 					{#snippet child({ props })}
-						<Button {...props} {id} variant="ghost" size="icon-sm" class={cn(!wide && "sm:hidden")} aria-label={label} title={label} {disabled} data-row-menu={keys}>
+						<Button {...props} variant="ghost" size="icon-sm" class={cn(!wide && "sm:hidden")} aria-label={label} title={label} {disabled} data-row-menu={keys}>
 							<Ellipsis class="size-4" />
 						</Button>
 					{/snippet}
