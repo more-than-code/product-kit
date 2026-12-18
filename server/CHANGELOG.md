@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
-## Unreleased
+## v0.21.0 — 2026-12-18
 
 - New `pgdb`: `Pooler(cc)` sets pgx for a transaction pooler (exec mode `PoolerMode`, statement and description caches off); `JSON(v)` is the argument for a json or jsonb parameter that works in every exec mode (`[]byte`, `json.RawMessage` and `string` are checked JSON text, never base64'd; anything else is marshalled; `ErrInvalidJSON`). A `[]byte` bound to jsonb works in pgx's default mode and fails through a pooler (22P02).
 - New `pgdb/pgtest` for database tests: `Config(t, envVar, open)` builds the test pool config with the product's own production function, so tests run in production's exec mode (nil: `Pooler`); it skips when the variable is unset. `Schema(t, cfg)` gives a fresh schema, dropped after the test.
