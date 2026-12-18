@@ -98,6 +98,73 @@ describe("RowMenu on a wide screen", () => {
 		expect(document.querySelector('[data-menu-key="docs"]')!.hasAttribute("target")).toBe(false);
 	});
 
+	const openMenu = async (trigger: Element) => {
+		trigger.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerType: "mouse" }));
+		flushSync();
+		await tick();
+		expect(isOpen()).toBe(true);
+	};
+	const pointOutside = async (target: Element) => {
+		// bits-ui's dismissable layer closes a mouse menu on the pointerdown itself, but starts listening
+		// only a moment after opening (later on a slow runner), so press until it closes or time runs out.
+		// The press must be cancelable, or bits-ui's preventDefault (the bug's path) is ignored. jsdom lays
+		// nothing out, so it needs a point off the menu's (empty) box to count as outside.
+		const at = { bubbles: true, cancelable: true, button: 0, clientX: 400, clientY: 400, pointerType: "mouse" };
+		await vi.waitFor(
+			() => {
+				target.dispatchEvent(new PointerEvent("pointerdown", at));
+				flushSync();
+				expect(isOpen()).toBe(false);
+			},
+			{ timeout: 1500, interval: 50 },
+		);
+		// bits-ui gives the body its pointer events back on a short timer.
+		await vi.waitFor(() => expect(document.body.style.pointerEvents).not.toBe("none"), { timeout: 1000 });
+	};
+	const isOpen = () => document.querySelector('[data-slot="dropdown-menu-content"]') !== null;
+
+	// DD hb2z: without an id, RowMenu blanked bits-ui's trigger id, so every id-less outside target
+	// matched the trigger and the menu never closed (and the page stayed unclickable).
+	it("keeps a stable trigger id when the app passes none", () => {
+		app = mount(RowFixture, { target: document.body, props: { items: [{ label: "Deploy api" }], onrow: vi.fn(), noId: true } });
+		flushSync();
+		const trigger = document.querySelector<HTMLButtonElement>('[data-row-menu]')!;
+		expect(trigger.id).not.toBe("");
+		const first = trigger.id;
+		flushSync();
+		expect(trigger.id).toBe(first);
+	});
+
+	for (const noId of [true, false]) {
+		const name = noId ? "without an id" : "with an id";
+		it(`closes on a pointer press outside, ${name}`, async () => {
+			const outside = document.createElement("div");
+			document.body.append(outside);
+			app = mount(RowFixture, { target: document.body, props: { items: [{ label: "Deploy api", onselect: vi.fn() }], onrow: vi.fn(), noId } });
+			flushSync();
+			const trigger = document.querySelector('[data-row-menu]')!;
+			await openMenu(trigger);
+			await pointOutside(outside);
+			expect(trigger.getAttribute("aria-expanded")).toBe("false");
+			await openMenu(trigger);
+			await pointOutside(document.body);
+		});
+	}
+
+	it("still closes on Escape without an id", async () => {
+		app = mount(RowFixture, { target: document.body, props: { items: [{ label: "Deploy api" }], onrow: vi.fn(), noId: true } });
+		flushSync();
+		await openMenu(document.querySelector('[data-row-menu]')!);
+		await vi.waitFor(
+			() => {
+				document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+				flushSync();
+				expect(isOpen()).toBe(false);
+			},
+			{ timeout: 1500, interval: 50 },
+		);
+	});
+
 	it("hides the button from 640 px up when every item is phone-only", () => {
 		app = mount(RowFixture, { target: document.body, props: { items: [{ label: "Deploy api", phoneOnly: true }], onrow: vi.fn() } });
 		flushSync();
