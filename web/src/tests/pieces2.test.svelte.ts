@@ -102,17 +102,24 @@ describe("RowMenu on a wide screen", () => {
 		trigger.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerType: "mouse" }));
 		flushSync();
 		await tick();
-		expect(document.querySelector('[data-slot="dropdown-menu-content"]')).not.toBeNull();
-		await wait(50); // bits-ui starts listening for outside presses a moment after opening
+		expect(isOpen()).toBe(true);
 	};
 	const pointOutside = async (target: Element) => {
-		// bits-ui's dismissable layer closes a mouse menu on the pointerdown itself. jsdom lays nothing
-		// out, so the press needs a point off the menu's (empty) box to count as outside.
-		const at = { bubbles: true, cancelable: true, button: 0, clientX: 400, clientY: 400 };
-		target.dispatchEvent(new PointerEvent("pointerdown", { ...at, pointerType: "mouse" }));
-		flushSync();
-		await wait(50); // bits-ui gives the body its pointer events back on a short timer
-		flushSync();
+		// bits-ui's dismissable layer closes a mouse menu on the pointerdown itself, but starts listening
+		// only a moment after opening (later on a slow runner), so press until it closes or time runs out.
+		// The press must be cancelable, or bits-ui's preventDefault (the bug's path) is ignored. jsdom lays
+		// nothing out, so it needs a point off the menu's (empty) box to count as outside.
+		const at = { bubbles: true, cancelable: true, button: 0, clientX: 400, clientY: 400, pointerType: "mouse" };
+		await vi.waitFor(
+			() => {
+				target.dispatchEvent(new PointerEvent("pointerdown", at));
+				flushSync();
+				expect(isOpen()).toBe(false);
+			},
+			{ timeout: 1500, interval: 50 },
+		);
+		// bits-ui gives the body its pointer events back on a short timer.
+		await vi.waitFor(() => expect(document.body.style.pointerEvents).not.toBe("none"), { timeout: 1000 });
 	};
 	const isOpen = () => document.querySelector('[data-slot="dropdown-menu-content"]') !== null;
 
@@ -138,12 +145,9 @@ describe("RowMenu on a wide screen", () => {
 			const trigger = document.querySelector('[data-row-menu]')!;
 			await openMenu(trigger);
 			await pointOutside(outside);
-			expect(isOpen()).toBe(false);
-			expect(document.body.style.pointerEvents).not.toBe("none");
 			expect(trigger.getAttribute("aria-expanded")).toBe("false");
 			await openMenu(trigger);
 			await pointOutside(document.body);
-			expect(isOpen()).toBe(false);
 		});
 	}
 
@@ -151,10 +155,14 @@ describe("RowMenu on a wide screen", () => {
 		app = mount(RowFixture, { target: document.body, props: { items: [{ label: "Deploy api" }], onrow: vi.fn(), noId: true } });
 		flushSync();
 		await openMenu(document.querySelector('[data-row-menu]')!);
-		document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-		flushSync();
-		await wait(20);
-		expect(isOpen()).toBe(false);
+		await vi.waitFor(
+			() => {
+				document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+				flushSync();
+				expect(isOpen()).toBe(false);
+			},
+			{ timeout: 1500, interval: 50 },
+		);
 	});
 
 	it("hides the button from 640 px up when every item is phone-only", () => {
