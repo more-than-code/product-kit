@@ -4,6 +4,11 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## v0.22.0 — 2026-12-18
+
+- New `skillstore`: versioned skill and system-prompt text in the product's own database, loaded live. `Version` (skill, version, source, content, extra files, hex SHA-256; `NewVersion`, `Digest`, `Verify`), a four-method `Store` the product implements over its own `skill_versions` and `skill_pins` tables (`Put` never overwrites a version, `ErrConflict`; `Pin`, `Pinned`, `Versions`), and `Loader.Get`: the pinned version with its hash checked, kept per instance for `TTL` (a minute by default), else the product's embedded copy, logged with the skill, version and reason only (`no_pin`, `store_error`, `hash_mismatch`). Rollback is pinning the older version. `FromRegistry` checks files fetched from the Skill Forge registry against that commit's `registry-lock.json` (file set, each sha256, the package integrity) before they are stored. `skillstoretest` has `MemStore` and `Run`, the Store contract suite.
+- Not breaking: a new package only.
+
 ## v0.21.0 — 2026-12-18
 
 - New `pgdb`: `Pooler(cc)` sets pgx for a transaction pooler (exec mode `PoolerMode`, statement and description caches off); `JSON(v)` is the argument for a json or jsonb parameter that works in every exec mode (`[]byte`, `json.RawMessage` and `string` are checked JSON text, never base64'd; anything else is marshalled; `ErrInvalidJSON`). A `[]byte` bound to jsonb works in pgx's default mode and fails through a pooler (22P02).

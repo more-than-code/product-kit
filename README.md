@@ -61,6 +61,7 @@ its own.
 | `server/usage` | Metered AI usage over the product's own table: `Row`, the three-method `Store`, `Meter` with `Record` (prices from `usage/price`, never fails the request), `TurnRows` and `RecordTurn` (a chat turn call by call; a cut-off call's output estimated at one token per 3 bytes streamed, marked `Estimated`), `Check` (`Allowed`, `AllowanceUsed`, `Busy` for the plan group's UTC-day budget; no reservation) and `Summary`; windows `Cycle` (30 days from the anchor), `Window` (with a reset) and `Day`; `usagetest` has an in-memory store and `Run`, the Store contract suite | `server/v0.13.0` |
 | `server/jsjson` | JSON as Node's JavaScript holds and writes it, for a Go server that replaces a Node one and must answer byte for byte: `*Object` (keys in JS order: array indexes ascending, then first-set order; `NewObject(kv...)`, `Set`, `Get`, `Value`, `Has`, `Delete`, `Keys`, `Len`, `Clone`), `Parse` (JSON.parse), `ParseBody` (Fastify's parser: BOM dropped, `__proto__` and `constructor.prototype` refused with `ErrForbidden`), `Marshal`, `MustMarshal` and `MarshalIndent(v, indent)` (JSON.stringify, compact or indented), `Raw`, `Number` (Number#toString), `Quote`, deep `Clone`, and `String`, `Truthy`, `Trim`, `ToLower`, `IsSpace`, `Len16`. Lone UTF-16 surrogates are kept as WTF-8 and written as `\uXXXX` | `server/v0.14.0` |
 | `server/pgdb` | Postgres rules every product must get the same (pgx/v5): `Pooler(cc)` (exec mode `PoolerMode` and no statement caches, for Supabase's transaction pooler or PgBouncer) and `JSON(v)`, the json/jsonb argument that works in every exec mode (raw JSON bytes or text checked, anything else marshalled; never bind a `[]byte` to jsonb). `pgtest` for database tests: `Config(t, envVar, open)` builds the test pool with the product's own production config function (nil: `Pooler`), so tests run in production's exec mode; skips without the variable; `Schema(t, cfg)` is a fresh schema dropped after the test | `server/v0.21.0` |
+| `server/skillstore` | Versioned skill and system-prompt text in the product's own database, loaded live: `Version` (skill, version, source, content, extra files, SHA-256; `NewVersion`, `Digest`, `Verify`), the four-method `Store` (`Put`, never overwriting; `Pin`; `Pinned`; `Versions`), `Loader.Get` (the pinned version with its hash checked, kept per instance for a minute, else the product's embedded copy, logged with the reason) and `FromRegistry` (files fetched from the Skill Forge registry checked against its `registry-lock.json`); `skillstoretest` has an in-memory store and `Run`, the Store contract suite | `server/v0.22.0` |
 | `server/llm/anthropic` (module `server/llm`) | The `agent.Model` for Claude on the Messages API (official Go SDK): adaptive thinking with summarized reasoning, effort, cached system prompt and conversation, eager tool input, web search 20260318 with its code execution step, `tool_choice` none on the final step; the app shapes provider tool output with `ServerToolOutput`; since `server/llm/v0.2.0` each step reports the answering model and the 1-hour cache writes (for `server/usage`); `Call` runs one call with no tools (text, optional text-delta callback, answering model, usage; no cache mark for the conversation or `System` since `server/llm/v0.3.1`), `Fallbacks` sends the server-side refusal fallback, `RefusalText` ends a refused step with a text and `content-filter`, `SystemBlocks` sends the system prompt as blocks with or without a cache mark | `server/llm/v0.1.0` |
 
 ## Versions and tags
@@ -531,6 +532,29 @@ meter.RecordTurn(turnCtx, usage.Row{Account: userID, Plan: plan, Model: modelID,
 // Speech and transcription.
 meter.Record(ctx, usage.Row{Account: userID, Plan: plan, Surface: usage.SurfaceTTS, Model: "gpt-4o-mini-tts", Counts: price.Counts{Chars: n}})
 ```
+
+`skillstore` lets a product change a skill or system prompt by moving a pin in its own
+database, without a release. The product keeps the two tables (sample schema in the package
+doc), which skills it stores, its own layer appended after the Skill Forge text, and how its
+operator pins:
+
+```go
+import "github.com/more-than-code/product-kit/server/skillstore"
+
+embedded, _ := skillstore.NewVersion("cv-authoring", "embedded", "", cvDoctrine, nil) // today's in-code copy
+skills := &skillstore.Loader{Store: pgSkillStore, Embedded: map[string]skillstore.Version{"cv-authoring": embedded}}
+
+// Per request: the pinned version (hash checked, cached a minute), else the embedded copy.
+s, err := skills.Get(ctx, "cv-authoring") // s.Live, s.Version, s.Fallback ("no_pin", "store_error", "hash_mismatch")
+system := s.Content + "\n\n" + briefedLayer // the product's private layer goes after the Skill Forge text
+
+// Operator script: store a registry version, then pin it. Rollback is Pin of the older version.
+v, err := skillstore.FromRegistry(lockJSON, "cv-authoring", commit, files) // files fetched at the same commit
+err = pgSkillStore.Put(ctx, v)
+err = pgSkillStore.Pin(ctx, "cv-authoring", v.Version)
+```
+
+A product's Store passes `skillstoretest.Run(t, newStore)` against its own Postgres.
 
 `uistream`, `agent` and `turns` run an app's chat turn; the app keeps its request body, prompts,
 tools, model choice and stored format, and its own routes. The model adapter is a separate

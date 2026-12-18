@@ -1288,6 +1288,29 @@ a `bytea` column (Deploybot's and SKF's token hashes), so only a test in product
 tell the two apart. Migrations, roles and per-test databases (SKF, Deploybot) stay with each
 product.
 
+### `server/skillstore`: live versioned skills and prompts (`server/v0.22.0`)
+
+Product Kit item `ycc1` (Joe, 2026-12-18): a shared store so products change skill and
+system-prompt text from their own database, with no release. Joe chose to build it in the kit
+before a second product has the code; Briefed adopts first (Briefed `gj3x`), Tutored and Tutored
+Ops later. How each product holds that text today, read on each `dev` 2026-12-18:
+
+| Product | Skill or prompt text | Where |
+|---|---|---|
+| Briefed (`bfd-backend` 7ef6c67, `go/`) | Four built-in skills (CV writing, onboarding, rehearsal, survey), Markdown embedded in the binary, version = first 12 hex of its SHA-256 | `go/internal/skills` (`files/`, copies of `src/skills/**`) |
+| Tutored (`ttd-backend` 6ec246a) | Chat and practice prompts as TypeScript, copied into Go as JSON | `src/skills/chat.ts`, `go/internal/routes/chatpromptdata.json` |
+| Tutored Ops (`ttd-ops-backend` 6db5abf) | Inspect and refine prompts in code | `src/inspect-llm.ts`, `src/image-refine.ts` |
+| Skill Forge Cloud (`skill-forge-platform` 242718b) | No prompts of its own; reads registry files and checks each one's sha256 against `registry-lock.json` | `api/internal/registry` |
+| Deploybot, Defect Drainer | None (no model prompts served from the API) | |
+
+What the kit holds: the version and pin rules, the hash over text and extra files, the cached
+live load with the embedded fallback, and the registry check. SKF checks each file's hash;
+`FromRegistry` also checks the exact file set and the package integrity (the lock's per-file
+lines in the lock's own order, which is not byte order), checked against all 85 skill packages
+of registry commit ac1b824 and against `behavior-diagnosis`' eight fetched files. What stays in
+each product: its tables and Store, which skills it stores, its private layer after the Skill
+Forge text, and how its operator stores and pins a version.
+
 ### `web/`: stat row (`/stat`, DD 1zpj)
 
 Scan of all six products' dev heads, 2026-12-14:
