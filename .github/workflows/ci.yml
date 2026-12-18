@@ -8,6 +8,23 @@ permissions:
 jobs:
   server:
     runs-on: ubuntu-latest
+    # A throwaway Postgres for server/pgdb's tests, which must not skip.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: kit
+          POSTGRES_PASSWORD: kit
+          POSTGRES_DB: kit_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U kit -d kit_test"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      KIT_TEST_DATABASE_URL: postgres://kit:kit@127.0.0.1:5432/kit_test?sslmode=disable
     defaults:
       run:
         working-directory: server
