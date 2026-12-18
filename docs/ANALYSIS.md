@@ -1256,6 +1256,38 @@ and its `Number` wrote `null` for NaN and Infinity where the kit's writes `NaN` 
 could not write, where `Marshal` returns an error; its `NumberString` is `Number`. The tests
 compare with output from Node 22 (`jsjson/testdata/gen.mjs`).
 
+### `server/pgdb`: pooler exec mode and JSON arguments (`server/v0.21.0`)
+
+Product Kit item `58jl` (Joe, 2026-12-18). Briefed's Go backend bound a `[]byte` to a `jsonb`
+column (CV Score). Its tests passed on a pool in pgx's default mode; production, through
+Supabase's transaction pooler, failed with 22P02 for every user (Briefed `aw0r`, fixed in
+bfd-backend PR 165 with `string(raw)` and a test pool in production's mode).
+
+How each product connects, read on each `dev` 2026-12-18:
+
+| Product | Production exec mode | Where set | Tests build their pool with |
+|---|---|---|---|
+| Briefed (`bfd-backend` 88c0a17, `go/`) | `exec` | `internal/db.Config` | `internal/pgtest` (own `ParseConfig`; mode added in PR 165) |
+| Tutored (`ttd-backend` 786bc95, `go/`) | `exec`, caches off | `internal/db.poolConfig` | `db.FromEnv`, production's own |
+| Deploybot (`bot-control-plane` 8182bf6) | pgx default (`cache_statement`) | the URL | `db.Open`, production's own |
+| Defect Drainer (`defect-drainer-control-plane` d66f74c) | pgx default, `database/sql` | the URL | `db.OpenPostgresDSN`, production's own |
+| Skill Forge Cloud (`skill-forge-platform` 242718b, `api/`) | pgx default | the URL | `store.Open`, production's own |
+| Tutored Ops (`ttd-ops-backend` 537d4e3, `server/`) | pgx default | the URL | `NewDB`, production's own |
+
+Measured on Postgres 16 with pgx 5.7.2 and 5.13.0 in all five exec modes: a `[]byte` bound to
+`json` or `jsonb` works in the three modes that ask the server for parameter types and fails in
+`exec` and `simple_protocol` (sent as `bytea` hex, 22P02); a `map[string]any` cannot be encoded
+in those two; `string` and `json.RawMessage` work in all five, with or without a cast.
+
+What moved: Briefed's and Tutored's hand-written pooler settings are `pgdb.Pooler`; the fresh
+schema per test that Briefed (`pgtest.Pool`) and DD (`standbyPG`, `pgOIDCApp`) both write is
+`pgtest.Schema`; `pgtest.Config` builds the test config with the product's own production
+function, so the mode cannot differ, and defaults to `Pooler` when a product passes none.
+`pgdb.JSON` is new: the argument form that works in every mode. No lint: a `[]byte` is right for
+a `bytea` column (Deploybot's and SKF's token hashes), so only a test in production's mode can
+tell the two apart. Migrations, roles and per-test databases (SKF, Deploybot) stay with each
+product.
+
 ### `web/`: stat row (`/stat`, DD 1zpj)
 
 Scan of all six products' dev heads, 2026-12-14:

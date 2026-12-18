@@ -4,6 +4,13 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## v0.21.0 — 2026-12-18
+
+- New `pgdb`: `Pooler(cc)` sets pgx for a transaction pooler (exec mode `PoolerMode`, statement and description caches off); `JSON(v)` is the argument for a json or jsonb parameter that works in every exec mode (`[]byte`, `json.RawMessage` and `string` are checked JSON text, never base64'd; anything else is marshalled; `ErrInvalidJSON`). A `[]byte` bound to jsonb works in pgx's default mode and fails through a pooler (22P02).
+- New `pgdb/pgtest` for database tests: `Config(t, envVar, open)` builds the test pool config with the product's own production function, so tests run in production's exec mode (nil: `Pooler`); it skips when the variable is unset. `Schema(t, cfg)` gives a fresh schema, dropped after the test.
+- The module now requires `github.com/jackc/pgx/v5` v5.9.2, the first release without GO-2026-5004 (SQL injection under the simple protocol with dollar-quoted literals) and GO-2026-4771/4772 (pgproto3 memory safety). A product below v5.9.2 moves up to it when it adopts this release (Deploybot is on 5.7.4, SKF 5.7.2, Briefed 5.8.0); a newer pin stays.
+- Not breaking: a new package only.
+
 ## v0.20.0 — 2026-12-17
 
 - `agent`: new `Tool.EndsTurn func(output any) bool`. Asked after a call whose `Run` succeeded; when it says true, the turn ends once the step's other calls have run, with no further model call (a tool that asks the person something). The turn ends as `EndFinish` with the step's finish reason, and the results still reach `Model.AddResults`.
