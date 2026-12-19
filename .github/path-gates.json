@@ -39,7 +39,7 @@
     },
     {
       "name": "agent-setup",
-      "paths": [".claude/**", "skill-forge.json", "skill-forge.lock.json"],
+      "paths": ["skill-forge.json", "skill-forge.lock.json"],
       "skip": ["server", "server/llm", "web"]
     },
     {
