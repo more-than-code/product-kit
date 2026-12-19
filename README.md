@@ -942,7 +942,7 @@ draws no card; wrap it in the kit card where the page wants a box.
 </Card.Root>
 ```
 
-Record header (unreleased), entry `/record-header`: the heading block of one record or document
+Record header (`web/v0.26.0`), entry `/record-header`: the heading block of one record or document
 page, a dialog or a side pane. `PageHeader` stays the list-page heading. Every word is the
 product's; the kit adds none.
 

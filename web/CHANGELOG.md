@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
-## Unreleased
+## v0.26.0 — 2026-12-19
 
 - New `record-header` entry: `RecordHeader`, the heading block of one record or document page (a CV, a defect, a host), beside `page-header`, which stays the list-page heading and is unchanged. Five rows in a fixed order, each left out when nothing is passed for it: the `title` (full width, an `h1`, or an `h2` with `level={2}` inside a dialog or pane, with `headingId`), a context line (`recordId` and the product's `context` snippet, joined by a middle dot), `labels` (a list named by `labelsLabel`), one muted `details` line, and a toolbar between hairlines with `controls` on the left and `actions` on the right; `before` holds breadcrumbs as on `PageHeader`. Layout follows the header's own width (container queries: a 20 px title below 32 rem, 24 px from there; below 24 rem each toolbar group takes the full width), so it fits a side pane or dialog; below 768 px of screen every kit button, select, toggle and input in the toolbar is 44 px tall. `RecordLabel` is one label: the kit badge as text, as a link (`href`) or as a button that opens a kit popover (`popover` snippet, `name`, `openOnHover`), with `tone`, `variant` (`secondary` or `outline`), `title` and an `after` snippet for a button beside it; on a phone each label row is 32 px and a link or popover label's hit area is 44 px, reaching 6 px into the gaps. The kit holds no words: every text is a prop or snippet (Product Kit rivn; Briefed adopts first).
 - Not breaking: a new entry only.
