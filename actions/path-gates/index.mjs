@@ -102,6 +102,9 @@ export function coverageProblems(map, tracked) {
   return problems;
 }
 
+const SAFE_REF = /^[A-Za-z0-9_][A-Za-z0-9._/~^-]*$/;
+const SAFE_PATH = /^(?!.*\.\.)[A-Za-z0-9_.][A-Za-z0-9._/-]*$/;
+
 function git(args, cwd) {
   return execFileSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'pipe'] });
 }
@@ -116,6 +119,9 @@ export function changedFiles(base, cwd) {
 export function decide({ cwd, check, base, mapPath, log = () => {} }) {
   try {
     if (!base) throw new Error('no base to diff against');
+    // Both reach git as arguments: refuse anything git could read as an option.
+    if (!SAFE_REF.test(base)) throw new Error('the base is not a plain ref');
+    if (!SAFE_PATH.test(mapPath)) throw new Error('the map path is not a plain relative path');
     // The map comes from the base, so a change cannot loosen its own gate; a new map takes effect
     // once it has merged.
     const map = JSON.parse(git(['show', `${base}:${mapPath}`], cwd));

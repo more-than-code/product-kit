@@ -159,6 +159,9 @@ test('decide: no base, an unknown base, no map on the base or an empty diff runs
   assert.equal(at('origin/nope').run, true);
   assert.equal(at('main', '.github/other.json').run, true);
   assert.equal(at('HEAD').run, true);
+  assert.equal(at('--output=x').run, true);
+  assert.equal(at('main', '../path-gates.json').run, true);
+  assert.equal(fs.existsSync(path.join(dir, 'x')), false);
 });
 
 test('a moved file is listed under its old and new path, so leaving a group still runs every check', () => {
