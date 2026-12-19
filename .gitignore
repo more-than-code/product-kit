@@ -20,6 +20,10 @@ Thumbs.db
 .vscode/
 *.swp
 
+# The skf sync claude-code shim (.claude/skills -> ../.agents/skills) is made locally, never
+# committed: in a plain checkout or an action download it would point at nothing (wci3).
+/.claude/skills
+
 # >>> skill-forge generated >>>
 /.agents/skills/*
 # <<< skill-forge generated <<<

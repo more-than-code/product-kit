@@ -157,6 +157,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # A broken tracked symlink stops GitHub downloading the repo for `uses:` (wci3).
+      - name: every tracked symlink resolves inside the repo
+        run: |
+          root=$(pwd -P)
+          bad=0
+          while IFS= read -r link; do
+            target=$(realpath -e -- "$link" 2>/dev/null) || { echo "::error file=$link::broken symlink -> $(readlink -- "$link")"; bad=1; continue; }
+            case "$target/" in "$root"/*) ;; *) echo "::error file=$link::symlink leaves the repo -> $(readlink -- "$link")"; bad=1 ;; esac
+          done < <(git ls-files -s | awk '$1 == "120000" { sub(/^[^\t]*\t/, ""); print }')
+          exit $bad
       - name: every tracked file is in a group of the path map
         uses: ./actions/path-gates
         with:
