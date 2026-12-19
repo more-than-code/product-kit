@@ -1,0 +1,34 @@
+name: path-gates
+description: >
+  Decide from the changed paths and the repository's path map whether this required job runs its
+  checks. Run it as the first step after checkout (fetch-depth 0), inside the required job, so the
+  job always reports one result under its own name.
+inputs:
+  check:
+    description: This job's check name, as the map's skip lists name it. Empty with coverage.
+    required: false
+    default: ''
+  base:
+    description: >
+      The ref to diff against, such as origin/dev. Empty on a pull request means its target branch;
+      empty on any other event runs every check.
+    required: false
+    default: ''
+  map:
+    description: The path map, relative to the repository root.
+    required: false
+    default: .github/path-gates.json
+  coverage:
+    description: >
+      'true' checks the map instead of deciding: every tracked file is in a group and every glob
+      matches a tracked file. The step fails otherwise.
+    required: false
+    default: 'false'
+outputs:
+  run:
+    description: "'true' when this job's checks must run, 'false' when the change lets it skip them."
+  skip:
+    description: JSON array of every check the change lets skip.
+runs:
+  using: node24
+  main: index.mjs

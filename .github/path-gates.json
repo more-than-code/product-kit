@@ -1,0 +1,51 @@
+{
+  "groups": [
+    {
+      "name": "server",
+      "paths": ["server/**"],
+      "except": ["server/llm/**", "server/CHANGELOG.md"],
+      "skip": ["server/llm", "web"]
+    },
+    {
+      "name": "server-llm",
+      "paths": ["server/llm/**"],
+      "except": ["server/llm/CHANGELOG.md"],
+      "skip": ["server", "web"]
+    },
+    {
+      "name": "web",
+      "paths": ["web/**", "scripts/check-web-tarball.sh"],
+      "skip": ["server", "server/llm"]
+    },
+    {
+      "name": "changelogs",
+      "paths": ["server/CHANGELOG.md", "server/llm/CHANGELOG.md"],
+      "skip": []
+    },
+    {
+      "name": "uistream-conformance",
+      "paths": ["scripts/uistream-conformance/**"],
+      "skip": ["server/llm", "web"]
+    },
+    {
+      "name": "release-scripts",
+      "paths": ["scripts/check-llm-release.sh", "scripts/release-notes.sh"],
+      "skip": ["server", "server/llm", "web"]
+    },
+    {
+      "name": "docs",
+      "paths": ["docs/**", "README.md", "CONTRIBUTING.md", "AGENTS.md", "CLAUDE.md", "LICENSE", "NOTICE"],
+      "skip": ["server", "server/llm", "web"]
+    },
+    {
+      "name": "agent-setup",
+      "paths": [".claude/**", "skill-forge.json", "skill-forge.lock.json"],
+      "skip": ["server", "server/llm", "web"]
+    },
+    {
+      "name": "ci",
+      "paths": [".github/**", "actions/**", ".gitignore"],
+      "skip": []
+    }
+  ]
+}

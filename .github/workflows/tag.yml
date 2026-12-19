@@ -1,5 +1,5 @@
 name: tag
-# Creates a package release tag (server/vX.Y.Z, server/llm/vX.Y.Z or web/vX.Y.Z) on a commit
+# Creates a package release tag (server/vX.Y.Z, server/llm/vX.Y.Z, web/vX.Y.Z or actions/path-gates/vX.Y.Z) on a commit
 # of main. Run it from the Actions tab (or `gh workflow run tag.yml -f package=server -f version=0.2.0`),
 # with the workflow run on main. server/llm is tagged after the server version it requires, with
 # no replace in its go.mod (scripts/check-llm-release.sh). For web it also builds the package, packs it and creates a
@@ -14,7 +14,7 @@ on:
         description: Package to tag
         required: true
         type: choice
-        options: [server, server/llm, web]
+        options: [server, server/llm, web, actions/path-gates]
       version:
         description: Version without the v, such as 0.1.0
         required: true
@@ -162,12 +162,22 @@ jobs:
           gh release create "$TAG" "$TGZ" --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
           echo "Released $TAG with $url" >> "$GITHUB_STEP_SUMMARY"
       - name: Create the release (server packages)
-        if: env.PACKAGE != 'web'
+        if: env.PACKAGE == 'server' || env.PACKAGE == 'server/llm'
         env:
           TAG: ${{ steps.check.outputs.tag }}
         run: |
           set -euo pipefail
           mod="github.com/$GITHUB_REPOSITORY/$PACKAGE"
           { cat "$RUNNER_TEMP/changes.md"; printf '\nInstall with:\n\n```\ngo get %s@v%s\n```\n' "$mod" "$VERSION"; } > "$RUNNER_TEMP/notes.md"
+          gh release create "$TAG" --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md" --latest=false
+          echo "Released $TAG" >> "$GITHUB_STEP_SUMMARY"
+      - name: Create the release (actions)
+        if: startsWith(env.PACKAGE, 'actions/')
+        env:
+          TAG: ${{ steps.check.outputs.tag }}
+          SHA: ${{ steps.check.outputs.sha }}
+        run: |
+          set -euo pipefail
+          { cat "$RUNNER_TEMP/changes.md"; printf '\nUse it, pinned to the tagged commit:\n\n```\nuses: %s/%s@%s # %s\n```\n' "$GITHUB_REPOSITORY" "$PACKAGE" "$SHA" "$TAG"; } > "$RUNNER_TEMP/notes.md"
           gh release create "$TAG" --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md" --latest=false
           echo "Released $TAG" >> "$GITHUB_STEP_SUMMARY"

@@ -24,9 +24,10 @@ Code moves here only when it is identical or near-identical in at least two prod
 ## Layout
 
 ```
-server/ Go module github.com/more-than-code/product-kit/server
-web/    Svelte 5 / SvelteKit package @more-than-code/product-kit-web
-docs/   analysis and design notes
+server/   Go module github.com/more-than-code/product-kit/server
+web/      Svelte 5 / SvelteKit package @more-than-code/product-kit-web
+actions/  GitHub Actions for the products' CI (actions/path-gates)
+docs/     analysis and design notes
 ```
 
 Packages are named by platform; a `mobile/` package can join them later. Each is versioned on
@@ -76,6 +77,8 @@ Each package has its own semver tags, prefixed with its folder:
   `server` version it needs, with no `replace` in its `go.mod`.
 - `web/v0.2.0`, ... for the UI package. From `web/v0.2.1` each tag has a GitHub release with
   the built package attached as `more-than-code-product-kit-web-X.Y.Z.tgz`.
+- `actions/path-gates/v0.1.0`, ... for the CI path gate. Its release text gives the `uses:` line
+  pinned to the tagged commit's SHA.
 
 The packages were first released as `go/v0.1.0` and `ui/v0.1.0` (module
 `github.com/more-than-code/product-kit/go`, package `@more-than-code/product-kit-ui`). Those
@@ -1040,6 +1043,54 @@ Tailwind must also scan the package's components; add this to the product's `app
 ```
 
 Each product moves to a shared piece in its own repository, in its own PR, after the tag exists.
+
+## CI path gates (`actions/path-gates`)
+
+A required CI job keeps one name and always reports one result, but skips its checks when the
+change cannot affect them (Skill Forge skill `ci-gates`). The job's first step after a full-history
+checkout runs the action; every later step runs only when it says so:
+
+```yaml
+steps:
+  - uses: actions/checkout@v4
+    with:
+      fetch-depth: 0
+  - id: gate
+    uses: more-than-code/product-kit/actions/path-gates@<full commit SHA> # actions/path-gates/vX.Y.Z
+    with:
+      check: server        # this job's name in the map's skip lists
+      base: ${{ github.event_name == 'push' && github.ref == 'refs/heads/dev' && 'origin/main' || '' }}
+  - run: go test ./...
+    if: steps.gate.outputs.run == 'true'
+```
+
+`base` empty on a pull request means its target branch; empty on any other event runs every check.
+A push to `dev` diffs `main`, so code merged and not yet released keeps running everything.
+A `pull_request_target` workflow must use the pinned action, never a copy from the PR's tree.
+
+The map, `.github/path-gates.json`, lists groups (this repository's own map is an example):
+
+```json
+{ "groups": [
+  { "name": "server", "paths": ["server/**"], "except": ["server/CHANGELOG.md"], "skip": ["web"] },
+  { "name": "docs", "paths": ["docs/**", "*.md"], "skip": ["server", "web"] },
+  { "name": "ci", "paths": [".github/**", ".gitignore"], "skip": [] }
+] }
+```
+
+- `paths` and `except`: globs from the repository root (`*` within one segment, `**` across). A
+  file another check reads (a changelog a web test parses, a route folder an API test lists) goes in
+  `except` and in a group of its own that skips less.
+- `json` (optional): `{"file.json": [["key", "prefix*"]]}`; the file is in the group only when
+  every difference lies under a listed key path.
+- `skip`: the checks the group may skip, never the ones it runs, so a new check runs by default.
+  A group may skip a check only if that check reads none of its files.
+- A check is skipped only when every changed file is in a group that may skip it. A file in no
+  group, an empty diff, a missing base or map, or any error runs every check. The map is read from
+  the base, so a change to it takes effect after it merges.
+- Keep one group that skips nothing for the workflows, the map and `.gitignore`, and run the
+  coverage test in CI: `with: { coverage: 'true' }` fails when a tracked file is in no group or a
+  glob matches no tracked file.
 
 ## Contributing
 

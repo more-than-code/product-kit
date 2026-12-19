@@ -1,4 +1,9 @@
 name: ci
+# Each job always runs and reports one result under its name (tag.yml looks the name up). Its first
+# step after checkout, path-gates (actions/path-gates, map .github/path-gates.json, skill ci-gates),
+# decides from the changed paths whether the job's checks run: a PR diffs its target branch, a push
+# to dev diffs main (so unreleased code keeps running everything), a push to main runs everything.
+# A file in no group, an empty diff or any error runs every check.
 on:
   pull_request:
   push:
@@ -30,15 +35,27 @@ jobs:
         working-directory: server
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: path-gates
+        id: gate
+        uses: ./actions/path-gates
+        with:
+          check: server
+          base: ${{ github.event_name == 'push' && github.ref == 'refs/heads/dev' && 'origin/main' || '' }}
       - uses: actions/setup-go@v5
+        if: steps.gate.outputs.run == 'true'
         with:
           go-version-file: server/go.mod
           cache: false
       - name: gofmt
+        if: steps.gate.outputs.run == 'true'
         run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
       - name: vet
+        if: steps.gate.outputs.run == 'true'
         run: go vet ./...
       - name: test (race; skips fail the job)
+        if: steps.gate.outputs.run == 'true'
         run: |
           set -o pipefail
           go test -race -count=1 -v ./... | tee test.log
@@ -46,12 +63,15 @@ jobs:
       # The golden UI message streams must read cleanly with every ai version
       # an app pins (scripts/uistream-conformance/package.json).
       - uses: pnpm/action-setup@v4
+        if: steps.gate.outputs.run == 'true'
         with:
           package_json_file: scripts/uistream-conformance/package.json
       - uses: actions/setup-node@v4
+        if: steps.gate.outputs.run == 'true'
         with:
           node-version: 22
       - name: uistream conformance (ai package reads the Go streams)
+        if: steps.gate.outputs.run == 'true'
         working-directory: scripts/uistream-conformance
         run: |
           pnpm install --frozen-lockfile --ignore-scripts
@@ -65,15 +85,27 @@ jobs:
         working-directory: server/llm
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: path-gates
+        id: gate
+        uses: ./actions/path-gates
+        with:
+          check: server/llm
+          base: ${{ github.event_name == 'push' && github.ref == 'refs/heads/dev' && 'origin/main' || '' }}
       - uses: actions/setup-go@v5
+        if: steps.gate.outputs.run == 'true'
         with:
           go-version-file: server/llm/go.mod
           cache: false
       - name: gofmt
+        if: steps.gate.outputs.run == 'true'
         run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
       - name: vet
+        if: steps.gate.outputs.run == 'true'
         run: go vet ./...
       - name: test (race; skips fail the job)
+        if: steps.gate.outputs.run == 'true'
         run: |
           set -o pipefail
           go test -race -count=1 -v ./... | tee test.log
@@ -85,22 +117,52 @@ jobs:
         working-directory: web
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: path-gates
+        id: gate
+        uses: ./actions/path-gates
+        with:
+          check: web
+          base: ${{ github.event_name == 'push' && github.ref == 'refs/heads/dev' && 'origin/main' || '' }}
       - uses: pnpm/action-setup@v4
+        if: steps.gate.outputs.run == 'true'
         with:
           package_json_file: web/package.json
       - uses: actions/setup-node@v4
+        if: steps.gate.outputs.run == 'true'
         with:
           node-version: 22
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
+        if: steps.gate.outputs.run == 'true'
       - name: check
+        if: steps.gate.outputs.run == 'true'
         run: pnpm check
       - name: test
+        if: steps.gate.outputs.run == 'true'
         run: pnpm test
       - name: build
+        if: steps.gate.outputs.run == 'true'
         run: pnpm build
       - name: pack (installs need no git or build step)
+        if: steps.gate.outputs.run == 'true'
         run: |
           pnpm pack --pack-destination "$RUNNER_TEMP"
           ../scripts/check-web-tarball.sh "$RUNNER_TEMP"/more-than-code-product-kit-web-*.tgz
+  path-gates:
+    # The tag workflow looks for this check by the package's name.
+    name: actions/path-gates
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: every tracked file is in a group of the path map
+        uses: ./actions/path-gates
+        with:
+          coverage: 'true'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: test
+        run: node --test actions/path-gates/path-gates.test.mjs
