@@ -3,7 +3,7 @@ name: notes
 # the tag's "## vX.Y.Z — YYYY-MM-DD" changes and its install line. It edits a release that exists
 # (a web release keeps its .tgz) and creates one for a tag that has none (the server tags before
 # tag.yml made releases). It creates no tag and changes no file. Run it on main, with tags such as
-# "web/v0.19.0 server/v0.14.0", or "all" for every server/, server/llm/ and web/ tag.
+# "web/v0.19.0 server/v0.14.0", or "all" for every server/, server/llm/, web/ and actions/path-gates/ tag.
 on:
   workflow_dispatch:
     inputs:
@@ -36,12 +36,12 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$TAGS" == all ]]; then
-            tags="$(git tag -l 'server/v*' 'server/llm/v*' 'web/v*')"
+            tags="$(git tag -l 'server/v*' 'server/llm/v*' 'web/v*' 'actions/path-gates/v*')"
           else
             tags="$TAGS"
           fi
           for tag in $tags; do
-            if ! [[ "$tag" =~ ^(server|server/llm|web)/v((0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))$ ]]; then
+            if ! [[ "$tag" =~ ^(server|server/llm|web|actions/path-gates)/v((0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))$ ]]; then
               echo "::error::$tag is not a package tag such as web/v0.19.0."
               exit 1
             fi
@@ -52,6 +52,8 @@ jobs:
             if [[ "$package" == web ]]; then
               url="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/more-than-code-product-kit-web-$version.tgz"
               install="pnpm add $url"
+            elif [[ "$package" == actions/* ]]; then
+              install="uses: $GITHUB_REPOSITORY/$package@$(git rev-list -n1 "$tag") # $tag"
             else
               install="go get github.com/$GITHUB_REPOSITORY/$package@v$version"
             fi

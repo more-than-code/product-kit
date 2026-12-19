@@ -1428,6 +1428,21 @@ Still local, each with one product:
 One pin differs: Tutored Ops uses Tailwind 4.1.18, where the kit and the other consoles pin
 4.3.2. Raising it is Tutored Ops' change.
 
+## CI path gates (actions/path-gates, 2026-12-19)
+
+Every product's required CI job ran all its checks on every change, so a docs or skill edit waited
+for the slowest suite. DD's `pr.yml` had grown its own inline docs-only, console and `scripts/ci`
+checks; skill-forge had a Node classifier (`.github/scripts/path-gates.mjs`, PR 196). Joe asked
+(Product Kit l5aa, and the thread "Add CI path maps to every repo") for one shared gate: the kit
+now ships `actions/path-gates`, lifted from skill-forge's classifier, with `except` globs, the map
+read from the base and a coverage mode. Each repository keeps its own map
+(`.github/path-gates.json`); product-kit's is the first. The per-repo maps proposed to Joe are in
+the project file `ci-path-maps/maps.md`. Facts found while mapping: web's changelog test reads the
+server changelogs (product-kit), SKF's API test lists `console/src/routes`, Briefed's web test reads
+`docs/survey-format.md`, and Briefed's self-hosted runner has no Node on `PATH` (a JavaScript
+action runs on the runner's own Node). Deploybot and Tutored web have no check on PRs into `dev`,
+so they get a map when they add one.
+
 ## Open questions for Joe
 
 1. ~~**UI distribution.**~~ Decided (Joe, 2026-12-06, in the project's standing rules): products
