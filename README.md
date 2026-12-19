@@ -40,7 +40,8 @@ its own.
 | `server/oauth/redirect` | MCP OAuth redirect-URI rules: `ClaudeCallback`, `Valid(uri)` for client registration, `Matches(registered, requested)` (loopback: any port); `Rule` with `Claude` (the same rule) and `AnyHTTPS` (any https, loopback http) | `server/v0.3.0`; `Rule` `server/v0.19.0` |
 | `server/signin` | Browser sign-in plumbing: `SetCookie` and `ClearCookie` (Path=/, Secure, HttpOnly, SameSite=Lax, for `__Host-` names), `SafeNext(next)` | `server/v0.3.0` |
 | `server/role` | Organization role names `Owner`, `Admin`, `Member`; `Rank`, `AtLeast(role, min)`, `Valid` | `server/v0.3.0` |
-| `server/console` | The embedded console handler: `Handler(fsys, Options{Header, Pages, PageCacheControl, Page})`; for a web app with public pages on its own host, `Options{Prerendered, NotFound, ImmutableCacheControl}`, `Redirect(origin)` and `ByHost(hosts, other)` | `server/v0.3.0`, host options `server/v0.11.0` |
+| `server/webui` | The embedded web app handler (an operator product's console or a consumer product's app): `Handler(fsys, Options{Header, Pages, PageCacheControl, Page})`; for a web app with public pages on its own host, `Options{Prerendered, NotFound, ImmutableCacheControl}`, `Redirect(origin)` and `ByHost(hosts, other)` | `server/v0.23.0` (was `server/console`, `server/v0.3.0`, host options `server/v0.11.0`) |
+| `server/console` | Deprecated: the old name of `server/webui`, the same identifiers forwarding to it. Removed in the server release after `v0.23.0`; change the import | `server/v0.3.0` |
 | `server/mcpkit` | The `/mcp` endpoint: `NewHandler(Options, Bind)` (go-sdk Streamable HTTP, stateless, JSON responses, a fresh server per request, one schema cache) and its call log, one `Call` record per request | `server/v0.4.0` |
 | `server/oauth/authserver` | The MCP host's OAuth 2.1 server behind a product `Store[R]`: metadata, client registration, authorize, token (PKCE S256, rotation, reuse revokes), `Bearer`, `AccessHash`, `SetChallenge`; revocation with an optional `Revoker` store; options to keep a ported server's clients; `authservertest` has an in-memory store and `Run`, the Store contract suite | `server/v0.5.0`; revocation and options `server/v0.19.0` |
 | `server/uistream` | Writer for the AI SDK UI message stream v1: headers, typed chunks, `[DONE]`, and every chunk written (`Chunks`), so a turn whose client left can still be stored | `server/v0.6.0` |
@@ -121,10 +122,10 @@ so adopting the package changes no stored value.
 
 ```go
 import (
-	"github.com/more-than-code/product-kit/server/console"
 	"github.com/more-than-code/product-kit/server/oauth/redirect"
 	"github.com/more-than-code/product-kit/server/role"
 	"github.com/more-than-code/product-kit/server/signin"
+	"github.com/more-than-code/product-kit/server/webui"
 )
 
 if !redirect.Valid(uri) { /* 400 invalid_redirect_uri at registration */ }
@@ -135,7 +136,7 @@ http.Redirect(w, r, signin.SafeNext(state.Next), http.StatusSeeOther)
 
 if !role.AtLeast(member.Role, role.Admin) { /* 403; the rule itself stays in the product */ }
 
-mux.Handle("/", console.Handler(build, console.Options{
+mux.Handle("/", webui.Handler(build, webui.Options{
 	Header: http.Header{"Content-Security-Policy": {csp}, "Referrer-Policy": {"no-referrer"}},
 }))
 ```
@@ -150,23 +151,29 @@ h := httpx.RequestID(httpx.AccessLog(logger, httpx.LogOptions{})(mux)) // Reques
 httpx.WriteError(w, http.StatusNotFound, "not_found", nil)            // {"error":"not_found"}
 ```
 
-`console.Handler` serves `_app/immutable/` for a year, revalidates other files and the page,
+`webui.Handler` serves `_app/immutable/` for a year, revalidates other files and the page,
 answers 404 for a missing file under `_app/`, never serves a dot file, and answers every other
 path with the page. Products pass their own policy headers; `Page` lets a product rewrite the page
 per request (Defect Drainer's link previews).
+
+Naming: the kit package is `webui` because it serves both kinds of product. In the product, an
+operator product (Deploybot, Defect Drainer, Skill Forge, Tutored Ops) names its mount and
+folders `console`; a consumer product (Briefed, Tutored), whose people use an app rather than
+operate a console, names them `app`. Existing folders are not renamed for this; a new one follows
+it.
 
 A web app whose public pages live on another host than the app (Briefed, Tutored: the apex has
 the landing, plans, privacy and terms pages, built as HTML; the app is on `app.`) serves both
 hosts from one build:
 
 ```go
-app := console.Handler(build, console.Options{Pages: []string{"200.html"}, Header: appHeaders})
-toApp, err := console.Redirect("https://app.example.com") // fixed origin, checked at start
-site := console.Handler(build, console.Options{Pages: []string{"200.html"}, Prerendered: true,
+app := webui.Handler(build, webui.Options{Pages: []string{"200.html"}, Header: appHeaders})
+toApp, err := webui.Redirect("https://app.example.com") // fixed origin, checked at start
+site := webui.Handler(build, webui.Options{Pages: []string{"200.html"}, Prerendered: true,
 	NotFound: toApp, Header: siteHeaders})
 
 mux.Handle("/", app) // after /api, /mcp and the other app routes
-root := console.ByHost(map[string]http.Handler{"example.com": site, "www.example.com": site}, mux)
+root := webui.ByHost(map[string]http.Handler{"example.com": site, "www.example.com": site}, mux)
 ```
 
 `Prerendered` serves `/privacy` from `privacy.html` or `privacy/index.html` and `/` from
