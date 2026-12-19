@@ -942,6 +942,39 @@ draws no card; wrap it in the kit card where the page wants a box.
 </Card.Root>
 ```
 
+Record header (unreleased), entry `/record-header`: the heading block of one record or document
+page, a dialog or a side pane. `PageHeader` stays the list-page heading. Every word is the
+product's; the kit adds none.
+
+| Export | What it is |
+|---|---|
+| `RecordHeader` (`Root`) | `title`, `headingId`, `level` (1 or 2, default 1), `recordId`, `labelsLabel` (the labels list's name), `class`; snippets `before` (breadcrumbs), `context` (after the id and a middle dot: "for Acme · Platform Engineer"), `labels` (`RecordLabel`s), `details` (one muted line), `controls` (toolbar left) and `actions` (toolbar right). A row gets nothing, it is not rendered. Lays out by its own width (container `record-header`); only the 44 px toolbar controls below 768 px follow the screen. `data-slot`s: `record-header`, `-title`, `-context`, `-labels`, `-details`, `-toolbar`, `-controls`, `-actions` |
+| `RecordLabel` (`Label`) | One `li` with the kit badge: `label` or children, `tone`, `variant` (`secondary` or `outline`), `title`; with `href` a link; with a `popover` snippet a button named by `name` that opens a kit popover (`openOnHover` for hover too); `after` for a button beside the chip in the same item. 32 px rows and 44 px hit areas on a phone. `data-slot="record-label"` |
+
+```svelte
+<script lang="ts">
+	import { RecordHeader, RecordLabel } from '@more-than-code/product-kit-web/record-header';
+	import { Button } from '@more-than-code/product-kit-web/button';
+</script>
+
+<RecordHeader title={cv.title} recordId="CV {cv.number}" labelsLabel={t('cv.facts')}>
+	{#snippet context()}{t('cv.for')} <a href="/postings/{p.id}">{p.company} · {p.role}</a>{/snippet}
+	{#snippet labels()}
+		<RecordLabel label="{cv.score} / 100" tone={scoreTone(cv.score)} name={t('cv.review', cv.score)}>
+			{#snippet popover()}<ScoreBreakdown {cv} />{/snippet}
+		</RecordLabel>
+		<RecordLabel href="/templates/{cv.template.id}" variant="outline" label={cv.template.name} />
+	{/snippet}
+	{#snippet details()}<Time value={cv.updatedAt} />{/snippet}
+	{#snippet controls()}<ViewSwitch bind:view />{/snippet}
+	{#snippet actions()}<Button onclick={edit}>{t('cv.edit')}</Button>{/snippet}
+</RecordHeader>
+```
+
+The record's ⋯ menu stays in the app header where the product has one; a console with none
+passes a `RowMenu` as the last action. Moving a record page from `PageHeader`: change the import
+and move `actions` into the toolbar.
+
 Release notes (`web/v0.12.0`), entry `/release-notes`: the same changelog format and rules as
 `server/release` in TypeScript (`parseChangelog`, `parseChangelogSet`, `latestRelease`,
 `isUnseen`, `releaseTitle`, `releaseAnchor`, `inlineParts`), and `ReleaseList`, the What's new

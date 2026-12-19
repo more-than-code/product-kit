@@ -101,6 +101,7 @@ describe("package layout", () => {
 				"notice",
 				"page-header",
 				"pager",
+				"record-header",
 				"row-action",
 				"row-menu",
 				"sheet-resize",
