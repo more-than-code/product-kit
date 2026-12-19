@@ -1,7 +1,6 @@
-// Package webui serves a product's web app, a SvelteKit single-page app
-// built with adapter-static and embedded in the server binary: an operator
-// product's console (Deploybot, Defect Drainer, Skill Forge, Tutored Ops) or
-// a consumer product's app (Briefed, Tutored).
+// Package webui serves a product's web UI, a SvelteKit single-page app built
+// with adapter-static and embedded in the server binary. Web UI is the one
+// name for every product's front end.
 //
 // The rules every product shares:
 //

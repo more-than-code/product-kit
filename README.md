@@ -40,7 +40,7 @@ its own.
 | `server/oauth/redirect` | MCP OAuth redirect-URI rules: `ClaudeCallback`, `Valid(uri)` for client registration, `Matches(registered, requested)` (loopback: any port); `Rule` with `Claude` (the same rule) and `AnyHTTPS` (any https, loopback http) | `server/v0.3.0`; `Rule` `server/v0.19.0` |
 | `server/signin` | Browser sign-in plumbing: `SetCookie` and `ClearCookie` (Path=/, Secure, HttpOnly, SameSite=Lax, for `__Host-` names), `SafeNext(next)` | `server/v0.3.0` |
 | `server/role` | Organization role names `Owner`, `Admin`, `Member`; `Rank`, `AtLeast(role, min)`, `Valid` | `server/v0.3.0` |
-| `server/webui` | The embedded web app handler (an operator product's console or a consumer product's app): `Handler(fsys, Options{Header, Pages, PageCacheControl, Page})`; for a web app with public pages on its own host, `Options{Prerendered, NotFound, ImmutableCacheControl}`, `Redirect(origin)` and `ByHost(hosts, other)` | `server/v0.23.0` (was `server/console`, `server/v0.3.0`, host options `server/v0.11.0`) |
+| `server/webui` | The embedded web UI handler, for every product's front end: `Handler(fsys, Options{Header, Pages, PageCacheControl, Page})`; for a web app with public pages on its own host, `Options{Prerendered, NotFound, ImmutableCacheControl}`, `Redirect(origin)` and `ByHost(hosts, other)` | `server/v0.23.0` (was `server/console`, `server/v0.3.0`, host options `server/v0.11.0`) |
 | `server/console` | Deprecated: the old name of `server/webui`, the same identifiers forwarding to it. Removed in the next server minor after `v0.23.0`; change the import | `server/v0.3.0` |
 | `server/mcpkit` | The `/mcp` endpoint: `NewHandler(Options, Bind)` (go-sdk Streamable HTTP, stateless, JSON responses, a fresh server per request, one schema cache) and its call log, one `Call` record per request | `server/v0.4.0` |
 | `server/oauth/authserver` | The MCP host's OAuth 2.1 server behind a product `Store[R]`: metadata, client registration, authorize, token (PKCE S256, rotation, reuse revokes), `Bearer`, `AccessHash`, `SetChallenge`; revocation with an optional `Revoker` store; options to keep a ported server's clients; `authservertest` has an in-memory store and `Run`, the Store contract suite | `server/v0.5.0`; revocation and options `server/v0.19.0` |
@@ -156,11 +156,8 @@ answers 404 for a missing file under `_app/`, never serves a dot file, and answe
 path with the page. Products pass their own policy headers; `Page` lets a product rewrite the page
 per request (Defect Drainer's link previews).
 
-Naming: the kit package is `webui` because it serves both kinds of product. In the product, an
-operator product (Deploybot, Defect Drainer, Skill Forge, Tutored Ops) names its mount and
-folders `console`; a consumer product (Briefed, Tutored), whose people use an app rather than
-operate a console, names them `app`. Existing folders are not renamed for this; a new one follows
-it.
+Naming: "web UI" is the generic name for every product's front end, the same across all
+products; there is no separate console or app name.
 
 A web app whose public pages live on another host than the app (Briefed, Tutored: the apex has
 the landing, plans, privacy and terms pages, built as HTML; the app is on `app.`) serves both

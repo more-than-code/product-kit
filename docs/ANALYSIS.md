@@ -1328,16 +1328,14 @@ no card of its own (SKF keeps its card, Deploybot's host page can use it bare).
 
 ### `server/webui`: the handler's neutral name (`server/v0.23.0`, DD crdq)
 
-`server/console` served every product's built web app, but only the operator products
-(Deploybot, Defect Drainer, Skill Forge, Tutored Ops) have consoles; Briefed (bfd-backend
-`internal/web/web.go`) and, from its phase 7, Tutored serve an end-user app through it. The
+`server/console` served every product's built front end, consoles and end-user apps alike.
+"Web UI" is now the one generic name for that front end in every product (Joe, 2026-12-19). The
 package moves unchanged to `server/webui` (same `Handler`, `Options`, `Redirect`, `ByHost`,
 same cache rules); `server/console` forwards to it for one release, marked deprecated, and goes
 in the next server minor. Users of `server/console` at their dev heads on 2026-12-19: Deploybot
 `api/internal/api/console.go` (8182bf6), DD `internal/ui/handler.go` (7c8c809), SKF
 `api/internal/httpapi/console.go` (242718b), Briefed `internal/web/web.go` (ca59d99), Tutored
-Ops `server/internal/app/console.go` (d7752a2); Tutored's `go/` does not use it yet. Naming in
-the products: operator products call their mount and folders `console`, consumer products `app`.
+Ops `server/internal/app/console.go` (d7752a2); Tutored's `go/` does not use it yet.
 Earlier sections and the import lists above say `server/console` as it was when written.
 
 ## Tutored Ops, the sixth product
