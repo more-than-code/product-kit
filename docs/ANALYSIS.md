@@ -1326,6 +1326,29 @@ Scan of all six products' dev heads, 2026-12-14:
 So the kit takes SKF's markup as `StatRow` and `Stat`, as a `dl` so the pairs read as pairs, with
 no card of its own (SKF keeps its card, Deploybot's host page can use it bare).
 
+### `web/`: record header (`/record-header`, DD rivn)
+
+Design approved by Joe 2026-12-19 (separate entry, `RecordLabel` inside it, 768 px touch boundary
+in the toolbar). Survey of all six products' dev heads, 2026-12-19:
+
+- **Briefed** (`web/`, kit web v0.25.1): CV and cover letter pages build their own heading with a
+  score chip that opens a breakdown, a page count with a Shorten button, a template link, sent
+  status and a toolbar (rendered or plain view, phone select, Edit text, Score). Adopts first
+  (t6m7).
+- **Defect Drainer** (v0.23.0): the defect detail is a dialog (`DefectDetailDialog.svelte`) with a
+  row of its local `StatusBadge` (`label`, `tone`, `variant`, `title`, `href`), which
+  `RecordLabel`'s props follow; `level={2}` and `headingId` exist for it.
+- **Deploybot** (v0.24.0): host and project pages (status, agent version, health; range select,
+  Refresh, Manage access). Catalog entries have no page yet.
+- **SKF Cloud** (v0.24.2): skill, project and repository pages, with breadcrumbs and a loose row of
+  period and project selects under the title.
+- **Tutored** (v0.17.1): practice record, dictionary entry and practice issue pages under its own
+  sticky bar; every string is translated, so the kit carries none.
+- **Tutored Ops** (v0.24.3): pack, PDF job and lesson pages, with a badge row in `PageHeader`'s
+  filter slot today.
+
+`PageHeader` (about 50 files, mostly list pages) is unchanged; the two share the `before` slot.
+
 ### `server/webui`: the handler's neutral name (`server/v0.23.0`, DD crdq)
 
 `server/console` served every product's built front end, consoles and end-user apps alike.
