@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## v0.23.0 — 2026-12-19
+
+- New `webui`: the embedded web UI handler, under the generic name for every product's front end. It is `console` moved as is: `Handler`, `Options` (`Prerendered`, `NotFound`, `ImmutableCacheControl` and the rest), `Redirect` and `ByHost` answer exactly as before; only the error texts of `Redirect` and `ByHost` now start with `webui:`.
+- Deprecated: `console`. It forwards to `webui` for this release (`type Options = webui.Options`, the same functions) and is removed in the next server minor. To move, change the import to `github.com/more-than-code/product-kit/server/webui` and the `console.` qualifier to `webui.`; nothing else changes.
+- Not breaking: a new package, and the old one still works.
+
 ## v0.22.0 — 2026-12-18
 
 - New `skillstore`: versioned skill and system-prompt text in the product's own database, loaded live. `Version` (skill, version, source, content, extra files, hex SHA-256; `NewVersion`, `Digest`, `Verify`), a four-method `Store` the product implements over its own `skill_versions` and `skill_pins` tables (`Put` never overwrites a version, `ErrConflict`; `Pin`, `Pinned`, `Versions`), and `Loader.Get`: the pinned version with its hash checked, kept per instance for `TTL` (a minute by default), else the product's embedded copy, logged with the skill, version and reason only (`no_pin`, `store_error`, `hash_mismatch`). Rollback is pinning the older version. `FromRegistry` checks files fetched from the Skill Forge registry against that commit's `registry-lock.json` (file set, each sha256, the package integrity) before they are stored. `skillstoretest` has `MemStore` and `Run`, the Store contract suite.
