@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { changedFiles, classify, coverageProblems, decide, globToRegExp, jsonWithin } from './index.mjs';
+import { changedFiles, classify, coverageProblems, decide, globToRegExp, jsonWithin, localChangedFiles } from './index.mjs';
 
 const MAP = {
   groups: [
@@ -111,6 +111,26 @@ test('coverage: a stale glob, a stale json rule and a malformed group fail', () 
   assert.deepEqual(coverageProblems({}, ['a']), ['the map has no groups', 'a is in no group']);
 });
 
+test('coverage: a file in groups with different skips fails, the same skips pass', () => {
+  const map = {
+    groups: [
+      { name: 'docs', paths: ['**/*.md'], skip: ['server', 'web'] },
+      { name: 'server', paths: ['server/**'], skip: ['web'] },
+      { name: 'notes', paths: ['notes/**'], skip: ['web', 'server'] },
+    ],
+  };
+  assert.deepEqual(coverageProblems(map, ['server/a.go', 'server/README.md', 'notes/a.md']), [
+    'server/README.md is in groups with different skips: docs, server',
+  ]);
+});
+
+test('coverage: with a checks list, a skip naming another check fails', () => {
+  const map = { checks: ['server', 'web'], groups: [{ name: 'a', paths: ['**'], skip: ['server', 'wbe'] }] };
+  assert.deepEqual(coverageProblems(map, ['x']), ['group a skips wbe, which is not in checks']);
+  assert.deepEqual(coverageProblems({ checks: [], groups: map.groups }, ['x']), ['checks, when present, lists every check']);
+  assert.deepEqual(coverageProblems({ checks: ['server', 'wbe'], groups: map.groups }, ['x']), []);
+});
+
 // A throwaway repository: main holds the map, the branch changes files on top of it.
 function repo() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'path-gates-'));
@@ -171,6 +191,27 @@ test('a moved file is listed under its old and new path, so leaving a group stil
   const files = changedFiles('main', dir);
   assert.deepEqual(files.sort(), ['docs/a.go', 'server/a.go']);
   assert.equal(decide({ cwd: dir, check: 'server', base: 'main', mapPath: '.github/path-gates.json' }).run, true);
+});
+
+test('local: committed, unstaged and untracked changes all count', () => {
+  const { dir, git, write } = repo();
+  write('server/b.go', 'package a\n');
+  git('add', '.');
+  git('commit', '-q', '-m', 'committed');
+  write('web/x.ts', 'export const x = 2;\n');
+  write('docs/new.md', '# new\n');
+  assert.deepEqual(localChangedFiles('main', dir).sort(), ['docs/new.md', 'server/b.go', 'web/x.ts']);
+});
+
+test('local: running index.mjs outside Actions prints the groups and the skips', () => {
+  const { dir, write } = repo();
+  write('docs/new.md', '# new\n');
+  const script = path.join(path.dirname(fileURLToPath(import.meta.url)), 'index.mjs');
+  const env = { ...process.env };
+  delete env.GITHUB_ACTIONS;
+  const out = execFileSync(process.execPath, [script, 'main'], { cwd: dir, env, encoding: 'utf8' });
+  assert.match(out, /^docs\/new\.md: docs$/m);
+  assert.match(out, /^skip: server web$/m);
 });
 
 test('the action runs index.mjs on the runner\'s own Node', () => {

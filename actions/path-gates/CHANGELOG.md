@@ -4,6 +4,13 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Pin the
 action by the tagged commit's full SHA, with the tag in a comment.
 
+## v0.2.0 — 2026-12-20
+
+- The coverage check now also fails when a tracked file is in two or more groups whose `skip` lists differ. Before, the file silently skipped what every one of those groups allowed. Name the one group it belongs to with `except`. This rule comes from Deploybot's own classifier (Product Kit ny91).
+- New optional top-level `checks`: list every check name, and the coverage check fails on a `skip` that names anything else (a typo there never skips anything).
+- New local mode: outside GitHub Actions, `node index.mjs [base] [map]` (base `origin/dev` by default) prints each changed file's groups and the checks the branch may skip, counting committed, staged, unstaged and untracked changes.
+- Breaking: a map with overlapping groups may now fail the coverage check where v0.1.1 passed. The maps of product-kit, DD, SKF Cloud, Briefed and Deploybot as of 2026-12-20 all pass. To move, repin; if coverage fails, add the file to `except` in all but one of its groups.
+
 ## v0.1.1 — 2026-12-19
 
 - Fix: GitHub can now download the action for `uses:`. v0.1.0's commit tracked a broken `.claude/skills` symlink, so every workflow pinning it failed at "Set up job". The link is no longer tracked, and CI fails on any tracked symlink that is broken or leaves the repository (Product Kit wci3). The action's code is unchanged.
