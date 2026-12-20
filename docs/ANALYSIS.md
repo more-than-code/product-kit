@@ -1443,6 +1443,12 @@ server changelogs (product-kit), SKF's API test lists `console/src/routes`, Brie
 action runs on the runner's own Node). Deploybot and Tutored web have no check on PRs into `dev`,
 so they get a map when they add one.
 
+2026-12-20: DD, SKF Cloud and Briefed merged their maps on `actions/path-gates/v0.1.1`. Deploybot
+wrote its own Go classifier (`scripts/pathgates`) for local gates, with two checks the kit lacked:
+a file in groups with different skips is refused, and a top-level `checks` list catches a misspelt
+skip. `actions/path-gates/v0.2.0` adds both, plus a local mode, so Deploybot can drop its copy
+(Product Kit ny91).
+
 ## Open questions for Joe
 
 1. ~~**UI distribution.**~~ Decided (Joe, 2026-12-06, in the project's standing rules): products

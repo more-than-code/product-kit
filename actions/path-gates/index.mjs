@@ -96,8 +96,24 @@ export function coverageProblems(map, tracked) {
       if (!tracked.includes(file)) problems.push(`group ${group.name}: json rule for ${file}, which is not tracked`);
     }
   }
+  // An optional list of every check: a skip naming anything else is a typo that would never skip.
+  if (map?.checks !== undefined) {
+    if (!Array.isArray(map.checks) || map.checks.length === 0) problems.push('checks, when present, lists every check');
+    else {
+      for (const group of groups) {
+        for (const check of group.skip || []) {
+          if (!map.checks.includes(check)) problems.push(`group ${group.name} skips ${check}, which is not in checks`);
+        }
+      }
+    }
+  }
+  const skipKey = (group) => JSON.stringify([...(group.skip || [])].sort());
   for (const file of tracked) {
-    if (!groups.some((group) => covers(group, file) || Object.hasOwn(group.json || {}, file))) problems.push(`${file} is in no group`);
+    const inGroups = groups.filter((group) => covers(group, file) || Object.hasOwn(group.json || {}, file));
+    if (inGroups.length === 0) problems.push(`${file} is in no group`);
+    // A file in groups with different skips would skip what each allows together: say which one it
+    // belongs to with `except`.
+    else if (new Set(inGroups.map(skipKey)).size > 1) problems.push(`${file} is in groups with different skips: ${inGroups.map((group) => group.name).join(', ')}`);
   }
   return problems;
 }
@@ -107,6 +123,15 @@ const SAFE_PATH = /^(?!.*\.\.)[A-Za-z0-9_.][A-Za-z0-9._/-]*$/;
 
 function git(args, cwd) {
   return execFileSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'pipe'] });
+}
+
+// Changed paths in a local checkout: committed since the merge base with base, staged, unstaged
+// and untracked, so a branch can be checked before it is pushed.
+export function localChangedFiles(base, cwd) {
+  const mergeBase = git(['merge-base', base, 'HEAD'], cwd).trim();
+  const diff = git(['diff', '--name-only', '--no-renames', '--no-ext-diff', mergeBase], cwd);
+  const untracked = git(['ls-files', '--others', '--exclude-standard'], cwd);
+  return [...new Set(`${diff}\n${untracked}`.split('\n').filter(Boolean))];
 }
 
 // Changed paths between base and HEAD. --no-renames lists a moved file under both its old and new
@@ -152,7 +177,40 @@ function setOutput(name, value) {
   if (file) fs.appendFileSync(file, `${name}=${value}\n`);
 }
 
+// Outside GitHub Actions: `node index.mjs [base] [map]` prints each changed file's groups and the
+// checks this branch may skip, the working tree and untracked files included (base: origin/dev).
+function local(argv) {
+  const cwd = git(['rev-parse', '--show-toplevel'], process.cwd()).trim();
+  const base = argv[0] || 'origin/dev';
+  const mapPath = argv[1] || '.github/path-gates.json';
+  try {
+    if (!SAFE_REF.test(base) || !SAFE_PATH.test(mapPath)) throw new Error('base or map path is not plain');
+    const map = JSON.parse(fs.readFileSync(path.join(cwd, mapPath), 'utf8'));
+    const files = localChangedFiles(base, cwd);
+    const readJson = (file, side) => {
+      try {
+        return JSON.parse(side === 'base' ? git(['show', `${git(['merge-base', base, 'HEAD'], cwd).trim()}:${file}`], cwd) : fs.readFileSync(path.join(cwd, file), 'utf8'));
+      } catch {
+        return undefined;
+      }
+    };
+    const { groupsOf, skip } = classify(map, files, readJson);
+    for (const file of files) console.log(`${file}: ${groupsOf[file].join(', ') || '(no group: run every check)'}`);
+    if (files.length === 0) console.log('no changed files: run every check');
+    const all = Array.isArray(map.checks) ? map.checks : [...new Set((map.groups || []).flatMap((group) => group.skip || []))];
+    console.log(`run: ${all.filter((check) => !skip.includes(check)).join(' ') || '(every check)'}`);
+    console.log(`skip: ${skip.join(' ') || 'nothing'}`);
+  } catch (error) {
+    console.log(`path-gates: ${String(error.message).split('\n')[0]}; run every check`);
+    process.exitCode = 1;
+  }
+}
+
 function main() {
+  if (!process.env.GITHUB_ACTIONS) {
+    local(process.argv.slice(2));
+    return;
+  }
   const input = (name) => (process.env[`INPUT_${name.toUpperCase()}`] || '').trim();
   const cwd = process.env.GITHUB_WORKSPACE || process.cwd();
   const mapPath = input('map') || '.github/path-gates.json';

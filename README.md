@@ -1088,9 +1088,14 @@ The map, `.github/path-gates.json`, lists groups (this repository's own map is a
 - A check is skipped only when every changed file is in a group that may skip it. A file in no
   group, an empty diff, a missing base or map, or any error runs every check. The map is read from
   the base, so a change to it takes effect after it merges.
+- `checks` (optional, top level): every check name. With it, a `skip` that names anything else
+  fails the coverage test.
 - Keep one group that skips nothing for the workflows, the map and `.gitignore`, and run the
-  coverage test in CI: `with: { coverage: 'true' }` fails when a tracked file is in no group or a
-  glob matches no tracked file.
+  coverage test in CI: `with: { coverage: 'true' }` fails when a tracked file is in no group, is in
+  groups with different `skip` lists (from `actions/path-gates/v0.2.0`), or a glob matches no
+  tracked file.
+- Locally, `node <path to the action>/index.mjs [base] [map]` (base `origin/dev`) prints which
+  checks the branch may skip, counting uncommitted and untracked files.
 
 ## Contributing
 
