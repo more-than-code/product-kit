@@ -43,8 +43,52 @@ release scripts and agent setup skip all three. The changelogs and anything in t
 (`.github/`, `actions/`, `.gitignore`) run everything. A new tracked file must join a group: the
 `actions/path-gates` job fails otherwise.
 
-CI (`.github/workflows/ci.yml`) runs the same on every PR and on pushes to `dev` and `main`.
-Report pass, fail and skip counts; a skipped test is not a pass.
+CI (`.github/workflows/ci.yml`) runs on release PRs only: PRs into `main`, pushes to `main` and
+runs started by hand (`workflow_dispatch`), on GitHub-hosted runners (this repository is public, so
+never the shared self-hosted runner). PRs into `dev` and pushes to `dev` run no CI, and no check is
+required on `dev`. Report pass, fail and skip counts; a skipped test is not a pass.
+
+## Merging into dev
+
+Every gate runs before a change reaches `dev`, on a machine, not in CI:
+
+1. The author runs the full gates below on the branch, based on the latest `origin/dev` (merge it
+   in first), before opening the PR.
+2. An independent review thread, never the author, merges the PR: it merges the PR's head into the
+   latest `origin/dev` on its own machine, runs every gate below in full there (the whole set CI
+   runs on release, whatever the path map would skip), and merges only if all of them pass. If
+   `dev` moves before the merge, it merges the new `dev` in and runs the gates again. It never
+   rebases or force-pushes a pushed branch.
+3. The release PR (`dev` into `main`) runs CI once, with the path gates on the combined diff. A red
+   release run means a merge into `dev` skipped step 2: fix it on `dev` first, then release.
+
+The gates, from the repository root, each must pass (exit 0, no skipped test):
+
+```bash
+# server (needs a throwaway Postgres 16; server/pgdb's tests must not skip)
+export KIT_TEST_DATABASE_URL='postgres://<user>:<password>@127.0.0.1:5432/<scratch db>?sslmode=disable'
+(set -o pipefail; cd server && test -z "$(gofmt -l .)" && go vet ./... \
+  && go test -race -count=1 -v ./... | tee /tmp/kit-server.log && ! grep -q -- '--- SKIP' /tmp/kit-server.log)
+(cd scripts/uistream-conformance && pnpm install --frozen-lockfile --ignore-scripts && node check.mjs)
+
+# server/llm
+(set -o pipefail; cd server/llm && test -z "$(gofmt -l .)" && go vet ./... \
+  && go test -race -count=1 -v ./... | tee /tmp/kit-llm.log && ! grep -q -- '--- SKIP' /tmp/kit-llm.log)
+
+# web
+(cd web && pnpm install --frozen-lockfile && pnpm check && pnpm test && pnpm build \
+  && rm -rf /tmp/kit-pack && pnpm pack --pack-destination /tmp/kit-pack \
+  && ../scripts/check-web-tarball.sh /tmp/kit-pack/more-than-code-product-kit-web-*.tgz)
+
+# actions/path-gates and the path map
+git ls-files -s | awk '$1 == "120000"'   # lists tracked symlinks: each must resolve inside the repo
+GITHUB_ACTIONS=true INPUT_COVERAGE=true node actions/path-gates/index.mjs
+node --test actions/path-gates/path-gates.test.mjs
+```
+
+`node actions/path-gates/index.mjs` with no variables prints which checks a branch
+could skip; the merge still runs them all. Keep this list and `ci.yml`'s steps the same: a change to
+one changes the other in the same PR.
 
 ## Change workflow
 

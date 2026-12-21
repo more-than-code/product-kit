@@ -1,13 +1,19 @@
 name: ci
-# Each job always runs and reports one result under its name (tag.yml looks the name up). Its first
-# step after checkout, path-gates (actions/path-gates, map .github/path-gates.json, skill ci-gates),
-# decides from the changed paths whether the job's checks run: a PR diffs its target branch, a push
-# to dev diffs main (so unreleased code keeps running everything), a push to main runs everything.
-# A file in no group, an empty diff or any error runs every check.
+# CI runs on release PRs only (AGENTS.md "Merging into dev"): a PR into main, a push to main (the
+# tag workflow looks up this run's checks on main's commit) and a run started by hand. PRs into dev
+# and pushes to dev run nothing here: the review thread runs every gate in full on its own machine
+# before it merges into dev, so no check is required on dev. GitHub-hosted runners only (public repo).
+# Each job always runs and reports one result under its name. Its first step after checkout,
+# path-gates (actions/path-gates, map .github/path-gates.json, skill ci-gates), decides from the
+# changed paths whether the job's checks run: a release PR diffs main, so the gates run once on the
+# combined diff; a push to main or a run by hand runs everything. A file in no group, an empty diff
+# or any error runs every check.
 on:
   pull_request:
+    branches: [main]
   push:
-    branches: [dev, main]
+    branches: [main]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -42,7 +48,6 @@ jobs:
         uses: ./actions/path-gates
         with:
           check: server
-          base: ${{ github.event_name == 'push' && github.ref == 'refs/heads/dev' && 'origin/main' || '' }}
       - uses: actions/setup-go@v5
         if: steps.gate.outputs.run == 'true'
         with:
@@ -92,7 +97,6 @@ jobs:
         uses: ./actions/path-gates
         with:
           check: server/llm
-          base: ${{ github.event_name == 'push' && github.ref == 'refs/heads/dev' && 'origin/main' || '' }}
       - uses: actions/setup-go@v5
         if: steps.gate.outputs.run == 'true'
         with:
@@ -124,7 +128,6 @@ jobs:
         uses: ./actions/path-gates
         with:
           check: web
-          base: ${{ github.event_name == 'push' && github.ref == 'refs/heads/dev' && 'origin/main' || '' }}
       - uses: pnpm/action-setup@v4
         if: steps.gate.outputs.run == 'true'
         with:
