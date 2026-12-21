@@ -50,17 +50,30 @@ required on `dev`. Report pass, fail and skip counts; a skipped test is not a pa
 
 ## Merging into dev
 
-Every gate runs before a change reaches `dev`, on a machine, not in CI:
+The gates a change needs run before it reaches `dev`, on a machine, not in CI. The path map release
+CI reads (`.github/path-gates.json`) picks them:
 
-1. The author runs the full gates below on the branch, based on the latest `origin/dev` (merge it
-   in first), before opening the PR.
+1. The author merges the latest `origin/dev` into the branch and runs the gates its changed paths
+   select there, before opening the PR.
 2. An independent review thread, never the author, merges the PR: it merges the PR's head into the
-   latest `origin/dev` on its own machine, runs every gate below in full there (the whole set CI
-   runs on release, whatever the path map would skip), and merges only if all of them pass. If
-   `dev` moves before the merge, it merges the new `dev` in and runs the gates again. It never
-   rebases or force-pushes a pushed branch.
+   latest `origin/dev` on its own machine, runs the gates the PR's changed paths select there, and
+   merges only if all of them pass. If `dev` moves before the merge, it merges the new `dev` in and
+   tests again. It never rebases or force-pushes a pushed branch.
 3. The release PR (`dev` into `main`) runs CI once, with the path gates on the combined diff. A red
    release run means a merge into `dev` skipped step 2: fix it on `dev` first, then release.
+
+Pick the gates with the action itself, on the committed merge with `origin/dev`:
+
+```bash
+git fetch origin dev
+GITHUB_ACTIONS=true INPUT_BASE=origin/dev node actions/path-gates/index.mjs
+```
+
+It reads the map from `origin/dev`, as release CI reads it from its base, prints each changed file's
+groups and ends with `skippable: ...`. Run the block below for each of `server`, `server/llm` and
+`web` that is not listed there; `skippable: nothing`, a file in no group or an error means all
+three. The `actions/path-gates` block runs for every PR. List what ran and what the map skipped in
+the PR's gate table.
 
 The gates, from the repository root, each must pass (exit 0, no skipped test):
 
@@ -86,9 +99,7 @@ GITHUB_ACTIONS=true INPUT_COVERAGE=true node actions/path-gates/index.mjs
 node --test actions/path-gates/path-gates.test.mjs
 ```
 
-`node actions/path-gates/index.mjs` with no variables prints which checks a branch
-could skip; the merge still runs them all. Keep this list and `ci.yml`'s steps the same: a change to
-one changes the other in the same PR.
+Keep this list and `ci.yml`'s steps the same: a change to one changes the other in the same PR.
 
 ## Change workflow
 
