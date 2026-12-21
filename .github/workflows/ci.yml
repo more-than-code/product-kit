@@ -1,8 +1,8 @@
 name: ci
 # CI runs on release PRs only (AGENTS.md "Merging into dev"): a PR into main, a push to main (the
 # tag workflow looks up this run's checks on main's commit) and a run started by hand. PRs into dev
-# and pushes to dev run nothing here: the review thread runs every gate in full on its own machine
-# before it merges into dev, so no check is required on dev. GitHub-hosted runners only (public repo).
+# and pushes to dev run nothing here: the review thread runs the gates the PR's changed paths select (same map)
+# on its own machine before it merges into dev, so no check is required on dev. GitHub-hosted runners only (public repo).
 # Each job always runs and reports one result under its name. Its first step after checkout,
 # path-gates (actions/path-gates, map .github/path-gates.json, skill ci-gates), decides from the
 # changed paths whether the job's checks run: a release PR diffs main, so the gates run once on the
