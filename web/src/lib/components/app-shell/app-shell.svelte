@@ -3,6 +3,7 @@
 	import { cn } from "../../utils.js";
 	import AppNav from "./app-nav.svelte";
 	import { BAR_MAX, isCurrentPath, type NavItem } from "./app-nav.js";
+	import { setInFrame } from "./frame.js";
 	import { kitText } from "../i18n/kit-text.svelte.js";
 
 	/**
@@ -25,7 +26,7 @@
 		isCurrent = isCurrentPath,
 		barMax = BAR_MAX,
 		navLabel,
-		width = "6xl",
+		width = "wide",
 		skipLabel,
 	}: {
 		/** The logo or the product's name, usually a link home. */
@@ -44,12 +45,16 @@
 		isCurrent?: (pathname: string, href: string) => boolean;
 		barMax?: number;
 		navLabel?: string;
-		/** The page's greatest width: `5xl` (SKF), `6xl` (Deploybot) or `full` (DD). */
-		width?: "5xl" | "6xl" | "full";
+		/**
+		 * The frame's greatest width: `wide`, 1152 px, or `full` for a console whose tables need more.
+		 * `6xl` is the older name of `wide`; `5xl`, 1024 px, is no longer a page width.
+		 */
+		width?: "wide" | "full" | "6xl" | "5xl";
 		skipLabel?: string;
 	} = $props();
 
-	const WIDTH = { "5xl": "max-w-5xl", "6xl": "max-w-6xl", full: "max-w-none" } as const;
+	setInFrame();
+	const WIDTH = { wide: "max-w-6xl", "5xl": "max-w-5xl", "6xl": "max-w-6xl", full: "max-w-none" } as const;
 	const hasNav = $derived(nav.length > 0);
 </script>
 

@@ -130,7 +130,7 @@ describe("AppShell and AppNav", () => {
 			"account-menu",
 		]);
 		expect(document.querySelector("main#content")?.textContent).toContain("Page");
-		expect(document.querySelector("[data-slot=app-shell]")!.className).toContain("max-w-5xl");
+		expect(document.querySelector("[data-slot=app-shell]")!.className).toContain("max-w-6xl");
 	});
 
 	it("renders no navigation without items (Deploybot)", () => {

@@ -1103,6 +1103,23 @@ default. The rule is in the README, "Settings pages".
 - Left for items of their own: the signed-in devices list (Briefed, Tutored), the connected apps list
   (five products) and the hand-made theme control (Briefed, Tutored; the kit has `ThemeSwitch`).
 
+### Page width, `page-body` and the guard's `page-width` rule
+
+DD 14ox (Joe, 2026-12-22): one page width, set by the kit. The rule is in the README, "Page width".
+Survey of the products' `dev` heads:
+
+- Tutored (ttd-webapp c9f43d7) writes a width in each page: 448, 512, 576, 640, 672 and 768 px, and
+  none on Courses. Pages with `max-w-*` and no `w-full` in its flex column shrink to their content
+  (Library, Signed-in devices).
+- Briefed (bfd-backend 31cf566) `web/src/lib/components/PageShell.svelte`: 768 px, or 1152 with `wide`,
+  for nearly every page. Defect Drainer (f69037f) `console/src/lib/components/PageBody.svelte`: 1600 px,
+  or 576 with `narrow`. Same job, near identical: a centred column with two widths. `PageBody` takes
+  Briefed's 768 and 1152, which are also Tutored's most used width and Deploybot's frame.
+- Deploybot (deccbf1) and Skill Forge Cloud (210ea67) set `AppShell`'s `width` once, `6xl` and `5xl`, so
+  their pages line up already. Skill Forge Cloud moves to `wide`.
+- Defect Drainer and Tutored Ops (306d3e2) use `full`. At 1152 px in a 1440 px window Defect Drainer's
+  Defects table cuts off its last button, so they stay there.
+
 
 ### Release notes, `server/release` (`server/v0.10.0`) and `web` `/release-notes`
 
