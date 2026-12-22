@@ -234,12 +234,14 @@ function local(argv) {
   }
 }
 
-// `node index.mjs run [base] [map]`: the gates before a merge into dev. Refuses a branch without the
+// `node index.mjs run [--accept-commands] [base] [map]`: the gates before a merge into dev. Refuses a branch without the
 // latest base merged in, checks the map's coverage, picks the checks as CI does (map from the base)
 // and runs each selected check's commands from the repository root, stopping at the first failure.
-// The commands come from the branch, so they change together with the code they run; a command that
-// differs from the base's is named for the reviewer. Returns the exit code.
-export function runGates({ cwd, base, mapPath, log = console.log }) {
+// The commands come from the branch, so they can change together with the code they run. A branch must
+// not loosen its own gate that way: a command that differs from the base's (changed, added or removed)
+// stops the run before anything runs, unless whoever runs it has read the difference and passes
+// --accept-commands; the table then says so. Returns the exit code.
+export function runGates({ cwd, base, mapPath, acceptCommands = false, log = console.log }) {
   let map;
   let baseCommands;
   try {
@@ -266,11 +268,17 @@ export function runGates({ cwd, base, mapPath, log = console.log }) {
     baseCommands = undefined;
   }
   const { skip } = decide({ cwd, base, mapPath, changed: localChangedFiles, log });
-  const names = new Set([...Object.keys(baseCommands || {}), ...Object.keys(map.commands)]);
-  for (const name of names) {
-    if (JSON.stringify(baseCommands?.[name]) !== JSON.stringify(map.commands[name])) log(`review: the command of ${name} is not the one on ${base}`);
+  const names = [...new Set([...Object.keys(baseCommands || {}), ...Object.keys(map.commands)])];
+  const show = (value) => (value === undefined ? '(none)' : commandList(value).join('\n    '));
+  const differing = names.filter((name) => JSON.stringify(baseCommands?.[name]) !== JSON.stringify(map.commands[name]));
+  for (const name of differing) {
+    log(`review: the command of ${name} is not the one on ${base}\n  ${base}:\n    ${show(baseCommands?.[name])}\n  this branch:\n    ${show(map.commands[name])}`);
   }
-  const results = [];
+  if (differing.length > 0 && !acceptCommands) {
+    log('path-gates: nothing ran. Read the differences above; to run this branch\'s commands, add --accept-commands');
+    return 1;
+  }
+  const results = differing.filter((name) => !Object.hasOwn(map.commands, name)).map((name) => [name, 'removed by this branch, accepted']);
   let failed = false;
   for (const name of checkNames(map)) {
     if (skip.includes(name)) {
@@ -293,7 +301,7 @@ export function runGates({ cwd, base, mapPath, log = console.log }) {
         break;
       }
     }
-    results.push([name, `${result}, ${Math.round((Date.now() - start) / 1000)} s`]);
+    results.push([name, `${result}, ${Math.round((Date.now() - start) / 1000)} s${differing.includes(name) ? ' (branch command, accepted)' : ''}`]);
   }
   log(`\n| Check | Result |\n|---|---|\n${results.map(([name, result]) => `| ${name} | ${result} |`).join('\n')}`);
   return failed ? 1 : 0;
@@ -302,8 +310,9 @@ export function runGates({ cwd, base, mapPath, log = console.log }) {
 function main() {
   const argv = process.argv.slice(2);
   if (argv[0] === 'run') {
+    const [base = 'origin/dev', mapPath = '.github/path-gates.json'] = argv.slice(1).filter((arg) => arg !== '--accept-commands');
     try {
-      process.exitCode = runGates({ cwd: repoRoot(), base: argv[1] || 'origin/dev', mapPath: argv[2] || '.github/path-gates.json' });
+      process.exitCode = runGates({ cwd: repoRoot(), base, mapPath, acceptCommands: argv.includes('--accept-commands') });
     } catch (error) {
       console.log(`path-gates: ${String(error.message).split('\n')[0]}`);
       process.exitCode = 1;

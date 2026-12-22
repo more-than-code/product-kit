@@ -74,7 +74,8 @@ node actions/path-gates/index.mjs run
 It refuses a branch that lacks the latest `origin/dev`, checks the map's coverage, picks the checks
 with the map from `origin/dev` as release CI does, runs each one's `commands` from the map, stops at
 the first failure and ends with a table for the PR's gate table. Exit 0 means every selected check
-passed. `server` needs a throwaway Postgres 16 (a skipped test fails it); `actions/path-gates` is in
+passed. A PR that changes a command in the map stops it before anything runs: read the difference it
+prints, then add `--accept-commands`, and say so in the PR. `server` needs a throwaway Postgres 16 (a skipped test fails it); `actions/path-gates` is in
 no group's `skip`, so it runs for every PR.
 
 Keep the map's `commands` and `ci.yml`'s steps the same: a change to one changes the other in the same

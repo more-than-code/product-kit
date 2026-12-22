@@ -1132,8 +1132,10 @@ node "$gates" run          # exit 0 only if every selected check passed
   environment; a command must fail, not skip, without them.
 - With `commands`, the coverage check fails when a check has none. A check in no group's `skip`
   always runs.
-- The commands come from the branch, and `run` names each one that differs from `origin/dev`, so the
-  reviewer reads it before trusting the result.
+- The commands come from the branch. When one differs from `origin/dev` (changed, added or removed),
+  `run` prints both versions, runs nothing and exits 1. Read the difference, then add
+  `--accept-commands`; the table marks each accepted command. A product's first map with `commands`
+  needs it once.
 
 ## Contributing
 

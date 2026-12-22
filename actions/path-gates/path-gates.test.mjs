@@ -302,17 +302,50 @@ test('run: a failure anywhere in a command stops the run and fails it', () => {
   }
 });
 
-test('run: a change to the map is picked by the base\'s map and named for the reviewer', () => {
-  const { dir, write, commit, map, ran } = gatesRepo();
-  write('.github/path-gates.json', JSON.stringify({ ...map, groups: map.groups.map((group) => ({ ...group, skip: ['server', 'web'] })), commands: { ...map.commands, web: 'true' } }));
+test('run: a branch that changes, adds or removes a command runs nothing until it is accepted', () => {
+  const { write, commit, map, dir, ran } = gatesRepo({ server: 'false' });
+  const { web, ...rest } = map.commands;
+  const skips = (skip) => skip.filter((name) => name !== 'web');
+  write('.github/path-gates.json', JSON.stringify({
+    checks: ['server', 'always', 'extra'],
+    groups: map.groups.map((group) => ({ ...group, skip: skips(group.skip) })),
+    commands: { ...rest, server: 'true', extra: 'true' },
+  }));
   write('server/b.go', 'package a\n');
   commit('loosen');
-  const { status, out } = cli(dir, 'run', 'main');
-  assert.equal(status, 0, out);
-  assert.deepEqual(ran(), ['server', 'always']);
-  assert.match(out, /^\| web \| pass/m);
-  assert.match(out, /^review: the command of web is not the one on main$/m);
-  assert.doesNotMatch(out, /command of server/);
+  const refused = cli(dir, 'run', 'main');
+  assert.equal(refused.status, 1, refused.out);
+  for (const name of ['server', 'web', 'extra']) assert.match(refused.out, new RegExp(`^review: the command of ${name} is not the one on main$`, 'm'));
+  assert.doesNotMatch(refused.out, /command of always/);
+  assert.match(refused.out, /nothing ran/);
+  assert.deepEqual(ran(), []);
+  for (const args of [['--accept-commands', 'main'], ['main', '--accept-commands']]) {
+    const { status, out } = cli(dir, 'run', ...args);
+    assert.equal(status, 0, out);
+    assert.match(out, /^\| server \| pass, \d+ s \(branch command, accepted\) \|$/m);
+    assert.match(out, /^\| extra \| pass, \d+ s \(branch command, accepted\) \|$/m);
+    assert.match(out, /^\| always \| pass, \d+ s \|$/m);
+    assert.match(out, /^\| web \| removed by this branch, accepted \|$/m);
+  }
+  assert.deepEqual(ran(), ['always', 'always']);
+});
+
+test('run: a base without commands yet needs the acceptance too', () => {
+  const { dir, git, write } = repo();
+  const groups = [{ name: 'all', paths: ['**'], skip: [] }];
+  write('.github/path-gates.json', JSON.stringify({ groups, commands: { all: 'true' } }));
+  git('commit', '-q', '-am', 'first commands');
+  assert.equal(cli(dir, 'run', 'main').status, 1);
+  assert.equal(cli(dir, 'run', '--accept-commands', 'main').status, 0);
+});
+
+test('run: the checks are picked with the base\'s map, so looser skips do not count', () => {
+  const { dir, write, commit, map, ran } = gatesRepo();
+  write('.github/path-gates.json', JSON.stringify({ ...map, groups: map.groups.map((group) => ({ ...group, skip: ['server', 'web'] })) }));
+  write('server/b.go', 'package a\n');
+  commit('loosen');
+  assert.equal(cli(dir, 'run', 'main').status, 0);
+  assert.deepEqual(ran(), ['server', 'web', 'always']);
 });
 
 test('run: refuses a branch without the base merged in, a bad map, no commands and an unknown base', () => {
