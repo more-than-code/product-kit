@@ -111,6 +111,10 @@ func TestSendChecksTheReport(t *testing.T) {
 func TestStatus(t *testing.T) {
 	for err, want := range map[error]string{
 		feedback.ErrDailyLimit:                         "429 rate_limited true",
+		feedback.ErrNotFound:                           "404 report_not_found true",
+		feedback.ErrClosed:                             "409 report_closed true",
+		feedback.ErrFull:                               "409 report_full true",
+		feedback.ErrGone:                               "410 report_gone true",
 		feedback.ErrProductLimit:                       "503 reports_unavailable true",
 		feedback.ErrUnavailable:                        "503 reports_unavailable true",
 		fmt.Errorf("wrapped: %w", feedback.ErrNotSent): "502 report_not_sent true",

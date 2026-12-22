@@ -10,21 +10,27 @@ import (
 	"github.com/more-than-code/product-kit/server/feedback"
 )
 
-// MemStore is a feedback.Store in memory, safe for concurrent use.
+// MemStore is a feedback.FollowUpStore in memory, safe for concurrent use.
 type MemStore struct {
 	mu    sync.Mutex
 	users map[string]*sync.Mutex
 	rows  []memRow
+	added []feedback.AdditionRow
 	seq   int
 }
 
 type memRow struct {
-	id string
+	id      string
+	deleted bool
 	feedback.Row
 }
 
-// MemTx is MemStore's transaction: what it saved shows to others once it commits.
-type MemTx struct{ added []memRow }
+// MemTx is MemStore's transaction: what it did shows to others once it commits.
+type MemTx struct {
+	rows   []memRow
+	added  []feedback.AdditionRow
+	erased [][2]string // user and report
+}
 
 // Locked runs fn as feedback.Store says.
 func (s *MemStore) Locked(ctx context.Context, userID string, fn func(context.Context, *MemTx) error) error {
@@ -48,9 +54,14 @@ func (s *MemStore) Locked(ctx context.Context, userID string, fn func(context.Co
 	if err := ctx.Err(); err != nil { // as a database's commit
 		return err
 	}
+	rows, added := s.visible(tx), s.additions(tx)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.rows = append(s.rows, tx.added...)
+	// Other users may have committed since: replace this user's part only.
+	s.rows = append(slices.DeleteFunc(s.rows, func(r memRow) bool { return r.UserID == userID }),
+		slices.DeleteFunc(rows, func(r memRow) bool { return r.UserID != userID })...)
+	s.added = append(slices.DeleteFunc(s.added, func(a feedback.AdditionRow) bool { return a.UserID == userID }),
+		slices.DeleteFunc(added, func(a feedback.AdditionRow) bool { return a.UserID != userID })...)
 	return nil
 }
 
@@ -81,19 +92,19 @@ func (s *MemStore) Sent(_ context.Context, tx *MemTx, userID string, since time.
 // Save stores r as feedback.Store says.
 func (s *MemStore) Save(_ context.Context, tx *MemTx, r feedback.Row) (feedback.Saved, error) {
 	for _, old := range s.visible(tx) {
-		if old.UserID == r.UserID && old.ItemID == r.ItemID {
+		if r.ItemID != "" && old.UserID == r.UserID && old.ItemID == r.ItemID {
 			return old.saved(), nil
 		}
 	}
 	s.mu.Lock()
 	s.seq++
-	row := memRow{strconv.Itoa(s.seq), r}
+	row := memRow{id: strconv.Itoa(s.seq), Row: r}
 	s.mu.Unlock()
-	tx.added = append(tx.added, row)
+	tx.rows = append(tx.rows, row)
 	return row.saved(), nil
 }
 
-// Rows are the committed reports, oldest first.
+// Rows are the committed reports, oldest first for each user.
 func (s *MemStore) Rows() []feedback.Row {
 	var out []feedback.Row
 	for _, r := range s.visible(&MemTx{}) {
@@ -105,9 +116,69 @@ func (s *MemStore) Rows() []feedback.Row {
 func (s *MemStore) visible(tx *MemTx) []memRow {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return append(slices.Clone(s.rows), tx.added...)
+	rows := append(slices.Clone(s.rows), tx.rows...)
+	for i, r := range rows {
+		if slices.Contains(tx.erased, [2]string{r.UserID, r.Report.ID}) {
+			rows[i].deleted = true
+			rows[i].Report.Title, rows[i].Report.Details, rows[i].Report.Route = "", "", ""
+		}
+	}
+	return rows
 }
 
+func (s *MemStore) additions(tx *MemTx) []feedback.AdditionRow {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	added := append(slices.Clone(s.added), tx.added...)
+	for i, a := range added {
+		if slices.Contains(tx.erased, [2]string{a.UserID, a.ReportID}) {
+			added[i].Note = ""
+		}
+	}
+	return added
+}
+
+// Added finds an addition as feedback.FollowUpStore says.
+func (s *MemStore) Added(_ context.Context, tx *MemTx, userID, reportID, additionID string) (time.Time, bool, error) {
+	for _, a := range s.additions(tx) {
+		if a.UserID == userID && a.ReportID == reportID && a.ID == additionID {
+			return a.CreatedAt, true, nil
+		}
+	}
+	return time.Time{}, false, nil
+}
+
+// CountAdded counts additions as feedback.FollowUpStore says.
+func (s *MemStore) CountAdded(_ context.Context, tx *MemTx, userID, reportID string, since time.Time) (report, user int, err error) {
+	for _, a := range s.additions(tx) {
+		if a.UserID != userID {
+			continue
+		}
+		if a.ReportID == reportID {
+			report++
+		}
+		if !a.CreatedAt.Before(since) {
+			user++
+		}
+	}
+	return report, user, nil
+}
+
+// SaveAddition stores a as feedback.FollowUpStore says.
+func (s *MemStore) SaveAddition(_ context.Context, tx *MemTx, a feedback.AdditionRow) error {
+	tx.added = append(tx.added, a)
+	return nil
+}
+
+// Erase erases a report as feedback.FollowUpStore says.
+func (s *MemStore) Erase(_ context.Context, tx *MemTx, userID, reportID string) error {
+	tx.erased = append(tx.erased, [2]string{userID, reportID})
+	return nil
+}
+
+// Additions are the committed additions; oldest first for each user.
+func (s *MemStore) Additions() []feedback.AdditionRow { return s.additions(&MemTx{}) }
+
 func (r memRow) saved() feedback.Saved {
-	return feedback.Saved{ID: r.id, ItemID: r.ItemID, CreatedAt: r.CreatedAt}
+	return feedback.Saved{ID: r.id, ItemID: r.ItemID, CreatedAt: r.CreatedAt, Deleted: r.deleted}
 }

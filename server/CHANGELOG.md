@@ -4,6 +4,14 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## v0.39.0 — 2026-12-22
+
+- `feedback`: a person can add to a report they sent, and delete it (Product Kit adoz). `Sender.Add` sends a note, up to 4 pictures or both, cleaned as a report is, with 5 additions a report and 10 a day (`Config.AdditionsPerReport`, `AdditionsPerDay`). `Sender.Delete` deletes the report in Defect Drainer and then in the product. `ReadAddition` reads the route's body. New errors `ErrNotFound`, `ErrClosed`, `ErrFull` and `ErrGone`, with their codes in `Status`.
+- `feedback`: `Sender.Check` asks whether something similar is already open, and gets at most the one line the owner approved. Every failure is no match. `Report.MatchID` ("Me too", `match_id` in the route's body) joins that item, or files a new one when the match no longer holds.
+- They need `FollowUpStore`, a `Store` with four more methods, checked by `feedbacktest.RunFollowUps`; the pgx example has the tables. `feedbacktest.DD` takes the new requests, and `DD.Similar` sets what the check finds.
+- Defect Drainer has to have these routes first. Until then an addition and a delete are `ErrNotSent` (try again later), and the check finds nothing.
+- Not breaking: additions only. A product whose Store has not the new methods works as before, and files a report with a `match_id` as a new one. `ReadReport` now refuses a malformed `match_id`, a field it ignored.
+
 ## v0.38.0 — 2026-12-22
 
 - `feedback`: `Row.Reference` is the code Defect Drainer makes for each report and shows beside the reporter's role, such as `7K4Q-M2XD` (Product Kit adoz). Store it to find a report, and the person, by its code. It is `""` until Defect Drainer sends codes. What the kit sends has not changed: a role, and nothing that names or links a person. `feedbacktest.DD` answers with a code (`feedbacktest.Reference`).
