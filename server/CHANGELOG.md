@@ -4,13 +4,25 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
-## Unreleased
+## v0.26.0 — 2026-12-22
 
 - `oauth/authserver`: new `Config.ResourcePath`, the protected path (default `PathResource`, `/mcp`), used in the resource, its metadata and the 401 challenge. For a second server beside the MCP one.
 - `oauth/authserver`: new `Config.SingleToken`. A code issues one token under `AccessPrefix` that lasts until it is revoked: no `refresh_token` and no `expires_in` in the answer, the `refresh_token` grant is refused, and `Store.Rotate` is never called. `RedeemCode` gets a `NewPair` with a nil `RefreshHash` and lifetimes of 0, which means no expiry. `RefreshPrefix` must be empty and the store must be a `Revoker`; a code whose scopes are not this server's is refused.
 - `oauth/authserver`: new `Result.Extra`, more fields for the token answer from the store (such as the connected project's name). A standard field's name is left out, in any letter case.
 - `authservertest`: new `Fixture.SingleToken` runs the Store contract for such a server; `MemStore` keeps a single token without expiry and has an `Extra` hook.
 - Not breaking: additions only. Every new field's zero value answers as before, and `Store` keeps its six methods, so existing stores and contract tests need no edit.
+
+## v0.25.0 — 2026-12-22
+
+- New `approval`: a write an assistant asks for waits until the signed-in person approves or declines it. `Gate` lists a product's write tools by kind (`Edits`, `Deletes`, `Creates`): `Decide` says whether a call is held (a write tool in neither list always is) and `Check` is the write check for a test. `Settings` says which kinds wait (`Defaults`: edits and deletes). `Service` holds a call as a pending `Change` (7 days, at most 50 a user and 256 KiB of arguments by default; a retry finds the one waiting), and `Approve` runs the product's code and writes the status in one transaction, once; a refusal leaves the change `failed` with nothing saved. `CodeApprovalRequired` (`approval_required`) and `ToolGetChange` (`get_change`) are the names every product uses. The product implements `Store` on its own table; `approvaltest` has `MemStore` and `Run`, the Store contract suite. Nothing here checks who is calling: approve and decline only from a signed-in session (README has the checklist).
+- New `toolparity`: `Check` fails a test when a tool of a product's in-app agent or MCP server has neither a counterpart on the other side nor a reason.
+- Not breaking: new packages only.
+
+## v0.24.0 — 2026-12-22
+
+- `account`: new `Service.ConfirmOwner(ctx, userID, current, typedEmail)`, the check before a destructive step, such as scheduling an account's deletion. An account with a password must give it, also when it signs in with a provider as well; one without types its own address, which is no proof of ownership: keep the step reversible for a while and mail the address about it. It returns the account's address and changes nothing. New limit `Limits.ConfirmOwner`, 5 an hour per user, every call counted; a product that sets its own `Limits` gets this default until it sets the rule.
+- The deprecated `console` alias is still here; a later server minor removes it, not this one.
+- Not breaking: additions only. `Store` and its contract tests are unchanged.
 
 ## v0.23.0 — 2026-12-19
 
