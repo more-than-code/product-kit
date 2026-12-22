@@ -742,6 +742,11 @@ its own cutover item.
   First user: Briefed's read-only Gmail connection (Briefed DD db53, Joe chose kit-first for its
   generic parts on 2026-12-22). No product has this code yet, so nothing was lifted; it is an
   extension of a package every product already uses, and sign-in is unchanged.
+- Sign-in from a native app (Unreleased, Product Kit DD 3cz6): `Verifier` checks the ID token a
+  product's iPhone or Android app gets from Google's SDK, and shares the claim reading with
+  `Callback`. First user: Tutored's mobile backend (Tutored DD qbct; Joe chose the kit for the check
+  on 2026-12-22). No product has this code yet, so nothing was lifted; Briefed and the consoles have
+  no native app. Sign-in through the redirect is unchanged.
 - The redirect URI stays `/api/auth/callback/google`, so nothing changes in Google Cloud, and
   existing users keep working: both apps store Google's `sub` per account
   (`auth_accounts.provider_id` and `account_id`), which is what `Store.UserByIdentity` looks up.
