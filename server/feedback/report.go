@@ -47,8 +47,8 @@ type Report struct {
 	Route      string // the page the person was on; may be empty
 	AppVersion string // may be empty
 	// MatchID is a Match's ID when the person chose "Me too": the report then joins that item, or is
-	// filed as a new one when the match no longer holds. It needs a FollowUpStore. It is not in the
-	// Row.
+	// filed as a new one when the match no longer holds. Without a FollowUpStore it is ignored, and the
+	// report is filed as a new one. It is not in the Row.
 	MatchID string
 }
 

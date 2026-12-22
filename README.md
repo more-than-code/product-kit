@@ -1037,12 +1037,14 @@ if !limited {
 | a refused field | 400 `invalid_addition_id`, `invalid_note`, `invalid_pictures` | |
 | `ErrNotFound`: another user's report, or none | 404 `report_not_found` | |
 | `ErrClosed`, `ErrFull` | 409 `report_closed`, `report_full` | offers a new report (`ReportAdditionCard`'s `closed`) |
-| `ErrGone`: deleted, or not known to Defect Drainer | 410 `report_gone` | the same for an addition. A delete that gets it will not succeed later: say so, and keep or erase the product's own copy as its privacy text says |
+| `ErrGone`: deleted, or not known to Defect Drainer | 410 `report_gone` | the same for an addition. A delete gets it mostly when a member deleted the item in Defect Drainer, and it will not succeed later. The product's own copy is still there: erase it with the Store's `Erase` inside its `Locked`, or keep it, as the privacy text says |
 | `ErrNotSent`, `ErrUnavailable` | as above | keeps the text for another try. For a delete, says "Deleting" and tries again from a job |
 
 - `Delete` erases the product's copy only after Defect Drainer did. The row stays without its words, so
   the report is not filed again and still counts toward the day. What a delete cannot reach: a few title words in the
   item's number, the logs of a fix that already ran, pull requests, and backups until they age out.
+- `Send` answers a report the person deleted with `Saved.Deleted` and no error, and files nothing: the
+  route answers `report_gone`, not that it was sent.
 - A report that joined another item has no `ItemID`: store it as NULL. Its code (`Row.Reference`) still finds the person.
 - Ask for the scope `intake:check` with `connect`'s `OptionalScopes`, and call `Check` only when `Info.Scopes` has it.
 - A match's code is not tied to a person. Keep it with the card it was made for, and do not show it to others.

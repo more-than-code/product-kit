@@ -10,7 +10,7 @@ whether it breaks anything; a breaking change starts with `Breaking:` and says h
 - `feedback`: `Sender.Check` asks whether something similar is already open, and gets at most the one line the owner approved. Every failure is no match. `Report.MatchID` ("Me too", `match_id` in the route's body) joins that item, or files a new one when the match no longer holds.
 - They need `FollowUpStore`, a `Store` with four more methods, checked by `feedbacktest.RunFollowUps`; the pgx example has the tables. `feedbacktest.DD` takes the new requests, and `DD.Similar` sets what the check finds.
 - Defect Drainer has to have these routes first. Until then an addition and a delete are `ErrNotSent` (try again later), and the check finds nothing.
-- Not breaking: additions only. A product whose Store has not the new methods works as before. `ReadReport` now refuses a malformed `match_id`, a field it ignored.
+- Not breaking: additions only. A product whose Store has not the new methods works as before, and files a report with a `match_id` as a new one. `ReadReport` now refuses a malformed `match_id`, a field it ignored.
 
 ## v0.38.0 — 2026-12-22
 

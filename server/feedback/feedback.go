@@ -277,8 +277,12 @@ type From struct {
 // Once started, Send finishes when ctx is cancelled: a person who closes the connection after the
 // push must not leave a report that is filed but neither stored nor counted.
 //
-// The error is an *Invalid, ErrDailyLimit, ErrProductLimit, ErrNotSent, ErrUnavailable, ErrGone (this
-// report was deleted), or an error of the store or of the product's functions.
+// A report the person deleted here comes back with Saved.Deleted and no error, so look at Deleted
+// before answering that it was sent.
+//
+// The error is an *Invalid, ErrDailyLimit, ErrProductLimit, ErrNotSent, ErrUnavailable, ErrGone
+// (Defect Drainer says that this report was deleted, and the product has no row of it), or an error
+// of the store or of the product's functions.
 func (s *Sender[Tx]) Send(ctx context.Context, from From, r Report) (Saved, error) {
 	return s.SendWithPictures(ctx, from, r, nil)
 }
@@ -299,8 +303,6 @@ func (s *Sender[Tx]) SendWithPictures(ctx context.Context, from From, r Report, 
 		return Saved{}, errors.New("feedback: the reporter is not one of the declared role labels")
 	case !known:
 		return Saved{}, errors.New("feedback: the source is not one of the declared ones")
-	case r.MatchID != "" && s.more == nil:
-		return Saved{}, errNoFollowUps
 	}
 	r, err := r.checked()
 	if err != nil {
@@ -323,6 +325,9 @@ func (s *Sender[Tx]) SendWithPictures(ctx context.Context, from From, r Report, 
 
 	match := r.MatchID
 	r.MatchID = ""
+	if s.more == nil {
+		match = "" // This Store cannot keep a report without an item.
+	}
 
 	var saved Saved
 	err = s.locked(ctx, from.UserID, func(ctx context.Context, tx Tx, c *call) error {

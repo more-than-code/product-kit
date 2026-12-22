@@ -385,15 +385,18 @@ func TestFollowUpsNeedTheStore(t *testing.T) {
 	s.config.Store = plainStore{s.store}
 	r := micReport()
 	r.ID, r.MatchID = note(1).ID, "m1"
-	_, sendErr := s.send(t, learner("7"), r)
+	saved, err := s.send(t, learner("7"), r) // the match is ignored: filed as its own
+	if err != nil || saved.ItemID != feedbacktest.ItemID(feedback.Key("tutored", "7", r.ID)) {
+		t.Errorf("a report with a match: %+v, %v", saved, err)
+	}
+	posts := s.dd.Posts()
+	if len(posts) != 2 || strings.Contains(string(posts[1].Body), "match_id") {
+		t.Errorf("posts %+v", posts)
+	}
 	_, addErr := s.sender(t).Add(t.Context(), "7", note(1), nil)
 	_, deleteErr := s.sender(t).Delete(t.Context(), "7", reportID)
-	if sendErr == nil || addErr == nil || deleteErr == nil || len(s.dd.Posts()) != 1 {
-		t.Errorf("%v, %v, %v", sendErr, addErr, deleteErr)
-	}
-	r.MatchID = ""
-	if _, err := s.send(t, learner("7"), r); err != nil {
-		t.Errorf("a plain report: %v", err)
+	if addErr == nil || deleteErr == nil || len(s.dd.Posts()) != 2 {
+		t.Errorf("%v, %v", addErr, deleteErr)
 	}
 }
 

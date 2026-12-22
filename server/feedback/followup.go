@@ -196,7 +196,9 @@ const (
 // The error is ErrNotFound, ErrNotSent, ErrUnavailable, ErrGone, or an error of the store or of
 // Token, and the stored report has not changed. After ErrNotSent and ErrUnavailable the product
 // says that it is deleting and tries again later. ErrGone will not pass: Defect Drainer has no such
-// report of this product, for example because the product is now connected to another project.
+// report of this product, mostly because a member there deleted the item, or because the product is
+// now connected to another project. The product's copy is still there: to erase it as well, call
+// the Store's Erase inside its Locked.
 func (s *Sender[Tx]) Delete(ctx context.Context, userID, reportID string) (Deletion, error) {
 	if s.more == nil {
 		return "", errNoFollowUps
