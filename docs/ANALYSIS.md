@@ -732,6 +732,12 @@ Changes from the sources:
   refuses) and a name cut at 200 UTF-16 units, a halved surrogate pair stored as U+FFFD as node-pg
   sent it. No product had used `account` yet, so no stored account reads differently; Briefed's own
   rules (a looser address pattern, an uncut name) stay its port's to choose.
+- `ConfirmOwner` (DD f2b9, `server/v0.24.0`) is new, not lifted: the check before an account
+  deletion. Tutored needs it first (its deletion job and cancel are in ttd-backend PR 181); Briefed
+  deletes by email request today (`web/src/lib/legal/privacy.md`) and already runs `account`. The
+  rule is `ChangeEmail`'s (an account with a password gives it, linked to Google or not) plus the
+  typed address for an account without one. The waiting period, the deletion job and the mails
+  stay in each product: they depend on its tables.
 
 ### `server/`: personal sign-in, `signin/google` (`server/v0.7.0`)
 

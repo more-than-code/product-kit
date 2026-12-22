@@ -27,6 +27,9 @@ type Limits struct {
 	Reset             Rule // inspect and reset, per IP
 	ChangePassword    Rule // per signed-in user
 	ChangeEmail       Rule // per signed-in user
+	// ConfirmOwner is per signed-in user. New gives it the default when it
+	// is unset, so limits written before the flow existed still bound it.
+	ConfirmOwner Rule
 }
 
 // DefaultLimits are Tutored's limits.
@@ -43,6 +46,7 @@ func DefaultLimits() Limits {
 		Reset:             Rule{Kind: "auth-reset", Window: time.Minute, Limit: 10},
 		ChangePassword:    Rule{Kind: "auth-change-password", Window: time.Minute, Limit: 10},
 		ChangeEmail:       Rule{Kind: "auth-change-email", Window: time.Hour, Limit: 5},
+		ConfirmOwner:      Rule{Kind: "auth-confirm-owner", Window: time.Hour, Limit: 5},
 	}
 }
 
