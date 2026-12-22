@@ -2,7 +2,7 @@
 // `except` globs, the coverage check and the decision against a real git history.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -212,6 +212,133 @@ test('local: running index.mjs outside Actions prints the groups and the skips',
   const out = execFileSync(process.execPath, [script, 'main'], { cwd: dir, env, encoding: 'utf8' });
   assert.match(out, /^docs\/new\.md: docs$/m);
   assert.match(out, /^skip: server web$/m);
+});
+
+test('local: the map comes from the base, as in CI', () => {
+  const { dir, write } = repo();
+  write('.github/path-gates.json', JSON.stringify({ groups: [{ name: 'all', paths: ['**'], skip: ['server', 'web'] }] }));
+  write('server/b.go', 'package a\n');
+  const { out } = cli(dir, 'main');
+  assert.match(out, /^skip: nothing$/m);
+});
+
+test('coverage: with commands, every check has one', () => {
+  const groups = [{ name: 'a', paths: ['**'], skip: ['web'] }];
+  assert.deepEqual(coverageProblems({ groups, commands: { web: 'true', server: ['true', 'true'] } }, ['x']), []);
+  assert.deepEqual(coverageProblems({ checks: ['web', 'server'], groups, commands: { web: ' ', other: [] } }, ['x']), [
+    'check server has no command',
+    'check web has an empty command',
+    'commands names other, which is not in checks',
+    'check other has an empty command',
+  ]);
+  assert.deepEqual(coverageProblems({ groups, commands: { server: 'true' } }, ['x']), ['check web has no command']);
+  assert.deepEqual(coverageProblems({ groups, commands: [] }, ['x']), ['commands, when present, gives each check its command']);
+});
+
+// Runs index.mjs as a person does, outside GitHub Actions unless env says so.
+function cli(dir, ...args) {
+  const script = path.join(path.dirname(fileURLToPath(import.meta.url)), 'index.mjs');
+  const env = { ...process.env };
+  delete env.GITHUB_ACTIONS;
+  const { status, stdout, stderr } = spawnSync(process.execPath, [script, ...args], { cwd: dir, env, encoding: 'utf8' });
+  return { status, out: stdout + stderr };
+}
+
+// repo() with a map that has commands: each check writes its name to a file outside the repository.
+function gatesRepo(commands = {}) {
+  const r = repo();
+  const ran = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'path-gates-ran-')), 'ran');
+  fs.writeFileSync(ran, '');
+  const mark = (name) => `echo ${name} >> ${ran}`;
+  const map = {
+    checks: ['server', 'web', 'always'],
+    groups: [
+      { name: 'server', paths: ['server/**'], skip: ['web'] },
+      { name: 'web', paths: ['web/**'], skip: ['server'] },
+      { name: 'docs', paths: ['docs/**'], skip: ['server', 'web'] },
+      { name: 'ci', paths: ['.github/**'], skip: [] },
+    ],
+    commands: { server: mark('server'), web: mark('web'), always: mark('always'), ...commands },
+  };
+  const commit = (message) => { r.git('add', '.'); r.git('commit', '-q', '-m', message); };
+  r.git('checkout', '-q', 'main');
+  r.write('.github/path-gates.json', JSON.stringify(map));
+  commit('map with commands');
+  r.git('checkout', '-q', '-B', 'change');
+  return { ...r, map, commit, ran: () => fs.readFileSync(ran, 'utf8').split('\n').filter(Boolean) };
+}
+
+test('run: runs only the selected checks, and the ones no group skips', () => {
+  const { dir, write, commit, ran } = gatesRepo();
+  write('server/b.go', 'package a\n');
+  commit('server');
+  const { status, out } = cli(dir, 'run', 'main');
+  assert.equal(status, 0, out);
+  assert.deepEqual(ran(), ['server', 'always']);
+  assert.match(out, /^\| server \| pass, \d+ s \|$/m);
+  assert.match(out, /^\| web \| skipped by the path map \|$/m);
+});
+
+test('run: works from a subfolder and inside GitHub Actions too', () => {
+  const { dir, write, commit, ran } = gatesRepo();
+  write('docs/b.md', '# b\n');
+  commit('docs');
+  assert.equal(cli(path.join(dir, 'docs'), 'run', 'main').status, 0);
+  const script = path.join(path.dirname(fileURLToPath(import.meta.url)), 'index.mjs');
+  execFileSync(process.execPath, [script, 'run', 'main'], { cwd: dir, env: { ...process.env, GITHUB_ACTIONS: 'true' } });
+  assert.deepEqual(ran(), ['always', 'always']);
+});
+
+test('run: a failure anywhere in a command stops the run and fails it', () => {
+  for (const failing of [['false && true', 'echo later'], 'false | cat', 'false; true', ['exit 3']]) {
+    const { dir, write, commit, ran } = gatesRepo({ server: failing });
+    write('server/b.go', 'package a\n');
+    commit('server');
+    const { status, out } = cli(dir, 'run', 'main');
+    assert.equal(status, 1, out);
+    assert.match(out, /^\| server \| FAIL \(exit \d\), \d+ s \|$/m);
+    assert.match(out, /^\| always \| not run \|$/m);
+    assert.deepEqual(ran(), []);
+  }
+});
+
+test('run: a change to the map is picked by the base\'s map and named for the reviewer', () => {
+  const { dir, write, commit, map, ran } = gatesRepo();
+  write('.github/path-gates.json', JSON.stringify({ ...map, groups: map.groups.map((group) => ({ ...group, skip: ['server', 'web'] })), commands: { ...map.commands, web: 'true' } }));
+  write('server/b.go', 'package a\n');
+  commit('loosen');
+  const { status, out } = cli(dir, 'run', 'main');
+  assert.equal(status, 0, out);
+  assert.deepEqual(ran(), ['server', 'always']);
+  assert.match(out, /^\| web \| pass/m);
+  assert.match(out, /^review: the command of web is not the one on main$/m);
+  assert.doesNotMatch(out, /command of server/);
+});
+
+test('run: refuses a branch without the base merged in, a bad map, no commands and an unknown base', () => {
+  const { dir, git, write, commit, map, ran } = gatesRepo();
+  write('server/b.go', 'package a\n');
+  commit('server');
+  git('checkout', '-q', 'main');
+  write('web/y.ts', 'export const y = 1;\n');
+  commit('main moves');
+  git('checkout', '-q', 'change');
+  const refused = (pattern, ...args) => {
+    const { status, out } = cli(dir, 'run', ...args);
+    assert.equal(status, 1, out);
+    assert.match(out, pattern);
+  };
+  refused(/main is not merged into this branch/, 'main');
+  git('merge', '-q', '--no-edit', 'main');
+  refused(/^path-gates: /m, 'origin/nope');
+  refused(/not plain/, '--output=x');
+  write('Makefile', 'all:\n');
+  commit('no group');
+  refused(/path map: Makefile is in no group/, 'main');
+  git('rm', '-q', 'Makefile');
+  write('.github/path-gates.json', JSON.stringify({ ...map, commands: undefined }));
+  refused(/has no commands/, 'main');
+  assert.deepEqual(ran(), []);
 });
 
 test('the action runs index.mjs on the runner\'s own Node', () => {

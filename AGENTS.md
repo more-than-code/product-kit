@@ -62,44 +62,23 @@ CI reads (`.github/path-gates.json`) picks them:
 3. The release PR (`dev` into `main`) runs CI once, with the path gates on the combined diff. A red
    release run means a merge into `dev` skipped step 2: fix it on `dev` first, then release.
 
-Pick the gates with the action itself, on the committed merge with `origin/dev`:
+Both run them with the action's own file, from anywhere in the repository, on the committed merge
+with `origin/dev`:
 
 ```bash
-git fetch origin dev
-GITHUB_ACTIONS=true INPUT_BASE=origin/dev node actions/path-gates/index.mjs
-```
-
-It reads the map from `origin/dev`, as release CI reads it from its base, prints each changed file's
-groups and ends with `skippable: ...`. Run the block below for each of `server`, `server/llm` and
-`web` that is not listed there; `skippable: nothing`, a file in no group or an error means all
-three. The `actions/path-gates` block runs for every PR. List what ran and what the map skipped in
-the PR's gate table.
-
-The gates, from the repository root, each must pass (exit 0, no skipped test):
-
-```bash
-# server (needs a throwaway Postgres 16; server/pgdb's tests must not skip)
 export KIT_TEST_DATABASE_URL='postgres://<user>:<password>@127.0.0.1:5432/<scratch db>?sslmode=disable'
-(set -o pipefail; cd server && test -z "$(gofmt -l .)" && go vet ./... \
-  && go test -race -count=1 -v ./... | tee /tmp/kit-server.log && ! grep -q -- '--- SKIP' /tmp/kit-server.log)
-(cd scripts/uistream-conformance && pnpm install --frozen-lockfile --ignore-scripts && node check.mjs)
-
-# server/llm
-(set -o pipefail; cd server/llm && test -z "$(gofmt -l .)" && go vet ./... \
-  && go test -race -count=1 -v ./... | tee /tmp/kit-llm.log && ! grep -q -- '--- SKIP' /tmp/kit-llm.log)
-
-# web
-(cd web && pnpm install --frozen-lockfile && pnpm check && pnpm test && pnpm build \
-  && rm -rf /tmp/kit-pack && pnpm pack --pack-destination /tmp/kit-pack \
-  && ../scripts/check-web-tarball.sh /tmp/kit-pack/more-than-code-product-kit-web-*.tgz)
-
-# actions/path-gates and the path map
-git ls-files -s | awk '$1 == "120000"'   # lists tracked symlinks: each must resolve inside the repo
-GITHUB_ACTIONS=true INPUT_COVERAGE=true node actions/path-gates/index.mjs
-node --test actions/path-gates/path-gates.test.mjs
+git fetch origin dev && git merge origin/dev
+node actions/path-gates/index.mjs run
 ```
 
-Keep this list and `ci.yml`'s steps the same: a change to one changes the other in the same PR.
+It refuses a branch that lacks the latest `origin/dev`, checks the map's coverage, picks the checks
+with the map from `origin/dev` as release CI does, runs each one's `commands` from the map, stops at
+the first failure and ends with a table for the PR's gate table. Exit 0 means every selected check
+passed. `server` needs a throwaway Postgres 16 (a skipped test fails it); `actions/path-gates` is in
+no group's `skip`, so it runs for every PR.
+
+Keep the map's `commands` and `ci.yml`'s steps the same: a change to one changes the other in the same
+PR.
 
 ## Change workflow
 

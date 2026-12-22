@@ -1,4 +1,24 @@
 {
+  "checks": ["server", "server/llm", "web", "actions/path-gates"],
+  "commands": {
+    "server": [
+      "cd server && test -z \"$(gofmt -l .)\" && go vet ./...",
+      "log=$(mktemp); cd server && go test -race -count=1 -v ./... | tee \"$log\" && ! grep -- '--- SKIP' \"$log\"",
+      "cd scripts/uistream-conformance && pnpm install --frozen-lockfile --ignore-scripts && node check.mjs"
+    ],
+    "server/llm": [
+      "cd server/llm && test -z \"$(gofmt -l .)\" && go vet ./...",
+      "log=$(mktemp); cd server/llm && go test -race -count=1 -v ./... | tee \"$log\" && ! grep -- '--- SKIP' \"$log\""
+    ],
+    "web": [
+      "cd web && pnpm install --frozen-lockfile && pnpm check && pnpm test && pnpm build",
+      "out=$(mktemp -d); cd web && pnpm pack --pack-destination \"$out\" && ../scripts/check-web-tarball.sh \"$out\"/more-than-code-product-kit-web-*.tgz"
+    ],
+    "actions/path-gates": [
+      "git ls-files -s | awk '$1 == \"120000\" { sub(/^[^\\t]*\\t/, \"\"); print }' | while IFS= read -r link; do case \"$(realpath -e -- \"$link\")/\" in \"$(pwd -P)\"/*) ;; *) echo \"broken or outside symlink: $link\"; exit 1 ;; esac; done",
+      "node --test actions/path-gates/path-gates.test.mjs"
+    ]
+  },
   "groups": [
     {
       "name": "server",

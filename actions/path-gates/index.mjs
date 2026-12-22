@@ -7,7 +7,10 @@
 // (`paths`, minus `except`; `json` for a JSON file whose differences lie under listed key paths) and
 // the checks it may skip (`skip`). A check is skipped only when every changed file is in a group that
 // may skip it. A file in no group, an empty diff, a missing base or map, or any error runs every check.
-import { execFileSync } from 'node:child_process';
+//
+// `node index.mjs run [base]` runs the selected checks on a machine, before a merge into dev, from the
+// map's `commands`. This file stays self-contained (Node only): products fetch it alone, at their pin.
+import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -75,6 +78,29 @@ export function classify(map, files, readJson) {
   return { groupsOf, skip };
 }
 
+// A check's commands as a list: one string is one command.
+const commandList = (value) => (Array.isArray(value) ? value : [value]);
+
+// Every check the map names: `checks` when present, else the checks with a command.
+const checkNames = (map) => (Array.isArray(map.checks) ? map.checks : Object.keys(map.commands || {}));
+
+// Problems with the optional `commands`: every check has at least one, so `run` never leaves a check
+// out in silence.
+function commandProblems(map, groups) {
+  if (!isObject(map.commands)) return ['commands, when present, gives each check its command'];
+  const problems = [];
+  const names = new Set([...checkNames(map), ...groups.flatMap((group) => group.skip || [])]);
+  for (const name of names) {
+    if (!Object.hasOwn(map.commands, name)) problems.push(`check ${name} has no command`);
+  }
+  for (const [name, value] of Object.entries(map.commands)) {
+    if (!names.has(name)) problems.push(`commands names ${name}, which is not in checks`);
+    const list = commandList(value);
+    if (list.length === 0 || list.some((command) => typeof command !== 'string' || command.trim() === '')) problems.push(`check ${name} has an empty command`);
+  }
+  return problems;
+}
+
 // Problems with a map against the tracked files: a file in no group, a glob that matches nothing,
 // a JSON rule for a file that is not tracked, or a malformed group. Empty when the map is sound.
 export function coverageProblems(map, tracked) {
@@ -107,6 +133,7 @@ export function coverageProblems(map, tracked) {
       }
     }
   }
+  if (map?.commands !== undefined) problems.push(...commandProblems(map, groups));
   const skipKey = (group) => JSON.stringify([...(group.skip || [])].sort());
   for (const file of tracked) {
     const inGroups = groups.filter((group) => covers(group, file) || Object.hasOwn(group.json || {}, file));
@@ -141,7 +168,8 @@ export function changedFiles(base, cwd) {
 }
 
 // The decision for one check. Never throws: any error runs the check. log receives one line at a time.
-export function decide({ cwd, check, base, mapPath, log = () => {} }) {
+// changed lists the changed paths since a commit: what is committed (CI), or the working tree too.
+export function decide({ cwd, check, base, mapPath, log = () => {}, changed = changedFiles }) {
   try {
     if (!base) throw new Error('no base to diff against');
     // Both reach git as arguments: refuse anything git could read as an option.
@@ -151,7 +179,7 @@ export function decide({ cwd, check, base, mapPath, log = () => {} }) {
     // once it has merged.
     const map = JSON.parse(git(['show', `${base}:${mapPath}`], cwd));
     const mergeBase = git(['merge-base', base, 'HEAD'], cwd).trim();
-    const files = changedFiles(mergeBase, cwd);
+    const files = changed(mergeBase, cwd);
     const readJson = (file, side) => {
       try {
         return JSON.parse(side === 'base' ? git(['show', `${mergeBase}:${file}`], cwd) : fs.readFileSync(path.join(cwd, file), 'utf8'));
@@ -168,7 +196,7 @@ export function decide({ cwd, check, base, mapPath, log = () => {} }) {
     return { run: !check || !skip.includes(check), skip };
   } catch (error) {
     log(`path-gates: ${String(error.message).split('\n')[0]}; running every check`);
-    return { run: true, skip: [] };
+    return { run: true, skip: [], error: true };
   }
 }
 
@@ -177,28 +205,28 @@ function setOutput(name, value) {
   if (file) fs.appendFileSync(file, `${name}=${value}\n`);
 }
 
+const repoRoot = () => git(['rev-parse', '--show-toplevel'], process.cwd()).trim();
+
+const readMap = (cwd, mapPath) => JSON.parse(fs.readFileSync(path.join(cwd, mapPath), 'utf8'));
+
+const trackedFiles = (cwd) => git(['ls-files', '-z'], cwd).split('\0').filter(Boolean);
+
 // Outside GitHub Actions: `node index.mjs [base] [map]` prints each changed file's groups and the
-// checks this branch may skip, the working tree and untracked files included (base: origin/dev).
+// checks this branch may skip, the working tree and untracked files included (base: origin/dev). The
+// map comes from the base, as in CI.
 function local(argv) {
-  const cwd = git(['rev-parse', '--show-toplevel'], process.cwd()).trim();
   const base = argv[0] || 'origin/dev';
   const mapPath = argv[1] || '.github/path-gates.json';
   try {
-    if (!SAFE_REF.test(base) || !SAFE_PATH.test(mapPath)) throw new Error('base or map path is not plain');
-    const map = JSON.parse(fs.readFileSync(path.join(cwd, mapPath), 'utf8'));
-    const files = localChangedFiles(base, cwd);
-    const readJson = (file, side) => {
-      try {
-        return JSON.parse(side === 'base' ? git(['show', `${git(['merge-base', base, 'HEAD'], cwd).trim()}:${file}`], cwd) : fs.readFileSync(path.join(cwd, file), 'utf8'));
-      } catch {
-        return undefined;
-      }
-    };
-    const { groupsOf, skip } = classify(map, files, readJson);
-    for (const file of files) console.log(`${file}: ${groupsOf[file].join(', ') || '(no group: run every check)'}`);
-    if (files.length === 0) console.log('no changed files: run every check');
-    const all = Array.isArray(map.checks) ? map.checks : [...new Set((map.groups || []).flatMap((group) => group.skip || []))];
-    console.log(`run: ${all.filter((check) => !skip.includes(check)).join(' ') || '(every check)'}`);
+    const cwd = repoRoot();
+    const { skip, error } = decide({ cwd, base, mapPath, changed: localChangedFiles, log: (line) => console.log(line) });
+    if (error) {
+      process.exitCode = 1;
+      return;
+    }
+    const map = readMap(cwd, mapPath);
+    const all = map.checks || map.commands ? checkNames(map) : [...new Set((map.groups || []).flatMap((group) => group.skip || []))];
+    console.log(`run: ${all.filter((name) => !skip.includes(name)).join(' ') || '(every check)'}`);
     console.log(`skip: ${skip.join(' ') || 'nothing'}`);
   } catch (error) {
     console.log(`path-gates: ${String(error.message).split('\n')[0]}; run every check`);
@@ -206,9 +234,84 @@ function local(argv) {
   }
 }
 
+// `node index.mjs run [base] [map]`: the gates before a merge into dev. Refuses a branch without the
+// latest base merged in, checks the map's coverage, picks the checks as CI does (map from the base)
+// and runs each selected check's commands from the repository root, stopping at the first failure.
+// The commands come from the branch, so they change together with the code they run; a command that
+// differs from the base's is named for the reviewer. Returns the exit code.
+export function runGates({ cwd, base, mapPath, log = console.log }) {
+  let map;
+  let baseCommands;
+  try {
+    if (!SAFE_REF.test(base) || !SAFE_PATH.test(mapPath)) throw new Error('the base or map path is not plain');
+    git(['rev-parse', '--verify', '--quiet', `${base}^{commit}`], cwd);
+    map = readMap(cwd, mapPath);
+    if (!isObject(map.commands)) throw new Error(`${mapPath} has no commands`);
+    const problems = coverageProblems(map, trackedFiles(cwd));
+    for (const problem of problems) log(`path map: ${problem}`);
+    if (problems.length > 0) return 1;
+  } catch (error) {
+    log(`path-gates: ${String(error.message).split('\n')[0]}`);
+    return 1;
+  }
+  try {
+    git(['merge-base', '--is-ancestor', base, 'HEAD'], cwd);
+  } catch {
+    log(`path-gates: ${base} is not merged into this branch: merge it first, then run the gates`);
+    return 1;
+  }
+  try {
+    baseCommands = JSON.parse(git(['show', `${base}:${mapPath}`], cwd)).commands;
+  } catch {
+    baseCommands = undefined;
+  }
+  const { skip } = decide({ cwd, base, mapPath, changed: localChangedFiles, log });
+  const names = new Set([...Object.keys(baseCommands || {}), ...Object.keys(map.commands)]);
+  for (const name of names) {
+    if (JSON.stringify(baseCommands?.[name]) !== JSON.stringify(map.commands[name])) log(`review: the command of ${name} is not the one on ${base}`);
+  }
+  const results = [];
+  let failed = false;
+  for (const name of checkNames(map)) {
+    if (skip.includes(name)) {
+      results.push([name, 'skipped by the path map']);
+      continue;
+    }
+    if (failed) {
+      results.push([name, 'not run']);
+      continue;
+    }
+    const start = Date.now();
+    let result = 'pass';
+    // Each command is its own bash: in one script, `a && b` failing at a would not stop `set -e`.
+    for (const command of commandList(map.commands[name])) {
+      log(`== ${name}: ${command}`);
+      const { status, signal, error } = spawnSync('bash', ['-eo', 'pipefail', '-c', command], { cwd, stdio: 'inherit' });
+      if (status !== 0) {
+        result = `FAIL (${error ? error.message : signal || `exit ${status}`})`;
+        failed = true;
+        break;
+      }
+    }
+    results.push([name, `${result}, ${Math.round((Date.now() - start) / 1000)} s`]);
+  }
+  log(`\n| Check | Result |\n|---|---|\n${results.map(([name, result]) => `| ${name} | ${result} |`).join('\n')}`);
+  return failed ? 1 : 0;
+}
+
 function main() {
+  const argv = process.argv.slice(2);
+  if (argv[0] === 'run') {
+    try {
+      process.exitCode = runGates({ cwd: repoRoot(), base: argv[1] || 'origin/dev', mapPath: argv[2] || '.github/path-gates.json' });
+    } catch (error) {
+      console.log(`path-gates: ${String(error.message).split('\n')[0]}`);
+      process.exitCode = 1;
+    }
+    return;
+  }
   if (!process.env.GITHUB_ACTIONS) {
-    local(process.argv.slice(2));
+    local(argv);
     return;
   }
   const input = (name) => (process.env[`INPUT_${name.toUpperCase()}`] || '').trim();

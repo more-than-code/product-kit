@@ -1095,7 +1095,44 @@ The map, `.github/path-gates.json`, lists groups (this repository's own map is a
   groups with different `skip` lists (from `actions/path-gates/v0.2.0`), or a glob matches no
   tracked file.
 - Locally, `node <path to the action>/index.mjs [base] [map]` (base `origin/dev`) prints which
-  checks the branch may skip, counting uncommitted and untracked files.
+  checks the branch may skip, counting uncommitted and untracked files. The map comes from the base.
+
+### Running the gates before a merge into `dev`
+
+Where CI runs only on release PRs, the same file runs the selected checks on a machine (from the
+release after `actions/path-gates/v0.2.0`). The map also says how to run each check:
+
+```json
+{
+  "checks": ["server", "web"],
+  "commands": {
+    "server": ["cd server && go vet ./...", "cd server && go test ./..."],
+    "web": "cd web && pnpm install --frozen-lockfile && pnpm check && pnpm test"
+  },
+  "groups": [ ... ]
+}
+```
+
+A product's AGENTS.md then needs only this, which takes the version its workflows pin:
+
+```bash
+git fetch origin dev && git merge origin/dev
+pin=$(grep -rhoE 'actions/path-gates@[0-9a-f]{40}' .github/workflows | head -n1 | cut -d@ -f2)
+gates=$(mktemp -d)/path-gates.mjs
+curl -fsSL "https://raw.githubusercontent.com/more-than-code/product-kit/$pin/actions/path-gates/index.mjs" -o "$gates"
+node "$gates" run          # exit 0 only if every selected check passed
+```
+
+- `run` refuses a branch without the latest `origin/dev`, checks the map's coverage, picks the
+  checks with the map from `origin/dev`, runs them in the order of `checks`, stops at the first
+  failure and prints a table for the PR.
+- Each command runs from the repository root in its own `bash -eo pipefail`, so `cd` does not carry
+  over to the next one. Put a long command in a script. Databases and other needs come from the
+  environment; a command must fail, not skip, without them.
+- With `commands`, the coverage check fails when a check has none. A check in no group's `skip`
+  always runs.
+- The commands come from the branch, and `run` names each one that differs from `origin/dev`, so the
+  reviewer reads it before trusting the result.
 
 ## Contributing
 
