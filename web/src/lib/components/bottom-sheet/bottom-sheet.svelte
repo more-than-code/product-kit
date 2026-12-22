@@ -4,6 +4,7 @@
 	import { Dialog as SheetPrimitive } from "bits-ui";
 	import * as Sheet from "../sheet/index.js";
 	import { Button } from "../button/index.js";
+	import { kitText } from "../i18n/kit-text.svelte.js";
 
 	/**
 	 * A bottom sheet: what a menu, a filter row or a sort list opens as on a phone. It is always a
@@ -83,7 +84,7 @@
 				{#snippet child({ props })}
 					<Button variant="ghost" size="icon" class="shrink-0" {...props}>
 						<XIcon />
-						<span class="sr-only">Close</span>
+						<span class="sr-only">{kitText("close")}</span>
 					</Button>
 				{/snippet}
 			</SheetPrimitive.Close>

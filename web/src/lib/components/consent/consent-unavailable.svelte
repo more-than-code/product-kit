@@ -2,6 +2,7 @@
 	import { Button } from "../button/index.js";
 	import * as Card from "../card/index.js";
 	import { cn } from "../../utils.js";
+	import { kitText } from "../i18n/kit-text.svelte.js";
 
 	/**
 	 * The card a consent page shows when the request can't be used (Briefed's and Tutored's):
@@ -12,7 +13,7 @@
 		title,
 		message,
 		retryHref,
-		retryLabel = "Try again",
+		retryLabel,
 		homeHref,
 		homeLabel,
 		class: className,
@@ -34,7 +35,7 @@
 	<Card.Content class="flex flex-col gap-4">
 		<p class="text-sm break-words text-muted-foreground">{message}</p>
 		<div class="flex flex-col gap-2 sm:flex-row">
-			{#if retryHref}<Button href={retryHref} class="w-full sm:w-auto">{retryLabel}</Button>{/if}
+			{#if retryHref}<Button href={retryHref} class="w-full sm:w-auto">{retryLabel ?? kitText("try_again")}</Button>{/if}
 			<Button href={homeHref} variant={retryHref ? "outline" : "default"} class="w-full sm:w-auto">{homeLabel}</Button>
 		</div>
 	</Card.Content>

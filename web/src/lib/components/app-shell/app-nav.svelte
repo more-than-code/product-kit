@@ -4,6 +4,7 @@
 	import { SHEET_HEADING, SHEET_ROW, SHEET_RULE } from "../../phone.js";
 	import { cn } from "../../utils.js";
 	import { BAR_MAX, groupNav, isCurrentPath, splitNav, type NavItem } from "./app-nav.js";
+	import { kitText } from "../i18n/kit-text.svelte.js";
 
 	/**
 	 * The console's page navigation, from SKF Cloud's console. From 640 px a row of tabs (under the
@@ -20,8 +21,8 @@
 		pathname,
 		isCurrent = isCurrentPath,
 		barMax = BAR_MAX,
-		label = "Pages",
-		moreLabel = "More",
+		label,
+		moreLabel,
 	}: {
 		items: readonly NavItem[];
 		/** The current path (`page.url.pathname`). */
@@ -36,6 +37,8 @@
 	} = $props();
 
 	let moreOpen = $state(false);
+	const name = $derived(label ?? kitText("pages"));
+	const moreText = $derived(moreLabel ?? kitText("more"));
 	const split = $derived(splitNav(items, barMax));
 	const inMore = $derived(split.more.some((item) => isCurrent(pathname, item.href)));
 	const sections = $derived(groupNav(items));
@@ -51,7 +54,7 @@
 </script>
 
 {#if items.length > 0}
-	<nav aria-label={label} class="flex gap-1 overflow-x-auto border-b max-sm:hidden" data-slot="app-nav-tabs">
+	<nav aria-label={name} class="flex gap-1 overflow-x-auto border-b max-sm:hidden" data-slot="app-nav-tabs">
 		{#each sections as section, i (section.items[0].href)}
 			{#if i > 0}<span aria-hidden="true" class="bg-border my-2 w-px shrink-0 self-stretch" data-nav-divider></span>{/if}
 			<div role={section.group ? "group" : undefined} aria-label={section.group} class="flex shrink-0 gap-1">
@@ -76,7 +79,7 @@
 	</nav>
 
 	<nav
-		aria-label={label}
+		aria-label={name}
 		class="bg-background fixed inset-x-0 bottom-0 z-40 grid auto-cols-fr grid-flow-col border-t pb-[env(safe-area-inset-bottom)] sm:hidden"
 		data-slot="app-nav-bar"
 	>
@@ -91,13 +94,13 @@
 		{#if split.more.length > 0}
 			<BottomSheet
 				bind:open={moreOpen}
-				title={moreLabel}
+				title={moreText}
 				triggerClass={cn(TAB, inMore && TAB_ON)}
 				triggerProps={{ "aria-current": inMore ? "page" : undefined }}
 			>
 				{#snippet trigger()}
 					<span class={cn(PILL, inMore && PILL_ON)}><Ellipsis class="size-5" aria-hidden="true" /></span>
-					<span class={TAB_LABEL} data-tab-label>{moreLabel}</span>
+					<span class={TAB_LABEL} data-tab-label>{moreText}</span>
 				{/snippet}
 				{#each moreSections as section, i (section.items[0].href)}
 					{#if section.group}

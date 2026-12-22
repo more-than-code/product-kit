@@ -8,22 +8,27 @@
 	import { SHEET_ROW, SHEET_RULE } from "../../phone.js";
 	import { cn } from "../../utils.js";
 	import { avatarInitial, avatarSrc, type AccountLink } from "./account-menu.js";
+	import { LanguageSwitch, type LanguageChoice } from "../i18n/index.js";
+	import { createLanguagePick } from "../i18n/language-pick.svelte.js";
+	import { kitText } from "../i18n/kit-text.svelte.js";
 
 	/**
 	 * The signed-in person's menu, from Deploybot's console. From 640 px an avatar-and-name button
 	 * opens a dropdown; below, an avatar button opens a bottom sheet with the same rows: the links,
-	 * the product's `extra` rows, the theme switch and Sign out. The avatar shows the image (https
+	 * the product's `extra` rows, the language, the theme switch and Sign out. The avatar shows the image (https
 	 * only) and falls back to the name's initial.
 	 */
 	let {
 		user,
 		links = [],
 		extra,
+		i18n,
 		theme,
 		onsignout,
-		label = "Account",
-		themeLabel = "Theme",
-		signOutLabel = "Sign out",
+		label,
+		languageLabel,
+		themeLabel,
+		signOutLabel,
 	}: {
 		/** `detail` is a second line (an email, a role, the organization). */
 		user: { name: string; detail?: string; avatarUrl?: string | null };
@@ -33,15 +38,24 @@
 		 * setting with its own control, say. Use a `DropdownMenu` item in the menu and `SHEET_ROW` in the sheet.
 		 */
 		extra?: Snippet<["menu" | "sheet"]>;
+		/** The `createI18n` object: shows the language switch, once the product has a second language. */
+		i18n?: LanguageChoice;
 		/** The `createTheme` object: shows the theme switch. */
 		theme?: Theme;
 		onsignout: () => void;
 		/** The menu's name when the person has none. */
 		label?: string;
+		languageLabel?: string;
 		themeLabel?: string;
 		signOutLabel?: string;
 	} = $props();
 
+	const accountText = $derived(label ?? kitText("account"));
+	const languages = $derived(i18n && i18n.locales.length > 1 ? i18n : undefined);
+	const pick = createLanguagePick(() => i18n!);
+	const languageText = $derived(languageLabel ?? kitText("language"));
+	const themeText = $derived(themeLabel ?? kitText("theme"));
+	const signOutText = $derived(signOutLabel ?? kitText("sign_out"));
 	let sheetOpen = $state(false);
 	// The URL whose image failed to load: that one shows the initial, a new URL is tried again.
 	let failedUrl = $state<string | null>(null);
@@ -49,7 +63,8 @@
 		const url = avatarSrc(user.avatarUrl);
 		return url === failedUrl ? null : url;
 	});
-	const name = $derived(user.name.trim() || label);
+	const name = $derived(user.name.trim() || accountText);
+	const triggerName = $derived(kitText("label_value", { label: accountText, value: name }));
 
 	function signOut() {
 		sheetOpen = false;
@@ -73,7 +88,7 @@
 	<DropdownMenu.Root>
 		<DropdownMenu.Trigger
 			class={cn(buttonVariants({ variant: "ghost", size: "sm" }), "max-w-56 min-w-0 shrink overflow-hidden")}
-			aria-label={`${label}: ${name}`}
+			aria-label={triggerName}
 		>
 			{@render avatar("size-6")}
 			<span class="min-w-0 truncate">{name}</span>
@@ -97,15 +112,32 @@
 				</DropdownMenu.Item>
 			{/each}
 			{@render extra?.("menu")}
+			{#if languages || theme}<DropdownMenu.Separator />{/if}
+			{#if languages}
+				<!-- A menu takes the arrow keys and Tab for itself, so the choice is a submenu here, not a select. -->
+				<DropdownMenu.Sub>
+					<DropdownMenu.SubTrigger>
+						<span>{languageText}</span>
+						<span class="text-muted-foreground flex-1 pl-3 text-right" lang={pick.value}>{languages.locales.find(({ id }) => id === pick.value)?.label}</span>
+					</DropdownMenu.SubTrigger>
+					<DropdownMenu.SubContent>
+						<DropdownMenu.RadioGroup bind:value={() => pick.value, pick.choose}>
+							{#each languages.locales as { id, label } (id)}
+								<DropdownMenu.RadioItem value={id} lang={id}>{label}</DropdownMenu.RadioItem>
+							{/each}
+						</DropdownMenu.RadioGroup>
+						{#if pick.failed}<p role="alert" class="text-destructive max-w-56 px-1.5 py-1 text-xs">{kitText("language_failed")}</p>{/if}
+					</DropdownMenu.SubContent>
+				</DropdownMenu.Sub>
+			{/if}
 			{#if theme}
-				<DropdownMenu.Separator />
 				<div class="flex items-center justify-between gap-3 px-1.5 py-1 text-sm">
-					<span>{themeLabel}</span>
+					<span>{themeText}</span>
 					<ThemeSwitch {theme} />
 				</div>
 			{/if}
 			<DropdownMenu.Separator />
-			<DropdownMenu.Item onSelect={signOut}><LogOut class="size-4" />{signOutLabel}</DropdownMenu.Item>
+			<DropdownMenu.Item onSelect={signOut}><LogOut class="size-4" />{signOutText}</DropdownMenu.Item>
 		</DropdownMenu.Content>
 	</DropdownMenu.Root>
 </div>
@@ -114,7 +146,7 @@
 	bind:open={sheetOpen}
 	title={name}
 	triggerClass={cn(buttonVariants({ variant: "ghost", size: "icon" }), "size-11 shrink-0 sm:hidden")}
-	triggerLabel={`${label}: ${name}`}
+	triggerLabel={triggerName}
 >
 	{#snippet trigger()}{@render avatar("size-7")}{/snippet}
 	{#snippet lead()}{@render avatar("size-9")}{/snippet}
@@ -127,13 +159,19 @@
 		>
 	{/each}
 	{@render extra?.("sheet")}
-	{#if theme}
-		{#if links.length > 0 || extra}<div class={SHEET_RULE}></div>{/if}
+	{#if (languages || theme) && (links.length > 0 || extra)}<div class={SHEET_RULE}></div>{/if}
+	{#if languages}
 		<div class="flex min-h-12 items-center justify-between gap-3 px-3">
-			<span class="text-base">{themeLabel}</span>
+			<span class="text-base">{languageText}</span>
+			<LanguageSwitch i18n={languages} label={languageText} />
+		</div>
+	{/if}
+	{#if theme}
+		<div class="flex min-h-12 items-center justify-between gap-3 px-3">
+			<span class="text-base">{themeText}</span>
 			<ThemeSwitch {theme} />
 		</div>
 	{/if}
 	<div class={SHEET_RULE}></div>
-	<button type="button" class={SHEET_ROW} onclick={signOut}><LogOut class="size-5 shrink-0" />{signOutLabel}</button>
+	<button type="button" class={SHEET_ROW} onclick={signOut}><LogOut class="size-5 shrink-0" />{signOutText}</button>
 </BottomSheet>

@@ -5,6 +5,7 @@
 	import { buttonVariants, type ButtonVariant } from "../button/index.js";
 	import { PHONE_DIALOG } from "../../phone-dialog.js";
 	import { cn } from "../../utils.js";
+	import { kitText } from "../i18n/kit-text.svelte.js";
 
 	/**
 	 * A button that opens a dialog holding one form: the place for "Add member" or "Create project",
@@ -26,7 +27,7 @@
 		description,
 		failed = false,
 		holdOutside = false,
-		cancelLabel = "Cancel",
+		cancelLabel,
 		onCloseComplete,
 		children,
 	}: {
@@ -69,7 +70,7 @@
 </script>
 
 {#snippet cancel()}
-	<Dialog.Close type="button" class={buttonVariants({ variant: "outline" })}>{cancelLabel}</Dialog.Close>
+	<Dialog.Close type="button" class={buttonVariants({ variant: "outline" })}>{cancelLabel ?? kitText("cancel")}</Dialog.Close>
 {/snippet}
 
 <Dialog.Root

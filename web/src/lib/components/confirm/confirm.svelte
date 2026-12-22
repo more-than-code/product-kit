@@ -4,6 +4,7 @@
 	import { buttonVariants } from "../button/index.js";
 	import { PHONE_DIALOG } from "../../phone-dialog.js";
 	import { cn } from "../../utils.js";
+	import { kitText } from "../i18n/kit-text.svelte.js";
 
 	/**
 	 * Asks before a destructive or outward action. The title names the thing ("Remove acme/web?"),
@@ -23,7 +24,7 @@
 		message,
 		details,
 		confirmLabel,
-		cancelLabel = "Cancel",
+		cancelLabel,
 		destructive = true,
 		busy = false,
 		confirmDisabled = false,
@@ -99,7 +100,7 @@
 			<!-- bits-ui's Cancel ignores clicks while disabled but does not set the attribute; the child sets it. -->
 			<AlertDialog.Cancel disabled={locked} class="max-sm:min-h-11" data-confirm-cancel>
 				{#snippet child({ props })}
-					<button {...props} type="button" disabled={locked}>{cancelLabel}</button>
+					<button {...props} type="button" disabled={locked}>{cancelLabel ?? kitText("cancel")}</button>
 				{/snippet}
 			</AlertDialog.Cancel>
 			<button

@@ -2,6 +2,7 @@
 	import { tick } from "svelte";
 	import { Button } from "../button/index.js";
 	import { cn } from "../../utils.js";
+	import { kitText } from "../i18n/kit-text.svelte.js";
 
 	/**
 	 * "25 of 57" and a full-width Load more button: the phone's pager, where the list grows by a page
@@ -13,8 +14,8 @@
 		count,
 		shown,
 		onmore,
-		label = "Load more",
-		text = (shown: number, count: number) => `${shown} of ${count}`,
+		label,
+		text = (shown: number, count: number) => kitText("count_of_total", { count: shown, total: count }),
 		class: className,
 	}: {
 		/** How many items there are in all. */
@@ -45,6 +46,6 @@
 		>{text(visible, count)}</span
 	>
 	{#if visible < count}
-		<Button type="button" variant="outline" class="min-h-11 w-full" onclick={more}>{label}</Button>
+		<Button type="button" variant="outline" class="min-h-11 w-full" onclick={more}>{label ?? kitText("load_more")}</Button>
 	{/if}
 </div>

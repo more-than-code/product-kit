@@ -1454,6 +1454,31 @@ Changed on the way in: the kinds are real radios (arrow keys work), colours come
 the limits is cut instead of leaving Send off without a reason, and focus comes back after a send. Tutored's
 transcript helpers (`src/lib/report-card.ts`) stay: they know its message shape.
 
+### `web/`: shared translation (`/i18n`, DD 134z)
+
+Joe asked for it on 2026-12-22 for every product, and approved the spec the same day. One product had
+translation: Tutored (ttd-webapp a905a91), with 1,692 keys in five languages. The others have none, so
+this is lifted from one product ahead of the second, on Joe's word; Deploybot adopts next, in
+Simplified Chinese.
+
+| Piece | From | Changed in the kit |
+|---|---|---|
+| `createI18n` | `src/lib/i18n.svelte.ts` (980dc2e) | The storage key, the languages and the English table are the product's. Added: plurals, languages that load when chosen, a choice of English or the browser's language on a first visit, and regions for formats. Values are filled in one pass, so a value with braces stays as typed |
+| `matchLocale` | the same file's browser match | By language and script: `zh-HK` and `zh-MO` find Traditional Chinese (Tutored gives them Simplified) |
+| `LanguageSwitch` | four hand-made switchers (landing page, footer, sign-in, Settings) | The kit's `native-select`; in `AccountMenu`'s dropdown a submenu, since a menu takes the arrow keys |
+| Formats | Deploybot's `console/src/lib/format.ts`, `time-zone.ts` and `notifications.ts` (b43ceae), fixed to en-NZ; Tutored's date helpers | Over `Intl`, in the product's language. Nothing to show is `""` (Deploybot writes "n/a", Tutored the raw text) |
+| `errorText` | `docs/api-answers.md` | Reads the kit's answer and Deploybot's `{code, msg, payload}` |
+| Guard rule `i18n` | `scripts/check-i18n.ts` (980dc2e) | Parses the page instead of matching lines, so text over several lines and in `{a ? 'x' : 'y'}` is seen; adds empty texts, plurals and value names |
+
+The kit's own text was about 80 English strings: label defaults, and some fixed in the markup
+("Close", "Select page"). They are one table now, in English and Simplified Chinese. No outside
+library: Paraglide needs a build plugin in each product and a rewrite of Tutored's 1,740 calls.
+
+Stays in Tutored: its study-language names, tutor names in every text (`tWithTutorNames`), and the
+language of the learner's content. The rule was run on both products' `dev`: Tutored passes once its
+tutor names are listed in `values`; Deploybot has 1,253 pieces of typed-in English in
+`console/src/routes`.
+
 ### `server/webui`: the handler's neutral name (`server/v0.23.0`, DD crdq)
 
 `server/console` served every product's built front end, consoles and end-user apps alike.

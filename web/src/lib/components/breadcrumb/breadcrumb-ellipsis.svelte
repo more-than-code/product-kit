@@ -2,6 +2,7 @@
 	import MoreHorizontalIcon from '@lucide/svelte/icons/more-horizontal';
 	import { cn, type WithElementRef, type WithoutChildren } from "../../utils.js";
 	import type { HTMLAttributes } from "svelte/elements";
+	import { kitText } from "../i18n/kit-text.svelte.js";
 
 	let {
 		ref = $bindable(null),
@@ -19,5 +20,5 @@
 	{...restProps}
 >
 	<MoreHorizontalIcon  />
-	<span class="sr-only">More</span>
+	<span class="sr-only">{kitText("more")}</span>
 </span>

@@ -9,6 +9,7 @@
 	import { Button } from "../button/index.js";
 	import { pageCount } from "../data-table/data-table.js";
 	import { cn } from "../../utils.js";
+	import { kitText } from "../i18n/kit-text.svelte.js";
 
 	/**
 	 * Previous and next page controls, the range shown ("21–40 of 57") and an optional "Rows per
@@ -23,10 +24,10 @@
 		pageSize = $bindable(25),
 		pageSizes,
 		href,
-		rowsPerPageLabel = "Rows per page",
-		previousLabel = "Previous page",
-		nextLabel = "Next page",
-		rangeText = (r: PagerRange) => (r.count > 0 ? `${r.from}–${r.to} of ${r.count}` : "0 of 0"),
+		rowsPerPageLabel,
+		previousLabel,
+		nextLabel,
+		rangeText = (r: PagerRange) => (r.count > 0 ? kitText("range", { from: r.from, to: r.to, count: r.count }) : kitText("range_empty")),
 		class: className,
 	}: {
 		/** How many rows (or items) there are in all. */
@@ -47,6 +48,7 @@
 		class?: string;
 	} = $props();
 
+	const rowsText = $derived(rowsPerPageLabel ?? kitText("rows_per_page"));
 	const size = $derived(Math.max(1, pageSize));
 	const pages = $derived(pageCount(count, size));
 	const shown = $derived(Math.min(Math.max(1, Math.floor(page) || 1), pages));
@@ -75,9 +77,9 @@
 	class={cn("text-muted-foreground flex flex-wrap items-center justify-end gap-x-3 gap-y-1 py-2 text-sm", className)}
 >
 	{#if pageSizes?.length}
-		<span>{rowsPerPageLabel}</span>
+		<span>{rowsText}</span>
 		<Select.Root type="single" value={String(size)} onValueChange={choosePageSize}>
-			<Select.Trigger size="sm" class="w-18 max-sm:min-h-11" aria-label={rowsPerPageLabel}>{size}</Select.Trigger>
+			<Select.Trigger size="sm" class="w-18 max-sm:min-h-11" aria-label={rowsText}>{size}</Select.Trigger>
 			<Select.Content>
 				{#each pageSizes as choice (choice)}
 					<Select.Item value={String(choice)} label={String(choice)}>{choice}</Select.Item>
@@ -89,7 +91,7 @@
 	<Button
 		variant="ghost"
 		size="icon-sm"
-		aria-label={previousLabel}
+		aria-label={previousLabel ?? kitText("previous_page")}
 		disabled={shown <= 1}
 		href={href && shown > 1 ? href(shown - 1) : undefined}
 		onclick={() => go(shown - 1)}
@@ -99,7 +101,7 @@
 	<Button
 		variant="ghost"
 		size="icon-sm"
-		aria-label={nextLabel}
+		aria-label={nextLabel ?? kitText("next_page")}
 		disabled={shown >= pages}
 		href={href && shown < pages ? href(shown + 1) : undefined}
 		onclick={() => go(shown + 1)}

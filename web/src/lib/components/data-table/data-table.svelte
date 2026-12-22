@@ -26,6 +26,7 @@
 		type Column,
 		type Sort,
 	} from "./data-table.js";
+	import { kitText } from "../i18n/kit-text.svelte.js";
 
 	/**
 	 * A sortable table over rows the page already has. The product declares the columns and passes
@@ -63,7 +64,7 @@
 		empty,
 		emptyFiltered,
 		total,
-		sortLabel = "Sort",
+		sortLabel,
 		pageSize = $bindable(),
 		pageSizes,
 		page = $bindable(1),
@@ -210,6 +211,7 @@
 	const kinds = $derived(stackKinds(columns));
 	const sortable = $derived(columns.filter((column) => column.sortable && (column.value || column.compare)));
 	const sorted = $derived(sortable.find((column) => column.key === current?.key) ?? null);
+	const sortText = $derived(sortLabel ?? kitText("sort"));
 	let sortOpen = $state(false);
 
 	function choose(column: Column<Row>) {
@@ -217,7 +219,7 @@
 	}
 
 	function sortName(column: Column<Row>): string {
-		return current?.key === column.key ? `Sorted by ${column.label}` : `Sort by ${column.label}`;
+		return kitText(current?.key === column.key ? "sorted_by" : "sort_by", { column: column.label });
 	}
 
 	function text(row: Row, column: Column<Row>): string {
@@ -277,18 +279,18 @@
 						indeterminate={headerState === "some"}
 						onCheckedChange={(value) => (selected = setPage(selected, pageKeys, value === true))}
 					/>
-					Select page
+					{kitText("select_page")}
 				</label>
 			{/if}
 			{#if sortable.length > 0}
 				<BottomSheet
 					bind:open={sortOpen}
-					title={sortLabel}
+					title={sortText}
 					triggerClass={cn(buttonVariants({ variant: "outline" }), "mb-1 w-fit max-sm:min-h-11 sm:hidden")}
-					triggerLabel={sorted ? `${sortLabel}: ${sorted.label}, ${current?.dir === "asc" ? "ascending" : "descending"}` : sortLabel}
+					triggerLabel={sorted ? kitText(current?.dir === "asc" ? "sorted_ascending" : "sorted_descending", { label: sortText, column: sorted.label }) : sortText}
 				>
 					{#snippet trigger()}
-						<ArrowUpDown class="size-3.5" aria-hidden="true" />{sorted ? `${sortLabel}: ${sorted.label}` : sortLabel}
+						<ArrowUpDown class="size-3.5" aria-hidden="true" />{sorted ? kitText("label_value", { label: sortText, value: sorted.label }) : sortText}
 						{#if sorted}{@render arrow(current?.dir ?? null, "size-3.5")}{/if}
 					{/snippet}
 					{#each sortable as column (column.key)}
@@ -316,12 +318,12 @@
 		<Table.Header role="rowgroup" class={cn(stack && "max-sm:hidden")}>
 			<Table.Row role="row">
 				{#if detail}
-					<Table.Head scope="col" class="w-10"><span class="sr-only">Details</span></Table.Head>
+					<Table.Head scope="col" class="w-10"><span class="sr-only">{kitText("details")}</span></Table.Head>
 				{/if}
 				{#if selectable}
 					<Table.Head scope="col" class="w-10">
 						<Checkbox
-							aria-label="Select all rows on this page"
+							aria-label={kitText("select_all_rows")}
 							checked={headerState === "all"}
 							indeterminate={headerState === "some"}
 							onCheckedChange={(value) => (selected = setPage(selected, pageKeys, value === true))}
@@ -393,7 +395,7 @@
 									size="icon-sm"
 									aria-expanded={isOpen}
 									aria-controls={detailId}
-									aria-label={expandLabel?.(row) ?? `Details of ${rowLabel?.(row) ?? key}`}
+									aria-label={expandLabel?.(row) ?? kitText("details_of", { row: rowLabel?.(row) ?? key })}
 									onclick={(event: MouseEvent) => {
 										event.stopPropagation();
 										toggle(row);
@@ -415,7 +417,7 @@
 							<!-- 44 px to tap on a phone; the label passes its clicks to the checkbox. -->
 							<label class={cn("flex items-center", stack && "max-sm:size-11 max-sm:justify-center")}>
 								<Checkbox
-									aria-label={`Select ${rowLabel?.(row) ?? key}`}
+									aria-label={kitText("select_row", { row: rowLabel?.(row) ?? key })}
 									checked={selected.has(key)}
 									onCheckedChange={() => (selected = toggleKey(selected, key))}
 								/>
@@ -482,7 +484,7 @@
 	{#if showPager || (selectable && selected.size > 0)}
 		<div class="text-muted-foreground flex flex-wrap items-center justify-end gap-x-3 gap-y-1 py-2 text-sm" data-slot="data-table-pager">
 			{#if selectable && selected.size > 0}
-				<span class="mr-auto" aria-live="polite">{selected.size} selected</span>
+				<span class="mr-auto" aria-live="polite">{kitText("selected_count", { count: selected.size })}</span>
 			{/if}
 			{#if showPager && size !== undefined}
 				<Pager

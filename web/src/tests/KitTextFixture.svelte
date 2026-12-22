@@ -1,0 +1,118 @@
+<script lang="ts" module>
+	/** One entry for each kit component with text of its own. */
+	export const PARTS = [
+		"account", "shell", "approval", "bell", "bell-empty", "bell-loading", "breadcrumbs", "command", "confirm", "consent", "consent-unavailable",
+		"copy", "dialog", "filters", "form-dialog", "load-more", "markdown", "notice", "pager", "pager-empty", "release-list",
+		"release-list-empty", "resize", "secret", "sheet", "bottom-sheet", "sidebar", "states", "table", "toaster",
+	] as const;
+	export type Part = (typeof PARTS)[number];
+</script>
+
+<script lang="ts">
+	// Every kit component with none of its own labels passed, and the product's words in Chinese,
+	// so any English on the page is the kit's.
+	import Bell from "@lucide/svelte/icons/bell";
+	import { AccountMenu } from "../lib/components/account-menu/index.js";
+	import { AppShell } from "../lib/components/app-shell/index.js";
+	import { ApprovalCard } from "../lib/components/approval/index.js";
+	import { BottomSheet } from "../lib/components/bottom-sheet/index.js";
+	import * as Breadcrumb from "../lib/components/breadcrumb/index.js";
+	import * as Command from "../lib/components/command/index.js";
+	import { Confirm } from "../lib/components/confirm/index.js";
+	import { ConsentCard, ConsentUnavailable } from "../lib/components/consent/index.js";
+	import { CopyButton } from "../lib/components/copy-button/index.js";
+	import { DataTable, type Column } from "../lib/components/data-table/index.js";
+	import * as Dialog from "../lib/components/dialog/index.js";
+	import { FilterBar } from "../lib/components/filter-bar/index.js";
+	import { FormDialog } from "../lib/components/form-dialog/index.js";
+	import type { LanguageChoice } from "../lib/components/i18n/index.js";
+	import { Markdown } from "../lib/components/markdown/index.js";
+	import { Notice } from "../lib/components/notice/index.js";
+	import { NotificationsBell } from "../lib/components/notifications-bell/index.js";
+	import { LoadMore, Pager } from "../lib/components/pager/index.js";
+	import { ReleaseList, UNRELEASED } from "../lib/components/release-notes/index.js";
+	import { SecretOnce } from "../lib/components/secret-once/index.js";
+	import * as Sheet from "../lib/components/sheet/index.js";
+	import { SheetResize } from "../lib/components/sheet-resize/index.js";
+	import * as Sidebar from "../lib/components/sidebar/index.js";
+	import { Toaster } from "../lib/components/sonner/index.js";
+	import { StarToggle } from "../lib/components/star-toggle/index.js";
+	import { ErrorState, LoadingState } from "../lib/components/state/index.js";
+	import type { Theme } from "../lib/components/theme/index.js";
+
+	let { part, i18n, theme }: { part: Part; i18n: LanguageChoice; theme: Theme } = $props();
+
+	type Row = { id: string; name: string };
+	const rows: Row[] = [{ id: "1", name: "甲" }, { id: "2", name: "乙" }, { id: "3", name: "丙" }];
+	const columns: Column<Row>[] = [{ key: "name", label: "名称", value: (r) => r.name, sortable: true, srLabel: true }];
+	const nav = [1, 2, 3, 4, 5, 6, 7].map((n) => ({ href: `/${n}`, label: `页${n}`, icon: Bell }));
+	const open = true;
+	const nothing = () => {};
+	const later = () => new Promise<void>(() => {});
+</script>
+
+{#snippet word()}字{/snippet}
+{#snippet cell(row: Row)}{row.name}{/snippet}
+
+{#if part === "account"}
+	<AccountMenu user={{ name: "" }} {i18n} {theme} onsignout={nothing} />
+{:else if part === "shell"}
+	<AppShell brand={word} account={word} {nav} pathname="/1">字</AppShell>
+{:else if part === "approval"}
+	<ApprovalCard title="标题" status="pending" statusText="状态" unverified onapprove={nothing} ondecline={nothing}>字</ApprovalCard>
+{:else if part === "bell"}
+	<NotificationsBell {open} rows={[{ key: "1", href: "/1", title: "甲", unread: true, urgent: true }]} onmarkall={nothing} />
+{:else if part === "bell-empty"}
+	<NotificationsBell {open} rows={[]} />
+{:else if part === "bell-loading"}
+	<NotificationsBell {open} rows={null} />
+{:else if part === "breadcrumbs"}
+	<Breadcrumb.Breadcrumbs items={[{ label: "甲", href: "/" }, { label: "乙" }]} />
+	<Breadcrumb.Root><Breadcrumb.Ellipsis /></Breadcrumb.Root>
+{:else if part === "command"}
+	<Command.Dialog {open}><Command.Input placeholder="字" /></Command.Dialog>
+{:else if part === "confirm"}
+	<Confirm {open} title="标题" message="字" confirmLabel="确定" onconfirm={nothing} />
+{:else if part === "consent"}
+	<ConsentCard title="标题" headingId="h" unverified returnsTo="http://127.0.0.1" actsAs="甲" onallow={nothing} ondeny={nothing}>字</ConsentCard>
+{:else if part === "consent-unavailable"}
+	<ConsentUnavailable title="标题" message="字" retryHref="/1" homeHref="/" homeLabel="首页" />
+{:else if part === "copy"}
+	<CopyButton value="1" label="复制它" write={async () => { throw new Error("no"); }} />
+{:else if part === "dialog"}
+	<Dialog.Root {open}><Dialog.Content><Dialog.Title>标题</Dialog.Title><Dialog.Footer showCloseButton /></Dialog.Content></Dialog.Root>
+{:else if part === "filters"}
+	<FilterBar query="甲" searchLabel="搜索" fields={word} changed={2} count={3} total={10} active onclear={nothing} />
+{:else if part === "form-dialog"}
+	<FormDialog {open} label="添加" title="标题">{#snippet children(_settle, cancel)}{@render cancel()}{/snippet}</FormDialog>
+{:else if part === "load-more"}
+	<LoadMore count={57} shown={25} onmore={nothing} />
+{:else if part === "markdown"}
+	<Markdown source={"```\n字\n```"} copyCode />
+{:else if part === "notice"}
+	<Notice onclose={nothing}>字</Notice>
+{:else if part === "pager"}
+	<Pager count={57} pageSize={10} pageSizes={[10, 20]} />
+{:else if part === "pager-empty"}
+	<Pager count={0} pageSize={10} />
+{:else if part === "release-list"}
+	<ReleaseList releases={[{ version: UNRELEASED, date: "", changes: ["字"] }]} />
+{:else if part === "release-list-empty"}
+	<ReleaseList releases={[]} />
+{:else if part === "resize"}
+	<SheetResize width={400} />
+{:else if part === "secret"}
+	<SecretOnce id="s" label="标题" note="字" value="1" ondismiss={nothing} />
+{:else if part === "sheet"}
+	<Sheet.Root {open}><Sheet.Content><Sheet.Title>标题</Sheet.Title></Sheet.Content></Sheet.Root>
+{:else if part === "bottom-sheet"}
+	<BottomSheet {open} title="标题">字</BottomSheet>
+{:else if part === "sidebar"}
+	<Sidebar.Provider><Sidebar.Root menuLabel="菜单"><Sidebar.Rail /></Sidebar.Root><Sidebar.Trigger /></Sidebar.Provider>
+{:else if part === "states"}
+	<LoadingState /><ErrorState title="标题" message="字" details="1" onretry={later} /><StarToggle /><StarToggle pressed />
+{:else if part === "table"}
+	<DataTable {rows} {columns} {cell} detail={cell} rowKey={(r) => r.id} rowLabel={(r) => r.name} label="表" empty="无" selectable selected={new Set(["1"])} sort={{ key: "name", dir: "asc" }} />
+{:else if part === "toaster"}
+	<Toaster closeButton />
+{/if}

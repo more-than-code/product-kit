@@ -5,6 +5,7 @@
 	import OctagonXIcon from '@lucide/svelte/icons/octagon-x';
 	import InfoIcon from '@lucide/svelte/icons/info';
 	import TriangleAlertIcon from '@lucide/svelte/icons/triangle-alert';
+	import { kitText } from "../i18n/kit-text.svelte.js";
 
 	let { ...restProps }: SonnerProps = $props();
 
@@ -27,6 +28,8 @@
 
 <Sonner
 	{theme}
+	containerAriaLabel={kitText("notifications")}
+	closeButtonAriaLabel={kitText("toast_close")}
 	class="toaster group"
 	style="--normal-bg: var(--color-popover); --normal-text: var(--color-popover-foreground); --normal-border: var(--color-border);"
 	toastOptions={{

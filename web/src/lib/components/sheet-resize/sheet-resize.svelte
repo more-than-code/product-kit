@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { cn } from "../../utils.js";
+	import { kitText } from "../i18n/kit-text.svelte.js";
 
 	/**
 	 * The drag handle on a right-hand drawer's left edge (DD's): pointer drag or ←/→ (`step` px, or
@@ -15,7 +16,7 @@
 		width = $bindable(),
 		min = 320,
 		max,
-		label = "Resize drawer",
+		label,
 		step = 20,
 		largeStep = 80,
 		oncommit,
@@ -105,7 +106,7 @@
 	data-slot="sheet-resize"
 	role="separator"
 	aria-orientation="vertical"
-	aria-label={label}
+	aria-label={label ?? kitText("resize_drawer")}
 	aria-valuenow={width}
 	aria-valuemin={min}
 	aria-valuemax={valueMax}

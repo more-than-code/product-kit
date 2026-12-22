@@ -12,6 +12,7 @@
 	import * as Alert from "../alert/index.js";
 	import { Button } from "../button/index.js";
 	import { cn } from "../../utils.js";
+	import { kitText } from "../i18n/kit-text.svelte.js";
 
 	/**
 	 * A notice in a tone (DD's): an icon per tone, the text or children, and an optional close
@@ -24,7 +25,7 @@
 		text,
 		children,
 		onclose,
-		closeLabel = "Dismiss",
+		closeLabel,
 		class: className,
 	}: {
 		tone?: NoticeTone;
@@ -49,6 +50,6 @@
 		{#if children}{@render children()}{:else}{text}{/if}
 	</Alert.Description>
 	{#if onclose}
-		<Button variant="ghost" size="icon-sm" class="absolute top-1 right-1" aria-label={closeLabel} onclick={onclose}><X /></Button>
+		<Button variant="ghost" size="icon-sm" class="absolute top-1 right-1" aria-label={closeLabel ?? kitText("dismiss")} onclick={onclose}><X /></Button>
 	{/if}
 </Alert.Root>

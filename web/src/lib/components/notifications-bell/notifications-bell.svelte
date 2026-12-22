@@ -8,6 +8,7 @@
 	import { phone } from "../../phone.js";
 	import { cn } from "../../utils.js";
 	import { bellLabel, type BellRow } from "./label.js";
+	import { kitText } from "../i18n/kit-text.svelte.js";
 
 	/**
 	 * The header bell: a trigger with a dot, and the product's notifications in a popover (640 px and
@@ -28,12 +29,12 @@
 		marking = false,
 		icon,
 		footer: footerSnippet,
-		title = "Notifications",
-		markAllLabel = "Mark all read",
-		emptyText = "Nothing new.",
-		loadingText = "Loading…",
-		unreadPrefix = "Unread:",
-		urgentPrefix = "Needs action:",
+		title,
+		markAllLabel,
+		emptyText,
+		loadingText,
+		unreadPrefix,
+		urgentPrefix,
 		label = bellLabel,
 		class: className,
 	}: {
@@ -71,6 +72,7 @@
 	} = $props();
 
 	const titleId = $props.id();
+	const titleText = $derived(title ?? kitText("notifications"));
 	let titleEl = $state<HTMLElement | null>(null);
 
 	const unreadCount = $derived(unread ?? rows?.filter((row) => row.unread).length ?? 0);
@@ -133,7 +135,7 @@
 			class="h-auto px-0"
 			data-bell-mark-all
 			disabled={!canMarkAll}
-			onclick={(event) => void markAll(event.currentTarget)}>{markAllLabel}</Button
+			onclick={(event) => void markAll(event.currentTarget)}>{markAllLabel ?? kitText("mark_all_read")}</Button
 		>
 	{/if}
 {/snippet}
@@ -146,9 +148,9 @@
 		<p data-load-error class="text-muted-foreground px-1 py-2 text-sm">{loadError}</p>
 	{/if}
 	{#if rows == null}
-		{#if !loadError}<p data-bell-loading class="text-muted-foreground px-1 py-2 text-sm">{loadingText}</p>{/if}
+		{#if !loadError}<p data-bell-loading class="text-muted-foreground px-1 py-2 text-sm">{loadingText ?? kitText("loading")}</p>{/if}
 	{:else if rows.length === 0}
-		<p data-bell-empty class="text-muted-foreground px-1 py-2 text-sm">{emptyText}</p>
+		<p data-bell-empty class="text-muted-foreground px-1 py-2 text-sm">{emptyText ?? kitText("nothing_new")}</p>
 	{:else}
 		<ul class={roomy ? "flex flex-col" : "-mx-1 flex max-h-96 flex-col overflow-y-auto"}>
 			{#each rows as row (row.key)}
@@ -178,8 +180,8 @@
 						{/if}
 						<span class="flex min-w-0 flex-col">
 							<span class={cn(roomy ? "line-clamp-2 text-base" : "truncate text-sm", row.unread && "font-medium")} title={row.title}>
-								{#if row.unread}<span class="sr-only">{unreadPrefix}</span>{/if}
-								{#if urgent}<span class="sr-only">{urgentPrefix}</span>{/if}
+								{#if row.unread}<span class="sr-only">{unreadPrefix ?? kitText("unread_prefix")}</span>{/if}
+								{#if urgent}<span class="sr-only">{urgentPrefix ?? kitText("needs_action_prefix")}</span>{/if}
 								{row.title}
 							</span>
 							{#if row.detail || row.time}
@@ -208,7 +210,7 @@
 {#if phone.current}
 	<BottomSheet
 		bind:open
-		{title}
+		title={titleText}
 		{titleId}
 		bind:titleRef={titleEl}
 		triggerClass={cn(buttonVariants({ variant: "ghost", size: "icon" }), "relative size-11 shrink-0", className)}
@@ -240,7 +242,7 @@
 		</Popover.Trigger>
 		<Popover.Content align="end" collisionPadding={16} class="w-80 max-w-[calc(100vw-2rem)]" aria-labelledby={titleId}>
 			<div class="flex items-center justify-between gap-2">
-				<Popover.Title id={titleId} tabindex={-1} bind:ref={titleEl}>{title}</Popover.Title>
+				<Popover.Title id={titleId} tabindex={-1} bind:ref={titleEl}>{titleText}</Popover.Title>
 				{@render markAllButton()}
 			</div>
 			{@render list(false)}

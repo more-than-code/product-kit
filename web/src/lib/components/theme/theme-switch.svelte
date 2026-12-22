@@ -7,6 +7,7 @@
 	import * as Tooltip from "../tooltip/index.js";
 	import type { Theme } from "./theme.svelte.js";
 	import type { ThemeChoice } from "./theme.js";
+	import { kitText } from "../i18n/kit-text.svelte.js";
 
 	/**
 	 * System, Light and Dark as a toggle group of three, from Deploybot's console. Icons only below
@@ -23,11 +24,11 @@
 	} = $props();
 
 	const icons: Record<ThemeChoice, Component> = { system: Monitor, light: Sun, dark: Moon };
-	const names: Record<ThemeChoice | "group", string> = { group: "Theme", system: "System", light: "Light", dark: "Dark" };
+	const names = { group: "theme", system: "theme_system", light: "theme_light", dark: "theme_dark" } as const;
 	const choices: ThemeChoice[] = ["system", "light", "dark"];
 
 	function name(key: ThemeChoice | "group"): string {
-		return labels[key] ?? names[key];
+		return labels[key] ?? kitText(names[key]);
 	}
 
 	// Pressing the current choice again would empty a single toggle group: the value stays the

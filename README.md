@@ -1103,7 +1103,7 @@ and project menus, the bell and start-up logic (who is signed in, which project)
 | Entry | What it is |
 |---|---|
 | `/app-shell` | `AppShell`: skip link, header (snippets `brand`, `context` for the org and project menus, `actions` for the bell, `account`), page navigation, `<main id="content">`, optional `footer`. Props `nav` (`NavItem[]`: `href`, `label`, `icon` (required: the phone bar shows it), `short?`, `group?`: consecutive items with the same group form a section, divided on the tabs and listed under its heading there and in the More sheet; the bottom bar ignores it), `pathname`, `isCurrent?`, `barMax` (5), `width` (`5xl`, `6xl`, `full`). Below 640 px the header is one sticky row. Also `AppNav` alone, `splitNav`, `groupNav`, `isCurrentPath` (a page and the paths below it; `/` only itself), `BAR_MAX`. |
-| `/account-menu` | `AccountMenu`: `user` (`name`, `detail?`, `avatarUrl?`, https only, initial as fallback), `links` (`href`, `label`, `icon`, `meta?`), `extra` snippet (called with `"menu"` or `"sheet"`), `theme` (shows `ThemeSwitch`), `onsignout`. An avatar-and-name dropdown from 640 px, an avatar button and bottom sheet below. Also `avatarSrc`, `avatarInitial`. |
+| `/account-menu` | `AccountMenu`: `user` (`name`, `detail?`, `avatarUrl?`, https only, initial as fallback), `links` (`href`, `label`, `icon`, `meta?`), `extra` snippet (called with `"menu"` or `"sheet"`), `i18n` (shows a Language row, `web/v0.31.0`), `theme` (shows `ThemeSwitch`), `onsignout`. An avatar-and-name dropdown from 640 px, an avatar button and bottom sheet below. Also `avatarSrc`, `avatarInitial`. |
 
 `AppNav` is SKF's: a row of tabs under the header from 640 px; below, a bottom tab bar (icon over
 label, never scrolling, the first four and "More" past five, safe-area padding). With no items it
@@ -1543,13 +1543,94 @@ page. `{#if}` and `{:else}` count as one. A page that has to wait is an `allow` 
 `settings-page:<file>`, with the reason and item id. **Rules 5, 6, 8, 9, 11 and 12 and the order inside
 a group are checked by eye in review.**
 
+### Translation
+
+Entry `/i18n` (`web/v0.31.0`). The kit owns the setup, the language control and the saved choice, date
+and number formats, its components' own text, and the check for missing translations. Each product owns
+its text, its translations and its list of terms. English is the base and the default; a product that
+does not call `createI18n` sees no change.
+
+| Export | What it does |
+|---|---|
+| `createI18n({ key, base, locales, detect?, regions? })` | One object per product: `t(key, values?)`, `tIn(locale, key, values?)`, `has(key)`, `locale` (reactive), `locales`, `isLocale`, `start()`, `setLocale(id)`, `errorText(error)`, `formatDate`, `formatTime`, `formatNumber`, `formatBytes`, `relativeTime` |
+| `LanguageSwitch` | The control: a select with each language under its own name, for a Settings row, the sign-in page or a footer. Nothing shows with one language |
+| `matchLocale(tag, ids)` | The language of `ids` that reads as a browser's tag does (`zh-HK` finds `zh-TW`) |
+
+**To adopt it:**
+
+1. Put the English text in one table and each translation in its own file. Keys are flat; a value is
+   `{name}`; a counted text has two keys, `_one` and `_other`. A language with one form, such as Chinese,
+   needs `_other` only.
+
+   ```ts
+   // src/lib/i18n/en.ts
+   export const en = { hosts_title: 'Hosts', hosts_count_one: '{count} host', hosts_count_other: '{count} hosts' } as const;
+   // src/lib/i18n/zh-CN.ts
+   export default { hosts_title: '主机', hosts_count_other: '{count} 台主机' };
+   ```
+
+2. Make the object once and export it. A loader keeps a language out of the first download.
+
+   ```ts
+   // src/lib/i18n.ts
+   import { createI18n } from '@more-than-code/product-kit-web/i18n';
+   import { en } from './i18n/en';
+
+   export const i18n = createI18n({
+   	key: 'deploybot.locale', // localStorage
+   	base: en,
+   	locales: { 'zh-CN': () => import('./i18n/zh-CN') },
+   	regions: { en: 'en-NZ' }, // whose dates and numbers English uses
+   });
+   export const { t, errorText, formatDate, relativeTime } = i18n; // not `locale`: read i18n.locale
+   ```
+
+3. Apply the saved choice before the first render: `await i18n.start()` in the root `+layout.ts`'s
+   `load`. A prerendered page was built in English and must start in it, so there call `start()` in the
+   root layout's `onMount`. A first visit is in English; `detect: true` starts in the browser's language.
+   The language is one per page load, held in the module: fine for a static build or `ssr = false`, but a
+   server that renders per request would share it between visitors.
+4. Show text with `t('hosts_title')` and `t('hosts_count', { count })`. In a script, read it where it
+   follows the language: in the markup, a function or a `$derived`. A plain `const` and a prop's
+   default keep the first language.
+5. Show the choice: `<AccountMenu {i18n} … />`, and `<LanguageSwitch {i18n} />` on the sign-in page.
+   The kit's own text follows by itself.
+6. Turn on the check in the product's guard test (below), with the folders that are done, and add
+   folders as pages are translated.
+
+**API errors.** The API sends a code, not a sentence, and the client translates. `errorText(error)` looks
+for `error_<code>_<reason>`, then `error_<code>`, and fills in the answer's other fields; then the
+server's own sentence (in English), then `error_general`. It reads the kit's answer
+(`docs/api-answers.md`), Deploybot's `{ code, msg, payload }` and an `Error` carrying either. A code that
+covers many refusals needs a `reason` before it can be translated.
+
+**Formats** give `""` for a value that is missing or can't be read, so the product writes its own "Never".
+`formatDate('2026-12-22')`, a day with no time, is that day in every time zone. `formatBytes` counts in
+1024s, or in 1000s with `{ base: 1000 }`.
+
+**The check.** Pass the tables themselves, not loaders:
+
+```ts
+checkKitGuard({
+	root,
+	i18n: { base: en, locales: { 'zh-CN': zhCN }, folders: ['src/routes/login'], words: ['Deploybot', 'GitHub'] },
+});
+```
+
+It fails on a text a language lacks or has empty, on a translation that names a value the English does
+not, and on English typed into a `.svelte` file in `folders`: text between tags, and attributes and props
+a person reads. `<code>`, `<pre>`, `<kbd>` and anything marked `translate="no"` are left alone, and so are
+the names in `words`. `values` lists values the product fills in every text. A file that has to wait is an
+`allow` entry, `i18n:<file>`. Text in a `<script>` (a toast, a table's columns) is not seen: review holds that.
+
 The guard (`web/v0.11.0`), entry `/guard`, is one test every product runs so the freeze rule
 holds the same way everywhere. `checkKitGuard` reports a local copy of a component the installed
 kit ships (a folder or file `src/lib/components/ui/<name>`) and a colour literal in a `.svelte`
 file outside `src/lib/components/ui/` (hex, `rgb()`, `hsl()`, `oklch()` and the like, a
 `color-mix()` of anything but `var(--token)`s, Tailwind palette classes such as `bg-red-500`), and
 a form, or a button that opens one, under the list it acts on ("Page layout" above), and a
-Settings page that is not a short, ordered list of named groups ("Settings pages" above).
+Settings page that is not a short, ordered list of named groups ("Settings pages" above). For a
+product that passes its translations it also reports a missing one ("Translation" above).
 Comments, `href`, `id` and `for` values, Svelte blocks and HTML entities are not colours. The list
 of kit components comes from the installed package, so taking a new kit tag needs no test edit.
 Each exception names its reason; one that matches nothing is reported, so it gets removed. It
