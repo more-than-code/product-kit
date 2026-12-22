@@ -1059,13 +1059,14 @@ steps:
     uses: more-than-code/product-kit/actions/path-gates@<full commit SHA> # actions/path-gates/vX.Y.Z
     with:
       check: server        # this job's name in the map's skip lists
-      base: ${{ github.event_name == 'push' && github.ref == 'refs/heads/dev' && 'origin/main' || '' }}
   - run: go test ./...
     if: steps.gate.outputs.run == 'true'
 ```
 
 `base` empty on a pull request means its target branch; empty on any other event runs every check.
-A push to `dev` diffs `main`, so code merged and not yet released keeps running everything.
+Leave it empty on pull requests: `github.event.before` is set there too from the second push on, and
+would check only that push instead of the whole pull request. To gate a push, write
+`base: ${{ github.event_name == 'push' && github.event.before || '' }}`.
 A `pull_request_target` workflow must use the pinned action, never a copy from the PR's tree.
 
 The map, `.github/path-gates.json`, lists groups (this repository's own map is an example):
