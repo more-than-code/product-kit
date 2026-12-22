@@ -44,7 +44,7 @@ its own.
 | `server/webui` | The embedded web UI handler, for every product's front end: `Handler(fsys, Options{Header, Pages, PageCacheControl, Page})`; for a web app with public pages on its own host, `Options{Prerendered, NotFound, ImmutableCacheControl}`, `Redirect(origin)` and `ByHost(hosts, other)` | `server/v0.23.0` (was `server/console`, `server/v0.3.0`, host options `server/v0.11.0`) |
 | `server/console` | Deprecated: the old name of `server/webui`, the same identifiers forwarding to it. Removed in the next server minor after `v0.23.0`; change the import | `server/v0.3.0` |
 | `server/mcpkit` | The `/mcp` endpoint: `NewHandler(Options, Bind)` (go-sdk Streamable HTTP, stateless, JSON responses, a fresh server per request, one schema cache) and its call log, one `Call` record per request | `server/v0.4.0` |
-| `server/oauth/authserver` | The MCP host's OAuth 2.1 server behind a product `Store[R]`: metadata, client registration, authorize, token (PKCE S256, rotation, reuse revokes), `Bearer`, `AccessHash`, `SetChallenge`; revocation with an optional `Revoker` store; options to keep a ported server's clients; `authservertest` has an in-memory store and `Run`, the Store contract suite | `server/v0.5.0`; revocation and options `server/v0.19.0` |
+| `server/oauth/authserver` | The MCP host's OAuth 2.1 server behind a product `Store[R]`: metadata, client registration, authorize, token (PKCE S256, rotation, reuse revokes), `Bearer`, `AccessHash`, `SetChallenge`; revocation with an optional `Revoker` store; options to keep a ported server's clients; another protected path and a single token with no expiry (`ResourcePath`, `SingleToken`); `authservertest` has an in-memory store and `Run`, the Store contract suite | `server/v0.5.0`; revocation and options `server/v0.19.0`; `ResourcePath`, `SingleToken`, `Result.Extra` `server/v0.26.0` |
 | `server/uistream` | Writer for the AI SDK UI message stream v1: headers, typed chunks, `[DONE]`, and every chunk written (`Chunks`), so a turn whose client left can still be stored | `server/v0.6.0` |
 | `server/agent` | One chat turn: the `Model` interface, `Tool`, `Run` with a step cap, a 780 s deadline, an `abort` part on Stop or deadline, a last step that may not call tools, tools in order, and an `Outcome` with token usage; since `server/v0.13.0` `Outcome.Calls` lists each model call (answering model, usage with 1-hour cache writes apart, cut off or not, bytes streamed); `Tool.ModelOutput` gives the model its own text for a tool's result while the stream keeps the result, and `Options.MessageID` sets the start part's `messageId`; since `server/v0.20.0` `Tool.EndsTurn` ends the turn after a tool, `Options.PrepareStep` locks the tools for a step with a note for the model (`Request.Note`), and `Options.StepTimeout` bounds each step | `server/v0.6.0` |
 | `server/turns` | Stop for a chat turn on any instance: `IsTurnID`, `Registry` (`Start`, `Stop`) over the product's two-method stop-flag `Store`, polled once a second; `MemoryStore` for tests | `server/v0.6.0` |
@@ -280,6 +280,34 @@ as, err := authserver.New(authserver.Config[struct{}]{
 request and a 303 to the consent page with its id) and later passes the rebuilt `AuthRequest` to
 `Approve`. New clients always get `ClientPrefix` ids.
 
+A second server can protect something other than `/mcp` and issue one token that only files into the
+product (Defect Drainer's Connect: a product's server gets an intake token for one project). It
+needs its own `Issuer`, prefixes and `Store`, and that store must know only its own clients and codes:
+
+```go
+as, err := authserver.New(authserver.Config[Project]{
+	Issuer: "https://api.example.com", ConsoleOrigin: "https://app.example.com", ResourceName: "Example intake",
+	BaseScope:    "intake:write", // the one thing the token may do; no OptionalScopes
+	AccessPrefix: "ex_ing_",      // no RefreshPrefix
+	CodePrefix:   "ex_ingc_",
+	Store:        intakeStore,       // also a Revoker, so the client can disconnect
+	Redirect:     redirect.AnyHTTPS, // the clients are web servers
+	ResourcePath: "/api/intake",     // default PathResource, "/mcp"
+	SingleToken:  true,
+})
+mux.HandleFunc("GET "+authserver.PathResourceMetadata+"/api/intake", as.ProtectedResourceMetadata)
+```
+
+With `SingleToken` a code issues one token under `AccessPrefix` that lasts until it is revoked. The
+answer has no `refresh_token` and no `expires_in`, the `refresh_token` grant is refused
+(`unsupported_grant_type`), and `Store.Rotate` is never called. A code used twice still revokes the
+token it issued. `RedeemCode` gets a `NewPair` with a nil `RefreshHash` and lifetimes of 0: store
+that token with no expiry, and never prune it or its client while it is live. Tell the two forms
+apart by `RefreshHash`; a pair with a lifetime of 0 has already expired.
+
+In either mode a store may set `Result.Extra`, more fields for the token answer such as the name of
+the connected project. A standard field's name is left out, in any letter case.
+
 Every product runs the Store contract against its real store, on each database driver it
 supports. Every `Fixture` field is required: `AccessLive` is the product's own `Verify`, so the
 suite checks that revoking a grant stops its access tokens.
@@ -298,7 +326,9 @@ func TestOAuthStoreContract(t *testing.T) {
 A store with one fixed scope sets `Fixture.Scopes`; one whose grants reach only the user's own
 account sets `Fixture.NoReach` and leaves `RemoveAccess` out (the "lost access" subtest does
 not run). The "revoke" subtest runs only when the store is a `Revoker`. `Run` calls the fixture
-function once more, outside the subtests, to see which apply.
+function once more, outside the subtests, to see which apply. The store of a `SingleToken` server
+sets `Fixture.SingleToken`: the subtests about refresh tokens do not run, and one checks that the
+token has no expiry and is not pruned.
 
 `password` and `session` are the first two packages of personal sign-in: accounts for individual
 people (Tutored learners, Briefed job seekers), as opposed to the consoles' organization sign-in.

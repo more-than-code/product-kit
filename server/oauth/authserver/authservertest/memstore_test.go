@@ -1,6 +1,8 @@
 package authservertest
 
 import (
+	"context"
+	"errors"
 	"sync"
 	"testing"
 
@@ -10,6 +12,13 @@ import (
 // storeOnly hides MemStore's RevokeToken: a Store that is not a Revoker, as
 // a product's store is before it adds one.
 type storeOnly struct{ authserver.Store[string] }
+
+// noRotate fails if the suite rotates: a single-token store never has to.
+type noRotate struct{ *MemStore[string] }
+
+func (noRotate) Rotate(context.Context, []byte, string, authserver.NewPair) (authserver.Result, error) {
+	return authserver.Result{}, errors.New("Rotate called with a single token")
+}
 
 func memFixture(t *testing.T, revoker bool) Fixture[string] {
 	var mu sync.Mutex
@@ -31,7 +40,7 @@ func memFixture(t *testing.T, revoker bool) Fixture[string] {
 }
 
 // The in-memory store meets the contract it ships with: as a plain Store,
-// with one fixed scope and no reach to lose, and as a Revoker.
+// with one fixed scope and no reach to lose, as a Revoker, and with a single token.
 func TestMemStoreContract(t *testing.T) {
 	t.Run("default", func(t *testing.T) {
 		Run(t, func(t *testing.T) Fixture[string] { return memFixture(t, false) })
@@ -45,5 +54,12 @@ func TestMemStoreContract(t *testing.T) {
 	})
 	t.Run("revoker", func(t *testing.T) {
 		Run(t, func(t *testing.T) Fixture[string] { return memFixture(t, true) })
+	})
+	t.Run("single token", func(t *testing.T) {
+		Run(t, func(t *testing.T) Fixture[string] {
+			f := memFixture(t, true)
+			f.SingleToken, f.Store = true, noRotate{f.Store.(*MemStore[string])}
+			return f
+		})
 	})
 }

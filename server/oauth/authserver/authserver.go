@@ -4,6 +4,10 @@
 // and RFC 8707 resource binding, refresh-token rotation with reuse revoking
 // the grant, and the bearer parsing and 401 challenge of the /mcp guard.
 //
+// With Config.ResourcePath and Config.SingleToken the same server protects
+// another path and issues one token that neither expires nor renews, for a
+// connected server that only files into the product.
+//
 // The kit owns the protocol; the product owns the data. Every read and write
 // goes through the product's Store, which receives hashes only: a plaintext
 // token or code exists only here, in one response each. The product keeps
@@ -33,6 +37,7 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -46,6 +51,7 @@ import (
 // Paths the MCP host serves, and the console page Authorize sends the
 // browser to.
 const (
+	// PathResource is the protected path when Config.ResourcePath is "".
 	PathResource           = "/mcp"
 	PathResourceMetadata   = "/.well-known/oauth-protected-resource"
 	PathAuthServerMetadata = "/.well-known/oauth-authorization-server"
@@ -82,7 +88,7 @@ const (
 // Config is a product's authorization server.
 type Config[R any] struct {
 	// Issuer is the MCP origin, such as https://mcp.example.com, with no
-	// trailing slash. The resource is Issuer + PathResource.
+	// trailing slash. The resource is Issuer + ResourcePath.
 	Issuer string
 	// ConsoleOrigin is where the consent page lives.
 	ConsoleOrigin string
@@ -93,7 +99,8 @@ type Config[R any] struct {
 	BaseScope      string
 	OptionalScopes []string
 	// AccessPrefix, RefreshPrefix and CodePrefix start the product's tokens
-	// and codes (token.New). They must differ.
+	// and codes (token.New). They must differ. With SingleToken there is no
+	// refresh token, and RefreshPrefix must be empty.
 	AccessPrefix, RefreshPrefix, CodePrefix string
 	// Store is the product's storage.
 	Store Store[R]
@@ -127,6 +134,25 @@ type Config[R any] struct {
 	// product later rebuilds the AuthRequest it stored and passes it to
 	// Approve. It is never called for a refused request.
 	Handoff func(w http.ResponseWriter, r *http.Request, req *AuthRequest)
+
+	// The fields below are for a second server that protects something other
+	// than /mcp. Their zero values are the kit's defaults. Two servers in one
+	// product need their own Issuer and prefixes, and each Store must know
+	// only its own clients and codes.
+
+	// ResourcePath is the protected path, such as /api/intake: "" means
+	// PathResource. It is in the resource, the resource metadata and the 401
+	// challenge. New refuses anything but plain segments ("/a/b"; letters,
+	// digits, ".", "_", "~" and "-"), with no trailing slash. The endpoint
+	// paths do not change.
+	ResourcePath string
+	// SingleToken makes a code issue one token, under AccessPrefix, that
+	// lasts until it is revoked: the answer has no refresh_token and no
+	// expires_in, the refresh_token grant is refused and Store.Rotate is
+	// never called. Give the token the least it needs, and make the Store a
+	// Revoker, so that a client can end it. The Store must read a NewPair
+	// with no RefreshHash as a token with no expiry (see NewPair).
+	SingleToken bool
 }
 
 // EventKind names an Event.
@@ -134,7 +160,7 @@ type EventKind int
 
 const (
 	ClientRegistered EventKind = iota + 1
-	TokenIssued                // a code was exchanged for the grant's first pair
+	TokenIssued                // a code was exchanged for the grant's first tokens
 	CodeReused                 // the grant is revoked
 	RefreshReused              // the grant is revoked
 	TokenRevoked               // a client revoked its grant (Revoke)
@@ -169,8 +195,15 @@ type Server[R any] struct {
 	now       func() time.Time
 }
 
+// resourcePathRe is Config.ResourcePath: it goes into URLs and into a quoted
+// header value as is.
+var resourcePathRe = regexp.MustCompile(`^(/[A-Za-z0-9._~-]+)+$`)
+
 // New checks the configuration and returns the server.
 func New[R any](c Config[R]) (*Server[R], error) {
+	if c.ResourcePath == "" {
+		c.ResourcePath = PathResource
+	}
 	switch {
 	case c.Issuer == "" || strings.HasSuffix(c.Issuer, "/"):
 		return nil, errors.New("authserver: Issuer must be an origin with no trailing slash")
@@ -178,7 +211,13 @@ func New[R any](c Config[R]) (*Server[R], error) {
 		return nil, errors.New("authserver: ConsoleOrigin must be an origin with no trailing slash")
 	case c.ResourceName == "":
 		return nil, errors.New("authserver: ResourceName is required")
-	case c.AccessPrefix == "" || c.RefreshPrefix == "" || c.CodePrefix == "":
+	case !resourcePathRe.MatchString(c.ResourcePath) || path.Clean(c.ResourcePath) != c.ResourcePath:
+		return nil, errors.New("authserver: ResourcePath must be empty (the default) or a path such as /api/intake")
+	case c.SingleToken && c.RefreshPrefix != "":
+		return nil, errors.New("authserver: RefreshPrefix must be empty with SingleToken")
+	case c.SingleToken && (c.AccessPrefix == "" || c.CodePrefix == ""):
+		return nil, errors.New("authserver: AccessPrefix and CodePrefix are required")
+	case !c.SingleToken && (c.AccessPrefix == "" || c.RefreshPrefix == "" || c.CodePrefix == ""):
 		return nil, errors.New("authserver: AccessPrefix, RefreshPrefix and CodePrefix are required")
 	case c.AccessPrefix == c.RefreshPrefix || c.AccessPrefix == c.CodePrefix || c.RefreshPrefix == c.CodePrefix:
 		return nil, errors.New("authserver: AccessPrefix, RefreshPrefix and CodePrefix must differ")
@@ -213,18 +252,26 @@ func New[R any](c Config[R]) (*Server[R], error) {
 
 // Resource is the protected resource's URL, the only RFC 8707 resource a
 // token is issued for.
-func (s *Server[R]) Resource() string { return s.c.Issuer + PathResource }
+func (s *Server[R]) Resource() string { return s.c.Issuer + s.c.ResourcePath }
 
 // ResourceMetadataURL is the RFC 9728 document for Resource: the well-known
 // path with the resource's path appended (§3.1).
 func (s *Server[R]) ResourceMetadataURL() string {
-	return s.c.Issuer + PathResourceMetadata + PathResource
+	return s.c.Issuer + PathResourceMetadata + s.c.ResourcePath
+}
+
+// grantTypes are the grants the token endpoint takes.
+func (s *Server[R]) grantTypes() []string {
+	if s.c.SingleToken {
+		return []string{"authorization_code"}
+	}
+	return []string{"authorization_code", "refresh_token"}
 }
 
 // ---- metadata ----
 
 // ProtectedResourceMetadata is GET PathResourceMetadata, and the same with
-// PathResource appended.
+// the protected path (Config.ResourcePath) appended.
 func (s *Server[R]) ProtectedResourceMetadata(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"resource":                 s.Resource(),
@@ -244,7 +291,7 @@ func (s *Server[R]) AuthServerMetadata(w http.ResponseWriter, _ *http.Request) {
 		"registration_endpoint":                          s.c.Issuer + PathRegister,
 		"scopes_supported":                               s.allScopes,
 		"response_types_supported":                       []string{"code"},
-		"grant_types_supported":                          []string{"authorization_code", "refresh_token"},
+		"grant_types_supported":                          s.grantTypes(),
 		"code_challenge_methods_supported":               []string{"S256"},
 		"token_endpoint_auth_methods_supported":          []string{"none"},
 		"authorization_response_iss_parameter_supported": true,
@@ -266,7 +313,8 @@ type registerRequest struct {
 
 // Register is POST PathRegister. Every client is public (PKCE, no secret): a
 // requested auth method other than "none" is answered as "none", as RFC 7591
-// §3.2.1 allows.
+// §3.2.1 allows. In the same way, with SingleToken a client that asks for the
+// refresh_token grant is registered without it.
 func (s *Server[R]) Register(w http.ResponseWriter, r *http.Request) {
 	var req registerRequest
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody)).Decode(&req); err != nil {
@@ -313,7 +361,7 @@ func (s *Server[R]) Register(w http.ResponseWriter, r *http.Request) {
 		"client_id_issued_at":        now.Unix(),
 		"client_name":                c.Name,
 		"redirect_uris":              c.RedirectURIs,
-		"grant_types":                []string{"authorization_code", "refresh_token"},
+		"grant_types":                s.grantTypes(),
 		"response_types":             []string{"code"},
 		"token_endpoint_auth_method": "none",
 	})
@@ -545,7 +593,8 @@ func withQuery(base string, v url.Values) string {
 // ---- token ----
 
 // Token is POST PathToken: grant_type authorization_code or refresh_token,
-// form-encoded, public clients only.
+// form-encoded, public clients only. With SingleToken, authorization_code
+// only.
 func (s *Server[R]) Token(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	r.Body = http.MaxBytesReader(w, r.Body, maxBody)
@@ -567,13 +616,13 @@ func (s *Server[R]) Token(w http.ResponseWriter, r *http.Request) {
 		oauthError(w, http.StatusBadRequest, "invalid_target", "resource must be "+s.Resource())
 		return
 	}
-	switch f.Get("grant_type") {
-	case "authorization_code":
+	switch gt := f.Get("grant_type"); {
+	case gt == "authorization_code":
 		s.exchangeCode(w, r, c, f)
-	case "refresh_token":
+	case gt == "refresh_token" && !s.c.SingleToken:
 		s.refresh(w, r, c, f)
 	default:
-		oauthError(w, http.StatusBadRequest, "unsupported_grant_type", "grant_type must be authorization_code or refresh_token")
+		oauthError(w, http.StatusBadRequest, "unsupported_grant_type", "grant_type must be "+strings.Join(s.grantTypes(), " or "))
 	}
 }
 
@@ -613,8 +662,8 @@ func (s *Server[R]) exchangeCode(w http.ResponseWriter, r *http.Request, c *Clie
 		oauthError(w, http.StatusBadRequest, "invalid_grant", "code expired")
 		return
 	}
-	access, refresh := token.New(s.c.AccessPrefix), token.New(s.c.RefreshPrefix)
-	res, err := s.c.Store.RedeemCode(ctx, codeHash, s.newPair(access, refresh))
+	access, refresh, pair := s.mint()
+	res, err := s.c.Store.RedeemCode(ctx, codeHash, pair)
 	if err != nil {
 		oauthError(w, http.StatusInternalServerError, "server_error", "")
 		return
@@ -622,7 +671,7 @@ func (s *Server[R]) exchangeCode(w http.ResponseWriter, r *http.Request, c *Clie
 	switch res.Outcome {
 	case OK:
 		s.event(r, Event{Kind: TokenIssued, ClientID: c.ID, UserID: res.UserID, GrantID: res.GrantID})
-		writeTokens(w, access, refresh, code.Scopes)
+		writeTokens(w, access, refresh, code.Scopes, res.Extra)
 	case Expired:
 		oauthError(w, http.StatusBadRequest, "invalid_grant", "code expired")
 	case Gone:
@@ -643,15 +692,15 @@ func (s *Server[R]) refresh(w http.ResponseWriter, r *http.Request, c *Client, f
 		oauthError(w, http.StatusBadRequest, "invalid_grant", descBadRefresh)
 		return
 	}
-	access, refresh := token.New(s.c.AccessPrefix), token.New(s.c.RefreshPrefix)
-	res, err := s.c.Store.Rotate(r.Context(), token.Hash(plain), c.ID, s.newPair(access, refresh))
+	access, refresh, pair := s.mint()
+	res, err := s.c.Store.Rotate(r.Context(), token.Hash(plain), c.ID, pair)
 	if err != nil {
 		oauthError(w, http.StatusInternalServerError, "server_error", "")
 		return
 	}
 	switch res.Outcome {
 	case OK:
-		writeTokens(w, access, refresh, res.Scopes)
+		writeTokens(w, access, refresh, res.Scopes, res.Extra)
 	case Reused:
 		s.event(r, Event{Kind: RefreshReused, ClientID: c.ID, UserID: res.UserID, GrantID: res.GrantID})
 		oauthError(w, http.StatusBadRequest, "invalid_grant", "refresh token already used; every token of this grant is revoked")
@@ -692,7 +741,7 @@ func (s *Server[R]) Revoke(w http.ResponseWriter, r *http.Request) {
 	f := r.PostForm
 	plain, clientID := f.Get("token"), f.Get("client_id")
 	shaped := len(plain) <= maxToken &&
-		(strings.HasPrefix(plain, s.c.AccessPrefix) || strings.HasPrefix(plain, s.c.RefreshPrefix))
+		(token.HasPrefix(plain, s.c.AccessPrefix) || token.HasPrefix(plain, s.c.RefreshPrefix)) // an empty RefreshPrefix (SingleToken) matches nothing
 	if shaped && (clientID == "" || s.clientIDShape(clientID)) {
 		res, err := rv.RevokeToken(r.Context(), token.Hash(plain), clientID)
 		if err != nil {
@@ -706,8 +755,15 @@ func (s *Server[R]) Revoke(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 }
 
-func (s *Server[R]) newPair(access, refresh string) NewPair {
-	return NewPair{AccessHash: token.Hash(access), RefreshHash: token.Hash(refresh), AccessTTL: AccessTTL, RefreshTTL: RefreshTTL}
+// mint returns a fresh access and refresh token and what the Store keeps of
+// them. With SingleToken there is no refresh token ("") and no lifetime.
+func (s *Server[R]) mint() (access, refresh string, p NewPair) {
+	access = token.New(s.c.AccessPrefix)
+	if s.c.SingleToken {
+		return access, "", NewPair{AccessHash: token.Hash(access)}
+	}
+	refresh = token.New(s.c.RefreshPrefix)
+	return access, refresh, NewPair{AccessHash: token.Hash(access), RefreshHash: token.Hash(refresh), AccessTTL: AccessTTL, RefreshTTL: RefreshTTL}
 }
 
 func (s *Server[R]) event(r *http.Request, e Event) {
@@ -723,14 +779,38 @@ func pkceOK(verifier, challenge string) bool {
 	return token.Equal([]byte(base64.RawURLEncoding.EncodeToString(sum[:])), []byte(challenge))
 }
 
-func writeTokens(w http.ResponseWriter, access, refresh string, scopes []string) {
-	writeJSON(w, http.StatusOK, map[string]any{
-		"access_token":  access,
-		"token_type":    "Bearer",
-		"expires_in":    int(AccessTTL / time.Second),
-		"refresh_token": refresh,
-		"scope":         strings.Join(scopes, " "),
-	})
+// standardFields are the token answer's own names (RFC 6749 §5.1 and §5.2,
+// and the other registered ones a client acts on). Result.Extra cannot set
+// them.
+var standardFields = []string{
+	"access_token", "token_type", "expires_in", "refresh_token", "scope", "state", "iss",
+	"error", "error_description", "error_uri", "id_token", "issued_token_type", "authorization_details",
+}
+
+// standardField compares names in any letter case, because some JSON readers
+// (Go's among them) match field names that way.
+func standardField(name string) bool {
+	return slices.ContainsFunc(standardFields, func(f string) bool { return strings.EqualFold(f, name) })
+}
+
+// writeTokens answers with the tokens. No refresh token means SingleToken:
+// then nothing expires, and the answer says neither.
+func writeTokens(w http.ResponseWriter, access, refresh string, scopes []string, extra map[string]string) {
+	m := map[string]any{
+		"access_token": access,
+		"token_type":   "Bearer",
+		"scope":        strings.Join(scopes, " "),
+	}
+	if refresh != "" {
+		m["expires_in"] = int(AccessTTL / time.Second)
+		m["refresh_token"] = refresh
+	}
+	for k, v := range extra {
+		if !standardField(k) {
+			m[k] = v
+		}
+	}
+	writeJSON(w, http.StatusOK, m)
 }
 
 // ---- the /mcp guard ----

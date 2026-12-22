@@ -35,6 +35,10 @@ type Fixture[R any] struct {
 	// no access to lose: the "lost access" subtest does not run and
 	// RemoveAccess is not needed.
 	NoReach bool
+	// SingleToken says the store serves a Config.SingleToken server: the
+	// suite redeems codes for one token with no refresh hash and no lifetime,
+	// checks that it does not expire, and never calls Rotate.
+	SingleToken bool
 }
 
 // Run is the Store contract. newFixture is called once per subtest and must
@@ -53,8 +57,19 @@ type Fixture[R any] struct {
 // revocation: by access or refresh hash the grant stops working, another
 // client's id changes nothing, an unknown hash is no error, and two
 // concurrent revokes both succeed.
+//
+// With Fixture.SingleToken the subtests about refresh tokens are not run, and
+// one more is: the token has no expiry, and neither it nor its client is
+// pruned by a later registration. Whether that token outlives its approver's
+// access is the product's choice, so it is not checked.
 func Run[R any](t *testing.T, newFixture func(t *testing.T) Fixture[R]) {
 	newFixture = required(newFixture)
+	// Run calls newFixture once outside the subtests, to see which of them
+	// apply; a subtest that does not apply is not run (CI refuses skipped
+	// tests).
+	probe := newFixture(t)
+	_, isRevoker := probe.Store.(authserver.Revoker)
+
 	t.Run("client", func(t *testing.T) {
 		f := newFixture(t)
 		ctx := context.Background()
@@ -98,7 +113,7 @@ func Run[R any](t *testing.T, newFixture func(t *testing.T) Fixture[R]) {
 		if got, err := f.Store.Code(ctx, hash()); err != nil || got != nil {
 			t.Fatalf("unknown code = %+v, %v; want nil", got, err)
 		}
-		if res, err := f.Store.RedeemCode(ctx, hash(), newPair(time.Hour)); err != nil || res.Outcome != authserver.Invalid {
+		if res, err := f.Store.RedeemCode(ctx, hash(), f.pair(time.Hour)); err != nil || res.Outcome != authserver.Invalid {
 			t.Fatalf("redeem unknown code = %v, %v; want invalid", res.Outcome, err)
 		}
 	})
@@ -108,7 +123,7 @@ func Run[R any](t *testing.T, newFixture func(t *testing.T) Fixture[R]) {
 		ctx := context.Background()
 		c := register(t, f)
 		nc := issue(t, f, c, authserver.CodeTTL)
-		p1 := newPair(time.Hour)
+		p1 := f.pair(time.Hour)
 		res := redeem(t, f, nc.Hash, p1, authserver.OK)
 		if res.UserID != "" && res.UserID != f.UserID {
 			t.Errorf("RedeemCode UserID = %q, want %q", res.UserID, f.UserID)
@@ -117,9 +132,9 @@ func Run[R any](t *testing.T, newFixture func(t *testing.T) Fixture[R]) {
 		if got, err := f.Store.Code(ctx, nc.Hash); err != nil || got == nil || !got.Used {
 			t.Fatalf("Code after redeem = %+v, %v; want used", got, err)
 		}
-		redeem(t, f, nc.Hash, newPair(time.Hour), authserver.Reused)
+		redeem(t, f, nc.Hash, f.pair(time.Hour), authserver.Reused)
 		accessLive(t, f, p1.AccessHash, false)
-		rotate(t, f, p1.RefreshHash, c.ID, newPair(time.Hour), authserver.Invalid)
+		refreshDead(t, f, p1.RefreshHash, c.ID)
 	})
 
 	t.Run("concurrent redemptions", func(t *testing.T) {
@@ -135,7 +150,7 @@ func Run[R any](t *testing.T, newFixture func(t *testing.T) Fixture[R]) {
 			go func() {
 				defer wg.Done()
 				<-start
-				res, err := f.Store.RedeemCode(context.Background(), nc.Hash, newPair(time.Hour))
+				res, err := f.Store.RedeemCode(context.Background(), nc.Hash, f.pair(time.Hour))
 				out[i], errs[i] = res.Outcome, err
 			}()
 		}
@@ -156,21 +171,161 @@ func Run[R any](t *testing.T, newFixture func(t *testing.T) Fixture[R]) {
 		f := newFixture(t)
 		c := register(t, f)
 		nc := issue(t, f, c, 50*time.Millisecond)
-		p1 := newPair(time.Hour)
+		p1 := f.pair(time.Hour)
 		redeem(t, f, nc.Hash, p1, authserver.OK)
 		time.Sleep(100 * time.Millisecond)
 		// No RegisterClient in between: it may prune the expired code.
-		redeem(t, f, nc.Hash, newPair(time.Hour), authserver.Reused)
+		redeem(t, f, nc.Hash, f.pair(time.Hour), authserver.Reused)
 		accessLive(t, f, p1.AccessHash, false)
 	})
 
+	if probe.SingleToken {
+		t.Log(`refresh token subtests not run: Fixture.SingleToken`)
+		runNoExpiry(t, newFixture)
+	} else {
+		runRotation(t, newFixture)
+	}
+
+	t.Run("zero lifetime", func(t *testing.T) {
+		f := newFixture(t)
+		ctx := context.Background()
+		c := register(t, f)
+		nc := issue(t, f, c, 0)
+		time.Sleep(2 * time.Millisecond)
+		if got, err := f.Store.Code(ctx, nc.Hash); err != nil || got == nil || !got.Expired || got.Used {
+			t.Fatalf("Code with zero TTL = %+v, %v; want expired", got, err)
+		}
+		redeem(t, f, nc.Hash, f.pair(time.Hour), authserver.Expired)
+		if f.SingleToken {
+			return // no lifetime means no expiry: "single token has no expiry"
+		}
+
+		nc = issue(t, f, c, authserver.CodeTTL)
+		p := authserver.NewPair{AccessHash: hash(), RefreshHash: hash()} // both lifetimes zero
+		redeem(t, f, nc.Hash, p, authserver.OK)
+		time.Sleep(2 * time.Millisecond)
+		accessLive(t, f, p.AccessHash, false)
+		res, err := f.Store.Rotate(ctx, p.RefreshHash, c.ID, f.pair(time.Hour))
+		if err != nil || (res.Outcome != authserver.Expired && res.Outcome != authserver.Invalid) {
+			t.Fatalf("Rotate with zero TTL = %v, %v; want expired or invalid", res.Outcome, err)
+		}
+	})
+
+	if probe.NoReach {
+		t.Log(`"lost access" not run: Fixture.NoReach`)
+	} else {
+		t.Run("lost access", func(t *testing.T) {
+			f := newFixture(t)
+			c := register(t, f)
+			pending := issue(t, f, c, authserver.CodeTTL)
+			redeemed := issue(t, f, c, authserver.CodeTTL)
+			p1 := f.pair(time.Hour)
+			redeem(t, f, redeemed.Hash, p1, authserver.OK)
+			f.RemoveAccess(t)
+			redeem(t, f, pending.Hash, f.pair(time.Hour), authserver.Gone)
+			if !f.SingleToken {
+				rotate(t, f, p1.RefreshHash, c.ID, f.pair(time.Hour), authserver.Gone)
+				accessLive(t, f, p1.AccessHash, false)
+			}
+			nc := newCode(c, f.UserID, f.Scopes, authserver.CodeTTL)
+			if err := f.Store.IssueCode(context.Background(), nc, f.Reach); err == nil {
+				t.Fatal("IssueCode for a user without access: no error")
+			}
+		})
+	}
+
+	if !isRevoker {
+		t.Log(`"revoke" not run: the Store is not an authserver.Revoker`)
+		return
+	}
+	t.Run("revoke", func(t *testing.T) {
+		for _, byRefresh := range []bool{false, true} {
+			if byRefresh && probe.SingleToken {
+				continue
+			}
+			f := newFixture(t)
+			rv := f.Store.(authserver.Revoker)
+			ctx := context.Background()
+			a, b := register(t, f), register(t, f)
+			p1 := f.pair(time.Hour)
+			redeem(t, f, issue(t, f, a, authserver.CodeTTL).Hash, p1, authserver.OK)
+			h := p1.AccessHash
+			if byRefresh {
+				h = p1.RefreshHash
+			}
+			if res, err := rv.RevokeToken(ctx, hash(), ""); err != nil || res.Outcome == authserver.OK {
+				t.Fatalf("revoke unknown = %v, %v; want invalid, no error", res.Outcome, err)
+			}
+			if res, err := rv.RevokeToken(ctx, h, b.ID); err != nil || res.Outcome == authserver.OK {
+				t.Fatalf("revoke as another client = %v, %v; want invalid, no error", res.Outcome, err)
+			}
+			accessLive(t, f, p1.AccessHash, true)
+			res, err := rv.RevokeToken(ctx, h, a.ID)
+			if err != nil || res.Outcome != authserver.OK {
+				t.Fatalf("revoke (refresh %v) = %v, %v; want ok", byRefresh, res.Outcome, err)
+			}
+			accessLive(t, f, p1.AccessHash, false)
+			refreshDead(t, f, p1.RefreshHash, a.ID)
+		}
+
+		if !probe.SingleToken {
+			// A spent refresh token still names its grant, and an empty client id
+			// revokes for any client.
+			f := newFixture(t)
+			rv := f.Store.(authserver.Revoker)
+			c := register(t, f)
+			p1, p2 := f.pair(time.Hour), f.pair(time.Hour)
+			redeem(t, f, issue(t, f, c, authserver.CodeTTL).Hash, p1, authserver.OK)
+			rotate(t, f, p1.RefreshHash, c.ID, p2, authserver.OK)
+			if res, err := rv.RevokeToken(context.Background(), p1.RefreshHash, ""); err != nil || res.Outcome != authserver.OK {
+				t.Fatalf("revoke by a spent refresh token = %v, %v; want ok", res.Outcome, err)
+			}
+			accessLive(t, f, p2.AccessHash, false)
+			rotate(t, f, p2.RefreshHash, c.ID, f.pair(time.Hour), authserver.Invalid)
+		}
+
+		// Two concurrent revokes of one grant both succeed.
+		f := newFixture(t)
+		rv := f.Store.(authserver.Revoker)
+		c := register(t, f)
+		p1 := f.pair(time.Hour)
+		redeem(t, f, issue(t, f, c, authserver.CodeTTL).Hash, p1, authserver.OK)
+		var wg sync.WaitGroup
+		errs := make([]error, 2)
+		start := make(chan struct{})
+		hashes := [][]byte{p1.AccessHash, p1.RefreshHash}
+		if f.SingleToken {
+			hashes[1] = p1.AccessHash
+		}
+		for i, h := range hashes {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				<-start
+				_, errs[i] = rv.RevokeToken(context.Background(), h, c.ID)
+			}()
+		}
+		close(start)
+		wg.Wait()
+		for _, err := range errs {
+			if err != nil {
+				t.Fatalf("concurrent RevokeToken: %v", err)
+			}
+		}
+		accessLive(t, f, p1.AccessHash, false)
+		refreshDead(t, f, p1.RefreshHash, c.ID)
+	})
+}
+
+// runRotation is the part of the contract about refresh tokens.
+func runRotation[R any](t *testing.T, newFixture func(t *testing.T) Fixture[R]) {
 	t.Run("concurrent rotations", func(t *testing.T) {
 		f := newFixture(t)
 		c := register(t, f)
 		nc := issue(t, f, c, authserver.CodeTTL)
-		p1 := newPair(time.Hour)
+		p1 := f.pair(time.Hour)
 		redeem(t, f, nc.Hash, p1, authserver.OK)
-		pairs := []authserver.NewPair{newPair(time.Hour), newPair(time.Hour)}
+		pairs := []authserver.NewPair{f.pair(time.Hour), f.pair(time.Hour)}
 		out := make([]authserver.Outcome, 2)
 		errs := make([]error, 2)
 		var wg sync.WaitGroup
@@ -199,14 +354,14 @@ func Run[R any](t *testing.T, newFixture func(t *testing.T) Fixture[R]) {
 		}
 		// The loser's reuse revoked the grant, the winner's new pair included.
 		accessLive(t, f, pairs[win].AccessHash, false)
-		rotate(t, f, pairs[win].RefreshHash, c.ID, newPair(time.Hour), authserver.Invalid)
+		rotate(t, f, pairs[win].RefreshHash, c.ID, f.pair(time.Hour), authserver.Invalid)
 	})
 
 	t.Run("refresh rotation", func(t *testing.T) {
 		f := newFixture(t)
 		c := register(t, f)
 		nc := issue(t, f, c, authserver.CodeTTL)
-		p1, p2, p3 := newPair(time.Hour), newPair(time.Hour), newPair(time.Hour)
+		p1, p2, p3 := f.pair(time.Hour), f.pair(time.Hour), f.pair(time.Hour)
 		redeem(t, f, nc.Hash, p1, authserver.OK)
 		res := rotate(t, f, p1.RefreshHash, c.ID, p2, authserver.OK)
 		if !slices.Equal(res.Scopes, nc.Scopes) {
@@ -214,142 +369,37 @@ func Run[R any](t *testing.T, newFixture func(t *testing.T) Fixture[R]) {
 		}
 		accessLive(t, f, p2.AccessHash, true)
 		rotate(t, f, p2.RefreshHash, c.ID, p3, authserver.OK)
-		rotate(t, f, p1.RefreshHash, c.ID, newPair(time.Hour), authserver.Reused)
+		rotate(t, f, p1.RefreshHash, c.ID, f.pair(time.Hour), authserver.Reused)
 		accessLive(t, f, p3.AccessHash, false)
-		rotate(t, f, p3.RefreshHash, c.ID, newPair(time.Hour), authserver.Invalid)
-		rotate(t, f, hash(), c.ID, newPair(time.Hour), authserver.Invalid)
+		rotate(t, f, p3.RefreshHash, c.ID, f.pair(time.Hour), authserver.Invalid)
+		rotate(t, f, hash(), c.ID, f.pair(time.Hour), authserver.Invalid)
 	})
 
 	t.Run("another client's refresh token", func(t *testing.T) {
 		f := newFixture(t)
 		a, b := register(t, f), register(t, f)
 		nc := issue(t, f, a, authserver.CodeTTL)
-		p1 := newPair(time.Hour)
+		p1 := f.pair(time.Hour)
 		redeem(t, f, nc.Hash, p1, authserver.OK)
-		rotate(t, f, p1.RefreshHash, b.ID, newPair(time.Hour), authserver.Invalid)
-		rotate(t, f, p1.RefreshHash, a.ID, newPair(time.Hour), authserver.OK)
+		rotate(t, f, p1.RefreshHash, b.ID, f.pair(time.Hour), authserver.Invalid)
+		rotate(t, f, p1.RefreshHash, a.ID, f.pair(time.Hour), authserver.OK)
 	})
+}
 
-	t.Run("zero lifetime", func(t *testing.T) {
+// runNoExpiry is the part of the contract about a single token.
+func runNoExpiry[R any](t *testing.T, newFixture func(t *testing.T) Fixture[R]) {
+	t.Run("single token has no expiry", func(t *testing.T) {
 		f := newFixture(t)
-		ctx := context.Background()
 		c := register(t, f)
-		nc := issue(t, f, c, 0)
-		time.Sleep(2 * time.Millisecond)
-		if got, err := f.Store.Code(ctx, nc.Hash); err != nil || got == nil || !got.Expired || got.Used {
-			t.Fatalf("Code with zero TTL = %+v, %v; want expired", got, err)
+		p := f.pair(0)
+		redeem(t, f, issue(t, f, c, authserver.CodeTTL).Hash, p, authserver.OK)
+		time.Sleep(2 * time.Millisecond) // a zero lifetime would have passed
+		accessLive(t, f, p.AccessHash, true)
+		register(t, f) // prunes expired tokens and idle clients
+		accessLive(t, f, p.AccessHash, true)
+		if got, err := f.Store.Client(context.Background(), c.ID); err != nil || got == nil {
+			t.Fatalf("client with a live token = %+v, %v; want kept", got, err)
 		}
-		redeem(t, f, nc.Hash, newPair(time.Hour), authserver.Expired)
-
-		nc = issue(t, f, c, authserver.CodeTTL)
-		p := authserver.NewPair{AccessHash: hash(), RefreshHash: hash()} // both lifetimes zero
-		redeem(t, f, nc.Hash, p, authserver.OK)
-		time.Sleep(2 * time.Millisecond)
-		accessLive(t, f, p.AccessHash, false)
-		res, err := f.Store.Rotate(ctx, p.RefreshHash, c.ID, newPair(time.Hour))
-		if err != nil || (res.Outcome != authserver.Expired && res.Outcome != authserver.Invalid) {
-			t.Fatalf("Rotate with zero TTL = %v, %v; want expired or invalid", res.Outcome, err)
-		}
-	})
-
-	// Run calls newFixture once more, before the subtests that depend on it,
-	// to see whether the store has a reach to lose and is a Revoker; a subtest
-	// that does not apply is not run (CI refuses skipped tests).
-	probe := newFixture(t)
-	_, isRevoker := probe.Store.(authserver.Revoker)
-
-	if probe.NoReach {
-		t.Log(`"lost access" not run: Fixture.NoReach`)
-	} else {
-		t.Run("lost access", func(t *testing.T) {
-			f := newFixture(t)
-			c := register(t, f)
-			pending := issue(t, f, c, authserver.CodeTTL)
-			redeemed := issue(t, f, c, authserver.CodeTTL)
-			p1 := newPair(time.Hour)
-			redeem(t, f, redeemed.Hash, p1, authserver.OK)
-			f.RemoveAccess(t)
-			redeem(t, f, pending.Hash, newPair(time.Hour), authserver.Gone)
-			rotate(t, f, p1.RefreshHash, c.ID, newPair(time.Hour), authserver.Gone)
-			accessLive(t, f, p1.AccessHash, false)
-			nc := newCode(c, f.UserID, f.Scopes, authserver.CodeTTL)
-			if err := f.Store.IssueCode(context.Background(), nc, f.Reach); err == nil {
-				t.Fatal("IssueCode for a user without access: no error")
-			}
-		})
-	}
-
-	if !isRevoker {
-		t.Log(`"revoke" not run: the Store is not an authserver.Revoker`)
-		return
-	}
-	t.Run("revoke", func(t *testing.T) {
-		for _, byRefresh := range []bool{false, true} {
-			f := newFixture(t)
-			rv := f.Store.(authserver.Revoker)
-			ctx := context.Background()
-			a, b := register(t, f), register(t, f)
-			p1 := newPair(time.Hour)
-			redeem(t, f, issue(t, f, a, authserver.CodeTTL).Hash, p1, authserver.OK)
-			h := p1.AccessHash
-			if byRefresh {
-				h = p1.RefreshHash
-			}
-			if res, err := rv.RevokeToken(ctx, hash(), ""); err != nil || res.Outcome == authserver.OK {
-				t.Fatalf("revoke unknown = %v, %v; want invalid, no error", res.Outcome, err)
-			}
-			if res, err := rv.RevokeToken(ctx, h, b.ID); err != nil || res.Outcome == authserver.OK {
-				t.Fatalf("revoke as another client = %v, %v; want invalid, no error", res.Outcome, err)
-			}
-			accessLive(t, f, p1.AccessHash, true)
-			res, err := rv.RevokeToken(ctx, h, a.ID)
-			if err != nil || res.Outcome != authserver.OK {
-				t.Fatalf("revoke (refresh %v) = %v, %v; want ok", byRefresh, res.Outcome, err)
-			}
-			accessLive(t, f, p1.AccessHash, false)
-			rotate(t, f, p1.RefreshHash, a.ID, newPair(time.Hour), authserver.Invalid)
-		}
-
-		// A spent refresh token still names its grant, and an empty client id
-		// revokes for any client.
-		f := newFixture(t)
-		rv := f.Store.(authserver.Revoker)
-		c := register(t, f)
-		p1, p2 := newPair(time.Hour), newPair(time.Hour)
-		redeem(t, f, issue(t, f, c, authserver.CodeTTL).Hash, p1, authserver.OK)
-		rotate(t, f, p1.RefreshHash, c.ID, p2, authserver.OK)
-		if res, err := rv.RevokeToken(context.Background(), p1.RefreshHash, ""); err != nil || res.Outcome != authserver.OK {
-			t.Fatalf("revoke by a spent refresh token = %v, %v; want ok", res.Outcome, err)
-		}
-		accessLive(t, f, p2.AccessHash, false)
-		rotate(t, f, p2.RefreshHash, c.ID, newPair(time.Hour), authserver.Invalid)
-
-		// Two concurrent revokes of one grant both succeed.
-		f = newFixture(t)
-		rv = f.Store.(authserver.Revoker)
-		c = register(t, f)
-		p1 = newPair(time.Hour)
-		redeem(t, f, issue(t, f, c, authserver.CodeTTL).Hash, p1, authserver.OK)
-		var wg sync.WaitGroup
-		errs := make([]error, 2)
-		start := make(chan struct{})
-		for i, h := range [][]byte{p1.AccessHash, p1.RefreshHash} {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				<-start
-				_, errs[i] = rv.RevokeToken(context.Background(), h, c.ID)
-			}()
-		}
-		close(start)
-		wg.Wait()
-		for _, err := range errs {
-			if err != nil {
-				t.Fatalf("concurrent RevokeToken: %v", err)
-			}
-		}
-		accessLive(t, f, p1.AccessHash, false)
-		rotate(t, f, p1.RefreshHash, c.ID, newPair(time.Hour), authserver.Invalid)
 	})
 }
 
@@ -397,6 +447,15 @@ func redeem[R any](t *testing.T, f Fixture[R], codeHash []byte, p authserver.New
 	return res
 }
 
+// refreshDead checks that a revoked grant's refresh token is Invalid; with
+// SingleToken there is none.
+func refreshDead[R any](t *testing.T, f Fixture[R], refreshHash []byte, clientID string) {
+	t.Helper()
+	if !f.SingleToken {
+		rotate(t, f, refreshHash, clientID, f.pair(time.Hour), authserver.Invalid)
+	}
+}
+
 func rotate[R any](t *testing.T, f Fixture[R], refreshHash []byte, clientID string, p authserver.NewPair, want authserver.Outcome) authserver.Result {
 	t.Helper()
 	res, err := f.Store.Rotate(context.Background(), refreshHash, clientID, p)
@@ -427,6 +486,11 @@ func accessLive[R any](t *testing.T, f Fixture[R], accessHash []byte, want bool)
 
 func hash() []byte { return token.Hash(token.New("contract_")) }
 
-func newPair(ttl time.Duration) authserver.NewPair {
+// pair is what the server gives the store: a token pair, or with SingleToken
+// one token with no lifetime.
+func (f Fixture[R]) pair(ttl time.Duration) authserver.NewPair {
+	if f.SingleToken {
+		return authserver.NewPair{AccessHash: hash()}
+	}
 	return authserver.NewPair{AccessHash: hash(), RefreshHash: hash(), AccessTTL: ttl, RefreshTTL: ttl}
 }

@@ -256,6 +256,14 @@ through an optional `Revoker` store method, and `authservertest` `Fixture.Scopes
 failed redemption burning the code) were left to the kit's answers. Briefed's client id metadata
 documents and scope narrowing are not covered; they wait for its port.
 
+For the shared feedback channel (DD t6di under w69n, plan of 2026-12-22) the kit added
+`Config.ResourcePath`, `Config.SingleToken` and `Result.Extra`, with `authservertest`
+`Fixture.SingleToken`. Defect Drainer (read at `dev` 2d42e64) is the first user: a second server on
+its API host whose code becomes an ordinary intake token for one project, for Tutored's server and
+then Briefed's. It is new protocol code, not lifted from a product: no product issues such a token
+over OAuth today, and it belongs beside the code swap it changes. Products keep the token's table,
+the approval page, the admin check and what the token may do.
+
 ### MCP server wiring: near-identical in DD and SKF
 
 DD `internal/mcp/server.go` (`NewHandler`) and SKF `api/internal/httpapi/mcp.go` (`mcpHandler`)
