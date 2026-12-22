@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Pin the
 action by the tagged commit's full SHA, with the tag in a comment.
 
-## Unreleased
+## v0.3.1 — 2026-12-22
 
 - Fix: `index.mjs` printed nothing and exited 0, a pass that checked nothing, when the path it was started with went through a symlink. It affected every mode: `run`, local, coverage and the action itself. On macOS the temp folder is behind a symlink, so the README's recipe is expected to have hit it there. Paths are now resolved before they are compared, and when it cannot tell how it was started (for example, piped into `node`) it says so and exits 1 (Product Kit 1jcl).
 - On v0.3.0 or older, start it from a resolved path: `gates=$(cd "$(mktemp -d)" && pwd -P)/path-gates.mjs`. A run that printed no result table did not run any check.
