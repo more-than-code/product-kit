@@ -1603,6 +1603,31 @@ a report can come from an AI app (`send_report`, client `mcp`).
 What stays in each product: its table and Store, the routes and who may call them, the limits'
 numbers, the redaction, the extra context, the tools' descriptions, the prompt and all text.
 
+### `server/handle`: unique names for accounts and organizations (DD fuw8)
+
+Joe decided on 2026-12-22 that accounts, organizations and unique names live in the kit, and approved
+the plan the same day: Skill Forge Cloud adopts first, Defect Drainer and Deploybot later, each on
+Joe's word. This is the first of three steps; `server/org` (the organization made at sign-up, create,
+roles) and moving a project follow. Read at each `dev`, 2026-12-22:
+
+| Product | Today | Where |
+|---|---|---|
+| Skill Forge Cloud | Unique names with reserved names, GitHub proof, old names kept, one rename in 30 days | `api/internal/httpapi/orgs.go`, migration 0021 (PR 123) |
+| Defect Drainer | A unique organization slug; nothing reserved, old slugs not kept | `orgs.slug` |
+| Deploybot | A unique organization slug made from the user id; nothing reserved, old slugs not kept | |
+| Briefed, Tutored, Tutored Ops | No organizations | |
+
+What moved from Skill Forge Cloud, with the rules unchanged: the form of a name, the reserved names
+and look-alikes, the order of the checks, the refusal codes, the 30 days and the 10 names an hour. Its
+`Reserved` and `Clean` were compared with the product's own rules on 200,000 made-up names, and the
+product's existing store passes `handletest.Run`. What differs: the kit decides reserved names in
+Go, so a product's Store knows only who holds a name.
+
+What stays in each product: its table and Store, the routes and rate-limit answers, the reader of
+GitHub's API, its own reserved words, and the page. Names are unique within one product, not across
+them (Joe, 2026-12-22). Open until Defect Drainer or Deploybot adopts: neither has GitHub sign-in, so
+nobody there can prove a GitHub name.
+
 ## Tutored Ops, the sixth product
 
 Tutored Ops is Tutored's operator tool for authoring course packs: pack lists and previews, an

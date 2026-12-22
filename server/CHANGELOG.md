@@ -4,6 +4,11 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## v0.33.0 — 2026-12-22
+
+- New `handle`: unique GitHub-style names for accounts and organizations, one set per product. `New(Config)` over the product's own table; `Check` says whether a person could take a name for a new organization, `Rename` gives an organization its first name, a new one or an old one of its own, and `Hold` keeps a name from everyone. A name never passes to another organization, also after a rename or a deletion. Reserved names (`Reserved`, plus the product's own in `Config.Reserved`) and held ones get one answer, `name_unavailable`; a name that is a GitHub account goes only to the person who proved that login, and is refused when GitHub cannot be asked. Renames are the owner's, one in 30 days. `CheckRule` is the limit of 10 names an hour per person, and `Status` gives each refusal its HTTP status and code. The product implements `Store`; `handletest` has `Run`, the Store contract suite, and `MemStore`.
+- Not breaking: a new package only.
+
 ## v0.32.0 — 2026-12-22
 
 - Breaking: `account`: `Service.ConfirmEmailChange` takes the session to keep: `(ctx, userID, keepSessionID, token, ip)`. A finished change of email now signs out every other device of the account. To move: pass the id of the session making the request (`""` signs every device out).
