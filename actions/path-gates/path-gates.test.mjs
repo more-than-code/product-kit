@@ -289,6 +289,47 @@ test('run: works from a subfolder and inside GitHub Actions too', () => {
   assert.deepEqual(ran(), ['always', 'always']);
 });
 
+// index.mjs under a path that goes through a symlink, as a temp folder's does on macOS (/var).
+function linkedScripts() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'path-gates-link-'));
+  const real = path.dirname(fileURLToPath(import.meta.url));
+  fs.symlinkSync(real, path.join(dir, 'folder'));
+  fs.symlinkSync(path.join(real, 'index.mjs'), path.join(dir, 'file.mjs'));
+  return [path.join(dir, 'folder', 'index.mjs'), path.join(dir, 'file.mjs')];
+}
+
+test('symlink: every mode works when the path to index.mjs goes through one', () => {
+  const { dir, write, commit, ran } = gatesRepo({ server: 'exit 3' });
+  write('server/b.go', 'package a\n');
+  commit('server');
+  for (const script of linkedScripts()) {
+    const node = (env, ...args) => {
+      const { status, stdout } = spawnSync(process.execPath, [script, ...args], { cwd: dir, env: { ...process.env, GITHUB_ACTIONS: '', GITHUB_OUTPUT: '', ...env }, encoding: 'utf8' });
+      return { status, stdout };
+    };
+    const gates = node({}, 'run', 'main');
+    assert.equal(gates.status, 1);
+    assert.match(gates.stdout, /^\| server \| FAIL \(exit 3\)/m);
+    assert.match(node({}, 'main').stdout, /^skip: web$/m);
+    const action = { GITHUB_ACTIONS: 'true', GITHUB_WORKSPACE: dir };
+    assert.match(node({ ...action, INPUT_CHECK: 'web', INPUT_BASE: 'main' }).stdout, /^web: skip$/m);
+    assert.match(node({ ...action, INPUT_COVERAGE: 'true' }).stdout, /every tracked file is in a group/);
+  }
+  assert.deepEqual(ran(), []);
+});
+
+test('start: fails when it cannot tell how it was started, and importing it runs nothing', () => {
+  const script = path.join(path.dirname(fileURLToPath(import.meta.url)), 'index.mjs');
+  const node = (args, input) => spawnSync(process.execPath, args, { input, encoding: 'utf8' });
+  for (const args of [['--input-type=module', '-', 'run'], ['--input-type=module']]) {
+    const { status, stderr } = node(args, fs.readFileSync(script, 'utf8'));
+    assert.equal(status, 1);
+    assert.match(stderr, /^path-gates: cannot tell how this file was started, so nothing ran/m);
+  }
+  const imported = node(['--input-type=module', '-e', `await import(${JSON.stringify(script)})`]);
+  assert.deepEqual([imported.status, imported.stdout, imported.stderr], [0, '', '']);
+});
+
 test('run: a failure anywhere in a command stops the run and fails it', () => {
   for (const failing of [['false && true', 'echo later'], 'false | cat', 'false; true', ['exit 3']]) {
     const { dir, write, commit, ran } = gatesRepo({ server: failing });

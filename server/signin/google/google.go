@@ -20,6 +20,10 @@
 // sets Config.Scopes and Config.Offline: Callback then returns the OAuth token
 // (Result.Token) for the product to keep as it sees fit, and Refresh and
 // Revoke use it later.
+//
+// Verifier is for a product's own iPhone and Android apps, which get an ID
+// token from Google's SDK with no redirect: Verify checks it and returns the
+// same identity.
 package google
 
 import (
@@ -71,12 +75,14 @@ const (
 	ErrState Error = "state"
 	// ErrDenied: Google returned an error (the person declined).
 	ErrDenied Error = "denied"
-	// ErrUnavailable: Google's discovery document could not be read.
+	// ErrUnavailable: Google's discovery document could not be read (or, from
+	// Verifier.Verify, its keys).
 	ErrUnavailable Error = "unavailable"
 	// ErrExchange: the code exchange failed.
 	ErrExchange Error = "exchange"
 	// ErrToken: no ID token, or one whose signature, issuer, audience or
-	// expiry is wrong, or with no subject.
+	// expiry is wrong, or with no subject (or, from Verifier.Verify, whose
+	// authorized party is not one of the product's apps).
 	ErrToken Error = "token"
 	// ErrNonce: the ID token is not for this sign-in.
 	ErrNonce Error = "nonce"
@@ -292,14 +298,9 @@ func (h *Handshake) Callback(ctx context.Context, w http.ResponseWriter, r *http
 	if !token.Equal([]byte(idt.Nonce), []byte(st.Nonce)) {
 		return nil, ErrNonce
 	}
-	var cl struct {
-		Email         string `json:"email"`
-		EmailVerified bool   `json:"email_verified"`
-		Name          string `json:"name"`
-		Picture       string `json:"picture"`
-	}
-	if err := idt.Claims(&cl); err != nil {
-		return nil, ErrToken
+	who, err := identity(idt)
+	if err != nil {
+		return nil, err
 	}
 	var granted *Token
 	if len(h.c.Scopes) > 0 || h.c.Offline {
@@ -310,21 +311,31 @@ func (h *Handshake) Callback(ctx context.Context, w http.ResponseWriter, r *http
 			}
 		}
 	}
-	return &Result{
-		Token: granted,
-		Identity: account.Identity{
-			// The constant, not idt.Issuer: go-oidc also accepts Google's
-			// scheme-less "accounts.google.com", and one person must not
-			// become two identities.
-			Provider:      Provider,
-			Subject:       idt.Subject,
-			Email:         cl.Email,
-			EmailVerified: cl.EmailVerified,
-			Name:          bound(cl.Name),
-			Picture:       pictureURL(cl.Picture),
-		},
-		Next: st.Next,
-		Data: st.Data,
+	return &Result{Identity: who, Next: st.Next, Data: st.Data, Token: granted}, nil
+}
+
+// identity reads who a checked ID token is about, for Callback and
+// Verifier.Verify. Errors: ErrToken.
+func identity(idt *oidc.IDToken) (account.Identity, error) {
+	var cl struct {
+		Email         string `json:"email"`
+		EmailVerified bool   `json:"email_verified"`
+		Name          string `json:"name"`
+		Picture       string `json:"picture"`
+	}
+	if err := idt.Claims(&cl); err != nil || idt.Subject == "" {
+		return account.Identity{}, ErrToken
+	}
+	return account.Identity{
+		// The constant, not idt.Issuer: go-oidc also accepts Google's
+		// scheme-less "accounts.google.com", and one person must not
+		// become two identities.
+		Provider:      Provider,
+		Subject:       idt.Subject,
+		Email:         cl.Email,
+		EmailVerified: cl.EmailVerified,
+		Name:          bound(cl.Name),
+		Picture:       pictureURL(cl.Picture),
 	}, nil
 }
 
