@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
-## Unreleased
+## v0.31.0 — 2026-12-22
 
 - Breaking: `account`: `ConfirmLink` refuses a change-of-email link with `ErrInvalidToken` and leaves it unused; it takes sign-up links only. Security fix. The signature is unchanged, so an upgrade without the step below is safe, but nobody can finish a change of email in the product until it is done.
 - `account`: new `Service.ConfirmEmailChange(ctx, userID, token, ip)` finishes a change of email for the signed-in user who asked for it, and new refusal `ErrWrongAccount` (`wrong_account`) when another account is signed in; the link stays usable. To move: link `MailChangeEmail` mails to a page that posts to a signed-in route calling it, with the session's user id. Signed out, the person signs in with the current address and comes back to the page.
