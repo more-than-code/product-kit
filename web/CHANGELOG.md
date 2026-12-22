@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
-## Unreleased
+## v0.32.0 — 2026-12-22
 
 - `i18n`: `LanguageSwitch` looks like a language switch: a language icon (文A) before the current language (Product Kit f5su).
 - `i18n`: new `LanguageLinks`, the same look for a site with one page per language, such as a landing page. Each language is a link, and it works without JavaScript. `compact` hides the language's name below 640 px, for a header with no room.

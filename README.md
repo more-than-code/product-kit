@@ -1634,6 +1634,8 @@ every language, the current one included, and the control's name in the page's l
 
 It is a `<details>` with real links, so it works on a prerendered site with `csr = false`, and search
 engines find the pages. Keep the `<link rel="alternate" hreflang>` tags in the head.
+Without JavaScript a press outside closes the list, except in a header with `transform`, `filter`,
+`backdrop-filter`, `contain` or `will-change` (a blurred sticky header, say): there only the button closes it.
 `compact` hides the language's name below 640 px, for a header with no room, and keeps the icon and arrow.
 The list lines up with the button's right edge; `align="start"` is for a switch on the left. A page that changes language in place
 (Tutored's landing page) uses `LanguageSwitch`; it takes any `{ locale, locales, setLocale }`, not only a
