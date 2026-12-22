@@ -4,6 +4,7 @@
 	import * as Alert from "../alert/index.js";
 	import { Button } from "../button/index.js";
 	import { cn } from "../../utils.js";
+	import { kitText } from "../i18n/kit-text.svelte.js";
 
 	/**
 	 * A failed load (DD's), with Briefed's optional Try again: `onretry` may return a promise, and
@@ -14,9 +15,9 @@
 		message,
 		title,
 		onretry,
-		retryLabel = "Try again",
+		retryLabel,
 		details,
-		detailsLabel = "Technical details",
+		detailsLabel,
 		variant = "destructive",
 		class: className,
 	}: {
@@ -51,13 +52,13 @@
 		{#if onretry}
 			<div class="mt-2">
 				<Button variant="outline" size="sm" disabled={retrying} onclick={retry}>
-					<RefreshCw class={cn("size-4", retrying && "animate-spin")} aria-hidden="true" />{retryLabel}
+					<RefreshCw class={cn("size-4", retrying && "animate-spin")} aria-hidden="true" />{retryLabel ?? kitText("try_again")}
 				</Button>
 			</div>
 		{/if}
 		{#if details}
 			<details class="mt-2">
-				<summary class="cursor-pointer text-xs">{detailsLabel}</summary>
+				<summary class="cursor-pointer text-xs">{detailsLabel ?? kitText("technical_details")}</summary>
 				<p class="mt-1 font-mono text-xs break-all whitespace-pre-wrap">{details}</p>
 			</details>
 		{/if}

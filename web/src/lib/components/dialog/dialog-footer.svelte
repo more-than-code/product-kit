@@ -3,6 +3,7 @@
 	import { Button } from "../button/index.js";
 	import { cn, type WithElementRef } from "../../utils.js";
 	import type { HTMLAttributes } from "svelte/elements";
+	import { kitText } from "../i18n/kit-text.svelte.js";
 
 	let {
 		ref = $bindable(null),
@@ -25,7 +26,7 @@
 	{#if showCloseButton}
 		<DialogPrimitive.Close>
 			{#snippet child({ props })}
-				<Button variant="outline" {...props}>Close</Button>
+				<Button variant="outline" {...props}>{kitText("close")}</Button>
 			{/snippet}
 		</DialogPrimitive.Close>
 	{/if}

@@ -1,3 +1,5 @@
+import { kitText } from "../i18n/kit-text.svelte.js";
+
 /**
  * One row of the kit's notifications bell. The product builds it from its own notification: the
  * kit knows nothing of kinds, storage or how a row is marked read.
@@ -21,6 +23,6 @@ export type BellRow = {
 
 /** The bell trigger's default accessible name: "Notifications, 3 unread, 1 need action". */
 export function bellLabel(unread: number, urgent = 0): string {
-	if (unread <= 0) return "Notifications";
-	return urgent > 0 ? `Notifications, ${unread} unread, ${urgent} need action` : `Notifications, ${unread} unread`;
+	if (unread <= 0) return kitText("notifications");
+	return urgent > 0 ? kitText("notifications_urgent", { unread, urgent }) : kitText("notifications_unread", { unread });
 }

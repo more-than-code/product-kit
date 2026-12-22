@@ -3,6 +3,7 @@
 	import { CopyButton } from "../copy-button/index.js";
 	import { Input } from "../input/index.js";
 	import { Notice } from "../notice/index.js";
+	import { kitText } from "../i18n/kit-text.svelte.js";
 
 	/**
 	 * A secret or link the server shows once (a token, an invite link): a read-only field that
@@ -16,10 +17,10 @@
 		label,
 		value,
 		note,
-		copyLabel = "Copy",
+		copyLabel,
 		copiedLabel,
 		failedLabel,
-		doneLabel = "Done",
+		doneLabel,
 		donePrimary = false,
 		oncopy,
 		ondismiss,
@@ -45,8 +46,8 @@
 	<label for={id} class="text-sm font-semibold">{label}</label>
 	<div class="flex flex-wrap items-start gap-2">
 		<Input {id} readonly class="min-w-0 flex-1 font-mono text-xs" {value} onfocus={(e: FocusEvent) => (e.currentTarget as HTMLInputElement).select()} />
-		<CopyButton {value} label={copyLabel} {copiedLabel} {failedLabel} onResult={oncopy} />
+		<CopyButton {value} label={copyLabel ?? kitText("copy")} {copiedLabel} {failedLabel} onResult={oncopy} />
 	</div>
 	<Notice tone="warning" text={note} />
-	<div><Button size="sm" variant={donePrimary ? "default" : "outline"} onclick={ondismiss}>{doneLabel}</Button></div>
+	<div><Button size="sm" variant={donePrimary ? "default" : "outline"} onclick={ondismiss}>{doneLabel ?? kitText("done")}</Button></div>
 </div>

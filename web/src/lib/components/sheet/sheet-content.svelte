@@ -11,6 +11,7 @@
 	import SheetPortal from "./sheet-portal.svelte";
 	import type { Snippet } from "svelte";
 	import type { ComponentProps } from "svelte";
+	import { kitText } from "../i18n/kit-text.svelte.js";
 
 	let {
 		ref = $bindable(null),
@@ -49,7 +50,7 @@
 				{#snippet child({ props })}
 					<Button variant="ghost" class="absolute top-3 right-3" size="icon-sm" {...props}>
 						<XIcon  />
-						<span class="sr-only">Close</span>
+						<span class="sr-only">{kitText("close")}</span>
 					</Button>
 				{/snippet}
 			</SheetPrimitive.Close>

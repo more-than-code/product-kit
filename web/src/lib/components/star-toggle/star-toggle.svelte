@@ -2,6 +2,7 @@
 	import Star from "@lucide/svelte/icons/star";
 	import { Toggle } from "../toggle/index.js";
 	import { cn } from "../../utils.js";
+	import { kitText } from "../i18n/kit-text.svelte.js";
 
 	/**
 	 * A star (favourite) button for a row a person can pin. `aria-pressed` carries the state; the
@@ -12,8 +13,8 @@
 	let {
 		pressed = $bindable(false),
 		onchange,
-		labelOff = "Star",
-		labelOn = "Unstar",
+		labelOff,
+		labelOn,
 		disabled = false,
 		class: className,
 	}: {
@@ -32,7 +33,7 @@
 	bind:pressed
 	onPressedChange={(next) => onchange?.(next)}
 	{disabled}
-	aria-label={pressed ? labelOn : labelOff}
+	aria-label={pressed ? (labelOn ?? kitText("unstar")) : (labelOff ?? kitText("star"))}
 	data-slot="star-toggle"
 	class={cn(
 		"text-muted-foreground aria-pressed:text-foreground aria-pressed:bg-transparent data-[state=on]:bg-transparent max-sm:size-11",

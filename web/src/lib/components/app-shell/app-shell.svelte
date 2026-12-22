@@ -3,6 +3,7 @@
 	import { cn } from "../../utils.js";
 	import AppNav from "./app-nav.svelte";
 	import { BAR_MAX, isCurrentPath, type NavItem } from "./app-nav.js";
+	import { kitText } from "../i18n/kit-text.svelte.js";
 
 	/**
 	 * The console's frame, arrangement only: a skip link, the header, the page navigation, `<main
@@ -23,9 +24,9 @@
 		pathname,
 		isCurrent = isCurrentPath,
 		barMax = BAR_MAX,
-		navLabel = "Pages",
+		navLabel,
 		width = "6xl",
-		skipLabel = "Skip to content",
+		skipLabel,
 	}: {
 		/** The logo or the product's name, usually a link home. */
 		brand: Snippet;
@@ -54,7 +55,7 @@
 
 <a
 	class="focus:bg-background sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:px-3 focus:py-2"
-	href="#content">{skipLabel}</a
+	href="#content">{skipLabel ?? kitText("skip_to_content")}</a
 >
 <div class={cn("mx-auto flex min-h-dvh w-full min-w-0 flex-col px-4", WIDTH[width])} data-slot="app-shell">
 	<header

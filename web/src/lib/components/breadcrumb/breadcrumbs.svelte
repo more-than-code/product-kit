@@ -9,6 +9,7 @@
 	import Link from "./breadcrumb-link.svelte";
 	import Page from "./breadcrumb-page.svelte";
 	import Separator from "./breadcrumb-separator.svelte";
+	import { kitText } from "../i18n/kit-text.svelte.js";
 
 	/**
 	 * A page's trail, for `PageHeader`'s `before` slot (Deploybot's `Breadcrumbs`). An item with
@@ -17,7 +18,7 @@
 	 */
 	let {
 		items,
-		label = "Breadcrumb",
+		label,
 		class: className,
 	}: {
 		items: readonly BreadcrumbsItem[];
@@ -27,7 +28,7 @@
 	} = $props();
 </script>
 
-<Root aria-label={label} class={className}>
+<Root aria-label={label ?? kitText("breadcrumb")} class={className}>
 	<List>
 		{#each items as item, index (index)}
 			{#if index > 0}

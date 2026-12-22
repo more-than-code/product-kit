@@ -10,7 +10,9 @@
  * - puts a form, or a button that opens one, under the list it acts on (`action-below-list`,
  *   `page-actions.ts`; README, "Page layout"), or
  * - has a Settings page that is not a short, ordered list of named groups (`settings-page`,
- *   `settings-page.ts`; README, "Settings pages").
+ *   `settings-page.ts`; README, "Settings pages"), or
+ * - lacks a translation, or has English typed into a page it has translated (`i18n`, `i18n.ts`;
+ *   README, "Translation"). Only for a product that passes its tables as `i18n`.
  *
  * The list of kit components is read from the installed package, so a new kit release needs no
  * product edit. Exceptions are listed with a reason; one that no longer matches anything is
@@ -30,19 +32,21 @@
 import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { findTableProblems, findUntranslated, type GuardI18n } from "./i18n.js";
 import { findActionsBelowLists, type ActionBelowList } from "./page-actions.js";
 import { findSettingsPageProblems } from "./settings-page.js";
 
+export { findTableProblems, findUntranslated, type GuardI18n, type TableProblem, type UntranslatedText } from "./i18n.js";
 export { findActionsBelowLists, type ActionBelowList } from "./page-actions.js";
 export { findSettingsPageProblems, type SettingsPageProblem } from "./settings-page.js";
 
-export type GuardRule = "local-copy" | "colour" | "action-below-list" | "settings-page" | "unused-allow" | "bad-allow";
+export type GuardRule = "local-copy" | "colour" | "action-below-list" | "settings-page" | "i18n" | "unused-allow" | "bad-allow";
 
 export type GuardViolation = {
 	rule: GuardRule;
-	/** Relative to `root`, with `/` separators. */
+	/** Relative to `root`, with `/` separators; for a text a language lacks, the language's id. */
 	file: string;
-	/** 1-based, for `colour`, `action-below-list` and `settings-page`. */
+	/** 1-based, for `colour`, `action-below-list`, `settings-page` and typed-in English. */
 	line?: number;
 	detail: string;
 };
@@ -53,7 +57,7 @@ export type GuardOptions = {
 	/**
 	 * Exceptions, each with its reason: `ui/<name>` allows that local copy, a file path relative to
 	 * `root` (such as `src/routes/brand/+page.svelte`) allows colour literals in that file,
-	 * and `action-below-list:` or `settings-page:` before a file path allows what that rule reports in that file.
+	 * and `action-below-list:`, `settings-page:` or `i18n:` before a file path allows what that rule reports in that file.
 	 */
 	allow?: Record<string, string>;
 	/**
@@ -61,6 +65,8 @@ export type GuardOptions = {
 	 * `src/routes/**\/settings/+page.svelte`: an organization's settings page, for one.
 	 */
 	settingsPages?: readonly string[];
+	/** The product's translations: turns the `i18n` rule on. */
+	i18n?: GuardI18n;
 	/** The kit's component names; defaults to those of the installed package (`kitComponents()`). */
 	components?: readonly string[];
 };
@@ -196,6 +202,14 @@ export function checkKitGuard(options: GuardOptions): GuardViolation[] {
 	for (const page of settingsPages) {
 		if (!existsSync(join(root, page))) throw new Error(`kit guard: no ${page}, listed in settingsPages`);
 	}
+	const { base, locales, folders = [], words, values } = options.i18n ?? {};
+	if (base && locales) {
+		for (const { locale, detail } of findTableProblems(base, locales, values)) out.push({ rule: "i18n", file: locale, detail });
+	}
+	for (const folder of folders) {
+		if (!existsSync(join(root, folder))) throw new Error(`kit guard: no ${folder}, listed in i18n.folders`);
+	}
+	const translated = (file: string) => folders.some((folder) => file === folder || file.startsWith(`${folder.replace(/\/$/, "")}/`));
 	for (const path of files) {
 		const file = rel(path);
 		if (file.startsWith(`${UI_DIR}/`)) continue;
@@ -227,6 +241,17 @@ export function checkKitGuard(options: GuardOptions): GuardViolation[] {
 			report(
 				`settings-page:${file}`,
 				parsed(findSettingsPageProblems, source, file).map((hit) => ({ rule: "settings-page", file, ...hit })),
+			);
+		}
+		if (translated(file)) {
+			report(
+				`i18n:${file}`,
+				parsed((s) => findUntranslated(s, words), source, file).map((hit) => ({
+					rule: "i18n",
+					file,
+					line: hit.line,
+					detail: `"${hit.match}" is typed in: give it a key and show it with t()`,
+				})),
 			);
 		}
 	}

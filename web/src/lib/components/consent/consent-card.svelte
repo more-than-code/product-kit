@@ -7,6 +7,7 @@
 	import * as Card from "../card/index.js";
 	import { Notice } from "../notice/index.js";
 	import { cn } from "../../utils.js";
+	import { kitText } from "../i18n/kit-text.svelte.js";
 
 	/**
 	 * The card an agent's OAuth consent page shows (DD's, with Briefed's form mode): who is asking,
@@ -24,18 +25,18 @@
 		headingId,
 		lead,
 		unverified,
-		unverifiedTitle = "Unverified app",
-		unverifiedHint = "This app named itself and has not been checked. Allow it only if you started connecting it yourself.",
+		unverifiedTitle,
+		unverifiedHint,
 		returnsTo,
-		returnsToLabel = "After you choose, you go back to",
+		returnsToLabel,
 		actsAs,
-		actsAsLabel = "Signed in as",
+		actsAsLabel,
 		children,
 		problem,
 		error,
 		busy = $bindable(false),
-		allowLabel = "Allow",
-		denyLabel = "Deny",
+		allowLabel,
+		denyLabel,
 		onallow,
 		ondeny,
 		allowAction,
@@ -108,18 +109,18 @@
 			{#if unverified}
 				<Alert.Root data-slot="consent-unverified" class="border-warning/40">
 					<TriangleAlert class="text-warning" />
-					<Alert.Title>{unverifiedTitle}</Alert.Title>
-					<Alert.Description>{unverifiedHint}</Alert.Description>
+					<Alert.Title>{unverifiedTitle ?? kitText("unverified_app")}</Alert.Title>
+					<Alert.Description>{unverifiedHint ?? kitText("consent_unverified_hint")}</Alert.Description>
 				</Alert.Root>
 			{/if}
 			<dl class="flex flex-col gap-3 text-sm">
 				<div>
-					<dt class="text-muted-foreground">{returnsToLabel}</dt>
+					<dt class="text-muted-foreground">{returnsToLabel ?? kitText("consent_returns_to")}</dt>
 					<dd data-slot="consent-returns-to" class="font-mono break-all">{returnsTo}</dd>
 				</div>
 				{#if actsAs}
 					<div>
-						<dt class="text-muted-foreground">{actsAsLabel}</dt>
+						<dt class="text-muted-foreground">{actsAsLabel ?? kitText("signed_in_as")}</dt>
 						<dd data-slot="consent-acts-as" class="font-medium break-all">{actsAs}</dd>
 					</div>
 				{/if}
@@ -133,10 +134,10 @@
 					class="w-full sm:w-auto"
 					formaction={allowAction}
 					disabled={busy || !!problem}
-					aria-describedby={problem ? problemId : undefined}>{allowLabel}</Button
+					aria-describedby={problem ? problemId : undefined}>{allowLabel ?? kitText("allow")}</Button
 				>
 				<Button type="submit" data-consent="deny" variant="outline" class="w-full sm:w-auto" formaction={denyAction} formnovalidate disabled={busy}
-					>{denyLabel}</Button
+					>{denyLabel ?? kitText("deny")}</Button
 				>
 			</div>
 			<p id={problemId} data-slot="consent-problem" class="text-xs text-muted-foreground empty:hidden" role="status">{problem ?? ""}</p>

@@ -7,6 +7,7 @@
 	import { BottomSheet } from "../bottom-sheet/index.js";
 	import { phone } from "../../phone.js";
 	import { cn } from "../../utils.js";
+	import { kitText } from "../i18n/kit-text.svelte.js";
 
 	/**
 	 * The search and filter row of a list page. A search box that filters as you type, optional
@@ -24,12 +25,12 @@
 		changed = 0,
 		count,
 		total,
-		countLabel = (n: number, m: number) => `${n} of ${m}`,
+		countLabel = (n: number, m: number) => kitText("count_of_total", { count: n, total: m }),
 		active = false,
 		onclear,
-		clearLabel = "Clear filters",
-		sheetLabel = "Filters",
-		applyLabel = (n: number) => `Show ${n}`,
+		clearLabel,
+		sheetLabel,
+		applyLabel = (n: number) => kitText("show_count", { count: n }),
 	}: {
 		/** The search text. */
 		query?: string;
@@ -57,6 +58,7 @@
 		applyLabel?: (count: number) => string;
 	} = $props();
 
+	const sheetText = $derived(sheetLabel ?? kitText("filters"));
 	let sheetOpen = $state(false);
 	let input = $state<HTMLInputElement | null>(null);
 </script>
@@ -78,7 +80,7 @@
 					variant="ghost"
 					size="icon-sm"
 					class="absolute top-1/2 right-0.5 -translate-y-1/2 max-sm:size-10 max-sm:min-h-10 max-sm:min-w-10"
-					aria-label="Clear search"
+					aria-label={kitText("clear_search")}
 					onclick={() => {
 						query = "";
 						input?.focus();
@@ -94,12 +96,12 @@
 		{#if phone.current}
 			<BottomSheet
 				bind:open={sheetOpen}
-				title={sheetLabel}
+				title={sheetText}
 				triggerClass={cn(buttonVariants({ variant: "outline" }), "min-h-11 w-fit")}
-				triggerLabel={changed > 0 ? `${sheetLabel} (${changed} changed)` : sheetLabel}
+				triggerLabel={changed > 0 ? kitText("filters_changed", { label: sheetText, count: changed }) : sheetText}
 			>
 				{#snippet trigger()}
-					<SlidersHorizontal aria-hidden="true" />{sheetLabel}{changed > 0 ? ` (${changed})` : ""}
+					<SlidersHorizontal aria-hidden="true" />{sheetText}{changed > 0 ? ` (${changed})` : ""}
 				{/snippet}
 				<div class="flex flex-col gap-4 px-2 pt-1">
 					{@render fields()}
@@ -115,7 +117,7 @@
 	<div class="flex min-h-8 flex-wrap items-center justify-between gap-2">
 		<p role="status" class="text-muted-foreground text-sm">{countLabel(count, total)}</p>
 		{#if active && onclear}
-			<Button variant="ghost" size="sm" class="max-sm:min-h-11" onclick={onclear}>{clearLabel}</Button>
+			<Button variant="ghost" size="sm" class="max-sm:min-h-11" onclick={onclear}>{clearLabel ?? kitText("clear_filters")}</Button>
 		{/if}
 	</div>
 </search>

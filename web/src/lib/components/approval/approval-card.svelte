@@ -11,6 +11,7 @@
 	import * as Card from "../card/index.js";
 	import { Notice } from "../notice/index.js";
 	import { cn } from "../../utils.js";
+	import { kitText } from "../i18n/kit-text.svelte.js";
 
 	/**
 	 * The card a product's approve page shows for one change an assistant asked for (Briefed's): who
@@ -28,15 +29,15 @@
 		status,
 		statusText,
 		unverified,
-		unverifiedTitle = "Unverified app",
-		unverifiedHint = "This app named itself and has not been checked. Approve only if you asked it for this change.",
+		unverifiedTitle,
+		unverifiedHint,
 		children,
 		hint,
 		after,
 		error,
 		busy = $bindable(false),
-		approveLabel = "Approve",
-		declineLabel = "Decline",
+		approveLabel,
+		declineLabel,
 		onapprove,
 		ondecline,
 		class: className,
@@ -109,8 +110,8 @@
 		{#if unverified}
 			<Alert.Root data-slot="approval-unverified" class="border-warning/40">
 				<TriangleAlert class="text-warning" />
-				<Alert.Title>{unverifiedTitle}</Alert.Title>
-				<Alert.Description>{unverifiedHint}</Alert.Description>
+				<Alert.Title>{unverifiedTitle ?? kitText("unverified_app")}</Alert.Title>
+				<Alert.Description>{unverifiedHint ?? kitText("approve_unverified_hint")}</Alert.Description>
 			</Alert.Root>
 		{/if}
 		<p data-slot="approval-status" role="status" class="text-sm wrap-anywhere">{statusText}</p>
@@ -130,14 +131,14 @@
 						disabled={busy}
 						aria-busy={busy}
 						aria-describedby={hint ? `${uid}-hint` : undefined}
-						onclick={(event: MouseEvent) => decide(event, onapprove)}>{approveLabel}</Button
+						onclick={(event: MouseEvent) => decide(event, onapprove)}>{approveLabel ?? kitText("approve")}</Button
 					>
 					<Button
 						data-approval="decline"
 						variant="outline"
 						class="w-full sm:w-auto"
 						disabled={busy}
-						onclick={(event: MouseEvent) => decide(event, ondecline)}>{declineLabel}</Button
+						onclick={(event: MouseEvent) => decide(event, ondecline)}>{declineLabel ?? kitText("decline")}</Button
 					>
 				</div>
 			</div>

@@ -123,6 +123,7 @@ describe("package layout", () => {
 				"dropdown-menu",
 				"filter-bar",
 				"form-dialog",
+				"i18n",
 				"input",
 				"label",
 				"native-select",

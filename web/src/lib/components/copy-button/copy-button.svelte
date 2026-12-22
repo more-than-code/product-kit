@@ -6,6 +6,7 @@
 	import * as Tooltip from "../tooltip/index.js";
 	import { cn } from "../../utils.js";
 	import { copyText } from "./copy-text.js";
+	import { kitText } from "../i18n/kit-text.svelte.js";
 
 	/**
 	 * Copies a value to the clipboard and says so, or says that the copy failed and to copy by hand
@@ -19,8 +20,8 @@
 		iconOnly = false,
 		tip,
 		icon: Icon = Copy,
-		copiedLabel = "Copied",
-		failedLabel = "Copy failed. Select the text and copy it manually.",
+		copiedLabel,
+		failedLabel,
 		onResult,
 		write,
 		id,
@@ -46,6 +47,7 @@
 	} = $props();
 
 	let result = $state<boolean | null>(null);
+	const copiedText = $derived(copiedLabel ?? kitText("copied"));
 
 	function tooltipClass(prop: unknown): string | undefined {
 		return typeof prop === "string" ? prop : undefined;
@@ -76,7 +78,7 @@
 						>
 							{#if result === true}
 								<Check class="size-4" />
-								<span class="sr-only">{copiedLabel}</span>
+								<span class="sr-only">{copiedText}</span>
 							{:else}
 								<Icon class="size-4" />
 							{/if}
@@ -90,12 +92,12 @@
 {:else}
 	<Button data-slot="copy-button" type="button" variant="outline" size="sm" {id} {disabled} class={className} onclick={copy} aria-live="polite">
 		{#if result === true}
-			<Check class="size-4" />{copiedLabel}
+			<Check class="size-4" />{copiedText}
 		{:else}
 			<Icon class="size-4" />{label}
 		{/if}
 	</Button>
 	{#if result === false}
-		<p class="text-muted-foreground text-sm" role="status">{failedLabel}</p>
+		<p class="text-muted-foreground text-sm" role="status">{failedLabel ?? kitText("copy_failed_by_hand")}</p>
 	{/if}
 {/if}

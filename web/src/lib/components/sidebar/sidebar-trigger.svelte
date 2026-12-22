@@ -4,6 +4,7 @@
 	import { cn } from "../../utils.js";
 	import { useSidebar } from "./context.svelte.js";
 	import type { ComponentProps } from "svelte";
+	import { kitText } from "../i18n/kit-text.svelte.js";
 
 	let {
 		ref = $bindable(null),
@@ -32,5 +33,5 @@
 	{...restProps}
 >
 	<PanelLeftIcon class="cn-rtl-flip" />
-	<span class="sr-only">Toggle Sidebar</span>
+	<span class="sr-only">{kitText("toggle_sidebar")}</span>
 </Button>

@@ -2,6 +2,7 @@
 	import { renderMarkdown, type MarkdownHeading, type MarkdownOptions } from "./render.js";
 	import { sanitizeMarkdown, type SanitizeOptions } from "./sanitize.js";
 	import { cn } from "../../utils.js";
+	import { kitText } from "../i18n/kit-text.svelte.js";
 
 	/**
 	 * Markdown from untrusted text (DD's MarkdownBody): `renderMarkdown` (layer 1, the boundary),
@@ -21,9 +22,9 @@
 		dense = false,
 		demoteHeadings = false,
 		copyCode = true,
-		copyLabel = "Copy",
-		copiedLabel = "Copied",
-		copyFailedLabel = "Copy failed",
+		copyLabel,
+		copiedLabel,
+		copyFailedLabel,
 		serverRendered = false,
 		onheadings,
 		class: className,
@@ -62,23 +63,28 @@
 	// it copies the block's exact text.
 	$effect(() => {
 		void html;
+		const idle = copyLabel ?? kitText("copy");
 		if (!root || !copyCode) return;
 		const timers: ReturnType<typeof setTimeout>[] = [];
 		for (const pre of root.querySelectorAll("pre")) {
-			if (pre.querySelector(":scope > button[data-copy-code]")) continue;
+			const present = pre.querySelector(":scope > button[data-copy-code]");
+			if (present) {
+				present.textContent = idle; // Another language.
+				continue;
+			}
 			const text = (pre.querySelector("code") ?? pre).textContent ?? "";
 			const button = document.createElement("button");
 			button.type = "button";
 			button.dataset.copyCode = "";
-			button.textContent = copyLabel;
+			button.textContent = idle;
 			button.addEventListener("click", async () => {
 				try {
 					await navigator.clipboard.writeText(text);
-					button.textContent = copiedLabel;
+					button.textContent = copiedLabel ?? kitText("copied");
 				} catch {
-					button.textContent = copyFailedLabel;
+					button.textContent = copyFailedLabel ?? kitText("copy_failed");
 				}
-				timers.push(setTimeout(() => (button.textContent = copyLabel), 1500));
+				timers.push(setTimeout(() => (button.textContent = copyLabel ?? kitText("copy")), 1500));
 			});
 			pre.prepend(button);
 		}

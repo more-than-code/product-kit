@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { cn } from "../../utils.js";
 	import { inlineParts, releaseAnchor, releaseTitle, UNRELEASED, type Release } from "./changelog.js";
+	import { kitText } from "../i18n/kit-text.svelte.js";
 
 	/**
 	 * The What's new list: one section per release, newest first, with the release's title as an
@@ -10,8 +11,8 @@
 	 */
 	let {
 		releases,
-		unreleasedLabel = "Unreleased",
-		emptyText = "No release notes yet.",
+		unreleasedLabel,
+		emptyText,
 		formatDate = (iso: string) => iso,
 		class: className,
 	}: {
@@ -30,7 +31,7 @@
 		{@const id = releaseAnchor(release.version)}
 		<section {id} class="scroll-mt-20" aria-labelledby="release-{id}">
 			<h2 id="release-{id}" class="text-base font-semibold">
-				{release.version === UNRELEASED ? unreleasedLabel : releaseTitle(release.version)}
+				{release.version === UNRELEASED ? (unreleasedLabel ?? kitText("unreleased")) : releaseTitle(release.version)}
 				{#if release.date}
 					<span class="text-muted-foreground text-sm font-normal"><span aria-hidden="true">·</span> <time datetime={release.date}>{formatDate(release.date)}</time></span>
 				{/if}
@@ -42,6 +43,6 @@
 			</ul>
 		</section>
 	{:else}
-		<p class="text-muted-foreground text-sm">{emptyText}</p>
+		<p class="text-muted-foreground text-sm">{emptyText ?? kitText("no_release_notes")}</p>
 	{/each}
 </div>
