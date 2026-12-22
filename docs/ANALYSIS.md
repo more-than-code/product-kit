@@ -1411,6 +1411,23 @@ New on the way in: the unverified warning from `ConsentCard`, the check on a rec
 that comes back after a decision. A "waiting for you" list stays in each product until two show the
 same one.
 
+### `web/`: report card and connection panel (`/report-card`, `/connection`, DD 9wg9)
+
+The web half of the shared feedback channel (DD w69n), read 2026-12-22.
+
+- **Tutored** (ttd-webapp 003176b): `src/lib/components/chat/ReportCard.svelte` is the report card, lifted
+  from there. It has no connection panel yet; its owner page for the Defect Drainer connection needs one.
+- **Briefed** (bfd-backend 3655aa3): no report code; its plan (DD 1f24) needs the same card. The Gmail section
+  of its open PR 220 (`web/src/routes/settings/connected-apps/+page.svelte`) has the panel's shape: name,
+  account, dates, Connect as a link, Disconnect behind `Confirm`. It is the panel's second user.
+- **Defect Drainer**: the other end of the connection; nothing to adopt in its console.
+- **Deploybot, SKF Cloud**: no report route today; the card could open from the account menu later.
+- **Tutored Ops**: a local tool without sign-in; stays out.
+
+Changed on the way in: the kinds are real radios (arrow keys work), colours come from tokens, a draft past
+the limits is cut instead of leaving Send off without a reason, and focus comes back after a send. Tutored's
+transcript helpers (`src/lib/report-card.ts`) stay: they know its message shape.
+
 ### `server/webui`: the handler's neutral name (`server/v0.23.0`, DD crdq)
 
 `server/console` served every product's built front end, consoles and end-user apps alike.

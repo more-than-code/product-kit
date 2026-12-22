@@ -858,7 +858,7 @@ List pages and confirms (`web/v0.4.0`), each its own entry point, styled with to
 | Entry | What it is |
 |---|---|
 | `/bottom-sheet` | `BottomSheet`: a bottom sheet (85% high at most, safe-area padding, 44 px close button). `trigger` snippet optional; without it bind `open`. |
-| `/confirm` | `Confirm`: asks before a destructive action. `open` (bindable), `title`, `message`, `details`, `confirmLabel`, `onconfirm` (buttons wait while it runs; the caller closes it), `busy`, `confirmDisabled`, `focusCancel`, `holdOutside`, `oncancel`. A centred dialog, pinned to the bottom below 640 px. |
+| `/confirm` | `Confirm`: asks before a destructive action. `open` (bindable), `title`, `message`, `details`, `confirmLabel`, `onconfirm` (buttons wait while it runs; the caller closes it), `busy`, `confirmDisabled`, `focusCancel`, `holdOutside`, `oncancel`, and from `web/v0.30.0` `onCloseAutoFocus(event)` (prevent the default to focus something else when what opened it is gone). A centred dialog, pinned to the bottom below 640 px. |
 | `/data-table` | `DataTable`: columns (`key`, `label`, `value`, `sortable`, `compare`, `firstDir`, `numeric`, `srLabel`, `phoneTitle`, `class`, `searchable`, `searchValue`, `interactive`), `rows` (already filtered by the page), `rowKey`, `label`, `cell` snippet, bindable `sort` with `defaultSort`, `empty` (text or snippet)/`emptyFiltered`/`total`. Header buttons with `aria-sort`; below 640 px rows stack and a Sort button opens a bottom sheet (`stack={false}` keeps the table). From `web/v0.5.0`, all optional: paging (`pageSize`, `pageSizes` for "Rows per page", bindable `page` from 1, back to 1 when the sort, the page size or `resetOn` (the page's search and filter values) changes; a refresh of the rows keeps the page, shown clamped into range), selection (`selectable`, bindable `selected` set of row keys; the header checkbox covers the page) and row click (`onrowclick`, `rowLabel`, `activeKey`; Enter and Space too). From `web/v0.9.0`: detail rows under a row (`detail` snippet, bindable `expanded` set of row keys, or `ontoggle` to keep the open rows yourself; `expandable`, `expandLabel`): a leading arrow with `aria-expanded`/`aria-controls` toggles it, and so does a click on the row background when there is no `onrowclick`; the closed detail row stays in the page, `hidden`; the pager counts rows, not details. Column `hideBelowSm` hides a column below 640 px (for `stack={false}`); the detail then spans the columns on view. From `web/v0.14.0`: `stack={false}` keeps the phone Sort button, listing the hidden columns too; `rowOpenLabel` names a clickable row apart from `rowLabel` (which still names its checkbox, "Select …", and arrow); stacked rows keep an `interactive` field whose value is blank, give links in the title and fields a 44 px tap height (from `web/v0.21.1` not a Badge link, which keeps its pill height), and let `truncate` text wrap. Also `sortRows`, `nextSort`, `ariaSort`, `stackKinds`, `searchRows` (every word must match), `pageRows`, `rangeLabel`, `toggleKey`, `setPage`, `pageState`, `rowClickToggles`, `detailSpans`. From `web/v0.23.0`: `phoneMore` puts `LoadMore` in place of the pager below 640 px (the list grows by a page a tap, back to one page whenever `page` would go back to 1), with `moreLabel` and `moreText(shown, count)`. |
 | `/filter-bar` | `FilterBar`: bindable `query`, `searchLabel`, `toggles` and `fields` snippets, `changed`, `count`/`total` (a live "N of M"), `active` + `onclear`. Below 640 px the fields move into a "Filters (n)" bottom sheet. |
 | `/star-toggle` | `StarToggle`: bindable `pressed`, `onchange`, `labelOff`/`labelOn`; filled star when on. The product stores the star. |
@@ -1154,6 +1154,67 @@ wording the outcome stay in the product.
 The product's part, which the kit cannot check: approve, decline and the setting take the signed-in
 session only, never an agent token; the page is never framed or cached; the server reads the stored
 change and builds every link.
+
+Report card (`web/v0.30.0`), entry `/report-card`: the card on which a person checks, edits and sends a
+problem or an idea about the product, often drafted by the product's assistant. Nothing goes out before
+Send. Every word is a required prop, so a missing translation fails the type check, and every string is
+shown as text. Posting the report, its id and storing the outcome stay in the product.
+
+| Export | What it is |
+|---|---|
+| `ReportCard` | `report` (`{ kind, title, details }`, read once: wrap the card in `{#key id}` when another draft can take its place), `status` (`draft`, `sending`, `sent`, `failed` or `limited`, set as `data-status`), `onsend(report)` (cleaned as below), `oncancel()`, `level` (2 or 3, default 3), `reporter` (one line, a role only: "Sent as: learner"; never a name, e-mail or id), `class`, and the words `title`, `kindLabel`, `defectLabel`, `requirementLabel`, `titleLabel`, `detailsLabel`, `hint`, `sendLabel`, `sendingLabel`, `cancelLabel`, `sentText`, `failedText`, `limitedText`. `failed` and `limited` keep what was typed and leave Send on. Focus that Send lost comes back to it, or goes to the heading once sent |
+| `cleanReport(draft)`, `REPORT_TITLE_MAX` (120), `REPORT_DETAILS_MAX` (4000) | The title on one line, both texts trimmed and cut to the limits of `server/feedback` |
+| `ReportDraft`, `ReportKind`, `ReportStatus` | `kind` is `defect` (a problem) or `requirement` (an idea), Defect Drainer's words |
+
+```svelte
+<script lang="ts">
+	import { ReportCard, type ReportDraft, type ReportStatus } from '@more-than-code/product-kit-web/report-card';
+
+	let status = $state<ReportStatus>('draft');
+	async function send(report: ReportDraft) {
+		status = 'sending';
+		try {
+			// The same report_id on every try, so a retry files nothing twice.
+			const res = await post('/api/reports', { report_id: id, ...report, client: 'web' });
+			status = res.ok ? 'sent' : res.status === 429 ? 'limited' : 'failed';
+		} catch {
+			status = 'failed';
+		}
+	}
+</script>
+
+<ReportCard {report} {status} onsend={send} oncancel={remove} title={t('report.title')} hint={t('report.hint')} … />
+```
+
+Connection panel (`web/v0.30.0`), entry `/connection`: one connection to another service, such as Defect
+Drainer for reports or a mailbox. It goes on a second page such as Connected apps, not among the rows of
+a Settings page. Who may open the page, the routes and the stored token stay in the product; no token or
+other secret belongs in a prop.
+
+| Export | What it is |
+|---|---|
+| `ConnectionPanel` | `title`, `status` (`disconnected`, `connected` or `ended`: the service no longer takes the stored token; set as `data-status`), `statusText` (the badge), `description`, `note` (more about the status; a warning while `ended`), `details` (`{ label, value }` rows), `error`, `busy`, `headingId`, `level` (2 or 3, default 2), `class`; `connectLabel` with either `connectHref` (the product's route that sends the browser on; a full page load) or `onconnect`; `disconnectLabel`, the confirm's `disconnectTitle`, `disconnectMessage`, `disconnectConfirmLabel` and `cancelLabel`, and `ondisconnect` (the dialog waits for its promise, then closes; set `status` or `error` before it settles, and catch your own failure: a rejection is not handled here). Connect shows unless connected, Disconnect unless disconnected, so an ended connection offers both |
+| `ConnectionDetail`, `ConnectionStatus` | The types |
+
+```svelte
+<ConnectionPanel
+	title="Defect Drainer"
+	description={t('dd.about')}
+	status={connection.status}
+	statusText={t(`dd.status.${connection.status}`)}
+	note={connection.status === 'ended' ? t('dd.ended') : undefined}
+	details={[{ label: t('dd.project'), value: connection.project }]}
+	{error}
+	connectLabel={connection.status === 'ended' ? t('dd.connectAgain') : t('dd.connect')}
+	connectHref="/api/connections/dd/start"
+	disconnectLabel={t('dd.disconnect')}
+	disconnectTitle={t('dd.confirm.title')}
+	disconnectMessage={t('dd.confirm.message')}
+	disconnectConfirmLabel={t('dd.confirm.yes')}
+	cancelLabel={t('cancel')}
+	ondisconnect={disconnect}
+/>
+```
 
 Release notes (`web/v0.12.0`), entry `/release-notes`: the same changelog format and rules as
 `server/release` in TypeScript (`parseChangelog`, `parseChangelogSet`, `latestRelease`,

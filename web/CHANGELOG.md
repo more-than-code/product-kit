@@ -4,6 +4,13 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## v0.30.0 — 2026-12-22
+
+- New `report-card` entry: `ReportCard`, the card on which a person checks, edits and sends a problem or an idea about the product, with sending, sent, failed and daily-limit states, and `cleanReport` with the limits of `server/feedback`. Every word is passed in and shown as text; the reporter shows as a role only. Lifted from Tutored's chat (Product Kit 9wg9).
+- New `connection` entry: `ConnectionPanel`, one connection to another service: its name, status, details, Connect, and Disconnect behind `Confirm`, with an `ended` state that offers to connect again (Product Kit 9wg9).
+- `confirm`: new optional `onCloseAutoFocus`, to send focus elsewhere when what opened the dialog is gone.
+- Not breaking: two new entries and an optional prop.
+
 ## v0.29.0 — 2026-12-22
 
 - New `approval` entry: the pieces of a page where a person approves or declines a change an assistant asked for. `ApprovalCard` (the request, a status line, the change, an "Unverified app" warning, Approve and Decline while it waits), `ApprovalFields` (what an edit sets, with a snippet for the product's own diff), `ApprovalRecords` (what a delete removes; only a path on the site or an `https:` address becomes a link) and `ApprovalSwitches` (which kinds of change wait; it shows the saved values and never flips by itself). Every string is shown as text. Lifted from Briefed's approve page and Connected apps switches; `server/approval` is the server side (Product Kit g2ic).
