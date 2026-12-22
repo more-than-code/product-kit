@@ -574,8 +574,8 @@ reports, err := feedback.New(feedback.Config[pgx.Tx]{
 	Store:     pgReports, // the product's table
 	Product:   "tutored",
 	URL:       ddURL,                               // Defect Drainer's API address
-	Token:     connection.Token,                    // func(ctx) (string, error); "" while not connected
-	Ended:     connection.MarkEnded,                // optional: Defect Drainer refused this token (401)
+	Token:     intakeToken,                         // func(ctx) (secret, id string, err error); secret "" while not connected
+	Ended:     connectionEnded,                     // optional, func(ctx, id): Defect Drainer refused that token (401)
 	Reporters: []string{"learner", "tester"},       // roles, never a person
 	Sources:   map[string]string{"tutored-pip": "chat", "tutored-mcp": "mcp"}, // with the surface when there is no route
 	Area:      "learner-report",

@@ -39,7 +39,7 @@ func newSetup(t *testing.T) *setup {
 		Store:     s.store,
 		Product:   "tutored",
 		URL:       s.dd.URL + "/",
-		Token:     func(context.Context) (string, error) { return s.dd.Token, nil },
+		Token:     func(context.Context) (string, string, error) { return s.dd.Token, "con_1", nil },
 		Reporters: []string{"learner", "tester"},
 		Sources:   map[string]string{"tutored-pip": "chat", "tutored-mcp": "mcp"},
 		Area:      "learner-report",
@@ -160,7 +160,7 @@ func TestSentAgainIsNotRefused(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.config.Token = func(context.Context) (string, error) { return "", nil }
+	s.config.Token = func(context.Context) (string, string, error) { return "", "", nil }
 	if again, err := s.send(t, from, micReport()); err != nil || again != first {
 		t.Errorf("again %+v, %v; want %+v", again, err, first)
 	}
@@ -384,12 +384,12 @@ func TestConnection(t *testing.T) {
 	s := newSetup(t)
 	token := ""
 	var ended []string
-	s.config.Token = func(context.Context) (string, error) { return token, nil }
-	s.config.Ended = func(ctx context.Context, token string) {
+	s.config.Token = func(context.Context) (string, string, error) { return token, "con_1", nil }
+	s.config.Ended = func(ctx context.Context, id string) {
 		if ctx.Err() != nil {
 			t.Error("Ended got a finished context")
 		}
-		ended = append(ended, token)
+		ended = append(ended, id)
 	}
 	if _, err := s.send(t, learner("7"), micReport()); !errors.Is(err, feedback.ErrUnavailable) || len(s.dd.Posts()) != 0 {
 		t.Errorf("not connected: %v", err)
@@ -401,11 +401,11 @@ func TestConnection(t *testing.T) {
 	if _, err := s.send(t, learner("7"), micReport()); !errors.Is(err, feedback.ErrUnavailable) {
 		t.Errorf("revoked: %v", err)
 	}
-	if !reflect.DeepEqual(ended, []string{"dd_ing_revoked"}) || len(s.store.Rows()) != 0 {
+	if !reflect.DeepEqual(ended, []string{"con_1"}) || len(s.store.Rows()) != 0 {
 		t.Errorf("ended %v, %d rows", ended, len(s.store.Rows()))
 	}
 	broken := errors.New("no database")
-	s.config.Token = func(context.Context) (string, error) { return "", broken }
+	s.config.Token = func(context.Context) (string, string, error) { return "", "", broken }
 	if _, err := s.send(t, learner("7"), micReport()); !errors.Is(err, broken) {
 		t.Errorf("Token failed: %v", err)
 	}

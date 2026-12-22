@@ -107,12 +107,13 @@ type Config[Tx any] struct {
 	Product string
 	// URL is Defect Drainer's API address, without a path. https; http only on loopback.
 	URL string
-	// Token returns the intake token, or "" while the product is not connected.
-	Token func(ctx context.Context) (string, error)
-	// Ended is told that Defect Drainer refused token (401): it was revoked. The product marks its
-	// connection as ended, if token is still the one it holds, and stops offering reports. It
+	// Token returns the intake token and an id for the connection it belongs to, which is no
+	// secret; secret "" while the product is not connected.
+	Token func(ctx context.Context) (secret, id string, err error)
+	// Ended is told that Defect Drainer refused the token of connection id (401): it was revoked.
+	// The product marks that connection as ended, not a newer one, and stops offering reports. It
 	// runs after Send's transaction. Optional.
-	Ended func(ctx context.Context, token string)
+	Ended func(ctx context.Context, id string)
 	// Reporters are the role labels a report may carry, such as "learner" and "tester". Letters,
 	// spaces and hyphens only: a label names a role, never a person.
 	Reporters []string
@@ -253,7 +254,7 @@ func (s *Sender[Tx]) Send(ctx context.Context, from From, r Report) (Saved, erro
 	}
 	// Before the transaction, so that a Token that reads the database does not need a second
 	// connection while the first is held.
-	token, err := s.c.Token(ctx)
+	token, connection, err := s.c.Token(ctx)
 	if err != nil {
 		return Saved{}, err
 	}
@@ -314,7 +315,7 @@ func (s *Sender[Tx]) Send(ctx context.Context, from From, r Report) (Saved, erro
 		// Also when the person has gone: the connection has ended for everyone.
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), endedTimeout)
 		defer cancel()
-		s.c.Ended(ctx, token)
+		s.c.Ended(ctx, connection)
 	}
 	if err != nil {
 		return Saved{}, err
