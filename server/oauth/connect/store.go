@@ -47,7 +47,7 @@ type Connection struct {
 	ID          string // names this connection; a new one for each Connect
 	ClientID    string // the client the token was issued to, for revoking it
 	SealedToken string
-	Fields      map[string]string // Config.Fields; a JSON column suits it
+	Fields      map[string]string // Config.Fields, and the granted scopes; a JSON column suits it
 	ConnectedAt time.Time         // whole seconds, UTC
 	Ended       bool
 }

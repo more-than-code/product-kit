@@ -7,10 +7,10 @@
 //
 // Defect Drainer learns a role and never a person: the reporter is one of the role labels the
 // product declared, the idempotency key is hashed (Key), and no field here takes a name, an
-// email address or a user id. Each report carries a code of its own (Reference), so two reports of
-// one person cannot be linked. The product finds the person from its own row, by that code or by
-// the item's id. A report's pictures lose their metadata and file names; what they show is what the
-// person chose to send.
+// email address, a user id or a code for one. Two reports of one person cannot be linked. Defect
+// Drainer gives each report a random code (Row.Reference), and the product finds the person from
+// its own row, by that code or by the item's id. A report's pictures lose their metadata and file
+// names; what they show is what the person chose to send.
 //
 // The product owns its table (a Store, checked by feedbacktest.Run), the routes and who may call
 // them, the limits' numbers, the redaction, the extra context, the tools' descriptions and all
@@ -21,7 +21,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	"encoding/base32"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -69,8 +68,9 @@ type Row struct {
 	UserID string
 	Report Report
 	Source string
-	// Reference is the code Defect Drainer shows with this report. Store it with an index, not a
-	// unique one: two reports can have the same code, however rarely.
+	// Reference is the code Defect Drainer made for this report and shows beside the role, such as
+	// "7K4Q-M2XD"; "" when it gave none, as releases before the codes do. It is a label to look the
+	// report up by, never proof of who is asking. Index it, but not as unique.
 	Reference string
 	// ItemID is the Defect Drainer item (DEF-…).
 	ItemID    string
@@ -158,6 +158,7 @@ const (
 var (
 	productName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
 	roleLabel   = regexp.MustCompile(`^[A-Za-z][A-Za-z -]{0,31}$`)
+	reference   = regexp.MustCompile(`^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$`) // no I, L, O or U
 	itemID      = regexp.MustCompile(`^DEF-[A-Za-z0-9][A-Za-z0-9._-]{0,120}$`)
 )
 
@@ -328,14 +329,12 @@ func (s *Sender[Tx]) SendWithPictures(ctx context.Context, from From, r Report, 
 			s.c.Log.Warn("feedback: not pushed, the wait for the lock took too long")
 			return ErrNotSent
 		}
-		item, status, err := s.push(ctx, path, token, Key(s.c.Product, from.UserID, r.ID), contentType, body)
+		item, code, status, err := s.push(ctx, path, token, Key(s.c.Product, from.UserID, r.ID), contentType, body)
 		if err != nil {
 			revoked = status == http.StatusUnauthorized
 			return err
 		}
-		saved, err = s.c.Store.Save(ctx, tx, Row{
-			UserID: from.UserID, Report: r, Source: from.Source, Reference: Reference(from.UserID, r.ID), ItemID: item, CreatedAt: now,
-		})
+		saved, err = s.c.Store.Save(ctx, tx, Row{UserID: from.UserID, Report: r, Source: from.Source, Reference: code, ItemID: item, CreatedAt: now})
 		return err
 	})
 	if revoked && s.c.Ended != nil {
@@ -365,20 +364,6 @@ func (s *Sender[Tx]) declared(reporter string) bool {
 func Key(product, userID, reportID string) string {
 	sum := sha256.Sum256([]byte(userID + "\x00" + reportID))
 	return product + ":" + hex.EncodeToString(sum[:])
-}
-
-// crockford is base32 without the letters that read as a digit or as each other.
-var crockford = base32.NewEncoding("0123456789ABCDEFGHJKMNPQRSTVWXYZ").WithPadding(base32.NoPadding)
-
-// Reference is the code of a user's report that Defect Drainer shows beside the role, such as
-// "7K4Q-M2XD": only the product can turn it back into a person. It is 40 bits of a hash over the
-// user id and the report id, so sending the report again gives the same code, and it says nothing
-// about either for the reason Key gives. The product can work it out for a report stored before the
-// table held references. It is a label to look up, never proof of who is asking.
-func Reference(userID, reportID string) string {
-	sum := sha256.Sum256([]byte("feedback.Reference\x00" + userID + "\x00" + reportID))
-	code := crockford.EncodeToString(sum[:5])
-	return code[:4] + "-" + code[4:]
 }
 
 // body is the request for r: JSON, or a form when it has pictures.
@@ -411,7 +396,6 @@ func (s *Sender[Tx]) body(ctx context.Context, tx Tx, from From, surface string,
 		"area", s.c.Area,
 		"source", from.Source,
 		"reporter", from.Reporter,
-		"reference", Reference(from.UserID, r.ID),
 		"context", detail,
 	)
 	if len(pictures) == 0 {
@@ -446,12 +430,12 @@ func (s *Sender[Tx]) body(ctx context.Context, tx Tx, from From, surface string,
 	return "", w.FormDataContentType(), form.Bytes(), err
 }
 
-// push posts the report and returns the item's id. It logs a status only: an answer may repeat the
+// push posts the report and returns the item's id and the report's code. It logs a status only: an answer may repeat the
 // report, and a network error the address.
-func (s *Sender[Tx]) push(ctx context.Context, path, token, key, contentType string, body []byte) (item string, status int, err error) {
+func (s *Sender[Tx]) push(ctx context.Context, path, token, key, contentType string, body []byte) (item, code string, status int, err error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.intake+path, bytes.NewReader(body))
 	if err != nil {
-		return "", 0, err
+		return "", "", 0, err
 	}
 	req.Header.Set("Content-Type", contentType)
 	req.Header.Set("Authorization", "Bearer "+token)
@@ -459,27 +443,35 @@ func (s *Sender[Tx]) push(ctx context.Context, path, token, key, contentType str
 	res, err := s.client.Do(req)
 	if err != nil {
 		s.c.Log.Warn("feedback: push failed", "error", "network")
-		return "", 0, ErrNotSent
+		return "", "", 0, ErrNotSent
 	}
 	defer res.Body.Close()
 	switch res.StatusCode {
 	case http.StatusOK, http.StatusAccepted: // sent again, or new
 	case http.StatusUnauthorized:
 		s.c.Log.Warn("feedback: Defect Drainer refused the token", "status", res.StatusCode)
-		return "", res.StatusCode, ErrUnavailable
+		return "", "", res.StatusCode, ErrUnavailable
 	default:
 		s.c.Log.Warn("feedback: push refused", "status", res.StatusCode)
-		return "", res.StatusCode, ErrNotSent
+		return "", "", res.StatusCode, ErrNotSent
 	}
 	var answer struct {
 		Job struct {
 			DefectID string `json:"defectId"`
 		} `json:"job"`
+		Reference any `json:"report_ref"` // any: a code of another type must not lose the report
 	}
 	raw, _ := io.ReadAll(io.LimitReader(res.Body, maxAnswer)) // a cut answer does not parse
 	if json.Unmarshal(raw, &answer) != nil || !itemID.MatchString(answer.Job.DefectID) {
 		s.c.Log.Warn("feedback: push answer has no item id", "status", res.StatusCode)
-		return "", res.StatusCode, ErrNotSent
+		return "", "", res.StatusCode, ErrNotSent
 	}
-	return answer.Job.DefectID, res.StatusCode, nil
+	code, _ = answer.Reference.(string)
+	if !reference.MatchString(code) {
+		if answer.Reference != nil {
+			s.c.Log.Warn("feedback: push answer has a malformed report code")
+		}
+		code = "" // the report is filed all the same
+	}
+	return answer.Job.DefectID, code, res.StatusCode, nil
 }

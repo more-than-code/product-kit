@@ -25,6 +25,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -85,9 +86,15 @@ type Config struct {
 	// ResourcePath is what the token is for: the service's
 	// authserver.Config.ResourcePath, such as "/api/intake".
 	ResourcePath string
-	// Scope is the one scope asked for. An answer with any other scope is
+	// Scope is the one scope the connection needs. An answer without it is
 	// refused.
 	Scope string
+	// OptionalScopes are scopes to ask for as well, such as "intake:check".
+	// The approver may leave any of them out: Info.Scopes says what was
+	// granted. One that the service's metadata does not list is not asked
+	// for, since a service refuses a request with a scope it does not know.
+	// An answer with a scope that is in neither place is refused.
+	OptionalScopes []string
 	// ClientName is the product's name on the service's approval page.
 	ClientName string
 	// RedirectURL is the product's callback route, in full. Its host is what
@@ -123,6 +130,10 @@ type Info struct {
 	Status      Status
 	ConnectedAt time.Time         // zero when Disconnected
 	Fields      map[string]string // Config.Fields the service sent; plain text from the service
+	// Scopes are what the connection may do: Config.Scope, then the granted
+	// ones of Config.OptionalScopes, in that order; nil when Disconnected.
+	// To get one that is missing, the owner connects again.
+	Scopes []string
 }
 
 // Token is the connection's token, for the Authorization header of a call to
@@ -189,7 +200,13 @@ func New(c Config) (*Service, error) {
 			return nil, fmt.Errorf("connect: field %q can't be kept", f)
 		}
 	}
+	for i, o := range c.OptionalScopes {
+		if !scopeRe.MatchString(o) || o == c.Scope || slices.Contains(c.OptionalScopes[:i], o) {
+			return nil, errors.New("connect: OptionalScopes must be single scopes, each named once")
+		}
+	}
 	c.Fields = slices.Clone(c.Fields)
+	c.OptionalScopes = slices.Clone(c.OptionalScopes)
 	if c.Logger == nil {
 		c.Logger = slog.Default()
 	}
@@ -242,12 +259,18 @@ func (s *Service) Start(ctx context.Context, session string) (string, error) {
 	}); err != nil {
 		return "", fmt.Errorf("connect: save the attempt: %w", err)
 	}
+	scopes := []string{s.c.Scope}
+	for _, o := range s.c.OptionalScopes {
+		if slices.Contains(m.scopes, o) {
+			scopes = append(scopes, o)
+		}
+	}
 	sum := sha256.Sum256([]byte(verifier))
 	u := *m.authorize
 	q := u.Query()
 	for k, v := range map[string]string{
 		"response_type": "code", "client_id": clientID, "redirect_uri": s.c.RedirectURL,
-		"scope": s.c.Scope, "resource": s.resource(), "state": state,
+		"scope": strings.Join(scopes, " "), "resource": s.resource(), "state": state,
 		"code_challenge": base64.RawURLEncoding.EncodeToString(sum[:]), "code_challenge_method": "S256",
 	} {
 		q.Set(k, v)
@@ -321,7 +344,7 @@ func (s *Service) Callback(ctx context.Context, session string, query url.Values
 			s.revoke(ctx, m, previous.ClientID, old, "replaced")
 		}
 	}
-	return info(&c, Connected), nil
+	return s.info(&c, Connected), nil
 }
 
 // Status is the connection's state for the product's page. It does not ask
@@ -335,12 +358,12 @@ func (s *Service) Status(ctx context.Context) (Info, error) {
 		return Info{Status: Disconnected}, nil
 	}
 	if c.Ended {
-		return info(c, Ended), nil
+		return s.info(c, Ended), nil
 	}
 	if _, err := s.open(c); err != nil {
-		return info(c, Ended), nil
+		return s.info(c, Ended), nil
 	}
-	return info(c, Connected), nil
+	return s.info(c, Connected), nil
 }
 
 // Token is the token to call the service with, or ErrNotConnected when there
@@ -408,6 +431,7 @@ type metadata struct {
 	authorize               *url.URL
 	register, token, revoke string // revoke may be ""
 	sendsIss                bool
+	scopes                  []string // scopes_supported
 }
 
 // discover reads the service's RFC 8414 document. Every endpoint must be on
@@ -424,6 +448,7 @@ func (s *Service) discover(ctx context.Context) (*metadata, error) {
 		Register  string   `json:"registration_endpoint"`
 		Revoke    string   `json:"revocation_endpoint"`
 		PKCE      []string `json:"code_challenge_methods_supported"`
+		Scopes    []string `json:"scopes_supported"`
 		SendsIss  bool     `json:"authorization_response_iss_parameter_supported"`
 	}
 	if status != http.StatusOK || json.Unmarshal(body, &d) != nil {
@@ -435,7 +460,7 @@ func (s *Service) discover(ctx context.Context) (*metadata, error) {
 	if !slices.Contains(d.PKCE, "S256") {
 		return nil, fmt.Errorf("%w: metadata does not offer PKCE S256", ErrService)
 	}
-	m := &metadata{register: d.Register, token: d.Token, revoke: d.Revoke, sendsIss: d.SendsIss}
+	m := &metadata{register: d.Register, token: d.Token, revoke: d.Revoke, sendsIss: d.SendsIss, scopes: d.Scopes}
 	for name, e := range map[string]string{"authorization": d.Authorize, "token": d.Token, "registration": d.Register, "revocation": d.Revoke} {
 		if name == "revocation" && e == "" {
 			continue
@@ -508,13 +533,18 @@ func (s *Service) exchange(ctx context.Context, m *metadata, clientID, code, ver
 	}
 	_, expires := d["expires_in"]
 	_, refresh := d["refresh_token"]
-	_, scoped := d["scope"]
+	granted := []string{s.c.Scope}
+	if _, named := d["scope"]; named {
+		granted = strings.Fields(text(d, "scope"))
+	} // not named: RFC 6749 §5.1 reads it as all that was asked for; only the needed one is counted on
 	switch {
 	case !strings.EqualFold(text(d, "token_type"), "Bearer"):
 		return refuse("not a bearer token")
 	case expires || refresh:
 		return refuse("the token expires, and this package does not renew one")
-	case scoped && text(d, "scope") != s.c.Scope: // none: what was asked for (RFC 6749 §5.1)
+	case !slices.Contains(granted, s.c.Scope) || slices.ContainsFunc(granted, func(g string) bool {
+		return g != s.c.Scope && !slices.Contains(s.c.OptionalScopes, g)
+	}):
 		return refuse("the token has another scope")
 	}
 	fields := map[string]string{}
@@ -522,6 +552,9 @@ func (s *Service) exchange(ctx context.Context, m *metadata, clientID, code, ver
 		if v := clean(text(d, f)); v != "" && !strings.Contains(v, plain) {
 			fields[f] = v
 		}
+	}
+	if len(granted) > 1 {
+		fields[scopeField] = strings.Join(granted, " ")
 	}
 	return plain, fields, nil
 }
@@ -612,8 +645,21 @@ func (s *Service) warn(msg, which string, err error) {
 	s.c.Logger.Warn("connect: "+msg, "connection", s.c.Name, "token", which, "reason", err.Error())
 }
 
-func info(c *Connection, st Status) Info {
-	return Info{Status: st, ConnectedAt: c.ConnectedAt, Fields: c.Fields}
+// scopeField keeps the granted scopes with the stored fields, so a product's
+// table needs no change. No Config.Fields can have this name (standardFields),
+// and Info shows it as Scopes.
+const scopeField = "scope"
+
+func (s *Service) info(c *Connection, st Status) Info {
+	in := Info{Status: st, ConnectedAt: c.ConnectedAt, Fields: maps.Clone(c.Fields), Scopes: []string{s.c.Scope}}
+	granted := strings.Fields(in.Fields[scopeField])
+	delete(in.Fields, scopeField)
+	for _, o := range s.c.OptionalScopes {
+		if slices.Contains(granted, o) {
+			in.Scopes = append(in.Scopes, o)
+		}
+	}
+	return in
 }
 
 // stateHash is what the Store keeps of an attempt: it matches only the same

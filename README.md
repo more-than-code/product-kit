@@ -68,7 +68,7 @@ its own.
 | `server/skillstore` | Versioned skill and system-prompt text in the product's own database, loaded live: `Version` (skill, version, source, content, extra files, SHA-256; `NewVersion`, `Digest`, `Verify`), the four-method `Store` (`Put`, never overwriting; `Pin`; `Pinned`; `Versions`), `Loader.Get` (the pinned version with its hash checked, kept per instance for a minute, else the product's embedded copy, logged with the reason) and `FromRegistry` (files fetched from the Skill Forge registry checked against its `registry-lock.json`); `skillstoretest` has an in-memory store and `Run`, the Store contract suite | `server/v0.22.0` |
 | `server/approval` | A write an assistant asks for waits until the signed-in person approves or declines it: `Gate` (a product's write tools by kind; `Decide` holds a call, also one of an unlisted write tool; `Check` is the write check for a test), `Settings` (which kinds wait), and `Service` over the product's own table (`Hold`, `Get`, `List`, `Approve`, `Decline`). Approving runs the product's code and writes the change's status in one transaction, once. The names every product gives assistants: `CodeApprovalRequired` (`approval_required`) and `ToolGetChange` (`get_change`); `approvaltest` has an in-memory store and `Run`, the Store contract suite | `server/v0.25.0` |
 | `server/toolparity` | `Check(rows, agent, mcp)`: every tool of a product's in-app agent and of its MCP server is matched to the other side in a `Row`, or has the reason it has no counterpart | `server/v0.25.0` |
-| `server/feedback` | A signed-in person's report (a problem or an idea) filed in the product's Defect Drainer project through its intake push v1: `ReadReport` and `ReadDraft` (fields, limits, error codes), `New(Config)` and `Sender.Send` over the product's own table (a daily limit per user, a daily cap for the product, push, store once; sending again files nothing new), `Sender.SendWithPictures` (the same with up to 4 PNG, JPEG or WebP pictures, sent without their metadata), `Status` (error to HTTP status and code), `Key` and `DraftID`. The reporter is one of the product's declared role labels and no user id leaves the product; `Reference` is the code each report carries, which only the product can match to a person. `ToolPropose` (`propose_report`) with `ProposeTool`, and `ToolSend` (`send_report`), are the names every product uses; `feedbacktest` has `Run`, the Store contract suite, an in-memory store and a stand-in for Defect Drainer | `server/v0.27.0` |
+| `server/feedback` | A signed-in person's report (a problem or an idea) filed in the product's Defect Drainer project through its intake push v1: `ReadReport` and `ReadDraft` (fields, limits, error codes), `New(Config)` and `Sender.Send` over the product's own table (a daily limit per user, a daily cap for the product, push, store once; sending again files nothing new), `Sender.SendWithPictures` (the same with up to 4 PNG, JPEG or WebP pictures, sent without their metadata), `Status` (error to HTTP status and code), `Key` and `DraftID`. The reporter is one of the product's declared role labels and no user id leaves the product; `Row.Reference` keeps the code Defect Drainer makes for each report, which only the product can match to a person. `ToolPropose` (`propose_report`) with `ProposeTool`, and `ToolSend` (`send_report`), are the names every product uses; `feedbacktest` has `Run`, the Store contract suite, an in-memory store and a stand-in for Defect Drainer | `server/v0.27.0` |
 | `server/handle` | Unique GitHub-style names for accounts and organizations, one set per product: `Clean` (the form of a name), `Reserved` (the shared reserved names and their look-alikes; a product adds its own), and `Service` over the product's own table (`Check` for a new organization, `Rename`, `Hold`). A name never passes to another organization, a GitHub account's name goes only to the person who proved that login, and an organization is renamed once in 30 days. `CheckRule` (10 names an hour per person), `Status` and the refusal codes are the same in every product; `handletest` has an in-memory store and `Run`, the Store contract suite | `server/v0.33.0` |
 | `server/org` | Accounts, organizations and members. One kind of owner, the organization: `SignUp` gives each person one marked `personal` ("Your account"), `Create` makes more (20 owned at most), `SetRole` and `Remove` change members, and an organization always keeps an owner. Names come from `server/handle`; the rules for a member change are `Facts`, which the product's `Store` asks inside its transaction. Refusal codes (`Status`) and MCP tool names are the same in every product. `Mover` moves a project between two organizations one person owns, over the product's `MoveStore`. `orgtest` has an in-memory store and the contract suites `Run` and `RunMove`, races included | `server/v0.34.0`; `Mover` `server/v0.35.0` |
 | `server/live` | Tells an open page that something it shows has changed; the page then reads it through the product's own API. A signal carries a topic and a stamp, never data. `Publisher`, with two implementations: `Hub` (streams held in this process, for a product on a long-running server; checks each listener) and `Supabase` (one request per change through Supabase Realtime, for a product on short-lived functions). `Topics` makes unguessable topic names for the second. The web half is `/live` | `server/v0.36.0` |
@@ -357,13 +357,15 @@ dd, err := connect.New(connect.Config{
 	ClientName:  "Tutored",                                     // on the service's approval page
 	RedirectURL: "https://app.example.org/api/connections/defect-drainer/callback",
 	Fields:      []string{"project_name"},                      // extra answer fields to keep and show
+	// Asked for once the service offers it; the approver may leave it out.
+	OptionalScopes: []string{"intake:check"},
 	Box:         box, Store: connectionStore,
 })
 
 // Every route below is owner-only; Start and Disconnect are POST, behind the write check. sessionID is the browser session's id or token hash.
 to, err := dd.Start(ctx, sessionID)                  // answer with it; the page then goes there
 _, err = dd.Callback(ctx, sessionID, r.URL.Query())  // then always redirect to the page: the code leaves the address bar
-in, err := dd.Status(ctx)                            // in.Status: disconnected, connected or ended; in.Fields
+in, err := dd.Status(ctx)                            // in.Status: disconnected, connected or ended; in.Fields; in.Scopes
 revoked, err := dd.Disconnect(ctx)                   // false: an admin can still revoke it at the service
 
 // Calling the service.
@@ -385,8 +387,10 @@ if res.StatusCode == http.StatusUnauthorized {
 - `Issuer` is https only (http on a loopback host for tests), and every endpoint in its metadata must
   be on that origin. The stored token is tied to `Name` and `Issuer`: change either and the connection
   reads as `ended`, so a token is never sent to another service.
-- An answer whose token expires, or has another scope than the one asked for, is refused and the token
-  is revoked.
+- An answer whose token expires, lacks `Scope`, or has a scope outside `Scope` and `OptionalScopes` is
+  refused and the token is revoked.
+- Before using an optional scope, check that `in.Scopes` holds it. A connection made before the product
+  asked for it does not have it: offer to connect again.
 - The Store is six methods over one row. `oauth/connect/postgres_test.go` has a working table and store
   to start from. Run `connecttest.Run` against the real one, and use `connecttest.NewService` in route
   tests in place of the real service.
@@ -996,12 +1000,11 @@ d, err := feedback.ReadDraft(args)
 r := feedback.Report{ID: feedback.DraftID(serverSecret, user, d, time.Now()), Draft: d, Client: feedback.ClientMCP}
 ```
 
-Each report carries a code of its own, such as `7K4Q-M2XD` (`feedback.Reference`), which Defect Drainer can
-show beside the role. The product stores `Row.Reference` with the user's id, and finds the person behind
-a code in its own table; the lookup is for the product's owner only. Two reports of one person have different codes, and
-two reports can share a code, however rarely, so index the column without making it unique. For rows
-stored before the column existed, fill it with `Reference(userID, reportID)`. Tell the person near Send that the
-product's team can match the report to their account.
+Defect Drainer makes a random code for each report it takes, such as `7K4Q-M2XD`, and shows it beside the
+role. `Store.Save` gets it as `Row.Reference`: store it with the user's id (a text column, indexed, not
+unique), and the product's owner can find the person behind a code in the product's own table. It is empty
+while Defect Drainer has no codes yet; look those reports up by their item id. Tell the person near Send that
+the product's team can match the report to their account.
 
 | Error | Status and code |
 |---|---|

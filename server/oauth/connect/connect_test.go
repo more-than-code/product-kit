@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -441,6 +442,73 @@ func TestTokenAnswer(t *testing.T) {
 	}
 }
 
+func optional(c *connect.Config) { c.OptionalScopes = []string{connecttest.OptionalScope} }
+
+func TestOptionalScope(t *testing.T) {
+	svc := connecttest.NewService(t)
+	e := newEnv(t, svc.URL, optional)
+	for _, c := range []struct{ ticked, want []string }{
+		{nil, []string{"intake:write"}},
+		{[]string{"intake:check"}, []string{"intake:write", "intake:check"}},
+		{nil, []string{"intake:write"}}, // connected again without it: gone
+	} {
+		in, err := e.Callback(ctx, sess, svc.Approve(t, e.start(t), "One", c.ticked...).Query())
+		if err != nil || !slices.Equal(in.Scopes, c.want) {
+			t.Fatalf("ticked %v: %+v, %v", c.ticked, in, err)
+		}
+		in, err = e.Status(ctx)
+		if err != nil || !slices.Equal(in.Scopes, c.want) || !maps.Equal(in.Fields, map[string]string{connecttest.ProjectField: "One"}) {
+			t.Fatalf("Status after %v: %+v, %v", c.ticked, in, err)
+		}
+	}
+}
+
+func TestOptionalScopeAnswers(t *testing.T) {
+	for name, c := range map[string]struct {
+		supported any    // the metadata's scopes_supported
+		scope     string // in the answer; "" for none
+		asked     string
+		want      []string // nil: refused
+	}{
+		"older service":        {nil, "intake:write", "intake:write", []string{"intake:write"}},
+		"does not know it":     {[]string{"intake:write"}, "intake:write", "intake:write", []string{"intake:write"}},
+		"granted":              {[]string{"intake:write", "intake:check"}, "intake:check intake:write", "intake:write intake:check", []string{"intake:write", "intake:check"}},
+		"left out":             {[]string{"intake:write", "intake:check"}, "intake:write", "intake:write intake:check", []string{"intake:write"}},
+		"not named":            {[]string{"intake:write", "intake:check"}, "", "intake:write intake:check", []string{"intake:write"}},
+		"only the optional":    {[]string{"intake:write", "intake:check"}, "intake:check", "intake:write intake:check", nil},
+		"one more than asked":  {[]string{"intake:write", "intake:check"}, "intake:write intake:check defects:read", "intake:write intake:check", nil},
+		"empty scope answered": {[]string{"intake:write", "intake:check"}, " ", "intake:write intake:check", nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFake(t)
+			if c.supported != nil {
+				f.meta["scopes_supported"] = c.supported
+			}
+			scope := ""
+			if c.scope != "" {
+				scope = `,"scope":"` + c.scope + `"`
+			}
+			f.token = answer(200, `{"access_token":"`+fakeToken+`","token_type":"Bearer"`+scope+`}`)
+			e := newEnv(t, f.URL, optional)
+			u, _ := url.Parse(e.start(t))
+			if got := u.Query().Get("scope"); got != c.asked {
+				t.Errorf("asked for %q, want %q", got, c.asked)
+			}
+			in, err := e.finish(t)
+			if c.want == nil {
+				if !errors.Is(err, connect.ErrService) || len(f.revokes) != 1 {
+					t.Errorf("%v with %d revokes, want ErrService and 1", err, len(f.revokes))
+				}
+				e.want(t, connect.Disconnected)
+				return
+			}
+			if err != nil || !slices.Equal(in.Scopes, c.want) {
+				t.Errorf("Scopes %v, %v; want %v", in.Scopes, err, c.want)
+			}
+		})
+	}
+}
+
 func TestRepeatedIssuerIsRefusedEvenWhenNotPromised(t *testing.T) {
 	f := newFake(t) // its metadata does not promise iss
 	e := newEnv(t, f.URL)
@@ -559,6 +627,9 @@ func TestNewChecksConfig(t *testing.T) {
 		"no client":     set(func(c *connect.Config) { c.ClientName = "" }),
 		"two scopes":    set(func(c *connect.Config) { c.Scope = "a b" }),
 		"no scope":      set(func(c *connect.Config) { c.Scope = "" }),
+		"optional two":  set(func(c *connect.Config) { c.OptionalScopes = []string{"a b"} }),
+		"optional same": set(func(c *connect.Config) { c.OptionalScopes = []string{c.Scope} }),
+		"optional dup":  set(func(c *connect.Config) { c.OptionalScopes = []string{"a", "a"} }),
 		"no box":        set(func(c *connect.Config) { c.Box = nil }),
 		"no store":      set(func(c *connect.Config) { c.Store = nil }),
 		"path":          set(func(c *connect.Config) { c.ResourcePath = "api" }),

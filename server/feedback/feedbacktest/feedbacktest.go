@@ -72,7 +72,7 @@ func row(userID, item string, at time.Time) feedback.Row {
 	r := report
 	sum := sha256.Sum256([]byte(item))
 	r.ID = fmt.Sprintf("%x-%x-4%.3x-8%.3x-%x", sum[:4], sum[4:6], sum[6:8], sum[8:10], sum[10:16])
-	return feedback.Row{UserID: userID, Report: r, Source: "test", Reference: feedback.Reference(userID, r.ID), ItemID: item, CreatedAt: at}
+	return feedback.Row{UserID: userID, Report: r, Source: "test", Reference: Reference(item), ItemID: item, CreatedAt: at}
 }
 
 func (s *suite[Tx]) save(r feedback.Row) feedback.Saved {

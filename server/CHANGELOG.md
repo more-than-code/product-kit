@@ -6,7 +6,8 @@ whether it breaks anything; a breaking change starts with `Breaking:` and says h
 
 ## Unreleased
 
-- `feedback`: each report carries a code of its own, such as `7K4Q-M2XD`, which Defect Drainer can show beside the reporter's role (Product Kit adoz). Only the product can match it to a person, and two reports of one person cannot be linked. New `Reference(userID, reportID)` and `Row.Reference`: store it and index it (not unique) to look a report up by its code. The code is sent from this version on, so say near Send that your team can match a report to the person's account.
+- `feedback`: `Row.Reference` is the code Defect Drainer makes for each report and shows beside the reporter's role, such as `7K4Q-M2XD` (Product Kit adoz). Store it to find a report, and the person, by its code. It is `""` until Defect Drainer sends codes. What the kit sends has not changed: a role, and nothing that names or links a person. `feedbacktest.DD` answers with a code (`feedbacktest.Reference`).
+- `oauth/connect`: `Config.OptionalScopes` asks for more than the one needed scope, such as `intake:check`, and `Info.Scopes` says what the approver granted (Product Kit adoz). An answer with the needed scope alone is accepted. A scope the service does not list in its metadata is not asked for, so a product can set it before the service has it. The table does not change; a connection made before this has the needed scope only, until the owner connects again. In `connecttest`, `Service.Approve` takes the optional scopes to tick.
 - Not breaking: additions only. A store that ignores `Row.Reference` works as before. No new dependency.
 
 ## v0.37.0 — 2026-12-22

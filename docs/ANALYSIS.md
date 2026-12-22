@@ -1656,11 +1656,10 @@ form route, `POST /api/intake`; a report without pictures goes to `/api/intake/j
 removed here because no product removes it today (Tutored's Library stores the file as it came) and a
 photo's place would break the rule that Defect Drainer learns a role and never a person. Video waits.
 
-The reference (DD adoz; Joe, 2026-12-22: "Start, with the code per report"): a report also carries a code of its
-own, which replaces the role-only choice above. Tutored's approved design (DD t0of) needs it for its "Who sent
-this?" lookup; Briefed's report plan will use the same part. It is computed from the user id and the random report id, not
-drawn, because the push comes before the row is stored: a new draw after a lost answer would store
-another code than Defect Drainer shows.
+The code per report (DD adoz; Joe, 2026-12-22: "Yes, made by Defect Drainer"): Defect Drainer makes a random
+code for each report and returns it as `report_ref`; the kit hands it to the product's Store and still sends
+only the role. Tutored's approved design (DD t0of) needs it for its "Who sent this?" lookup; Briefed's report plan
+will use the same part.
 
 What stays in each product: its table and Store, the routes and who may call them, the limits'
 numbers, the redaction, the extra context, the tools' descriptions, the prompt and all text.
