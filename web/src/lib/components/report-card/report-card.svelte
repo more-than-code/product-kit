@@ -126,7 +126,7 @@
 	// The removed picture's button had the focus: give it to the next picture's, else to Send, or to
 	// the heading while Send is off.
 	$effect(() => {
-		void pictures;
+		void pictures.length; // a new list, or the same one with a picture less
 		if (removed < 0) return;
 		const index = removed;
 		removed = -1;

@@ -114,9 +114,15 @@ func TestCleanJPEG(t *testing.T) {
 	private := segment(0xe1, "http://ns.adobe.com/xap/1.0/\x00"+place) + segment(0xed, "Photoshop 3.0\x00"+place) +
 		segment(0xe2, "MPF\x00"+place) + segment(0xeb, place) + segment(0xfe, place)
 
-	got, ext := cleanPicture([]byte(jpgStart + jfif + private + colours + adobe + rest + "\x00" + place))
+	// The same JFIF segment with a preview picture of 2 by 1 pixels in it.
+	preview := segment(0xe0, "JFIF\x00\x01\x02\x00\x00\x01\x00\x01\x02\x01abcdef")
+
+	got, ext := cleanPicture([]byte(jpgStart + preview + private + colours + adobe + rest + "\x00" + place))
 	if want := jpgStart + jfif + colours + adobe + rest; string(got) != want || ext != "jpg" {
 		t.Errorf("%d bytes %q, want %d", len(got), ext, len(want))
+	}
+	if got, _ := cleanPicture([]byte(jpgStart + segment(0xe0, "JFIF\x00\x01") + rest)); string(got) != plain {
+		t.Error("a JFIF segment too short for its fields is kept")
 	}
 	for name, order := range map[string]binary.AppendByteOrder{"MM": binary.BigEndian, "II": binary.LittleEndian} {
 		file := []byte(jpgStart + exif(order, name, 6) + private + rest)

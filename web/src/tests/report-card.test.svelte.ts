@@ -225,6 +225,18 @@ describe("ReportCard", () => {
 		expect(props.onsend).toHaveBeenCalledExactlyOnceWith({ ...draft, details: "Edited" });
 	});
 
+	it("moves focus on when the product takes the picture out of the same list", () => {
+		const pictures = $state([...three]);
+		showPictures({ pictures, onremovepicture: (id: string) => pictures.splice(pictures.findIndex((p) => p.id === id), 1) });
+		for (const next of ["Remove Picture 3", "Remove Picture 1", "Send"]) {
+			const button = removers()[1] ?? removers()[0];
+			button.focus();
+			button.click();
+			flushSync();
+			expect(document.activeElement!.getAttribute("aria-label") ?? document.activeElement!.textContent!.trim()).toBe(next);
+		}
+	});
+
 	it("gives focus to the heading when the last picture goes and Send is off", () => {
 		showPictures({ pictures: three.slice(0, 1), report: { ...draft, details: "" } });
 		removers()[0].focus();

@@ -127,8 +127,8 @@ func cleanWebP(b []byte) []byte {
 	return out
 }
 
-// cleanJPEG keeps what draws the picture: of the application segments only JFIF, the colour profile
-// and Adobe's colour transform, and of Exif only which way up the picture is. What follows the end
+// cleanJPEG keeps what draws the picture: of the application segments only JFIF's fields, the colour
+// profile and Adobe's colour transform, and of Exif only which way up the picture is. What follows the end
 // goes too (phones put a video or a second picture there).
 func cleanJPEG(b []byte) []byte {
 	out := append(make([]byte, 0, len(b)+len(uprightExif)), jpgStart...)
@@ -165,8 +165,11 @@ func cleanJPEG(b []byte) []byte {
 				out[len(out)-7] = o
 			}
 			continue
-		case marker == 0xe0 && bytes.HasPrefix(body, []byte("JFIF\x00")),
-			marker == 0xe2 && bytes.HasPrefix(body, []byte("ICC_PROFILE\x00")),
+		case marker == 0xe0 && len(body) >= 14 && bytes.HasPrefix(body, []byte("JFIF\x00")):
+			// Its 14 bytes of fields, without the small preview picture that may follow them.
+			out = append(append(append(out, 0xff, 0xe0, 0, 16), body[:12]...), 0, 0)
+			continue
+		case marker == 0xe2 && bytes.HasPrefix(body, []byte("ICC_PROFILE\x00")),
 			marker == 0xee && bytes.HasPrefix(body, []byte("Adobe")):
 		case marker >= 0xe0 && marker <= 0xef, marker == 0xfe: // the others, and comments
 			continue
