@@ -10,6 +10,11 @@ a release from its GitHub release tarball (README, "Install").
 - New `live-supabase` entry: `supabaseTransport({ url, key })` listens through Supabase Realtime. It needs `@supabase/realtime-js` (`^2.121.0`), a new optional peer that only this entry imports.
 - Not breaking: new entries only. A product that does not use `live-supabase` installs nothing new.
 
+## v0.38.0 — 2026-12-22
+
+- New `agent-progress` entry: `AgentProgress`, what an agent is doing and for how long, on one line whose words change in place, right under the text it has written so far, and `currentAction`, which picks the words from the parts of the reply that is streaming: the call that runs now, or the last one until the answer's text starts. The same action again changes nothing but the time. For a chat that adds a row per tool call (Product Kit xmbo).
+- Not breaking: a new entry only.
+
 ## v0.37.0 — 2026-12-22
 
 - New `org-switch` entry: `OrgSwitch`, the current organization and the switch to another, with the person's own account first as "Your account" (README, "Organizations"; Product Kit fuw8). It moves only when the product changes `value`, and shows nothing for fewer than two organizations.
