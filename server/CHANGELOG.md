@@ -4,6 +4,11 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## Unreleased
+
+- `signin/google`: a product can now connect a Google API on the person's behalf with the same handshake. New `Config.Scopes` (asked beside openid, email and profile; Callback fails with the new `ErrScope` unless Google granted them all) and `Config.Offline` (`access_type=offline` and `prompt=consent select_account`, so Google returns a refresh token). With either set, `Result.Token` carries the access token, its expiry, the refresh token and the granted scopes. New `Handshake.Refresh` (a new access token from a refresh token; `ErrRefresh`) and `Handshake.Revoke` (the discovery document's `revocation_endpoint`; `ErrRevoke`). Nothing here stores a token: the product keeps the refresh token, encrypted.
+- Not breaking: additions only. A sign-in handshake that sets neither field asks for and returns exactly what it did, with `Result.Token` nil.
+
 ## v0.23.0 — 2026-12-19
 
 - New `webui`: the embedded web UI handler, under the generic name for every product's front end. It is `console` moved as is: `Handler`, `Options` (`Prerendered`, `NotFound`, `ImmutableCacheControl` and the rest), `Redirect` and `ByHost` answer exactly as before; only the error texts of `Redirect` and `ByHost` now start with `webui:`.
