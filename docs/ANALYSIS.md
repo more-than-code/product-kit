@@ -1604,6 +1604,27 @@ log lines under one "Agent working" row and keeps that; Deploybot, SKF Cloud and
 - Left in the products: the words, and showing the line only while a turn runs. Nothing
   stays when the turn ends, as in both today.
 
+### `web/`: bar list (`/bar-list`, DD 1q5v)
+
+Asked for by Tutored's Progress page (layout A, approved by Joe). Scan of all six products' dev heads,
+2026-12-22:
+
+| Product | Today | Where |
+|---|---|---|
+| Defect Drainer (f69037f) | `BarList`: name, count and a thin bar on the largest count, in a card with a title; 7 on the Analytics page | `console/src/lib/components/analytics/BarList.svelte` |
+| Briefed (31cf566) | The same rows by hand for a survey's choices ("4 · 40%"), and the rubric's score areas with the bar between name and value | `web/src/lib/components/SharedSurveyTotals.svelte`, `web/src/routes/settings/skills/[slug]/RubricView.svelte` |
+| Tutored (ttd-webapp 0e4bad0) | None yet; the approved sketch has the same row plus a line under it with a trend and a tag | the Progress page to come |
+| Deploybot (deccbf1), SKF Cloud (210ea67), Tutored Ops (306d3e2) | None | |
+
+- From DD: the name, and one component that takes rows. From Briefed: the value as text, the bar hidden
+  from screen readers (DD gives each bar the `meter` role, which reads the value twice).
+- From Tutored's sketch: the note, the tag, the tone and the row with too little data.
+- Its own entry, not part of `/stat`: `Stat` is one total in a `dl` grid, this is a list on one scale.
+  Not "ranked": the kit keeps the order it is given.
+- `max` is the caller's. DD passes its largest count.
+- Left in the products: the title, the card, the order and all words. Usage meters (Briefed, Tutored) and
+  progress bars are one value against a limit, another shape, and stay.
+
 ### `server/webui`: the handler's neutral name (`server/v0.23.0`, DD crdq)
 
 `server/console` served every product's built front end, consoles and end-user apps alike.

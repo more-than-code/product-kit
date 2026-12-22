@@ -1471,6 +1471,31 @@ draws no card; wrap it in the kit card where the page wants a box.
 </Card.Root>
 ```
 
+Bar list (unreleased), entry `/bar-list`: a few values to compare, each with a name, its value as
+text and a thin bar, in the order given. It draws no card and no title. Every word is the product's.
+
+| Export | What it is |
+|---|---|
+| `BarList` | `items` (`BarListItem`s), `max` (required: the amount that fills a whole bar), `class` and the `ul`'s attributes; name it with `aria-label` or `aria-labelledby`. The bars are hidden from screen readers, since the value is text |
+| `BarListItem` | `name`; `value`, short text or a number; `amount`, the bar's length on the scale; `note`, a muted line under the bar; `tag`, a few words on the right under the bar; `tone` (`info`, `warning`, `success`, `error`), which colours one row's bar and tag. Leave `amount` out while there is too little data and say so in `value`: the bar is then a dashed outline, so it does not read as zero. Give a row with a `tone` a `tag` too: colour alone does not say what it means |
+
+```svelte
+<script lang="ts">
+	import { BarList } from '@more-than-code/product-kit-web/bar-list';
+</script>
+
+<h2 id="slips">{t('slips.title')}</h2>
+<BarList
+	aria-labelledby="slips"
+	max={10}
+	items={[
+		{ name: t('slips.grammar'), value: 9, amount: 9, note: t('trend.better'), tag: t('slips.most'), tone: 'warning' },
+		{ name: t('slips.words'), value: 4, amount: 4, note: t('trend.steady') },
+		{ name: t('slips.spelling'), value: t('slips.tooLittle') },
+	]}
+/>
+```
+
 Record header (`web/v0.26.0`), entry `/record-header`: the heading block of one record or document
 page, a dialog or a side pane. `PageHeader` stays the list-page heading. Every word is the
 product's; the kit adds none.

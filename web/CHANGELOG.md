@@ -4,6 +4,11 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## Unreleased
+
+- New `bar-list` entry: `BarList`, a few values to compare in the order given, each with a name, its value as text and a thin bar on the scale you set with `max` (README, "Bar list"; Product Kit 1q5v). A row can have a muted `note`, a short `tag` and a `tone` that marks it; a row without an `amount` shows a dashed outline and your words instead of a bar.
+- Not breaking: a new entry only.
+
 ## v0.43.0 — 2026-12-22
 
 - New `report-panel` entry: a person reports a problem or an idea by hand, without the product's agent (README, "Report button"; Product Kit ouhp). `ReportButton` is the icon button beside Settings, `ReportPanel` the drawer it opens (the whole screen on a phone) with a new report and "My reports", and `ReportList` that list, also for a page of its own: newest first, with kind, date, title, details, the pictures that went along, "Show older", and room under each report for the product's actions. Put `{#key user?.id}` around the panel, so a draft never reaches the next person on the device.
