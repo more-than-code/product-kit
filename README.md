@@ -1319,6 +1319,7 @@ Page pieces (`web/v0.13.0`), each its own entry; every word is a prop with an En
 | `/notice` | `Notice` (`tone` info, warning, error or success, `text` or children, `onclose`, `closeLabel`): an icon per tone; errors are `role="alert"`, the rest `role="status"` |
 | `/org-switch` (`web/v0.37.0`) | `OrgSwitch` (`orgs` of `{ id, name, personal }`, `value`, `onswitch(id)`, `label`, `showLabel`, `disabled`, `class`): the current organization and the switch to another, a real select. The person's account comes first, as "Your account". It moves when `value` does, so the product may ask first. Nothing shows for fewer than two. See "Organizations" below |
 | `/handle-field` (`web/v0.37.0`) | `HandleField` (`bind:value`, `name`, `label`, `current`, `gitHub`, `error`, `disabled`, `bind:ref`): the name box of an account or organization, with the rule and the server's refusal in words. `orgErrorText(error)` is the sentence for every refusal of `server/handle` and `server/org`; `HANDLE_MAX` and `HANDLE_PATTERN` are the rule for the browser |
+| `/move-project` (`web/v0.39.0`) | `MoveProject` (`name`, `orgs`, `preview(orgId)`, `move(orgId)`, `onmoved(orgId, result)`, `blockerText(kind, count)`, `note`, `disabled`, `class`): the choice of an organization and the dialog that moves a project there. See "Organizations" below |
 | `/agent-progress` | `AgentProgress` (`action`, `idle`, `since`, `class`): what an agent is doing while its turn runs, on one line whose words change in place: three moving dots in `primary`, the action, and the time so far ("11s", "1m 05s"). Put it last in the reply that is streaming, right under what the agent has written and shown so far, so it moves down as more arrives and is the first line when there is nothing yet. Mount it for the whole turn and remove it when the turn ends. `idle` (required) shows when there is no action to name; the dots say it is running, so the words need no "…". `since` is when the turn began, in ms; without it the count starts when the line appears. `currentAction(parts, label)` gives `action` from the reply's AI SDK parts: the newest tool call still running, else the last one until the answer's text starts. `label(tool, input)` returns the product's words, or `undefined` to leave the line on `idle`. It announces each action politely, never the time, so drop any other "responding" status |
 | `/tip-card` | `TipCard`: one tip about the product, where `Notice` reports a state. `icon` (required, a snippet), `text` or children, `onrollup` with `rollUpLabel` (required together: the double up arrow), `onclose` with `closeLabel`, and `compact` for a header bar of fixed height (no border or background, small text, at most two lines; at least 44 px tall on a phone, for the buttons). Other attributes, `class` and `style` go on the card. The text is `card-foreground`, or `foreground` when compact; the icon and arrow are `warning`. The product keeps which tip shows, for how long, and any fade or roll |
 | `/state` | `LoadingState` (`label`), `ErrorState` (`message`, `title`, `onretry`, `retryLabel`; from `web/v0.18.0` `details` behind a closed disclosure named by `detailsLabel`, and `variant="default"` for a calm card instead of the red one), `EmptyState` (`title`, `description`, `icon`, `action`, a dashed card) |
@@ -1799,6 +1800,28 @@ of organizations, which marks the person's account with `personal: true`:
 - When a rename is not possible yet, show `orgErrorText({ error: 'rename_too_soon', rename_after })` in
   a `Notice` instead of the box.
 - Set `gitHub` where the product asks GitHub about names (`handle.Config.GitHub`).
+
+Moving a project, in the settings of a project whose organization the person owns:
+
+```svelte
+<MoveProject
+  name={project.name}
+  orgs={ownedOrgs}
+  preview={(orgId) => api.get(`/projects/${project.id}/move?org_id=${orgId}`)}
+  move={(orgId) => api.post(`/projects/${project.id}/move`, { from_org_id: project.orgId, org_id: orgId })}
+  onmoved={(orgId, { warnings }) => openIn(orgId, warnings)}
+  blockerText={(kind, count) => t(`move_${kind}`, { count })}
+  note={t('move_note')}
+/>
+```
+
+- `orgs` are the other organizations the person owns. With none, a line says so.
+- `preview` answers `org.Preview` and `move` answers `org.Moved` as they are, and both throw on a
+  refusal: the API's answer, or an error with its fields.
+- The dialog shows how many people lose access and how many invitations and share links stop working,
+  and can be confirmed only once they show. What holds the project shows there instead.
+- `blockerText` is one line for each of the product's own kinds. `note` is what the product has to add,
+  such as what follows the project. Show the warnings on the page the person lands on.
 
 ### Translation
 
