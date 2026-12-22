@@ -1570,7 +1570,8 @@ does not call `createI18n` sees no change.
 | Export | What it does |
 |---|---|
 | `createI18n({ key, base, locales, detect?, regions? })` | One object per product: `t(key, values?)`, `tIn(locale, key, values?)`, `has(key)`, `locale` (reactive), `locales`, `isLocale`, `start()`, `setLocale(id)`, `errorText(error)`, `formatDate`, `formatTime`, `formatNumber`, `formatBytes`, `relativeTime` |
-| `LanguageSwitch` | The control: a select with each language under its own name, for a Settings row, the sign-in page or a footer. Nothing shows with one language |
+| `LanguageSwitch` | The control that changes the language in place: a language icon, the current language in its own name and the browser's own list. For a page header, a Settings row, the sign-in page or a footer. Nothing shows with one language |
+| `LanguageLinks` | The same look for a site with one page per language: a list of links (since `web/v0.32.0`). Works without JavaScript |
 | `matchLocale(tag, ids)` | The language of `ids` that reads as a browser's tag does (`zh-HK` finds `zh-TW`) |
 
 **To adopt it:**
@@ -1612,8 +1613,35 @@ does not call `createI18n` sees no change.
    default keep the first language.
 5. Show the choice: `<AccountMenu {i18n} … />`, and `<LanguageSwitch {i18n} />` on the sign-in page.
    The kit's own text follows by itself.
+   Never build a language switch from plain header links or labels.
 6. Turn on the check in the product's guard test (below), with the folders that are done, and add
    folders as pages are translated.
+
+**A landing page with one page per language** doesn't need `createI18n`. Give `LanguageLinks` this page in
+every language, the current one included, and the control's name in the page's language:
+
+```svelte
+<LanguageLinks
+	label="语言"
+	current="zh-CN"
+	languages={[
+		{ id: 'en', label: 'English', href: '/' },
+		{ id: 'zh-CN', label: '简体中文', href: '/zh-cn' },
+	]}
+	compact
+/>
+```
+
+It is a `<details>` with real links, so it works on a prerendered site with `csr = false`, and search
+engines find the pages. Keep the `<link rel="alternate" hreflang>` tags in the head.
+Without JavaScript a press outside closes the list, except in a header with `transform`, `filter`,
+`backdrop-filter`, `contain` or `will-change` (a blurred sticky header, say): there only the button closes it.
+`compact` hides the language's name below 640 px, for a header with no room, and keeps the icon and arrow.
+The list lines up with the button's right edge; `align="start"` is for a switch on the left. A page that changes language in place
+(Tutored's landing page) uses `LanguageSwitch`; it takes any `{ locale, locales, setLocale }`, not only a
+`createI18n` object. A site that has no kit yet adds the web package as a development dependency. Its Tailwind
+`@source` line can name `…/product-kit-web/dist/components/i18n` alone, so the page's CSS grows by this
+control only.
 
 **API errors.** The API sends a code, not a sentence, and the client translates. `errorText(error)` looks
 for `error_<code>_<reason>`, then `error_<code>`, and fills in the answer's other fields; then the

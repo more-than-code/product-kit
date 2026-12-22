@@ -4,6 +4,13 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## v0.32.0 — 2026-12-22
+
+- `i18n`: `LanguageSwitch` looks like a language switch: a language icon (文A) before the current language (Product Kit f5su).
+- `i18n`: new `LanguageLinks`, the same look for a site with one page per language, such as a landing page. Each language is a link, and it works without JavaScript. `compact` hides the language's name below 640 px, for a header with no room.
+- `account-menu`: the Language row has the same icon.
+- Not breaking: a changed look and a new component. `LanguageSwitch`'s `class` now goes on the box around the select and its icon.
+
 ## v0.31.0 — 2026-12-22
 
 - New `i18n` entry, shared translation (README, "Translation"): `createI18n` holds a product's text by language, with English as the base and default, `{name}` values, `_one` and `_other` plurals, the saved choice, languages that load when chosen, dates, numbers, sizes and "2 days ago" in the language, and `errorText`, which turns an API's code into a sentence. `LanguageSwitch` is the control. Lifted from Tutored's web app (Product Kit 134z).
