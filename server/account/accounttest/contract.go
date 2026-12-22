@@ -164,6 +164,9 @@ func Run(t *testing.T, newFixture func(t *testing.T) Fixture) {
 		if err != nil || l == nil {
 			t.Fatalf("PeekLink = %+v, %v", l, err)
 		}
+		if l.UserID != id || l.Purpose != account.PurposeVerify || l.Email != "a@example.com" {
+			t.Errorf("peeked link read back %+v", l)
+		}
 		l, err = f.Store.ConsumeLink(ctx, hash, all, t0)
 		if err != nil || l == nil {
 			t.Fatalf("ConsumeLink = %+v, %v", l, err)

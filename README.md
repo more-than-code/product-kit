@@ -52,7 +52,7 @@ its own.
 | `server/turns` | Stop for a chat turn on any instance: `IsTurnID`, `Registry` (`Start`, `Stop`) over the product's two-method stop-flag `Store`, polled once a second; `MemoryStore` for tests | `server/v0.6.0` |
 | `server/password` | Personal-account passwords in the apps' stored scrypt format (`saltHex:hashHex`, N=16384, r=8, p=1, 64-byte key): `Hash`, `Verify` (one scrypt whatever is stored, constant-time compare), `DummyHash`, `MinLength`, `MaxLength`, `Len` | `server/v0.7.0` |
 | `server/session` | Personal-account sessions behind a product `Store`: one opaque prefixed token for the web cookie and the mobile bearer, only its SHA-256 stored; `Manager` with `Issue`, `Start`, `End`, `Resolve`, `List` (the devices list), `Revoke`, `RevokeOthers`, `CrossSiteWrite`; `sessiontest` has an in-memory store and `Run`, the Store contract suite | `server/v0.7.0` |
-| `server/account` | Personal-account sign-in rules as flows over a product `Store`: `Register`, `ConfirmRegistration`, `ConfirmLink`, `ResendVerification`, `SignIn`, `Forgot`, `InspectReset`, `Reset`, `ChangePassword`, `ChangeEmail`, `CancelEmailChange`, `ConfirmOwner` (the check before an account deletion), `SignInWithIdentity` (the linking rule); typed `Refusal`s and `*RateLimited`; `Limiter` (fixed windows, HMAC keys) over a `LimitStore`; `NormalEmail`; `accounttest` has an in-memory store and `Run`, the Store contract suite | `server/v0.7.0` |
+| `server/account` | Personal-account sign-in rules as flows over a product `Store`: `Register`, `ConfirmRegistration`, `ConfirmLink`, `ConfirmEmailChange`, `ResendVerification`, `SignIn`, `Forgot`, `InspectReset`, `Reset`, `ChangePassword`, `ChangeEmail`, `CancelEmailChange`, `ConfirmOwner` (the check before an account deletion), `SignInWithIdentity` (the linking rule); typed `Refusal`s and `*RateLimited`; `Limiter` (fixed windows, HMAC keys) over a `LimitStore`; `NormalEmail`; `accounttest` has an in-memory store and `Run`, the Store contract suite | `server/v0.7.0` |
 | `server/signin/google` | The Google sign-in handshake (go-oidc, x/oauth2): `Handshake.Start` (state, nonce and PKCE S256 in a signed, ten-minute state cookie; `prompt=select_account`) and `Callback` (state, code exchange, ID token signature, issuer, audience, expiry and nonce checked), returning an `account.Identity`, `Next` and `Data`; typed `Error`s. With `Scopes` or `Offline` set it also returns the OAuth token (`Result.Token`), with `Refresh` and `Revoke` (from `server/v0.28.0`). `Verifier.Verify` checks the ID token a product's own iPhone or Android app gets from Google's SDK and returns the same identity (from `server/v0.29.0`) | `server/v0.7.0` |
 | `server/mail` | One account mail through a provider: `Message`, the one-method `Sender`, `NewResend(Config)` (Resend over net/http, 10 s timeout, `ErrNotConfigured` when the key or sender is missing, `*StatusError` with the status only, no retry, never logs); `mailtest.Recorder` for tests. The mail text stays in the product | `server/v0.8.0` |
 | `server/release` | Release notes from one Markdown changelog format (`## vX.Y.Z — YYYY-MM-DD` or `## name — YYYY-MM-DD`, `## Unreleased` first, `- ` changes): `Release`, `Parse`, `ParseSet` (one file per language, same releases), `Latest`, `Released`, `Highlights` (the MCP instructions line), `IsUnseen`, `Anchor` | `server/v0.10.0` |
@@ -476,6 +476,9 @@ if err == nil && reg.Mail != nil { /* send reg.Mail.Token in a link to the app's
 done, err := accounts.ConfirmRegistration(ctx, body.Token, body.Password, clientIP)
 if err == nil { err = sessions.Start(ctx, w, r, done.UserID, 30*24*time.Hour) }
 
+// POST /api/account/email/confirm, signed in: the user id comes from the session
+done, err = accounts.ConfirmEmailChange(ctx, current.UserID, body.Token, clientIP)
+
 // POST /api/password/forgot: the same answer whatever the address, the work after it
 later, err := accounts.Forgot(ctx, body.Email, clientIP)
 if err == nil {
@@ -498,14 +501,17 @@ address it returns. The page asks for the one the account needs (whether it has 
 
 A sign-up link (`MailVerify`, first or resent) goes to a page with a password field, and the
 password typed there becomes the account's: the one given at registration is not kept. Label it
-"Choose your password" and do not ask for the earlier one. A change-of-email link
-(`MailChangeEmail`) goes to a page that posts to `ConfirmLink`. `ConfirmLink` also takes a sign-up
-link, but then the account has no password until a reset link sets one.
+"Choose your password" and do not ask for the earlier one. `ConfirmLink` also takes a sign-up link,
+but then the account has no password until a reset link sets one.
+
+A change-of-email link (`MailChangeEmail`) goes to a page that posts to a signed-in route calling
+`ConfirmEmailChange`. When nobody is signed in, send the person to sign in with their current address
+and back to the page, keeping the token out of logs and other sites' referrers. On `ErrWrongAccount`
+say that another account asked for the change, without naming its address; the link still works.
 
 The emailed link opens a page of the app, and the page posts the token to the route that calls
-`ConfirmRegistration`, `ConfirmLink` or `Reset`, so a mail scanner that opens the link does not use
-it up. Never log a
-`Mail.Token`. The client IP is the address the app trusts (its front end's header, not a
+`ConfirmRegistration`, `ConfirmLink`, `ConfirmEmailChange` or `Reset`, so a mail scanner that opens
+the link does not use it up. Never log a `Mail.Token`. The client IP is the address the app trusts (its front end's header, not a
 client-supplied one). `SkipVerification` is for local development and tests only. The store must
 delete from the session table in the same transaction as the step that signs devices out; its
 contract test takes both stores:

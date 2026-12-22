@@ -29,6 +29,8 @@
 //   - A password given at registration does not outlive the confirmation. The
 //     person who confirms chooses the password then (ConfirmRegistration), or
 //     the account has none until a reset link sets one (ConfirmLink).
+//   - A change of address needs both the link sent to the new address and the
+//     account's own signed-in user (ConfirmEmailChange).
 //   - A provider's proof of an address takes an unverified account over: its
 //     password, sessions and pending links go.
 //
@@ -70,6 +72,9 @@ const (
 	// purpose, or the account moved to another address or was verified
 	// since it was sent.
 	ErrInvalidToken Refusal = "invalid_token"
+	// ErrWrongAccount: the change-email link belongs to another account than
+	// the signed-in one.
+	ErrWrongAccount Refusal = "wrong_account"
 	// ErrNoPassword: the account has no password to check (it signs in with
 	// a provider); it sets one by a reset link.
 	ErrNoPassword Refusal = "no_password"
@@ -218,10 +223,9 @@ const (
 // Emails arrive normalised. Token hashes are SHA-256 (token.Hash); the store
 // never sees a link token or a password.
 //
-// ConfirmLink, ConfirmRegistration and Reset use a link up (ConsumeLink) and
-// then run the step (Store.ConfirmRegistration, ConfirmEmailChange,
-// ResetPassword) as a second
-// call: if that call fails, the link is spent and the person asks for a
+// ConfirmLink, ConfirmRegistration, ConfirmEmailChange and Reset use a link up
+// (ConsumeLink) and then run the step (Store.ConfirmRegistration,
+// ConfirmEmailChange, ResetPassword) as a second call: if that call fails, the link is spent and the person asks for a
 // new one. A store may run both in one transaction when its ConsumeLink
 // opens one that the step's method commits; the kit does not require it.
 type Store interface {
