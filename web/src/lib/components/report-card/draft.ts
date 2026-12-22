@@ -1,0 +1,25 @@
+/** The kinds `server/feedback` files, in Defect Drainer's words: a problem or an idea. */
+export type ReportKind = "defect" | "requirement";
+export type ReportDraft = { kind: ReportKind; title: string; details: string };
+
+/** `server/feedback`'s limits, counted as JavaScript counts a string's length. */
+export const REPORT_TITLE_MAX = 120;
+export const REPORT_DETAILS_MAX = 4000;
+
+/** Trimmed and at most `max` long, without half an emoji at the end. */
+function cut(text: string, max: number): string {
+	return text
+		.trim()
+		.slice(0, max)
+		.replace(/[\ud800-\udbff]$/, "")
+		.trim();
+}
+
+/** A draft as the server takes it: the title on one line, both texts trimmed and within the limits. */
+export function cleanReport({ kind, title, details }: ReportDraft): ReportDraft {
+	return {
+		kind: kind === "requirement" ? "requirement" : "defect",
+		title: cut(title.replace(/\s*[\r\n]+\s*/g, " "), REPORT_TITLE_MAX),
+		details: cut(details, REPORT_DETAILS_MAX),
+	};
+}

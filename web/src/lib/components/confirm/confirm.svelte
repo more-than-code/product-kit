@@ -31,6 +31,7 @@
 		holdOutside = false,
 		onconfirm,
 		oncancel,
+		onCloseAutoFocus,
 	}: {
 		open?: boolean;
 		title: string;
@@ -49,6 +50,8 @@
 		holdOutside?: boolean;
 		onconfirm: () => void | Promise<unknown>;
 		oncancel?: () => void;
+		/** Where focus goes on closing: prevent the default and focus something else when what opened it is gone. */
+		onCloseAutoFocus?: (event: Event) => void;
 	} = $props();
 
 	let running = $state(false);
@@ -80,6 +83,7 @@
 			e.preventDefault();
 			content?.querySelector<HTMLElement>("[data-confirm-cancel]")?.focus();
 		}}
+		{onCloseAutoFocus}
 		escapeKeydownBehavior={locked ? "ignore" : "close"}
 		interactOutsideBehavior={locked || holdOutside ? "ignore" : "close"}
 	>

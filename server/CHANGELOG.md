@@ -4,16 +4,27 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
-## Unreleased
+## v0.27.0 — 2026-12-22
+
+- New `feedback`: files a signed-in person's report (a problem or an idea) in the product's Defect Drainer project through its intake push v1. `ReadReport` and `ReadDraft` check the fields, `Sender.Send` applies a daily limit per user and a daily cap for the product (200 by default), pushes, and stores the report once in the product's own table; the same report sent again files nothing new. `Status` gives a route its answer (`invalid_…`, `rate_limited`, `report_not_sent`, `reports_unavailable`). The reporter must be one of the role labels the product declares, and the idempotency key is hashed, so what the kit adds to a report neither names a person nor links their reports; the route loses its query and fragment. A send finishes when the person closes the connection. `ProposeTool` (`propose_report`) drafts a report for the in-app chat's card; `ToolSend` (`send_report`), `DraftSchema` and `DraftID` are for the MCP server. The product implements `Store`; `feedbacktest` has `Run`, the Store contract suite, `MemStore`, and `NewDD`, a stand-in for Defect Drainer.
+- New `seal`: a stored secret the product must read back, sealed with AES-256-GCM. `Parse` reads the keys from one setting (`<id>:<base64>`, the first seals, the rest only open), `Seal(secret, binding)` and `Open(sealed, binding)`; a value moved to another row does not open. Standard library only.
+- New `oauth/connect`: one connection from a product's server to a service that runs `oauth/authserver` with `SingleToken`. `Start`, `Callback`, `Status`, `Disconnect`, `Token` and `MarkEnded` over a six-method `Store`: metadata discovery, client registration, PKCE S256, state tied to the caller's session, the code swap, RFC 7009 revocation. The token is stored sealed, prints as `[redacted]` and is in no error or log line.
+- New `oauth/connect/connecttest`: `Run`, the Store contract and a whole connection against the kit's own server; `MemStore`; `NewService`, a stand-in service for route tests.
+- Not breaking: new packages only.
+
+## v0.26.0 — 2026-12-22
 
 - `oauth/authserver`: new `Config.ResourcePath`, the protected path (default `PathResource`, `/mcp`), used in the resource, its metadata and the 401 challenge. For a second server beside the MCP one.
 - `oauth/authserver`: new `Config.SingleToken`. A code issues one token under `AccessPrefix` that lasts until it is revoked: no `refresh_token` and no `expires_in` in the answer, the `refresh_token` grant is refused, and `Store.Rotate` is never called. `RedeemCode` gets a `NewPair` with a nil `RefreshHash` and lifetimes of 0, which means no expiry. `RefreshPrefix` must be empty and the store must be a `Revoker`; a code whose scopes are not this server's is refused.
 - `oauth/authserver`: new `Result.Extra`, more fields for the token answer from the store (such as the connected project's name). A standard field's name is left out, in any letter case.
 - `authservertest`: new `Fixture.SingleToken` runs the Store contract for such a server; `MemStore` keeps a single token without expiry and has an `Extra` hook.
-- New `seal`: a stored secret the product must read back, sealed with AES-256-GCM. `Parse` reads the keys from one setting (`<id>:<base64>`, the first seals, the rest only open), `Seal(secret, binding)` and `Open(sealed, binding)`; a value moved to another row does not open. Standard library only.
-- New `oauth/connect`: one connection from a product's server to a service that runs `oauth/authserver` with `SingleToken`. `Start`, `Callback`, `Status`, `Disconnect`, `Token` and `MarkEnded` over a six-method `Store`: metadata discovery, client registration, PKCE S256, state tied to the caller's session, the code swap, RFC 7009 revocation. The token is stored sealed, prints as `[redacted]` and is in no error or log line.
-- New `oauth/connect/connecttest`: `Run`, the Store contract and a whole connection against the kit's own server; `MemStore`; `NewService`, a stand-in service for route tests.
 - Not breaking: additions only. Every new field's zero value answers as before, and `Store` keeps its six methods, so existing stores and contract tests need no edit.
+
+## v0.25.0 — 2026-12-22
+
+- New `approval`: a write an assistant asks for waits until the signed-in person approves or declines it. `Gate` lists a product's write tools by kind (`Edits`, `Deletes`, `Creates`): `Decide` says whether a call is held (a write tool in neither list always is) and `Check` is the write check for a test. `Settings` says which kinds wait (`Defaults`: edits and deletes). `Service` holds a call as a pending `Change` (7 days, at most 50 a user and 256 KiB of arguments by default; a retry finds the one waiting), and `Approve` runs the product's code and writes the status in one transaction, once; a refusal leaves the change `failed` with nothing saved. `CodeApprovalRequired` (`approval_required`) and `ToolGetChange` (`get_change`) are the names every product uses. The product implements `Store` on its own table; `approvaltest` has `MemStore` and `Run`, the Store contract suite. Nothing here checks who is calling: approve and decline only from a signed-in session (README has the checklist).
+- New `toolparity`: `Check` fails a test when a tool of a product's in-app agent or MCP server has neither a counterpart on the other side nor a reason.
+- Not breaking: new packages only.
 
 ## v0.24.0 — 2026-12-22
 

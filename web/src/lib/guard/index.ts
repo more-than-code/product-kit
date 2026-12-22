@@ -8,7 +8,9 @@
  *   `rgb()`/`hsl()`/`oklch()`/`oklab()`/`lab()`/`lch()`, a `color-mix()` of anything but tokens, or a
  *   Tailwind palette class such as `bg-red-500`). Colours are tokens in the product's `app.css`, or
  * - puts a form, or a button that opens one, under the list it acts on (`action-below-list`,
- *   `page-actions.ts`; README, "Page layout").
+ *   `page-actions.ts`; README, "Page layout"), or
+ * - has a Settings page that is not a short, ordered list of named groups (`settings-page`,
+ *   `settings-page.ts`; README, "Settings pages").
  *
  * The list of kit components is read from the installed package, so a new kit release needs no
  * product edit. Exceptions are listed with a reason; one that no longer matches anything is
@@ -20,6 +22,7 @@
  * const violations = checkKitGuard({ root: new URL('..', import.meta.url), allow: {
  *   'ui/command': 'not in the kit yet (DD j0db)',
  *   'action-below-list:src/routes/members/+page.svelte': 'moves to the header (DD 12ab)',
+ *   'settings-page:src/routes/settings/+page.svelte': 'groups come with DD 34cd',
  * } });
  * assert.deepEqual(violations, [], formatViolations(violations));
  * ```
@@ -28,16 +31,18 @@ import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from "node
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { findActionsBelowLists, type ActionBelowList } from "./page-actions.js";
+import { findSettingsPageProblems } from "./settings-page.js";
 
 export { findActionsBelowLists, type ActionBelowList } from "./page-actions.js";
+export { findSettingsPageProblems, type SettingsPageProblem } from "./settings-page.js";
 
-export type GuardRule = "local-copy" | "colour" | "action-below-list" | "unused-allow" | "bad-allow";
+export type GuardRule = "local-copy" | "colour" | "action-below-list" | "settings-page" | "unused-allow" | "bad-allow";
 
 export type GuardViolation = {
 	rule: GuardRule;
 	/** Relative to `root`, with `/` separators. */
 	file: string;
-	/** 1-based, for `colour` and `action-below-list`. */
+	/** 1-based, for `colour`, `action-below-list` and `settings-page`. */
 	line?: number;
 	detail: string;
 };
@@ -48,14 +53,20 @@ export type GuardOptions = {
 	/**
 	 * Exceptions, each with its reason: `ui/<name>` allows that local copy, a file path relative to
 	 * `root` (such as `src/routes/brand/+page.svelte`) allows colour literals in that file,
-	 * and `action-below-list:` before a file path allows actions under a list in that file.
+	 * and `action-below-list:` or `settings-page:` before a file path allows what that rule reports in that file.
 	 */
 	allow?: Record<string, string>;
+	/**
+	 * More primary Settings pages for the `settings-page` rule, relative to `root`, beside every
+	 * `src/routes/**\/settings/+page.svelte`: an organization's settings page, for one.
+	 */
+	settingsPages?: readonly string[];
 	/** The kit's component names; defaults to those of the installed package (`kitComponents()`). */
 	components?: readonly string[];
 };
 
 const UI_DIR = "src/lib/components/ui";
+const SETTINGS_PAGE = /^src\/routes\/(?:.+\/)?settings\/\+page(?:@[^/]*)?\.svelte$/;
 
 /** The component entry points of the installed kit, such as `button` and `data-table`. */
 export function kitComponents(): string[] {
@@ -132,9 +143,10 @@ function svelteFiles(dir: string): string[] {
 	return out;
 }
 
-function actionsBelowLists(source: string, file: string): ActionBelowList[] {
+/** Runs a rule that parses the source, naming the file when it cannot. */
+function parsed<T>(rule: (source: string) => T[], source: string, file: string): T[] {
 	try {
-		return findActionsBelowLists(source);
+		return rule(source);
 	} catch (e) {
 		throw new Error(`kit guard: cannot parse ${file}: ${e instanceof Error ? e.message : String(e)}`);
 	}
@@ -180,6 +192,10 @@ export function checkKitGuard(options: GuardOptions): GuardViolation[] {
 
 	const files = svelteFiles(src);
 	if (files.length === 0) throw new Error(`kit guard: no .svelte files under ${src}`);
+	const settingsPages = new Set(options.settingsPages ?? []);
+	for (const page of settingsPages) {
+		if (!existsSync(join(root, page))) throw new Error(`kit guard: no ${page}, listed in settingsPages`);
+	}
 	for (const path of files) {
 		const file = rel(path);
 		if (file.startsWith(`${UI_DIR}/`)) continue;
@@ -200,13 +216,19 @@ export function checkKitGuard(options: GuardOptions): GuardViolation[] {
 		);
 		report(
 			`action-below-list:${file}`,
-			actionsBelowLists(source, file).map((hit) => ({
+			parsed<ActionBelowList>(findActionsBelowLists, source, file).map((hit) => ({
 				rule: "action-below-list",
 				file,
 				line: hit.line,
 				detail: `${hit.match} is under the list on line ${hit.listLine}: move it above, into the header's actions or a FormDialog there`,
 			})),
 		);
+		if (SETTINGS_PAGE.test(file) || settingsPages.has(file)) {
+			report(
+				`settings-page:${file}`,
+				parsed(findSettingsPageProblems, source, file).map((hit) => ({ rule: "settings-page", file, ...hit })),
+			);
+		}
 	}
 
 	for (const key of Object.keys(allow)) {
