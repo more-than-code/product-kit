@@ -10,6 +10,7 @@ import {
 	type ReportDraft,
 	type ReportKind,
 	type ReportPicture,
+	type ReportPictureUpload,
 } from "./draft.js";
 
 export {
@@ -26,5 +27,6 @@ export {
 	type ReportKind,
 	type ReportMatch,
 	type ReportPicture,
+	type ReportPictureUpload,
 	type ReportStatus,
 };

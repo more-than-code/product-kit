@@ -6,7 +6,17 @@ export type ReportDraft = { kind: ReportKind; title: string; details: string };
  * A picture that goes with the report. `src` is what the browser shows (the product's own route or a
  * blob address), `label` its alternative text, such as "Picture 1".
  */
-export type ReportPicture = { id: string; src: string; label: string };
+export type ReportPicture = {
+	id: string;
+	src: string;
+	label: string;
+	/** Set until the picture is on the server. Send waits for it. */
+	upload?: ReportPictureUpload;
+};
+/** On its way, with how much has gone (0 to 100) when that is known, or failed, with a button to try again. */
+export type ReportPictureUpload =
+	| { text: string; percent?: number; onretry?: undefined }
+	| { text: string; retryLabel: string; onretry: () => void };
 /** How many `server/feedback` sends. */
 export const REPORT_PICTURES_MAX = 4;
 

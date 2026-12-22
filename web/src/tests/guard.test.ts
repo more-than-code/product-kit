@@ -163,6 +163,10 @@ describe("checkKitGuard", () => {
 
 	it("passes the kit itself: its components use tokens only", () => {
 		const root = new URL("../../", import.meta.url);
-		expect(formatViolations(checkKitGuard({ root }))).toBe("");
+		const allow = {
+			"action-below-list:src/lib/components/report-panel/report-list.svelte":
+				"Show older brings more of the list; its words are the product's, so the check can't read them",
+		};
+		expect(formatViolations(checkKitGuard({ root, allow }))).toBe("");
 	});
 });
