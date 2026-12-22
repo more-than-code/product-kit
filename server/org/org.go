@@ -69,6 +69,12 @@ func Status(err error) (status int, code string, ok bool) {
 		return http.StatusConflict, CodeLastOwner, true
 	case errors.Is(err, ErrPersonal):
 		return http.StatusConflict, CodePersonal, true
+	case errors.Is(err, ErrSameOrg):
+		return http.StatusBadRequest, CodeSameOrg, true
+	case errors.Is(err, ErrProjectChanged):
+		return http.StatusConflict, CodeProjectChanged, true
+	case errors.As(err, new(*MoveBlocked)):
+		return http.StatusConflict, CodeMoveBlocked, true
 	}
 	return handle.Status(err)
 }
