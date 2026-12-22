@@ -736,6 +736,9 @@ Changes from the sources:
   registration when its link was confirmed. The confirmer chooses the password on the confirm page;
   `ConfirmLink` on a sign-up link leaves the account without one. Tutored and Briefed both confirm
   in `POST /api/verify-email` and have to add the field.
+- `ConfirmEmailChange` (DD k9ik) differs from both apps too: they finished a change of email for
+  whoever posted the link, signed in or not. It needs the session's user; `ConfirmLink` no longer
+  takes such a link.
 - `ConfirmOwner` (DD f2b9, `server/v0.24.0`) is new, not lifted: the check before an account
   deletion. Tutored needs it first (its deletion job and cancel are in ttd-backend PR 181); Briefed
   deletes by email request today (`web/src/lib/legal/privacy.md`) and already runs `account`. The

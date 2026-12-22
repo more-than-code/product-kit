@@ -409,7 +409,7 @@ func TestConfirmRegistrationRefusesOtherLinks(t *testing.T) {
 	if _, err := e.svc.InspectReset(ctx, reset.Token, ip); err != nil {
 		t.Errorf("the reset link was used up: %v", err)
 	}
-	if done, err := e.svc.ConfirmLink(ctx, change.Mail.Token, ip); err != nil || done.Email != "new@example.com" {
+	if done, err := e.svc.ConfirmEmailChange(ctx, id, change.Mail.Token, ip); err != nil || done.Email != "new@example.com" {
 		t.Errorf("the change-of-email link was used up: %+v, %v", done, err)
 	}
 
@@ -583,7 +583,7 @@ func TestForgotInspectReset(t *testing.T) {
 	if e.live(sess) != nil {
 		t.Error("a session survived the reset")
 	}
-	_, err = e.svc.ConfirmLink(ctx, change.Mail.Token, ip)
+	_, err = e.svc.ConfirmEmailChange(ctx, id, change.Mail.Token, ip)
 	wantErr(t, err, account.ErrInvalidToken)
 	_, err = e.svc.Reset(ctx, second.Token, "yet another password", ip)
 	wantErr(t, err, account.ErrInvalidToken)
@@ -729,10 +729,12 @@ func TestChangeEmail(t *testing.T) {
 	if e.user("ada@example.com") == nil {
 		t.Fatal("the address changed before the link was confirmed")
 	}
-	done, err := e.svc.ConfirmLink(ctx, req.Mail.Token, ip)
+	done, err := e.svc.ConfirmEmailChange(ctx, id, req.Mail.Token, ip)
 	if err != nil || done.Purpose != account.PurposeChangeEmail || done.UserID != id || done.Email != "new@example.com" {
-		t.Fatalf("ConfirmLink = %+v, %v", done, err)
+		t.Fatalf("ConfirmEmailChange = %+v, %v", done, err)
 	}
+	_, err = e.svc.ConfirmEmailChange(ctx, id, req.Mail.Token, ip)
+	wantErr(t, err, account.ErrInvalidToken) // single use
 	if u := e.user("new@example.com"); u == nil || u.ID != id || !u.Verified || e.user("ada@example.com") != nil {
 		t.Fatalf("after the change: %+v", u)
 	}
@@ -755,11 +757,77 @@ func TestChangeEmailToAnAddressVerifiedMeanwhile(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.verified("new@example.com")
-	_, err = e.svc.ConfirmLink(ctx, req.Mail.Token, ip)
+	_, err = e.svc.ConfirmEmailChange(ctx, id, req.Mail.Token, ip)
 	wantErr(t, err, account.ErrEmailTaken)
 	if e.user("ada@example.com") == nil {
 		t.Error("the account moved")
 	}
+}
+
+// Only the account that asked can finish its change of address; every refusal
+// leaves the link usable for that account.
+func TestOnlyTheAccountItselfConfirmsAnEmailChange(t *testing.T) {
+	e := setup(t, nil)
+	id := e.verified("ada@example.com")
+	other := e.verified("bob@example.com")
+	req, err := e.svc.ChangeEmail(ctx, id, "new@example.com", goodPass)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = e.svc.ConfirmLink(ctx, req.Mail.Token, ip)
+	wantErr(t, err, account.ErrInvalidToken)
+	for _, userID := range []string{other, "", "no-such-user"} {
+		_, err = e.svc.ConfirmEmailChange(ctx, userID, req.Mail.Token, ip)
+		wantErr(t, err, account.ErrWrongAccount)
+	}
+	if e.user("ada@example.com") == nil || e.user("new@example.com") != nil {
+		t.Fatal("a refused confirmation moved the account")
+	}
+
+	// An identity at the new address gets an account of its own.
+	in, err := e.svc.SignInWithIdentity(ctx, account.Identity{Provider: "google", Subject: "s", Email: "new@example.com", EmailVerified: true}, true)
+	if err != nil || !in.Created || in.UserID == id {
+		t.Fatalf("SignInWithIdentity = %+v, %v", in, err)
+	}
+	_, err = e.svc.ConfirmEmailChange(ctx, id, req.Mail.Token, ip)
+	wantErr(t, err, account.ErrEmailTaken) // reached the step: the link was still usable
+}
+
+func TestConfirmEmailChangeRefusesBadTokens(t *testing.T) {
+	e := setup(t, nil)
+	id := e.verified("ada@example.com")
+	reset := e.run(e.svc.Forgot(ctx, "ada@example.com", ip))
+	verify, err := e.svc.Register(ctx, "bob@example.com", goodPass, "", ip)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, tok := range map[string]string{
+		"empty": "", "unknown": token.New("tte_"), "reset": reset.Token, "sign-up": verify.Mail.Token,
+	} {
+		_, err := e.svc.ConfirmEmailChange(ctx, id, tok, ip)
+		if !errors.Is(err, account.ErrInvalidToken) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if _, err := e.svc.ConfirmRegistration(ctx, verify.Mail.Token, goodPass, ip); err != nil {
+		t.Errorf("the sign-up link was used up: %v", err)
+	}
+
+	req, err := e.svc.ChangeEmail(ctx, id, "new@example.com", goodPass)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.now = e.now.Add(account.ChangeEmailTTL)
+	_, err = e.svc.ConfirmEmailChange(ctx, id, req.Mail.Token, ip)
+	wantErr(t, err, account.ErrInvalidToken)
+
+	// It shares the per-IP limit of the other confirmations.
+	e.tick()
+	for range account.DefaultLimits().Verify.Limit {
+		e.svc.ConfirmLink(ctx, "", ip)
+	}
+	_, err = e.svc.ConfirmEmailChange(ctx, id, "", ip)
+	wantLimited(t, err)
 }
 
 func TestCancelEmailChange(t *testing.T) {
@@ -769,7 +837,7 @@ func TestCancelEmailChange(t *testing.T) {
 	if err := e.svc.CancelEmailChange(ctx, id); err != nil {
 		t.Fatal(err)
 	}
-	_, err := e.svc.ConfirmLink(ctx, req.Mail.Token, ip)
+	_, err := e.svc.ConfirmEmailChange(ctx, id, req.Mail.Token, ip)
 	wantErr(t, err, account.ErrInvalidToken)
 }
 
@@ -1230,6 +1298,8 @@ func TestStoreFailuresAreErrorsNotRefusals(t *testing.T) {
 	check("SignIn", err)
 	_, err = e.svc.ConfirmLink(ctx, tok, ip)
 	check("ConfirmLink", err)
+	_, err = e.svc.ConfirmEmailChange(ctx, "1", tok, ip)
+	check("ConfirmEmailChange", err)
 	_, err = e.svc.ConfirmRegistration(ctx, tok, goodPass, ip)
 	check("ConfirmRegistration", err)
 	_, err = e.svc.InspectReset(ctx, tok, ip)
