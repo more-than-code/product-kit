@@ -7,7 +7,10 @@ whether it breaks anything; a breaking change starts with `Breaking:` and says h
 ## v0.27.0 — 2026-12-22
 
 - New `feedback`: files a signed-in person's report (a problem or an idea) in the product's Defect Drainer project through its intake push v1. `ReadReport` and `ReadDraft` check the fields, `Sender.Send` applies a daily limit per user and a daily cap for the product (200 by default), pushes, and stores the report once in the product's own table; the same report sent again files nothing new. `Status` gives a route its answer (`invalid_…`, `rate_limited`, `report_not_sent`, `reports_unavailable`). The reporter must be one of the role labels the product declares, and the idempotency key is hashed, so what the kit adds to a report neither names a person nor links their reports; the route loses its query and fragment. A send finishes when the person closes the connection. `ProposeTool` (`propose_report`) drafts a report for the in-app chat's card; `ToolSend` (`send_report`), `DraftSchema` and `DraftID` are for the MCP server. The product implements `Store`; `feedbacktest` has `Run`, the Store contract suite, `MemStore`, and `NewDD`, a stand-in for Defect Drainer.
-- Not breaking: a new package only.
+- New `seal`: a stored secret the product must read back, sealed with AES-256-GCM. `Parse` reads the keys from one setting (`<id>:<base64>`, the first seals, the rest only open), `Seal(secret, binding)` and `Open(sealed, binding)`; a value moved to another row does not open. Standard library only.
+- New `oauth/connect`: one connection from a product's server to a service that runs `oauth/authserver` with `SingleToken`. `Start`, `Callback`, `Status`, `Disconnect`, `Token` and `MarkEnded` over a six-method `Store`: metadata discovery, client registration, PKCE S256, state tied to the caller's session, the code swap, RFC 7009 revocation. The token is stored sealed, prints as `[redacted]` and is in no error or log line.
+- New `oauth/connect/connecttest`: `Run`, the Store contract and a whole connection against the kit's own server; `MemStore`; `NewService`, a stand-in service for route tests.
+- Not breaking: new packages only.
 
 ## v0.26.0 — 2026-12-22
 
