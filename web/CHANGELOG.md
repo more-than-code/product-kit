@@ -9,6 +9,12 @@ a release from its GitHub release tarball (README, "Install").
 - New `bar-list` entry: `BarList`, a few values to compare in the order given, each with a name, its value as text and a thin bar on the scale you set with `max` (README, "Bar list"; Product Kit 1q5v). A row can have a muted `note`, a short `tag` and a `tone` that marks it; a row without an `amount` shows a dashed outline and your words instead of a bar.
 - Not breaking: a new entry only.
 
+## v0.44.0 — 2026-12-22
+
+- Breaking: `guard`: `checkKitGuard` has a new rule, on by default, `page-width`: a centred column with a greatest width of its own from 448 px up (`mx-auto max-w-lg`), and `AppShell` with `width="5xl"`, are reported, so the pages of a product stay lined up (Product Kit 14ox). A product's guard test fails on this upgrade until each place it names is moved or listed. To move: put the page in `PageBody`, or set `AppShell`'s `width` to `wide` or `full` (README, "Page width"); for a page with a layout of its own, or one that has to wait, add `'page-width:<file>': '<reason and item id>'` to `allow`.
+- New `page-body` entry: `PageBody`, a page's content column with its width and the space around it: `page` (768 px, the default), `wide` (1152 px) or `narrow` (448 px). Inside `AppShell` it adds no space, only what its `class` sets.
+- `app-shell`: `width="wide"` (1152 px) is the new name of `6xl` and the default. `6xl` and `5xl` still work.
+
 ## v0.43.0 — 2026-12-22
 
 - New `report-panel` entry: a person reports a problem or an idea by hand, without the product's agent (README, "Report button"; Product Kit ouhp). `ReportButton` is the icon button beside Settings, `ReportPanel` the drawer it opens (the whole screen on a phone) with a new report and "My reports", and `ReportList` that list, also for a page of its own: newest first, with kind, date, title, details, the pictures that went along, "Show older", and room under each report for the product's actions. Put `{#key user?.id}` around the panel, so a draft never reaches the next person on the device.

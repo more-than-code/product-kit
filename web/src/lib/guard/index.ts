@@ -11,6 +11,8 @@
  *   `page-actions.ts`; README, "Page layout"), or
  * - has a Settings page that is not a short, ordered list of named groups (`settings-page`,
  *   `settings-page.ts`; README, "Settings pages"), or
+ * - sets a page's width itself instead of with `PageBody` or `AppShell` (`page-width`, `page-width.ts`;
+ *   README, "Page width"), or
  * - lacks a translation, or has English typed into a page it has translated (`i18n`, `i18n.ts`;
  *   README, "Translation"). Only for a product that passes its tables as `i18n`.
  *
@@ -25,6 +27,7 @@
  *   'ui/command': 'not in the kit yet (DD j0db)',
  *   'action-below-list:src/routes/members/+page.svelte': 'moves to the header (DD 12ab)',
  *   'settings-page:src/routes/settings/+page.svelte': 'groups come with DD 34cd',
+ *   'page-width:src/lib/components/Landing.svelte': 'the public landing page has its own layout',
  * } });
  * assert.deepEqual(violations, [], formatViolations(violations));
  * ```
@@ -34,19 +37,21 @@ import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { findKitTextProblems, findTableProblems, findUntranslated, type GuardI18n } from "./i18n.js";
 import { findActionsBelowLists, type ActionBelowList } from "./page-actions.js";
+import { findOwnPageWidths } from "./page-width.js";
 import { findSettingsPageProblems } from "./settings-page.js";
 
 export { findKitTextProblems, findTableProblems, findUntranslated, type GuardI18n, type TableProblem, type UntranslatedText } from "./i18n.js";
 export { findActionsBelowLists, type ActionBelowList } from "./page-actions.js";
+export { findOwnPageWidths, type OwnPageWidth } from "./page-width.js";
 export { findSettingsPageProblems, type SettingsPageProblem } from "./settings-page.js";
 
-export type GuardRule = "local-copy" | "colour" | "action-below-list" | "settings-page" | "i18n" | "unused-allow" | "bad-allow";
+export type GuardRule = "local-copy" | "colour" | "action-below-list" | "settings-page" | "page-width" | "i18n" | "unused-allow" | "bad-allow";
 
 export type GuardViolation = {
 	rule: GuardRule;
 	/** Relative to `root`, with `/` separators; for a text a language lacks, the language's id. */
 	file: string;
-	/** 1-based, for `colour`, `action-below-list`, `settings-page` and typed-in English. */
+	/** 1-based, for `colour`, `action-below-list`, `settings-page`, `page-width` and typed-in English. */
 	line?: number;
 	detail: string;
 };
@@ -57,7 +62,7 @@ export type GuardOptions = {
 	/**
 	 * Exceptions, each with its reason: `ui/<name>` allows that local copy, a file path relative to
 	 * `root` (such as `src/routes/brand/+page.svelte`) allows colour literals in that file,
-	 * and `action-below-list:`, `settings-page:` or `i18n:` before a file path allows what that rule reports in that file.
+	 * and `action-below-list:`, `settings-page:`, `page-width:` or `i18n:` before a file path allows what that rule reports in that file.
 	 */
 	allow?: Record<string, string>;
 	/**
@@ -238,6 +243,15 @@ export function checkKitGuard(options: GuardOptions): GuardViolation[] {
 				file,
 				line: hit.line,
 				detail: `${hit.match} is under the list on line ${hit.listLine}: move it above, into the header's actions or a FormDialog there`,
+			})),
+		);
+		report(
+			`page-width:${file}`,
+			parsed(findOwnPageWidths, source, file).map((hit) => ({
+				rule: "page-width",
+				file,
+				line: hit.line,
+				detail: `${hit.match} is a page width of its own: use PageBody, or AppShell's wide or full`,
 			})),
 		);
 		if (SETTINGS_PAGE.test(file) || settingsPages.has(file)) {
