@@ -1648,6 +1648,28 @@ What stays in each product: its tables and Store, invitations and the members pa
 below a member (a person in one project only), deleting an organization, audit rows and all text.
 Open until Defect Drainer adopts: there an admin changes roles, here only an owner does.
 
+### `server/live`, `/live` and `/live-supabase`: open pages that follow their data (DD o366)
+
+Joe asked on 2026-12-22 for an open page, Briefed's chat first, to be updated by server push, built in
+the kit and adopted by the products, and chose Supabase Realtime for the products on Vercel the same
+day after seeing the costs. Where an open page went stale, read at each `dev`, 2026-12-22:
+
+| Product | Hosting | Today |
+|---|---|---|
+| Briefed | Vercel functions | Asks `/api/chat/thread/status` every 15 s, or 3 s while a reply runs (`web/src/lib/chat-session.svelte.ts`) |
+| Tutored | Vercel functions | No timer; a chat is read again when the tab is shown (`ChatCanvas.svelte`) |
+| Defect Drainer | One long-running process | One `poll()` helper (`console/src/lib/poll.ts`), 3 s to 60 s by page |
+| Deploybot | Long-running process | A timer per page, 3 s to 30 s |
+| Skill Forge Cloud | Long-running process | Pages load once |
+| Tutored Ops | Local | Timers of 2.5 s to 4 s on job pages |
+
+This is new code, not a lift: no product had push for people. From Defect Drainer's `poll()` it keeps
+two rules, that a hidden tab does nothing and that an older read never lands after a newer one. The
+kit holds the transports, the reconnecting, the folding and the timers. Each product keeps which
+writes publish, its topics, who may listen, the read that follows and all words. Showing another
+client's reply word by word is not in it: that would put text on the channel, so it needs private
+channels and a design of its own.
+
 ## Tutored Ops, the sixth product
 
 Tutored Ops is Tutored's operator tool for authoring course packs: pack lists and previews, an

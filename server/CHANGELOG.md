@@ -4,6 +4,11 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## Unreleased
+
+- New `live`: tells an open page that something it shows has changed, so it reads it again through the product's own API (README, "Live updates"). A signal is a topic and an optional stamp, never data. `Hub` holds the pages' streams in the server's own process (server-sent events on one GET route) and asks the product who may listen to each topic; it ends a stream after 10 minutes so that access is checked again, allows 20 streams a person, and never lets a slow page hold up a write. `Supabase` sends each signal through Supabase Realtime for a product on short-lived functions; `Topics` makes the unguessable names it needs. Both are a `Publisher`. The web half is `/live` and `/live-supabase` in the web package.
+- Not breaking: a new package only. No new dependency.
+
 ## v0.34.0 — 2026-12-22
 
 - New `org`: accounts, organizations and their members, over the product's own tables. `Service.SignUp` gives each person one account, an organization marked personal and named after the login GitHub proved, or without a name when they cannot have it. `Create` makes another organization with a name from `handle`, up to 20 owned (`org_limit`). `SetRole` is the owners'; `Remove` is an owner's for anyone, an admin's for everyone below an admin, and everyone's for themselves. The last owner stays (`last_owner`), and an account keeps its one owner (`personal_org`). `Status` gives each refusal, `handle`'s included, its HTTP status and code, and `ToolList`, `ToolCreate` and `ToolRename` name the MCP tools. The product implements `Store` and asks `Facts` inside its transaction; `orgtest` has `Run`, the Store contract suite, and `MemStore`.
