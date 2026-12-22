@@ -1607,8 +1607,8 @@ numbers, the redaction, the extra context, the tools' descriptions, the prompt a
 
 Joe decided on 2026-12-22 that accounts, organizations and unique names live in the kit, and approved
 the plan the same day: Skill Forge Cloud adopts first, Defect Drainer and Deploybot later, each on
-Joe's word. This is the first of three steps; `server/org` (the organization made at sign-up, create,
-roles) and moving a project follow. Read at each `dev`, 2026-12-22:
+Joe's word. This is the first of three steps; `server/org` (below) is the second and moving a project
+the third. Read at each `dev`, 2026-12-22:
 
 | Product | Today | Where |
 |---|---|---|
@@ -1627,6 +1627,26 @@ What stays in each product: its table and Store, the routes and rate-limit answe
 GitHub's API, its own reserved words, and the page. Names are unique within one product, not across
 them (Joe, 2026-12-22). Open until Defect Drainer or Deploybot adopts: neither has GitHub sign-in, so
 nobody there can prove a GitHub name.
+
+### `server/org`: accounts, organizations and members (DD fuw8)
+
+The second step of the same plan. Read at each `dev`, 2026-12-22:
+
+| Product | At sign-up | Creating | Roles |
+|---|---|---|---|
+| Skill Forge Cloud | An organization named after the login | 20 owned at most | Several owners; owners change roles, admins remove members; the last owner stays |
+| Defect Drainer | None | Yes | One owner, changed by transfer; admins change roles |
+| Deploybot | A personal organization, `<name>'s org` | Yes | One owner, admins and members |
+| Briefed, Tutored, Tutored Ops | No organizations | | |
+
+What moved from Skill Forge Cloud: the organization at sign-up, the limit of 20 and who may change or
+remove whom. New, from the approved plan: the account is marked `personal` and keeps its one owner.
+Also new is the lock: `orgtest.Run` has two owners demote each other at the same moment, and one must
+be refused.
+
+What stays in each product: its tables and Store, invitations and the members page, roles of its own
+below a member (a person in one project only), deleting an organization, audit rows and all text.
+Open until Defect Drainer adopts: there an admin changes roles, here only an owner does.
 
 ## Tutored Ops, the sixth product
 
