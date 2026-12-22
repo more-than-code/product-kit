@@ -224,8 +224,11 @@
 			{#if match}
 				<div id="{uid}-match">
 					<Notice>
-						<p>{match.text}</p>
-						{#if match.summary}<p data-slot="report-match-summary" class="font-medium wrap-anywhere">{match.summary}</p>{/if}
+						<!-- A notice keeps line breaks, and would show the ones between these lines. -->
+						<div class="whitespace-normal">
+							<p>{match.text}</p>
+							{#if match.summary}<p data-slot="report-match-summary" class="font-medium wrap-anywhere">{match.summary}</p>{/if}
+						</div>
 					</Notice>
 				</div>
 			{/if}
