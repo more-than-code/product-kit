@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
-## Unreleased
+## v0.34.0 — 2026-12-22
 
 - New `tip-card` entry: `TipCard`, one tip about the product with the product's own icon (a snippet), a roll-up button with a double up arrow (`onrollup`, `rollUpLabel`), a close button (`onclose`, `closeLabel`), or both. The text is the theme's own text colour in light and dark; only the icon and the arrow take the `warning` accent. `compact` is the form for a header bar: no border or background, small text, at most two lines. Lifted from Tutored's chat tips, whose text could not be read in dark mode (Product Kit amus).
 - Not breaking: a new entry only.
