@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## v0.43.0 — 2026-12-22
+
+- New `report-panel` entry: a person reports a problem or an idea by hand, without the product's agent (README, "Report button"; Product Kit ouhp). `ReportButton` is the icon button beside Settings, `ReportPanel` the drawer it opens (the whole screen on a phone) with a new report and "My reports", and `ReportList` that list, also for a page of its own: newest first, with kind, date, title, details, the pictures that went along, "Show older", and room under each report for the product's actions. Put `{#key user?.id}` around the panel, so a draft never reaches the next person on the device.
+- `report-card`: `ReportCard` can pick pictures from the device (`addPicturesLabel`, `onaddpictures`), as `ReportAdditionCard` does. A `ReportPicture` can say that it is uploading or failed (`upload`), and Send waits for it on both cards. New `onedit` reports each edit. On `ReportAdditionCard` the button that picks pictures now sits above them.
+- Not breaking: a new entry and additions; a report card without the new props is as before.
+
 ## v0.42.0 — 2026-12-22
 
 - `report-card`: new `ReportAdditionCard`, on which a person adds a note, up to 4 pictures or both to a report they sent; once the report is closed it offers a new one with the same note (Product Kit adoz). New `cleanNote`, `REPORT_NOTE_MAX` (4000) and `ReportAdditionStatus`.

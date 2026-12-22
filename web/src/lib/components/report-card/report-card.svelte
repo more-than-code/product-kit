@@ -64,6 +64,9 @@
 		picturesLabel,
 		removePictureLabel,
 		onremovepicture,
+		addPicturesLabel,
+		onaddpictures,
+		onedit,
 		match,
 		addMore,
 		onsend,
@@ -97,6 +100,8 @@
 		/** A button on the sent card, such as "Add more", that opens a `ReportAdditionCard`. */
 		addMore?: { label: string; onclick: () => void };
 		onsend: (report: ReportDraft) => void;
+		/** Each edit, cleaned: for a product that keeps the draft while the card is gone. */
+		onedit?: (report: ReportDraft) => void;
 		oncancel: () => void;
 		class?: string;
 	} & (
@@ -109,8 +114,19 @@
 				removePictureLabel: (picture: ReportPicture) => string;
 				/** Take it out of `pictures`. */
 				onremovepicture: (id: string) => void;
+				/** The button that picks files. Goes with `onaddpictures`. */
+				addPicturesLabel?: string;
+				/** Put them in `pictures`. Never more than there is room for; their size and type are the server's to check. */
+				onaddpictures?: (files: File[]) => void;
 		  }
-		| { pictures?: undefined; picturesLabel?: undefined; removePictureLabel?: undefined; onremovepicture?: undefined }
+		| {
+				pictures?: undefined;
+				picturesLabel?: undefined;
+				removePictureLabel?: undefined;
+				onremovepicture?: undefined;
+				addPicturesLabel?: undefined;
+				onaddpictures?: undefined;
+		  }
 	) = $props();
 
 	const uid = $props.id();
@@ -124,7 +140,7 @@
 	const sent = $derived(status === "sent");
 	const problem = $derived(status === "failed" ? failedText : status === "limited" ? limitedText : "");
 	const describedBy = $derived([problem && `${uid}-problem`, match && `${uid}-match`, `${uid}-hint`].filter(Boolean).join(" "));
-	const canSend = $derived(!sending && clean.title !== "" && clean.details !== "");
+	const canSend = $derived(!sending && clean.title !== "" && clean.details !== "" && !pictures.some((p) => p.upload));
 
 	let heading: HTMLElement;
 	let sendButton = $state<HTMLElement | null>(null);
@@ -140,6 +156,11 @@
 		if (join) match?.onjoin(clean);
 		else onsend(clean);
 	}
+
+	$effect(() => {
+		const next = clean;
+		untrack(() => onedit?.(next));
+	});
 
 	// A disabled or removed button drops the focus to the page. Once the product has its answer, give
 	// it back: to the button when the report did not go, else to the heading. Focus the person moved
@@ -224,6 +245,8 @@
 				disabled={sending}
 				onremove={onremovepicture}
 				onempty={() => (canSend ? sendButton : heading)?.focus()}
+				addLabel={addPicturesLabel}
+				onadd={onaddpictures}
 			/>
 			<div class="flex flex-col gap-1 text-xs text-muted-foreground">
 				<p id="{uid}-hint" data-slot="report-hint" class="wrap-anywhere">{hint}</p>
