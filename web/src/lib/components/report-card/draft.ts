@@ -2,6 +2,14 @@
 export type ReportKind = "defect" | "requirement";
 export type ReportDraft = { kind: ReportKind; title: string; details: string };
 
+/**
+ * A picture that goes with the report. `src` is what the browser shows (the product's own route or a
+ * blob address), `label` its alternative text, such as "Picture 1".
+ */
+export type ReportPicture = { id: string; src: string; label: string };
+/** How many `server/feedback` sends. */
+export const REPORT_PICTURES_MAX = 4;
+
 /** `server/feedback`'s limits, counted as JavaScript counts a string's length. */
 export const REPORT_TITLE_MAX = 120;
 export const REPORT_DETAILS_MAX = 4000;

@@ -7,6 +7,7 @@
 	import { untrack } from "svelte";
 	import CircleCheck from "@lucide/svelte/icons/circle-check";
 	import MessageSquareWarning from "@lucide/svelte/icons/message-square-warning";
+	import X from "@lucide/svelte/icons/x";
 	import { Button } from "../button/index.js";
 	import * as Card from "../card/index.js";
 	import { Input } from "../input/index.js";
@@ -14,7 +15,7 @@
 	import * as RadioGroup from "../radio-group/index.js";
 	import { Textarea } from "../textarea/index.js";
 	import { cn } from "../../utils.js";
-	import { cleanReport, REPORT_DETAILS_MAX, REPORT_TITLE_MAX, type ReportDraft, type ReportKind } from "./draft.js";
+	import { cleanReport, REPORT_DETAILS_MAX, REPORT_TITLE_MAX, type ReportDraft, type ReportKind, type ReportPicture } from "./draft.js";
 
 	/**
 	 * The card on which a person checks, edits and sends a report about the product (Tutored's): a
@@ -23,6 +24,9 @@
 	 *
 	 * The call to the product's own route stays in the product: `onsend` gets the checked report, and
 	 * the product sets `status`. What was typed stays in the card through a failure.
+	 *
+	 * The product keeps the list of `pictures` too: `onremovepicture` asks it to take one out, and it
+	 * sends the ones still in its list.
 	 */
 	let {
 		title,
@@ -42,6 +46,10 @@
 		sentText,
 		failedText,
 		limitedText,
+		pictures = [],
+		picturesLabel,
+		removePictureLabel,
+		onremovepicture,
 		onsend,
 		oncancel,
 		class: className,
@@ -71,7 +79,19 @@
 		onsend: (report: ReportDraft) => void;
 		oncancel: () => void;
 		class?: string;
-	} = $props();
+	} & (
+		| {
+				/** At most `REPORT_PICTURES_MAX`; the card shows them all. */
+				pictures: ReportPicture[];
+				/** Names the row of pictures. */
+				picturesLabel: string;
+				/** The remove button's name: "Remove Picture 1". */
+				removePictureLabel: (picture: ReportPicture) => string;
+				/** Take it out of `pictures`. */
+				onremovepicture: (id: string) => void;
+		  }
+		| { pictures?: undefined; picturesLabel?: undefined; removePictureLabel?: undefined; onremovepicture?: undefined }
+	) = $props();
 
 	const uid = $props.id();
 	const first = untrack(() => cleanReport(report));
@@ -88,12 +108,33 @@
 	let heading: HTMLElement;
 	let sendButton = $state<HTMLElement | null>(null);
 	let pressed = false;
+	let pictureList = $state<HTMLElement>();
+	/** Where the picture was that the person just removed. */
+	let removed = -1;
 
 	function send() {
 		if (!canSend) return;
 		pressed = true;
 		onsend(clean);
 	}
+
+	function removePicture(id: string, index: number) {
+		removed = index;
+		onremovepicture?.(id);
+	}
+
+	// The removed picture's button had the focus: give it to the next picture's, else to Send, or to
+	// the heading while Send is off.
+	$effect(() => {
+		void pictures.length; // a new list, or the same one with a picture less
+		if (removed < 0) return;
+		const index = removed;
+		removed = -1;
+		const active = document.activeElement;
+		if (active && active !== document.body) return;
+		const buttons = pictureList?.querySelectorAll<HTMLElement>("[data-report=remove-picture]") ?? [];
+		(buttons[Math.min(index, buttons.length - 1)] ?? (canSend ? sendButton : heading))?.focus();
+	});
 
 	// A disabled or removed button drops the focus to the page. Once the product has its answer, give
 	// it back: to Send when the report did not go, else to the heading. Focus the person moved
@@ -163,6 +204,26 @@
 					bind:value={details}
 				/>
 			</div>
+			{#if pictures.length}
+				<ul bind:this={pictureList} data-slot="report-pictures" aria-label={picturesLabel} class="flex flex-wrap gap-2">
+					{#each pictures as picture, index (picture.id)}
+						<!-- The button is small, so that it covers little of the picture; its press area is 44 px. -->
+						<li class="relative">
+							<img src={picture.src} alt={picture.label} class="h-36 w-28 rounded-lg border bg-muted object-contain text-xs text-muted-foreground" />
+							<Button
+								data-report="remove-picture"
+								variant="outline"
+								size="icon-sm"
+								class="absolute top-1 right-1 after:absolute after:-inset-[9px] max-sm:size-7 max-sm:min-h-0 max-sm:min-w-0 dark:bg-background dark:hover:bg-muted"
+								disabled={sending}
+								aria-label={removePictureLabel?.(picture)}
+								title={removePictureLabel?.(picture)}
+								onclick={() => removePicture(picture.id, index)}><X /></Button
+							>
+						</li>
+					{/each}
+				</ul>
+			{/if}
 			<div class="flex flex-col gap-1 text-xs text-muted-foreground">
 				<p id="{uid}-hint" data-slot="report-hint" class="wrap-anywhere">{hint}</p>
 				{#if reporter}<p data-slot="report-reporter" class="wrap-anywhere">{reporter}</p>{/if}

@@ -4,6 +4,11 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## v0.41.0 — 2026-12-22
+
+- `report-card`: `ReportCard` shows the pictures that go with a report, each with a remove button (Product Kit aixe). New optional props `pictures`, `picturesLabel`, `removePictureLabel` and `onremovepicture`, the type `ReportPicture` and `REPORT_PICTURES_MAX` (4). The product keeps the list and sends the ones still in it, with `server/feedback`'s `SendWithPictures`.
+- Not breaking: additions only; a report card without `pictures` is as before.
+
 ## v0.40.0 — 2026-12-22
 
 - New `live` entry: `createLive({ transport })` and `live.watch(topic, onChange)` keep an open page in step with changes made elsewhere (README, "Live updates"; Product Kit o366). `onChange` runs on a signal from `server/live`, on each connect, and on a slow timer (60 s without a connection, 5 minutes with one). Bursts are folded, reads never overlap, and a hidden tab hangs up. `sseTransport(url)` listens to the product's own server.
