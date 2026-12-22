@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Pin the
 action by the tagged commit's full SHA, with the tag in a comment.
 
+## Unreleased
+
+- Fix: `index.mjs` printed nothing and exited 0, a pass that checked nothing, when the path it was started with went through a symlink. It affected every mode: `run`, local, coverage and the action itself. On macOS the temp folder is behind a symlink, so the README's recipe is expected to have hit it there. Paths are now resolved before they are compared, and when it cannot tell how it was started (for example, piped into `node`) it says so and exits 1 (Product Kit 1jcl).
+- On v0.3.0 or older, start it from a resolved path: `gates=$(cd "$(mktemp -d)" && pwd -P)/path-gates.mjs`. A run that printed no result table did not run any check.
+- Not breaking: inputs, outputs, decisions and commands are unchanged.
+
 ## v0.3.0 — 2026-12-22
 
 - New `node index.mjs run [--accept-commands] [base] [map]` (base `origin/dev` by default): runs the gates a branch needs before it merges into `dev`, in place of each product's own recipe. It refuses a branch without the latest base merged in, fails on a coverage problem, picks the checks as CI does, runs each selected check's commands from the repository root, stops at the first failure and prints a result table. Exit 0 only when every selected check passed. When the branch changes, adds or removes a command, it prints both versions and runs nothing until it is called with `--accept-commands`, which the table then shows, so a branch cannot loosen its own gate unseen (Product Kit jumc).
