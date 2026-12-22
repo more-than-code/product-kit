@@ -3,7 +3,7 @@
 	export const PARTS = [
 		"account", "shell", "approval", "bell", "bell-empty", "bell-loading", "breadcrumbs", "command", "confirm", "consent", "consent-unavailable",
 		"copy", "dialog", "filters", "form-dialog", "load-more", "markdown", "notice", "pager", "pager-empty", "release-list",
-		"release-list-empty", "resize", "secret", "sheet", "bottom-sheet", "sidebar", "states", "table", "toaster",
+		"release-list-empty", "resize", "secret", "set-password", "sheet", "bottom-sheet", "sidebar", "sign-in", "sign-up", "forgot-password", "states", "table", "toaster",
 	] as const;
 	export type Part = (typeof PARTS)[number];
 </script>
@@ -34,6 +34,7 @@
 	import { SecretOnce } from "../lib/components/secret-once/index.js";
 	import * as Sheet from "../lib/components/sheet/index.js";
 	import { SheetResize } from "../lib/components/sheet-resize/index.js";
+	import { ForgotPasswordCard, SetPasswordCard, SignInCard, SignUpCard } from "../lib/components/sign-in/index.js";
 	import * as Sidebar from "../lib/components/sidebar/index.js";
 	import { Toaster } from "../lib/components/sonner/index.js";
 	import { StarToggle } from "../lib/components/star-toggle/index.js";
@@ -109,6 +110,15 @@
 	<BottomSheet {open} title="标题">字</BottomSheet>
 {:else if part === "sidebar"}
 	<Sidebar.Provider><Sidebar.Root menuLabel="菜单"><Sidebar.Rail /></Sidebar.Root><Sidebar.Trigger /></Sidebar.Provider>
+{:else if part === "sign-in"}
+	<SignInCard methods={{ email: true, google: true }} googleHref="/g" onsubmit={later} onresend={later} signUpHref="/u" forgotHref="/f" />
+{:else if part === "sign-up"}
+	<SignUpCard onsubmit={later} onresend={later} signInHref="/s" forgotHref="/f" />
+{:else if part === "forgot-password"}
+	<ForgotPasswordCard onsubmit={later} signInHref="/s" />
+{:else if part === "set-password"}
+	<SetPasswordCard purpose="verify" oninspect={later as never} onsubmit={later} onresend={later} signInHref="/s" />
+	<SetPasswordCard purpose="reset" oninspect={later as never} onsubmit={later} forgotHref="/f" signInHref="/s" />
 {:else if part === "states"}
 	<LoadingState /><ErrorState title="标题" message="字" details="1" onretry={later} /><StarToggle /><StarToggle pressed />
 {:else if part === "table"}

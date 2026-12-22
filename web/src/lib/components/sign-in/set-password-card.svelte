@@ -1,0 +1,194 @@
+<script lang="ts">
+	import { onMount, tick, type Snippet } from "svelte";
+	import { Button } from "../button/index.js";
+	import { Notice } from "../notice/index.js";
+	import { kitText } from "../i18n/kit-text.svelte.js";
+	import AccountCard from "./account-card.svelte";
+	import { accountErrorText, PASSWORD_MAX, PASSWORD_MIN } from "./answer.js";
+	import { createAttempt } from "./attempt.svelte.js";
+	import CheckMail from "./check-mail.svelte";
+	import EmailForm from "./email-form.svelte";
+	import Field from "./field.svelte";
+	import { takeLinkToken } from "./link-token.js";
+	import SubmitButton from "./submit-button.svelte";
+	import TextLink from "./text-link.svelte";
+
+	/**
+	 * The card of the page a mailed link opens: the sign-up's (`purpose="verify"`) or a password
+	 * reset's. It takes the token out of the address (`/verify#<token>`), shows whose link it is and
+	 * takes the new password. Only the button uses the link up, so a mail scanner that opens it does
+	 * no harm. A dead link offers a new one; no connection or a limit offers "Try again" with the same.
+	 */
+	let {
+		purpose,
+		title,
+		oninspect,
+		onsubmit,
+		onresend,
+		forgotHref,
+		signInHref,
+		footer,
+		class: className,
+	}: {
+		title?: string;
+		/** Whose link it is, without using it up; rejects with the refusal. */
+		oninspect: (token: string) => Promise<{ email: string }>;
+		/**
+		 * Sets the password; rejects with the refusal. After "verify" the product goes to the next page and
+		 * the card stays busy until then; after "reset" the card says it is done and links to sign in.
+		 */
+		onsubmit: (values: { token: string; password: string }) => Promise<unknown>;
+		signInHref: string;
+		footer?: Snippet;
+		class?: string;
+	} & (
+		| {
+				purpose: "verify";
+				/** Sends a new confirmation link to an address. */
+				onresend: (email: string) => Promise<unknown>;
+				forgotHref?: undefined;
+		  }
+		| {
+				purpose: "reset";
+				/** Where a new reset link is asked for. */
+				forgotHref: string;
+				onresend?: undefined;
+		  }
+	) = $props();
+
+	const attempt = createAttempt();
+	let view = $state<"checking" | "ready" | "retry" | "dead" | "sent" | "done">("checking");
+	let token = "";
+	let email = $state("");
+	let password = $state("");
+	let shown = $state(false);
+	let weak = $state(false);
+	let passwordField = $state<HTMLInputElement | null>(null);
+
+	async function inspect() {
+		const checked = token;
+		view = "checking";
+		const outcome = await attempt.run(() => oninspect(checked));
+		// Another link was opened in this tab meanwhile.
+		if (checked !== token) return;
+		if (outcome.ok) {
+			email = outcome.value.email;
+			view = "ready";
+		} else view = outcome.code === "invalid_token" ? "dead" : "retry";
+	}
+
+	function open(found: string) {
+		token = found;
+		email = "";
+		password = "";
+		shown = false;
+		weak = false;
+		void inspect();
+	}
+
+	onMount(() => {
+		const found = takeLinkToken();
+		if (found) open(found);
+		else view = "dead";
+	});
+
+	/** A second link opened in the same tab changes only the fragment, which loads no page. */
+	function hashchange() {
+		const found = takeLinkToken();
+		if (found) open(found);
+	}
+
+	async function submit(event: SubmitEvent) {
+		event.preventDefault();
+		if (attempt.busy) return;
+		attempt.clear();
+		// Hidden again, so a password manager offers to save it.
+		shown = false;
+		weak = password.length < PASSWORD_MIN || password.length > PASSWORD_MAX;
+		if (!weak) {
+			const used = token;
+			const outcome = await attempt.run(() => onsubmit({ token: used, password }), purpose === "verify");
+			if (used !== token) return;
+			if (outcome.ok) {
+				if (purpose === "reset") {
+					password = "";
+					view = "done";
+				}
+				return;
+			}
+			if (outcome.code === "invalid_token") {
+				attempt.clear();
+				password = "";
+				view = "dead";
+				return;
+			}
+			if (outcome.code !== "weak_password") return;
+			attempt.clear();
+			weak = true;
+		}
+		await tick(); // So the field names its error when it gets the focus.
+		passwordField?.focus();
+	}
+
+	const heading = $derived.by(() => {
+		if (view === "dead") return kitText("signin_link_dead_title");
+		if (view === "sent") return kitText("signin_mail_title");
+		if (view === "done") return kitText("signin_reset_done_title");
+		return title ?? kitText(purpose === "verify" ? "signin_verify_title" : "signin_reset_title");
+	});
+	const lead = $derived.by(() => {
+		if (view === "checking") return kitText("signin_link_checking");
+		if (view === "ready") return kitText("signin_password_for", { email });
+		if (view === "dead") return kitText(purpose === "verify" ? "signin_link_dead_verify" : "signin_link_dead_reset");
+		if (view === "sent") return kitText("signin_verify_sent", { email });
+		if (view === "done") return kitText("signin_reset_done_lead");
+		return undefined;
+	});
+</script>
+
+<svelte:window onhashchange={hashchange} onpageshow={(event) => event.persisted && attempt.release()} />
+
+<AccountCard {view} title={heading} {lead} {footer} class={className}>
+	{#if view === "ready"}
+		<!-- POST: sent before the page's script runs, the password does not end up in the address. -->
+		<form method="POST" novalidate class="flex flex-col gap-4" onsubmit={submit}>
+			{#if attempt.error}<Notice tone="error" text={attempt.error} />{/if}
+			<!-- Lets a password manager save the password with the address. -->
+			<input type="email" name="email" autocomplete="username" value={email} readonly tabindex="-1" aria-hidden="true" class="sr-only" />
+			<Field
+				type="password"
+				name="password"
+				label={kitText(purpose === "verify" ? "signin_password" : "signin_new_password")}
+				autocomplete="new-password"
+				bind:value={password}
+				bind:shown
+				bind:ref={passwordField}
+				hint={kitText("signin_password_hint", { min: PASSWORD_MIN })}
+				error={weak ? accountErrorText({ code: "weak_password" }) : ""}
+			/>
+			<SubmitButton busy={attempt.busy}>{kitText(purpose === "verify" ? "signin_verify_submit" : "signin_reset_submit")}</SubmitButton>
+		</form>
+	{:else if view === "retry"}
+		<Notice tone="error" text={attempt.error} />
+		<Button size="lg" class="w-full" onclick={inspect}>{kitText("try_again")}</Button>
+	{:else if view === "dead"}
+		{#if onresend}
+			<EmailForm
+				{email}
+				submitLabel={kitText("signin_send_link")}
+				onsubmit={onresend}
+				onsent={(address) => {
+					email = address;
+					view = "sent";
+				}}
+			/>
+		{:else}
+			<Button size="lg" class="w-full" href={forgotHref}>{kitText("signin_get_link")}</Button>
+		{/if}
+		<div class="text-sm text-muted-foreground"><TextLink href={signInHref}>{kitText("signin_back")}</TextLink></div>
+	{:else if view === "sent" && onresend}
+		<CheckMail onresend={() => onresend(email)} onother={() => (view = "dead")} {signInHref} />
+	{:else if view === "done"}
+		<Button size="lg" class="w-full" href={signInHref}>{kitText("signin_title")}</Button>
+	{/if}
+</AccountCard>

@@ -1,0 +1,405 @@
+// The account pages' cards (Product Kit 2ody): sign in, sign up, forgot, and the page a mailed link opens.
+import { mount, unmount } from "svelte";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createI18n } from "../lib/components/i18n/index.js";
+import {
+	AccountRefusal,
+	accountErrorText,
+	ForgotPasswordCard,
+	PASSWORD_MIN,
+	postAccount,
+	SetPasswordCard,
+	SignInCard,
+	SignUpCard,
+} from "../lib/components/sign-in/index.js";
+import { csrfFetch } from "../lib/index.js";
+
+let app: Record<string, unknown> | undefined;
+beforeEach(() => history.replaceState(null, "", "/"));
+afterEach(async () => {
+	if (app) await unmount(app);
+	app = undefined;
+	document.body.innerHTML = "";
+	vi.restoreAllMocks();
+});
+
+const TOKEN = `dbl_${"a".repeat(43)}`;
+const OTHER = `dbl_${"b".repeat(43)}`;
+const GOOD = "correct horse battery";
+const settle = async () => {
+	for (let i = 0; i < 4; i++) await new Promise((r) => setTimeout(r, 0));
+};
+const q = <T extends Element = HTMLElement>(s: string) => document.querySelector<T & HTMLElement>(s);
+const input = (name: string) => q<HTMLInputElement>(`input[name=${name}]:not([aria-hidden])`)!;
+const view = () => q("[data-slot=account-card]")!.dataset.view;
+const heading = () => q("h1")!;
+const alert = () => q("[role=alert]")?.textContent?.trim() ?? "";
+const press = (text: string) => [...document.querySelectorAll<HTMLElement>("button, a")].find((b) => b.textContent?.trim() === text)!;
+const refuse = (code: string, retryAfter?: number) => new AccountRefusal(code, 401, retryAfter);
+function deferred<T = void>() {
+	let resolve!: (value: T) => void, reject!: (error: unknown) => void;
+	const promise = new Promise<T>((a, b) => ((resolve = a), (reject = b)));
+	return { promise, resolve, reject };
+}
+
+async function show(card: unknown, props: Record<string, unknown>) {
+	app = mount(card as never, { target: document.body, props } as never);
+	await settle();
+}
+function type(name: string, value: string) {
+	input(name).value = value;
+	input(name).dispatchEvent(new Event("input", { bubbles: true }));
+}
+async function submit() {
+	const event = new SubmitEvent("submit", { bubbles: true, cancelable: true });
+	q("form")!.dispatchEvent(event);
+	expect(event.defaultPrevented).toBe(true);
+	await settle();
+}
+
+describe("postAccount", () => {
+	const answer = (status: number, body: string, headers: Record<string, string> = {}) =>
+		vi.fn<typeof fetch>(async () => new Response(body, { status, headers }));
+
+	it("posts JSON with the session cookie and the product's write header, and gives the answer or an envelope's payload", async () => {
+		const send = answer(200, '{"email":"a@b.co"}');
+		expect(await postAccount("/x", { token: "t" }, csrfFetch("X-Test", send))).toEqual({ email: "a@b.co" });
+		const [url, init] = send.mock.calls[0];
+		expect([url, init!.method, init!.credentials, init!.body]).toEqual(["/x", "POST", "same-origin", '{"token":"t"}']);
+		expect([...new Headers(init!.headers)]).toEqual([["content-type", "application/json"], ["x-test", "1"]]);
+		expect(await postAccount("/x", {}, answer(200, '{"code":"ok","msg":"","payload":{"next":"/a"}}'))).toEqual({ next: "/a" });
+	});
+
+	it("rejects a 401 as a refusal and goes nowhere", async () => {
+		const before = location.href;
+		await expect(postAccount("/x", {}, answer(401, '{"error":"invalid_credentials"}'))).rejects.toMatchObject({ code: "invalid_credentials", status: 401 });
+		await expect(postAccount("/x", {}, answer(401, '{"code":"invalid_token","msg":"used","payload":null}'))).rejects.toMatchObject({ code: "invalid_token" });
+		expect(location.href).toBe(before);
+	});
+
+	it("reads how long to wait from the header, else the answer", async () => {
+		await expect(postAccount("/x", {}, answer(429, '{"error":"rate_limited"}', { "Retry-After": "90" }))).rejects.toMatchObject({ retryAfter: 90 });
+		await expect(postAccount("/x", {}, answer(429, '{"error":"rate_limited","retryAfter":30}'))).rejects.toMatchObject({ retryAfter: 30 });
+		await expect(postAccount("/x", {}, answer(429, '{"error":"rate_limited"}'))).rejects.toMatchObject({ retryAfter: undefined });
+	});
+
+	it("tells no answer from an answer it can't read", async () => {
+		await expect(postAccount("/x", {}, vi.fn(async () => Promise.reject(new TypeError("Failed to fetch"))))).rejects.toMatchObject({ code: "network", status: 0 });
+		await expect(postAccount("/x", {}, answer(502, "<html>"))).rejects.toMatchObject({ code: "", status: 502 });
+	});
+});
+
+describe("accountErrorText", () => {
+	it("has a sentence for each refusal of these pages, from any shape of answer", () => {
+		expect(accountErrorText({ error: "invalid_credentials" })).toBe("Wrong email or password.");
+		expect(accountErrorText({ code: "weak_password", msg: "no", payload: null })).toBe("Use 10 to 1024 characters.");
+		expect(accountErrorText(refuse("rate_limited", 61))).toBe("Too many tries. Try again in 2 min.");
+		expect(accountErrorText(refuse("rate_limited"))).toBe("Too many tries. Wait a few minutes and try again.");
+		const general = accountErrorText(refuse("unheard_of"));
+		expect(general).toBe("Something went wrong");
+		for (const code of ["email_unverified", "email_taken", "invalid_token", "invalid", "bad_request", "network"]) expect(accountErrorText(refuse(code)), code).not.toBe(general);
+	});
+});
+
+describe("SignInCard", () => {
+	const both = { email: true, google: true };
+	const props = (more: Record<string, unknown> = {}) => ({
+		methods: both,
+		ongoogle: vi.fn(),
+		onsubmit: vi.fn(async () => {}),
+		onresend: vi.fn(async () => {}),
+		signUpHref: "/signup",
+		forgotHref: "/forgot",
+		...more,
+	});
+
+	it.each([
+		[{ email: true, google: true }, true, true],
+		[{ email: true, google: false }, true, false],
+		[{ email: false, google: true }, false, true],
+	])("shows what the server has on: %o", async (methods, email, google) => {
+		await show(SignInCard, props({ methods }));
+		expect(!!q("form")).toBe(email);
+		expect(!!press("Create an account")).toBe(email);
+		expect(!!press("Continue with Google")).toBe(google);
+		expect(document.body.textContent!.includes("or")).toBe(email); // "or", and "Forgot"
+	});
+
+	it("has the fields a password manager and a phone need", async () => {
+		await show(SignInCard, props());
+		expect([input("email").type, input("email").autocomplete]).toEqual(["email", "username"]);
+		expect([input("password").type, input("password").autocomplete]).toEqual(["password", "current-password"]);
+		for (const name of ["email", "password"]) {
+			expect(q(`label[for="${input(name).id}"]`), name).not.toBeNull();
+			expect(input(name).className, name).toContain("text-base");
+		}
+		expect(q("form")!.getAttribute("method")).toBe("POST");
+		expect(document.activeElement).toBe(document.body);
+	});
+
+	it("shows and hides the password, and hides it again to send it", async () => {
+		await show(SignInCard, props());
+		const eye = q("[aria-label='Show password']")!;
+		type("password", "pw");
+		eye.click();
+		await settle();
+		expect([input("password").type, input("password").value, eye.getAttribute("aria-pressed")]).toEqual(["text", "pw", "true"]);
+		type("email", "a@b.co");
+		await submit();
+		expect(input("password").type).toBe("password");
+	});
+
+	it("sends a trimmed address, once, and stays busy while the product moves on", async () => {
+		const p = props();
+		await show(SignInCard, p);
+		type("email", "a@b.co ");
+		type("password", " pw ");
+		await submit();
+		await submit();
+		expect(p.onsubmit).toHaveBeenCalledTimes(1);
+		expect(p.onsubmit).toHaveBeenCalledWith({ email: "a@b.co", password: " pw " });
+		expect(q("button[type=submit]")!.getAttribute("aria-busy")).toBe("true");
+		// Back from the next page, out of the browser's cache.
+		window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
+		await settle();
+		expect(q("button[type=submit]")!.hasAttribute("aria-busy")).toBe(false);
+	});
+
+	it("names a missing address or password at its field without a call", async () => {
+		const p = props();
+		await show(SignInCard, p);
+		type("email", "ann");
+		await submit();
+		expect(p.onsubmit).not.toHaveBeenCalled();
+		expect(document.activeElement).toBe(input("email"));
+		for (const [name, text] of [["email", "Enter a valid email address."], ["password", "Enter your password."]]) {
+			expect(input(name).getAttribute("aria-invalid")).toBe("true");
+			expect(document.getElementById(input(name).getAttribute("aria-describedby")!)!.textContent).toBe(text);
+		}
+	});
+
+	it("says a wrong password, keeps what was typed, and lets the person try again", async () => {
+		const onsubmit = vi.fn(async () => Promise.reject(refuse("invalid_credentials")));
+		await show(SignInCard, props({ onsubmit, error: "Google refused." }));
+		expect(alert()).toBe("Google refused.");
+		type("email", "a@b.co");
+		type("password", "wrong");
+		await submit();
+		expect(alert()).toBe("Wrong email or password.");
+		expect([input("email").value, input("password").value]).toEqual(["a@b.co", "wrong"]);
+		expect(document.activeElement).toBe(input("password"));
+		await submit();
+		expect(onsubmit).toHaveBeenCalledTimes(2);
+	});
+
+	it("offers a new link when the address is not confirmed", async () => {
+		const p = props({ onsubmit: vi.fn(async () => Promise.reject(refuse("email_unverified"))) });
+		await show(SignInCard, p);
+		type("email", "a@b.co");
+		type("password", "right");
+		await submit();
+		expect([view(), heading().textContent]).toEqual(["unverified", "Confirm your email first"]);
+		expect(document.activeElement).toBe(heading());
+		expect(document.body.textContent).toContain("a@b.co");
+		press("Send again").click();
+		await settle();
+		expect(p.onresend).toHaveBeenCalledWith("a@b.co");
+		expect(q("[data-slot=mail-resent]")!.textContent).toContain("newest");
+		press("Use another address").click();
+		await settle();
+		expect([view(), input("email").value, input("password").value]).toEqual(["form", "a@b.co", ""]);
+	});
+
+	it("starts Google by a link or by a call, whose refusal it shows", async () => {
+		await show(SignInCard, props({ googleHref: "/auth/google", ongoogle: undefined }));
+		expect(press("Continue with Google").getAttribute("href")).toBe("/auth/google");
+		await unmount(app!);
+		const ongoogle = vi.fn(async () => Promise.reject(refuse("network")));
+		await show(SignInCard, props({ ongoogle }));
+		press("Continue with Google").click();
+		await settle();
+		expect(ongoogle).toHaveBeenCalledTimes(1);
+		expect(alert()).toContain("did not answer");
+	});
+});
+
+describe("SignUpCard", () => {
+	it("asks for a name and an address and no password, then says to check the mail", async () => {
+		const onsubmit = vi.fn(async () => {});
+		const onresend = vi.fn(async () => Promise.reject(refuse("rate_limited", 600)));
+		await show(SignUpCard, { onsubmit, onresend, signInHref: "/signin", forgotHref: "/forgot" });
+		expect([...document.querySelectorAll("input")].map((i) => [i.name, i.autocomplete])).toEqual([["name", "name"], ["email", "email"]]);
+		type("name", " Ann ");
+		type("email", "ann@b.co");
+		await submit();
+		expect(onsubmit).toHaveBeenCalledWith({ name: "Ann", email: "ann@b.co" });
+		expect([view(), heading().textContent]).toEqual(["sent", "Check your email"]);
+		expect(document.activeElement).toBe(heading());
+		// The same words for a taken address, so nothing says who has an account.
+		expect(document.body.textContent).toContain("If ann@b.co is new here");
+		expect(press("Forgot your password?").getAttribute("href")).toBe("/forgot");
+		press("Send again").click();
+		await settle();
+		expect(alert()).toBe("Too many tries. Try again in 10 min.");
+		press("Use another address").click();
+		await settle();
+		expect([input("name").value, input("email").value]).toEqual([" Ann ", "ann@b.co"]);
+	});
+
+	it("stays on the form when it is refused", async () => {
+		await show(SignUpCard, { onsubmit: async () => Promise.reject(refuse("bad_request")), onresend: vi.fn(), signInHref: "/signin" });
+		type("email", "nobody");
+		await submit();
+		expect(document.activeElement).toBe(input("email"));
+		type("email", "ann@b.co");
+		await submit();
+		expect([view(), alert()]).toEqual(["form", "Check what you typed and try again."]);
+	});
+});
+
+describe("ForgotPasswordCard", () => {
+	it("asks for the mail, and again with the same call, without saying whether there is an account", async () => {
+		const onsubmit = vi.fn(async () => {});
+		await show(ForgotPasswordCard, { onsubmit, signInHref: "/signin" });
+		type("email", "ann@b.co");
+		await submit();
+		expect(document.body.textContent).toContain("If ann@b.co has an account");
+		press("Send again").click();
+		await settle();
+		expect(onsubmit.mock.calls).toEqual([["ann@b.co"], ["ann@b.co"]]);
+	});
+});
+
+describe("SetPasswordCard", () => {
+	const props = (purpose: "verify" | "reset", more: Record<string, unknown> = {}) => ({
+		purpose,
+		oninspect: vi.fn(async () => ({ email: "ann@b.co" })),
+		onsubmit: vi.fn(async () => {}),
+		signInHref: "/signin",
+		...(purpose === "verify" ? { onresend: vi.fn(async () => {}) } : { forgotHref: "/forgot" }),
+		...more,
+	});
+	const openAt = (hash: string) => history.replaceState({ router: 1 }, "", `/verify?a=1#${hash}`);
+
+	it.each(["verify", "reset"] as const)("%s: takes the token out of the address, shows whose link it is, and uses it only on the button", async (purpose) => {
+		openAt(TOKEN);
+		const p = props(purpose);
+		await show(SetPasswordCard, p);
+		expect(location.href).toMatch(/\/verify\?a=1$/);
+		expect(history.state).toEqual({ router: 1 });
+		expect(p.oninspect).toHaveBeenCalledWith(TOKEN);
+		expect(p.onsubmit).not.toHaveBeenCalled();
+		expect(heading().textContent).toBe(purpose === "verify" ? "Choose your password" : "Choose a new password");
+		expect(document.body.textContent).toContain("For ann@b.co");
+		expect(q<HTMLInputElement>("input[autocomplete=username]")!.value).toBe("ann@b.co");
+		expect(input("password").autocomplete).toBe("new-password");
+		type("password", GOOD);
+		await submit();
+		expect(p.onsubmit).toHaveBeenCalledWith({ token: TOKEN, password: GOOD });
+		if (purpose === "verify") expect([view(), q("button[type=submit]")!.getAttribute("aria-busy")]).toEqual(["ready", "true"]);
+		else {
+			expect([view(), heading().textContent]).toEqual(["done", "Password changed"]);
+			expect(press("Sign in").getAttribute("href")).toBe("/signin");
+		}
+	});
+
+	it("holds a short password back, and shows the server's own refusal the same way", async () => {
+		openAt(TOKEN);
+		const p = props("verify", { onsubmit: vi.fn(async () => Promise.reject(refuse("weak_password"))) });
+		await show(SetPasswordCard, p);
+		type("password", "x".repeat(PASSWORD_MIN - 1));
+		await submit();
+		expect(p.onsubmit).not.toHaveBeenCalled();
+		const note = () => document.getElementById(input("password").getAttribute("aria-describedby")!)!.textContent;
+		expect(note()).toBe("Use 10 to 1024 characters.");
+		type("password", GOOD);
+		await submit();
+		expect([view(), note(), input("password").value]).toEqual(["ready", "Use 10 to 1024 characters.", GOOD]);
+		expect(document.activeElement).toBe(input("password"));
+	});
+
+	it("verify: a used link offers a new one, with the address filled in when it is known", async () => {
+		openAt(TOKEN);
+		const p = props("verify", { onsubmit: vi.fn(async () => Promise.reject(refuse("invalid_token"))) });
+		await show(SetPasswordCard, p);
+		type("password", GOOD);
+		await submit();
+		expect([view(), heading().textContent, input("email").value]).toEqual(["dead", "This link does not work", "ann@b.co"]);
+		expect(press("Back to sign in").getAttribute("href")).toBe("/signin");
+		await submit();
+		expect((p as unknown as { onresend: unknown }).onresend).toHaveBeenCalledWith("ann@b.co");
+		expect(view()).toBe("sent");
+	});
+
+	it("reset: a used link leads to the forgot page", async () => {
+		openAt(TOKEN);
+		await show(SetPasswordCard, props("reset", { oninspect: async () => Promise.reject(refuse("invalid_token")) }));
+		expect(view()).toBe("dead");
+		expect(press("Get a new link").getAttribute("href")).toBe("/forgot");
+	});
+
+	it("keeps the link through a lost connection", async () => {
+		openAt(TOKEN);
+		const oninspect = vi.fn(async (): Promise<{ email: string }> => ({ email: "ann@b.co" })).mockRejectedValueOnce(refuse("network"));
+		await show(SetPasswordCard, props("reset", { oninspect }));
+		expect(view()).toBe("retry");
+		expect(alert()).toContain("did not answer");
+		press("Try again").click();
+		await settle();
+		expect(oninspect.mock.calls).toEqual([[TOKEN], [TOKEN]]);
+		expect(view()).toBe("ready");
+	});
+
+	it("without a token makes no call, and leaves a skip link's fragment alone", async () => {
+		openAt("main");
+		const p = props("verify");
+		await show(SetPasswordCard, p);
+		expect(view()).toBe("dead");
+		expect(p.oninspect).not.toHaveBeenCalled();
+		expect(location.hash).toBe("#main");
+	});
+
+	it("a second link opened in the same tab replaces the first, also while that one is checked", async () => {
+		openAt(TOKEN);
+		const slow = deferred<{ email: string }>();
+		const oninspect = vi.fn((token: string) => (token === TOKEN ? slow.promise : Promise.resolve({ email: "two@b.co" })));
+		await show(SetPasswordCard, props("reset", { oninspect }));
+		expect(document.body.textContent).toContain("Checking your link…");
+		openAt(OTHER);
+		window.dispatchEvent(new HashChangeEvent("hashchange"));
+		await settle();
+		slow.reject(refuse("invalid_token"));
+		await settle();
+		expect(view()).toBe("ready");
+		expect(document.body.textContent).toContain("For two@b.co");
+		expect([alert(), location.hash]).toEqual(["", ""]);
+		openAt("main");
+		window.dispatchEvent(new HashChangeEvent("hashchange"));
+		await settle();
+		expect(view()).toBe("ready");
+	});
+});
+
+describe("the product's languages", () => {
+	it("follows the language, a shown refusal too, with the product's own text where it gives one", async () => {
+		const i18n = createI18n({
+			key: "signin.locale",
+			base: { a: "A" },
+			locales: { "zh-CN": {}, "zh-TW": {} },
+			kit: { "zh-TW": { signin_title: "登入", signin_error_credentials: "信箱或密碼不正確。" } },
+		});
+		await show(SignInCard, { methods: { email: true, google: false }, onsubmit: async () => Promise.reject(refuse("invalid_credentials")) });
+		type("email", "a@b.co");
+		type("password", "wrong");
+		await submit();
+		const typing = document.activeElement;
+		await i18n.setLocale("zh-CN");
+		await settle();
+		expect([heading().textContent, alert()]).toEqual(["登录", "邮箱或密码不正确。"]);
+		await i18n.setLocale("zh-TW");
+		await settle();
+		expect([heading().textContent, alert()]).toEqual(["登入", "信箱或密碼不正確。"]);
+		expect(document.activeElement).toBe(typing);
+		await i18n.setLocale("en");
+	});
+});
