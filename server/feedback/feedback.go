@@ -31,6 +31,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -43,10 +44,18 @@ var (
 	ErrProductLimit = errors.New("feedback: the product reached its daily limit")
 	ErrNotSent      = errors.New("feedback: Defect Drainer did not take the report")
 	ErrUnavailable  = errors.New("feedback: not connected to Defect Drainer")
+	// ErrNotFound: this user has no such report. It is also the answer for another user's.
+	ErrNotFound = errors.New("feedback: the user has no such report")
+	// ErrClosed: the report's item is resolved or will not be done; offer a new report.
+	ErrClosed = errors.New("feedback: the report is closed")
+	// ErrFull: the report takes no more additions; offer a new report.
+	ErrFull = errors.New("feedback: the report takes no more additions")
+	// ErrGone: the report was deleted, or Defect Drainer does not know it as this product's.
+	ErrGone = errors.New("feedback: the report is gone")
 )
 
-// Status is the HTTP status and error code for an error of ReadReport, ReadDraft or Send; ok is
-// false for any other error, which is the server's own fault (a 500).
+// Status is the HTTP status and error code for an error of ReadReport, ReadDraft, ReadAddition, Send,
+// Add or Delete; ok is false for any other error, which is the server's own fault (a 500).
 func Status(err error) (status int, code string, ok bool) {
 	var invalid *Invalid
 	switch {
@@ -58,6 +67,14 @@ func Status(err error) (status int, code string, ok bool) {
 		return http.StatusBadGateway, CodeNotSent, true
 	case errors.Is(err, ErrUnavailable), errors.Is(err, ErrProductLimit):
 		return http.StatusServiceUnavailable, CodeUnavailable, true
+	case errors.Is(err, ErrNotFound):
+		return http.StatusNotFound, CodeReportNotFound, true
+	case errors.Is(err, ErrClosed):
+		return http.StatusConflict, CodeReportClosed, true
+	case errors.Is(err, ErrFull):
+		return http.StatusConflict, CodeReportFull, true
+	case errors.Is(err, ErrGone):
+		return http.StatusGone, CodeReportGone, true
 	}
 	return 0, "", false
 }
@@ -72,7 +89,8 @@ type Row struct {
 	// "7K4Q-M2XD"; "" when it gave none, as releases before the codes do. It is a label to look the
 	// report up by, never proof of who is asking. Index it, but not as unique.
 	Reference string
-	// ItemID is the Defect Drainer item (DEF-…).
+	// ItemID is the Defect Drainer item (DEF-…); "" for a report that joined another item (Me too),
+	// which only a FollowUpStore gets.
 	ItemID    string
 	CreatedAt time.Time // whole microseconds, as Postgres keeps time
 }
@@ -80,8 +98,10 @@ type Row struct {
 // Saved is a stored report.
 type Saved struct {
 	ID        string // the row's id, as text
-	ItemID    string
+	ItemID    string // "" for a report that joined another item
 	CreatedAt time.Time
+	// Deleted says that the person deleted it (FollowUpStore.Erase): its text is gone.
+	Deleted bool
 }
 
 // Store is the product's storage: its table and its SQL. Tx is the product's transaction type
@@ -137,6 +157,9 @@ type Config[Tx any] struct {
 	// errors, after "app" and "kind". The product redacts it itself, and it must not name or
 	// number the user. The keys "app", "kind" and "user" are refused. Optional.
 	Context func(ctx context.Context, tx Tx, userID string, r Report) (*jsjson.Object, error)
+	// AdditionsPerDay is how many additions a user may send in 24 hours, default 10, and
+	// AdditionsPerReport how many one report takes, default 5.
+	AdditionsPerDay, AdditionsPerReport int
 	// ProductLimit is how many reports the whole product sends in 24 hours; default 200. Sends of
 	// different users at the same moment can pass it by a few.
 	ProductLimit int
@@ -149,10 +172,14 @@ type Config[Tx any] struct {
 const (
 	window              = 24 * time.Hour
 	defaultProductLimit = 200
-	defaultTimeout      = 10 * time.Second
-	endedTimeout        = 10 * time.Second
-	severity            = "P3"
-	maxAnswer           = 1 << 20
+
+	defaultAdditionsPerDay    = 10
+	defaultAdditionsPerReport = 5
+
+	defaultTimeout = 10 * time.Second
+	endedTimeout   = 10 * time.Second
+	severity       = "P3"
+	maxAnswer      = 1 << 20
 )
 
 var (
@@ -165,7 +192,8 @@ var (
 // Sender sends reports. It is safe for concurrent use.
 type Sender[Tx any] struct {
 	c      Config[Tx]
-	intake string // takes a form with pictures; intake + "/json" takes a report without
+	more   FollowUpStore[Tx] // nil when Config.Store is not one
+	intake string            // takes a form with pictures; intake + "/json" takes a report without
 	client *http.Client
 }
 
@@ -196,6 +224,12 @@ func New[Tx any](c Config[Tx]) (*Sender[Tx], error) {
 	if c.ProductLimit <= 0 {
 		c.ProductLimit = defaultProductLimit
 	}
+	if c.AdditionsPerDay <= 0 {
+		c.AdditionsPerDay = defaultAdditionsPerDay
+	}
+	if c.AdditionsPerReport <= 0 {
+		c.AdditionsPerReport = defaultAdditionsPerReport
+	}
 	if c.Timeout <= 0 {
 		c.Timeout = defaultTimeout
 	}
@@ -205,8 +239,10 @@ func New[Tx any](c Config[Tx]) (*Sender[Tx], error) {
 	if c.Now == nil {
 		c.Now = time.Now
 	}
+	more, _ := c.Store.(FollowUpStore[Tx])
 	return &Sender[Tx]{
 		c:      c,
+		more:   more,
 		intake: u.Scheme + "://" + u.Host + "/api/intake",
 		client: &http.Client{
 			Timeout: c.Timeout,
@@ -241,8 +277,8 @@ type From struct {
 // Once started, Send finishes when ctx is cancelled: a person who closes the connection after the
 // push must not leave a report that is filed but neither stored nor counted.
 //
-// The error is an *Invalid, ErrDailyLimit, ErrProductLimit, ErrNotSent, ErrUnavailable, or an
-// error of the store or of the product's functions.
+// The error is an *Invalid, ErrDailyLimit, ErrProductLimit, ErrNotSent, ErrUnavailable, ErrGone (this
+// report was deleted), or an error of the store or of the product's functions.
 func (s *Sender[Tx]) Send(ctx context.Context, from From, r Report) (Saved, error) {
 	return s.SendWithPictures(ctx, from, r, nil)
 }
@@ -263,24 +299,20 @@ func (s *Sender[Tx]) SendWithPictures(ctx context.Context, from From, r Report, 
 		return Saved{}, errors.New("feedback: the reporter is not one of the declared role labels")
 	case !known:
 		return Saved{}, errors.New("feedback: the source is not one of the declared ones")
+	case r.MatchID != "" && s.more == nil:
+		return Saved{}, errNoFollowUps
 	}
 	r, err := r.checked()
 	if err != nil {
 		return Saved{}, err
 	}
-	pictures, err := readPictures(files)
+	pictures, err := readPictures(files, MaxPictureBytes)
 	if err != nil {
 		return Saved{}, err
 	}
 	// A page address can carry a code or a token there.
 	if i := strings.IndexAny(r.Route, "?#"); i >= 0 {
 		r.Route = r.Route[:i]
-	}
-	// Before the transaction, so that a Token that reads the database does not need a second
-	// connection while the first is held.
-	token, connection, err := s.c.Token(ctx)
-	if err != nil {
-		return Saved{}, err
 	}
 	for _, text := range []*string{&r.Title, &r.Details, &r.Route, &r.AppVersion} {
 		*text = clean(s.c.Redact(*text))
@@ -289,14 +321,11 @@ func (s *Sender[Tx]) SendWithPictures(ctx context.Context, from From, r Report, 
 		surface = r.Route
 	}
 
-	// One Timeout each to wait for the user's other report, to push, and to store.
-	work, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*s.c.Timeout)
-	defer cancel()
-	deadline, _ := work.Deadline()
+	match := r.MatchID
+	r.MatchID = ""
 
 	var saved Saved
-	revoked := false
-	err = s.c.Store.Locked(work, from.UserID, func(ctx context.Context, tx Tx) error {
+	err = s.locked(ctx, from.UserID, func(ctx context.Context, tx Tx, c *call) error {
 		first, filed, err := s.c.Store.Filed(ctx, tx, from.UserID, r.ID)
 		if err != nil {
 			return err
@@ -305,7 +334,7 @@ func (s *Sender[Tx]) SendWithPictures(ctx context.Context, from From, r Report, 
 			saved = first
 			return nil
 		}
-		if token == "" {
+		if c.token == "" {
 			return ErrUnavailable
 		}
 		now := s.c.Now().Truncate(time.Microsecond)
@@ -320,33 +349,64 @@ func (s *Sender[Tx]) SendWithPictures(ctx context.Context, from From, r Report, 
 			s.c.Log.Warn("feedback: the product's daily limit is reached", "limit", s.c.ProductLimit)
 			return ErrProductLimit
 		}
-		path, contentType, body, err := s.body(ctx, tx, from, surface, r, pictures)
+		fields, err := s.fields(ctx, tx, from, surface, r)
 		if err != nil {
 			return err
 		}
-		if time.Until(deadline) < 2*s.c.Timeout {
-			// Too little is left to be sure of storing it.
-			s.c.Log.Warn("feedback: not pushed, the wait for the lock took too long")
-			return ErrNotSent
+		key := Key(s.c.Product, from.UserID, r.ID)
+		var item, code string
+		if match != "" {
+			item, code, err = s.push(ctx, c, key, fields.Clone().Set("match_id", match), pictures)
 		}
-		item, code, status, err := s.push(ctx, path, token, Key(s.c.Product, from.UserID, r.ID), contentType, body)
+		if match == "" || errors.Is(err, errMatchGone) { // then nothing was filed: file it as its own
+			item, code, err = s.push(ctx, c, key, fields, pictures)
+		}
 		if err != nil {
-			revoked = status == http.StatusUnauthorized
 			return err
 		}
 		saved, err = s.c.Store.Save(ctx, tx, Row{UserID: from.UserID, Report: r, Source: from.Source, Reference: code, ItemID: item, CreatedAt: now})
 		return err
 	})
-	if revoked && s.c.Ended != nil {
-		// Also when the person has gone: the connection has ended for everyone.
-		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), endedTimeout)
-		defer cancel()
-		s.c.Ended(ctx, connection)
-	}
 	if err != nil {
 		return Saved{}, err
 	}
 	return saved, nil
+}
+
+// call is one use of the connection, for one user's request.
+type call struct {
+	token, connection string
+	deadline          time.Time // of the transaction it runs in
+	revoked           bool      // Defect Drainer refused the token
+}
+
+// locked runs fn in the user's Locked, with the connection's token ("" while not connected).
+func (s *Sender[Tx]) locked(ctx context.Context, userID string, fn func(ctx context.Context, tx Tx, c *call) error) error {
+	// Before the transaction, so that a Token that reads the database does not need a second
+	// connection while the first is held.
+	token, connection, err := s.c.Token(ctx)
+	if err != nil {
+		return err
+	}
+	// One Timeout each to wait for the user's other request, to push, and to store.
+	work, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*s.c.Timeout)
+	defer cancel()
+	c := &call{token: token, connection: connection}
+	c.deadline, _ = work.Deadline()
+	err = s.c.Store.Locked(work, userID, func(ctx context.Context, tx Tx) error { return fn(ctx, tx, c) })
+	s.ended(ctx, c)
+	return err
+}
+
+// ended tells the product that the connection was revoked.
+func (s *Sender[Tx]) ended(ctx context.Context, c *call) {
+	if !c.revoked || s.c.Ended == nil {
+		return
+	}
+	// Also when the person has gone: the connection has ended for everyone.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), endedTimeout)
+	defer cancel()
+	s.c.Ended(ctx, c.connection)
 }
 
 func (s *Sender[Tx]) declared(reporter string) bool {
@@ -366,8 +426,8 @@ func Key(product, userID, reportID string) string {
 	return product + ":" + hex.EncodeToString(sum[:])
 }
 
-// body is the request for r: JSON, or a form when it has pictures.
-func (s *Sender[Tx]) body(ctx context.Context, tx Tx, from From, surface string, r Report, pictures []picture) (path, contentType string, body []byte, err error) {
+// fields is what Defect Drainer gets of r, besides the pictures.
+func (s *Sender[Tx]) fields(ctx context.Context, tx Tx, from From, surface string, r Report) (*jsjson.Object, error) {
 	var version any // null when the client did not say
 	if r.AppVersion != "" {
 		version = r.AppVersion
@@ -376,18 +436,18 @@ func (s *Sender[Tx]) body(ctx context.Context, tx Tx, from From, surface string,
 	if s.c.Context != nil {
 		extra, err := s.c.Context(ctx, tx, from.UserID, r)
 		if err != nil {
-			return "", "", nil, err
+			return nil, err
 		}
 		if extra != nil {
 			for _, k := range extra.Keys() {
 				if strings.EqualFold(k, "app") || strings.EqualFold(k, "kind") || strings.EqualFold(k, "user") {
-					return "", "", nil, errors.New("feedback: Context must not set app, kind or user")
+					return nil, errors.New("feedback: Context must not set app, kind or user")
 				}
 				detail.Set(k, extra.Value(k))
 			}
 		}
 	}
-	fields := jsjson.NewObject(
+	return jsjson.NewObject(
 		"comment", r.Title+"\n\n"+r.Details,
 		"kind", r.Kind,
 		"severity", severity,
@@ -397,10 +457,14 @@ func (s *Sender[Tx]) body(ctx context.Context, tx Tx, from From, surface string,
 		"source", from.Source,
 		"reporter", from.Reporter,
 		"context", detail,
-	)
+	), nil
+}
+
+// encode is fields as JSON, or as a form when there are pictures.
+func encode(fields *jsjson.Object, pictures []picture) (contentType string, body []byte, err error) {
 	if len(pictures) == 0 {
 		body, err = jsjson.Marshal(fields)
-		return "/json", "application/json", body, err
+		return "application/json", body, err
 	}
 	var form bytes.Buffer
 	w := multipart.NewWriter(&form)
@@ -409,62 +473,52 @@ func (s *Sender[Tx]) body(ctx context.Context, tx Tx, from From, surface string,
 		if !isText { // the context
 			b, err := jsjson.Marshal(fields.Value(k))
 			if err != nil {
-				return "", "", nil, err
+				return "", nil, err
 			}
 			text = string(b)
 		}
 		if err := w.WriteField(k, text); err != nil {
-			return "", "", nil, err
+			return "", nil, err
 		}
 	}
 	for _, p := range pictures {
 		part, err := w.CreateFormFile("files", p.name) // Defect Drainer goes by the name's extension
 		if err != nil {
-			return "", "", nil, err
+			return "", nil, err
 		}
 		if _, err := part.Write(p.data); err != nil {
-			return "", "", nil, err
+			return "", nil, err
 		}
 	}
 	err = w.Close()
-	return "", w.FormDataContentType(), form.Bytes(), err
+	return w.FormDataContentType(), form.Bytes(), err
 }
 
-// push posts the report and returns the item's id and the report's code. It logs a status only: an answer may repeat the
-// report, and a network error the address.
-func (s *Sender[Tx]) push(ctx context.Context, path, token, key, contentType string, body []byte) (item, code string, status int, err error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.intake+path, bytes.NewReader(body))
-	if err != nil {
-		return "", "", 0, err
+// push files a report and returns its item's id ("" when it joined another item) and its code.
+func (s *Sender[Tx]) push(ctx context.Context, c *call, key string, fields *jsjson.Object, pictures []picture) (item, code string, err error) {
+	path := "/json"
+	if len(pictures) > 0 {
+		path = ""
 	}
-	req.Header.Set("Content-Type", contentType)
-	req.Header.Set("Authorization", "Bearer "+token)
-	req.Header.Set("Idempotency-Key", key)
-	res, err := s.client.Do(req)
+	raw, err := s.post(ctx, c, path, key, fields, pictures)
 	if err != nil {
-		s.c.Log.Warn("feedback: push failed", "error", "network")
-		return "", "", 0, ErrNotSent
-	}
-	defer res.Body.Close()
-	switch res.StatusCode {
-	case http.StatusOK, http.StatusAccepted: // sent again, or new
-	case http.StatusUnauthorized:
-		s.c.Log.Warn("feedback: Defect Drainer refused the token", "status", res.StatusCode)
-		return "", "", res.StatusCode, ErrUnavailable
-	default:
-		s.c.Log.Warn("feedback: push refused", "status", res.StatusCode)
-		return "", "", res.StatusCode, ErrNotSent
+		return "", "", err
 	}
 	var answer struct {
 		Job struct {
 			DefectID string `json:"defectId"`
 		} `json:"job"`
-		Reference any `json:"report_ref"` // any: a code of another type must not lose the report
+		Joined    bool `json:"joined"`
+		Reference any  `json:"report_ref"` // any: a code of another type must not lose the report
 	}
-	raw, _ := io.ReadAll(io.LimitReader(res.Body, maxAnswer)) // a cut answer does not parse
-	if json.Unmarshal(raw, &answer) != nil || !itemID.MatchString(answer.Job.DefectID) {
-		s.c.Log.Warn("feedback: push answer has no item id", "status", res.StatusCode)
-		return "", "", res.StatusCode, ErrNotSent
+	parsed := json.Unmarshal(raw, &answer) == nil
+	item = answer.Job.DefectID
+	if parsed && answer.Joined && s.more != nil {
+		// Also when this push did not ask to join: an earlier one may have, and its answer was lost.
+		item = ""
+	} else if !parsed || !itemID.MatchString(item) {
+		s.c.Log.Warn("feedback: push answer has no item id")
+		return "", "", ErrNotSent
 	}
 	code, _ = answer.Reference.(string)
 	if !reference.MatchString(code) {
@@ -473,5 +527,67 @@ func (s *Sender[Tx]) push(ctx context.Context, path, token, key, contentType str
 		}
 		code = "" // the report is filed all the same
 	}
-	return answer.Job.DefectID, code, res.StatusCode, nil
+	return item, code, nil
+}
+
+// refusals are the answers that say more than "try later". Any other, such as the 404 of a Defect
+// Drainer without the route, is ErrNotSent.
+var refusals = map[string]error{
+	"409 match_gone":     errMatchGone,
+	"409 item_closed":    ErrClosed,
+	"409 report_full":    ErrFull,
+	"409 report_unknown": ErrGone,
+	"410 report_deleted": ErrGone,
+}
+
+// post sends fields and pictures to a path under the intake's and returns a 2xx answer. key is the
+// Idempotency-Key, "" for none. It logs a status only: an answer may repeat the report, and a
+// network error the address.
+func (s *Sender[Tx]) post(ctx context.Context, c *call, path, key string, fields *jsjson.Object, pictures []picture) ([]byte, error) {
+	if !c.deadline.IsZero() && time.Until(c.deadline) < 2*s.c.Timeout {
+		// Too little is left to be sure of storing what comes of it.
+		s.c.Log.Warn("feedback: not pushed, the wait for the lock took too long")
+		return nil, ErrNotSent
+	}
+	contentType, body, err := encode(fields, pictures)
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.intake+path, bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", contentType)
+	req.Header.Set("Authorization", "Bearer "+c.token)
+	if key != "" {
+		req.Header.Set("Idempotency-Key", key)
+	}
+	res, err := s.client.Do(req)
+	if err != nil {
+		s.c.Log.Warn("feedback: push failed", "error", "network")
+		return nil, ErrNotSent
+	}
+	defer res.Body.Close()
+	raw, _ := io.ReadAll(io.LimitReader(res.Body, maxAnswer)) // a cut answer does not parse
+	switch res.StatusCode {
+	case http.StatusOK, http.StatusAccepted: // sent again, or new
+		return raw, nil
+	case http.StatusCreated:
+		if path == additionsPath {
+			return raw, nil
+		}
+	case http.StatusUnauthorized:
+		c.revoked = true
+		s.c.Log.Warn("feedback: Defect Drainer refused the token", "status", res.StatusCode)
+		return nil, ErrUnavailable
+	}
+	var refused struct {
+		Error string `json:"error"`
+	}
+	_ = json.Unmarshal(raw, &refused)
+	if err := refusals[strconv.Itoa(res.StatusCode)+" "+refused.Error]; err != nil {
+		return nil, err
+	}
+	s.c.Log.Warn("feedback: push refused", "status", res.StatusCode)
+	return nil, ErrNotSent
 }

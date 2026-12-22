@@ -18,9 +18,20 @@ const (
 	CodeInvalidRoute      = "invalid_route"
 	CodeInvalidAppVersion = "invalid_app_version"
 	CodeInvalidPictures   = "invalid_pictures" // too many, too large, or not a PNG, JPEG or WebP
+	CodeInvalidMatchID    = "invalid_match_id"
 	CodeRateLimited       = "rate_limited"
 	CodeNotSent           = "report_not_sent"
 	CodeUnavailable       = "reports_unavailable"
+)
+
+// The further codes of the routes that add to a report or delete it.
+const (
+	CodeInvalidAdditionID = "invalid_addition_id"
+	CodeInvalidNote       = "invalid_note" // too long, or empty with no picture
+	CodeReportNotFound    = "report_not_found"
+	CodeReportClosed      = "report_closed"
+	CodeReportFull        = "report_full"
+	CodeReportGone        = "report_gone"
 )
 
 // What a Proposal's Error says is missing from the model's draft.

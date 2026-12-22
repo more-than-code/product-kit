@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 )
@@ -19,18 +20,25 @@ import (
 // the machine. It takes JSON, and a form for a report with pictures. A new Idempotency-Key answers
 // 202 with an item id and a report code made from the key; a key seen before answers 200 with the
 // same two; a wrong token answers 401.
+//
+// It also takes additions to a report it filed, its delete, and the check for a similar item, which
+// finds what Similar says.
 type DD struct {
 	URL   string
 	Token string // the token it accepts
 
 	mu     sync.Mutex
 	answer http.HandlerFunc
-	filed  map[string]bool
+	filed  map[string]string // the item of each report's key, "" once joined
+	added  map[string]bool   // the keys of additions
+	gone   map[string]bool   // deleted reports, by key
+	match  [2]string         // the id and summary the check finds
 	posts  []Post
 }
 
 // Post is one request DD got, refused ones too.
 type Post struct {
+	Path                            string
 	Key, Authorization, ContentType string
 	Body                            []byte
 	// Fields and Pictures are what a form held; nil for JSON.
@@ -46,10 +54,13 @@ type Picture struct {
 
 // NewDD starts a DD that stops when the test ends.
 func NewDD(t testing.TB) *DD {
-	d := &DD{Token: "dd_ing_test", filed: map[string]bool{}}
+	d := &DD{Token: "dd_ing_test", filed: map[string]string{}, added: map[string]bool{}, gone: map[string]bool{}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/intake/json", d.intake)
 	mux.HandleFunc("POST /api/intake", d.intake)
+	mux.HandleFunc("POST /api/intake/reports/additions", d.intake)
+	mux.HandleFunc("POST /api/intake/reports/delete", d.intake)
+	mux.HandleFunc("POST /api/intake/check", d.intake)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	d.URL = srv.URL
@@ -61,6 +72,14 @@ func (d *DD) Answer(h http.HandlerFunc) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.answer = h
+}
+
+// Similar makes the check find an open item: matchID is its code for "Me too", and summary its
+// approved line, or "". With matchID "" the check finds nothing, and earlier codes no longer hold.
+func (d *DD) Similar(matchID, summary string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.match = [2]string{matchID, summary}
 }
 
 // Posts are the requests so far, oldest first.
@@ -89,9 +108,9 @@ func Reference(key string) string {
 
 func (d *DD) intake(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
-	p := Post{Key: r.Header.Get("Idempotency-Key"), Authorization: r.Header.Get("Authorization"), ContentType: r.Header.Get("Content-Type"), Body: body}
+	p := Post{Path: r.URL.Path, Key: r.Header.Get("Idempotency-Key"), Authorization: r.Header.Get("Authorization"), ContentType: r.Header.Get("Content-Type"), Body: body}
 	valid, refusal := json.Valid(body), "invalid_json"
-	if r.URL.Path == "/api/intake" {
+	if r.URL.Path == "/api/intake" || strings.HasPrefix(p.ContentType, "multipart/") {
 		valid, refusal = p.readForm(), "invalid_multipart"
 	}
 	d.mu.Lock()
@@ -109,18 +128,88 @@ func (d *DD) intake(w http.ResponseWriter, r *http.Request) {
 		reply(w, http.StatusBadRequest, map[string]any{"error": refusal})
 		return
 	}
+	status, answered := d.take(p)
+	reply(w, status, answered)
+}
+
+// take does what Defect Drainer does with a valid request.
+func (d *DD) take(p Post) (int, map[string]any) {
 	d.mu.Lock()
-	seen := d.filed[p.Key]
-	d.filed[p.Key] = true
-	d.mu.Unlock()
-	job := map[string]any{"id": "job-1", "defectId": ItemID(p.Key)}
-	answered := map[string]any{"job": job, "report_ref": Reference(p.Key)}
-	if seen {
-		answered["duplicate"] = true
-		reply(w, http.StatusOK, answered)
-		return
+	defer d.mu.Unlock()
+	field := func(name string) string {
+		if p.Fields != nil {
+			return p.Fields[name]
+		}
+		var body map[string]any
+		_ = json.Unmarshal(p.Body, &body)
+		s, _ := body[name].(string)
+		return s
 	}
-	reply(w, http.StatusAccepted, answered)
+	refuse := func(status int, code string) (int, map[string]any) { return status, map[string]any{"error": code} }
+	report := field("report_key")
+	_, known := d.filed[report]
+	switch p.Path {
+	case "/api/intake/check":
+		switch {
+		case d.match[0] == "":
+			return http.StatusOK, map[string]any{"match": "none"}
+		case d.match[1] == "":
+			return http.StatusOK, map[string]any{"match": "exists", "match_id": d.match[0]}
+		}
+		return http.StatusOK, map[string]any{"match": "summary", "match_id": d.match[0], "summary": d.match[1]}
+	case "/api/intake/reports/delete":
+		if !known {
+			return refuse(http.StatusConflict, "report_unknown")
+		}
+		d.gone[report] = true
+		if d.filed[report] == "" { // the item is another report's too
+			return http.StatusOK, map[string]any{"result": "erased"}
+		}
+		return http.StatusOK, map[string]any{"result": "removed"}
+	case "/api/intake/reports/additions":
+		switch {
+		case !known:
+			return refuse(http.StatusConflict, "report_unknown")
+		case d.gone[report]:
+			return refuse(http.StatusGone, "report_deleted")
+		case p.Key == "":
+			return refuse(http.StatusBadRequest, "invalid_idempotency_key")
+		case field("note") == "" && len(p.Pictures) == 0:
+			return refuse(http.StatusBadRequest, "invalid_addition")
+		}
+		answer := map[string]any{"addition": map[string]any{"id": "add-1", "created_at": "2026-01-02T03:04:05Z"}}
+		if d.added[p.Key] {
+			answer["duplicate"] = true
+			return http.StatusOK, answer
+		}
+		d.added[p.Key] = true
+		return http.StatusCreated, answer
+	}
+	if d.gone[p.Key] {
+		return refuse(http.StatusGone, "report_deleted")
+	}
+	item, seen := d.filed[p.Key]
+	if !seen {
+		item = ItemID(p.Key)
+		if id := field("match_id"); id != "" {
+			if id != d.match[0] {
+				return refuse(http.StatusConflict, "match_gone")
+			}
+			item = ""
+		}
+		d.filed[p.Key] = item
+	}
+	answer := map[string]any{"report_ref": Reference(p.Key)}
+	if item == "" {
+		answer["joined"] = true
+	} else {
+		answer["job"] = map[string]any{"id": "job-1", "defectId": item}
+	}
+	if seen {
+		answer["duplicate"] = true
+		return http.StatusOK, answer
+	}
+	return http.StatusAccepted, answer
 }
 
 // readForm fills in Fields and Pictures, and says whether the body is a form Defect Drainer takes.
@@ -133,7 +222,7 @@ func (p *Post) readForm() bool {
 	for form := multipart.NewReader(bytes.NewReader(p.Body), params["boundary"]); ; {
 		part, err := form.NextPart()
 		if err != nil {
-			return err == io.EOF && json.Valid([]byte(p.Fields["context"]))
+			return err == io.EOF && (p.Path != "/api/intake" || json.Valid([]byte(p.Fields["context"])))
 		}
 		data, err := io.ReadAll(part)
 		if err != nil {

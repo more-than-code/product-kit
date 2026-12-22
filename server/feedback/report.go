@@ -46,6 +46,10 @@ type Report struct {
 	Client     string
 	Route      string // the page the person was on; may be empty
 	AppVersion string // may be empty
+	// MatchID is a Match's ID when the person chose "Me too": the report then joins that item, or is
+	// filed as a new one when the match no longer holds. It needs a FollowUpStore. It is not in the
+	// Row.
+	MatchID string
 }
 
 // Invalid is a refused field. Its text is the error code and never the value.
@@ -53,7 +57,10 @@ type Invalid struct{ Code string }
 
 func (e *Invalid) Error() string { return "feedback: " + e.Code }
 
-var uuid = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+var (
+	uuid    = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+	matchID = regexp.MustCompile(`^[!-~]{1,200}$`)
+)
 
 type field struct {
 	key, code string
@@ -82,11 +89,12 @@ func (r *Report) fields() []field {
 		}},
 		field{"route", CodeInvalidRoute, &r.Route, true, func(s string) bool { return jsjson.Len16(s) <= MaxRoute }},
 		field{"app_version", CodeInvalidAppVersion, &r.AppVersion, true, func(s string) bool { return jsjson.Len16(s) <= MaxAppVersion }},
+		field{"match_id", CodeInvalidMatchID, &r.MatchID, true, func(s string) bool { return s == "" || matchID.MatchString(s) }},
 	)
 }
 
 // ReadReport reads a report route's JSON body {report_id, kind, title, details, client, route?,
-// app_version?}, as jsjson.Parse or jsjson.ParseBody returned it; nil (no body) reads as {}. Text
+// app_version?, match_id?}, as jsjson.Parse or jsjson.ParseBody returned it; nil (no body) reads as {}. Text
 // is trimmed. The error is an *Invalid.
 func ReadReport(body any) (Report, error) {
 	var r Report

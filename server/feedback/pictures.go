@@ -21,11 +21,11 @@ type picture struct {
 }
 
 // readPictures checks a report's pictures and takes out what they say about the person.
-func readPictures(list [][]byte) ([]picture, error) {
+func readPictures(list [][]byte, maxEach int) ([]picture, error) {
 	total := 0
 	for _, b := range list {
 		total += len(b)
-		if len(b) > MaxPictureBytes {
+		if len(b) > maxEach {
 			return nil, &Invalid{CodeInvalidPictures}
 		}
 	}

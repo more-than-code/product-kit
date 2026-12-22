@@ -188,13 +188,13 @@ func TestCleanWebP(t *testing.T) {
 
 func TestReadPictures(t *testing.T) {
 	p, j := encoded(t)
-	got, err := readPictures([][]byte{[]byte(j), []byte(p)})
+	got, err := readPictures([][]byte{[]byte(j), []byte(p)}, MaxPictureBytes)
 	if err != nil || len(got) != 2 || got[0].name != "picture-1.jpg" || got[1].name != "picture-2.png" {
 		t.Fatalf("got %+v, %v", got, err)
 	}
 	big := func(n int) []byte { return append([]byte(p), make([]byte, n-len(p))...) }
 	four := [][]byte{[]byte(p), []byte(p), []byte(p), []byte(p)}
-	if _, err := readPictures(append(four[:3:3], big(MaxPictureBytes))); err != nil {
+	if _, err := readPictures(append(four[:3:3], big(MaxPictureBytes)), MaxPictureBytes); err != nil {
 		t.Errorf("at the limits: %v", err)
 	}
 	for name, list := range map[string][][]byte{
@@ -212,7 +212,7 @@ func TestReadPictures(t *testing.T) {
 		"an empty WebP":    {[]byte(riff())},
 		"a short WebP":     {[]byte("RIFF\xff\xff\xff\xffWEBPVP8 ")},
 	} {
-		_, err := readPictures(list)
+		_, err := readPictures(list, MaxPictureBytes)
 		var invalid *Invalid
 		if !errors.As(err, &invalid) || invalid.Code != CodeInvalidPictures {
 			t.Errorf("%s: error %v", name, err)
