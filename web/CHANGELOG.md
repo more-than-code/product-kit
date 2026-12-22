@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
-## Unreleased
+## v0.40.0 — 2026-12-22
 
 - New `live` entry: `createLive({ transport })` and `live.watch(topic, onChange)` keep an open page in step with changes made elsewhere (README, "Live updates"; Product Kit o366). `onChange` runs on a signal from `server/live`, on each connect, and on a slow timer (60 s without a connection, 5 minutes with one). Bursts are folded, reads never overlap, and a hidden tab hangs up. `sseTransport(url)` listens to the product's own server.
 - New `live-supabase` entry: `supabaseTransport({ url, key })` listens through Supabase Realtime. It needs `@supabase/realtime-js` (`^2.121.0`), a new optional peer that only this entry imports.
