@@ -304,6 +304,27 @@ describe("LanguageSwitch", () => {
 		expect(document.querySelector('[role="alert"]')?.textContent).toBe(kitEnglish.language_failed);
 	});
 
+	it("is a submenu in the account menu, where a select would lose the arrow keys", async () => {
+		const i18n = createI18n({ key: "t.locale", base, locales: { "zh-CN": chinese, ja: japanese } });
+		app = mount(AccountMenu, { target: document.body, props: { user: { name: "Ada" }, i18n, onsignout: () => {} } });
+		await settle();
+		const press = (el: Element, key: string) => el.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+		press(document.querySelector("[data-slot=account-menu] button")!, "Enter");
+		await settle();
+		const row = document.querySelector<HTMLElement>("[data-slot=dropdown-menu-sub-trigger]")!;
+		expect(document.querySelector("[role=menu] select")).toBeNull();
+		expect(row.textContent?.replace(/\s+/g, " ").trim()).toBe("Language English");
+		row.focus();
+		press(row, "ArrowRight");
+		await settle();
+		const items = [...document.querySelectorAll<HTMLElement>("[role=menuitemradio]")];
+		expect(items.map((el) => el.textContent?.trim())).toEqual(["English", "简体中文", "日本語"]);
+		items[1].click();
+		await settle();
+		expect(i18n.locale).toBe("zh-CN");
+		expect(row.textContent?.replace(/\s+/g, " ").trim()).toBe("语言 简体中文");
+	});
+
 	it("shows nothing while the product has one language, in the account menu too", async () => {
 		const i18n = createI18n({ key: "t.locale", base, locales: {} });
 		app = mount(LanguageSwitch, { target: document.body, props: { i18n } });

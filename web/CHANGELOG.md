@@ -4,6 +4,14 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## Unreleased
+
+- New `i18n` entry, shared translation (README, "Translation"): `createI18n` holds a product's text by language, with English as the base and default, `{name}` values, `_one` and `_other` plurals, the saved choice, languages that load when chosen, dates, numbers, sizes and "2 days ago" in the language, and `errorText`, which turns an API's code into a sentence. `LanguageSwitch` is the control. Lifted from Tutored's web app (Product Kit 134z).
+- The kit's own text ("Cancel", "Filters", "Select page") is in English and Simplified Chinese and follows the product's language at once. A label a product passes still wins. Without `createI18n` every component reads exactly as before, and the Chinese text is not downloaded. Other languages show the kit's text in English for now.
+- `account-menu`: new optional `i18n` (the `createI18n` object) shows a Language row above the theme, and `languageLabel` renames it.
+- `guard`: new optional rule `i18n`, off until a product passes its tables as `checkKitGuard({ i18n })`: it reports a text a language lacks, a translation naming a value the English does not, and English typed into the pages the product lists.
+- Not breaking: a new entry, optional props and an optional rule.
+
 ## v0.30.0 — 2026-12-22
 
 - New `report-card` entry: `ReportCard`, the card on which a person checks, edits and sends a problem or an idea about the product, with sending, sent, failed and daily-limit states, and `cleanReport` with the limits of `server/feedback`. Every word is passed in and shown as text; the reporter shows as a role only. Lifted from Tutored's chat (Product Kit 9wg9).
