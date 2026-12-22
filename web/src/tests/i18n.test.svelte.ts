@@ -3,7 +3,7 @@ import { flushSync, mount, tick, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import KitTextFixture, { PARTS } from "./KitTextFixture.svelte";
 import { AccountMenu } from "../lib/components/account-menu/index.js";
-import { createI18n, LanguageSwitch, matchLocale } from "../lib/components/i18n/index.js";
+import { createI18n, LanguageLinks, LanguageSwitch, matchLocale } from "../lib/components/i18n/index.js";
 import { en as kitEnglish } from "../lib/components/i18n/kit-en.js";
 import { kitText, setKitTable } from "../lib/components/i18n/kit-text.svelte.js";
 import { zhCN as kitChinese } from "../lib/components/i18n/kit-zh-cn.js";
@@ -336,6 +336,51 @@ describe("LanguageSwitch", () => {
 		await settle();
 		expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Sign out");
 		expect(document.body.textContent).not.toContain("Language");
+	});
+});
+
+describe("LanguageLinks", () => {
+	const languages = [
+		{ id: "en", label: "English", href: "#en" },
+		{ id: "zh-CN", label: "简体中文", href: "#zh-cn" },
+	];
+	const show = (props = {}) => {
+		app = mount(LanguageLinks, { target: document.body, props: { languages, current: "zh-CN", ...props } });
+		flushSync();
+		return document.querySelector("details")!;
+	};
+
+	it("names the current language and links to each language's page", () => {
+		const details = show({ label: "语言" });
+		const summary = details.querySelector("summary")!;
+		expect(summary.textContent?.replace(/\s+/g, " ").trim()).toBe("语言 简体中文");
+		expect(summary.querySelector("[lang]")?.getAttribute("lang")).toBe("zh-CN");
+		expect(summary.querySelectorAll("svg[aria-hidden=true]")).toHaveLength(2);
+		const links = [...details.querySelectorAll("a")];
+		expect(links.map((a) => [a.getAttribute("href"), a.lang, a.hreflang, a.getAttribute("aria-current"), a.textContent?.trim()])).toEqual([
+			["#en", "en", "en", null, "English"],
+			["#zh-cn", "zh-CN", "zh-CN", "page", "简体中文"],
+		]);
+	});
+
+	it("closes on Escape with the focus back on the button, on a press outside and on a choice", () => {
+		const details = show();
+		const link = details.querySelector("a")!;
+		details.open = true;
+		link.focus();
+		link.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+		expect([details.open, document.activeElement]).toEqual([false, details.querySelector("summary")]);
+		details.open = true;
+		document.body.click();
+		expect(details.open).toBe(false);
+		details.open = true;
+		link.click();
+		expect(details.open).toBe(false);
+	});
+
+	it("shows nothing with one language", () => {
+		app = mount(LanguageLinks, { target: document.body, props: { languages: languages.slice(0, 1), current: "en" } });
+		expect(document.querySelector("details")).toBeNull();
 	});
 });
 

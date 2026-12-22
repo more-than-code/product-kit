@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from "svelte";
+	import Languages from "@lucide/svelte/icons/languages";
 	import LogOut from "@lucide/svelte/icons/log-out";
 	import * as DropdownMenu from "../dropdown-menu/index.js";
 	import { buttonVariants } from "../button/index.js";
@@ -117,7 +118,7 @@
 				<!-- A menu takes the arrow keys and Tab for itself, so the choice is a submenu here, not a select. -->
 				<DropdownMenu.Sub>
 					<DropdownMenu.SubTrigger>
-						<span>{languageText}</span>
+						<Languages class="size-4" /><span>{languageText}</span>
 						<span class="text-muted-foreground flex-1 pl-3 text-right" lang={pick.value}>{languages.locales.find(({ id }) => id === pick.value)?.label}</span>
 					</DropdownMenu.SubTrigger>
 					<DropdownMenu.SubContent>

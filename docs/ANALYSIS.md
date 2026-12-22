@@ -1466,6 +1466,7 @@ Simplified Chinese.
 | `createI18n` | `src/lib/i18n.svelte.ts` (980dc2e) | The storage key, the languages and the English table are the product's. Added: plurals, languages that load when chosen, a choice of English or the browser's language on a first visit, and regions for formats. Values are filled in one pass, so a value with braces stays as typed |
 | `matchLocale` | the same file's browser match | By language and script: `zh-HK` and `zh-MO` find Traditional Chinese (Tutored gives them Simplified) |
 | `LanguageSwitch` | four hand-made switchers (landing page, footer, sign-in, Settings) | The kit's `native-select`; in `AccountMenu`'s dropdown a submenu, since a menu takes the arrow keys |
+| `LanguageLinks` (DD f5su) | deploybot-site's header links (e0faa24) and tutored-site's icon and select (8db5515), both hand-made | One look for both ways of switching: the 文A icon, the current language and an arrow in a field's box. A `<details>` of links, since deploybot-site ships no JavaScript |
 | Formats | Deploybot's `console/src/lib/format.ts`, `time-zone.ts` and `notifications.ts` (b43ceae), fixed to en-NZ; Tutored's date helpers | Over `Intl`, in the product's language. Nothing to show is `""` (Deploybot writes "n/a", Tutored the raw text) |
 | `errorText` | `docs/api-answers.md` | Reads the kit's answer and Deploybot's `{code, msg, payload}` |
 | Guard rule `i18n` | `scripts/check-i18n.ts` (980dc2e) | Parses the page instead of matching lines, so text over several lines and in `{a ? 'x' : 'y'}` is seen; adds empty texts, plurals and value names |
