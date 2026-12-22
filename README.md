@@ -1552,7 +1552,7 @@ can show more than the person thinks of):
 	onremovepicture={(id) => (pictures = pictures.filter((p) => p.id !== id))} />
 ```
 
-Report button, entry `/report-panel`: a person reports a problem or an idea by hand, without the product's
+Report button (`web/v0.43.0`), entry `/report-panel`: a person reports a problem or an idea by hand, without the product's
 agent, and sees the reports they sent. Every word is a prop and the kit names no route: the product
 uploads, sends and loads.
 
@@ -1567,7 +1567,12 @@ uploads, sends and loads.
 twice: `server/feedback`'s `Report.ID`) and the `pictures` ids, and answers `sent`, `failed` or `limited`;
 a rejection is `failed`. `form.pictures.upload(file, { signal, onprogress })` stores one picture and
 returns its id, or rejects; the size, the type and who may upload are the server's to check. A picture the
-person removes, or leaves behind with Cancel, stays where the product stored it.
+person removes, or leaves behind with Cancel, stays where the product stored it. The form shows a picked
+picture from a `blob:` address, so a Content-Security-Policy needs `blob:` in its `img-src`.
+
+Remake the panel for each account, with `{#key user?.id}` around it as below. It holds the draft, its
+pictures and the list, and without the key a sign-out that does not load the page again leaves them to the
+next person on that device.
 
 ```svelte
 <script lang="ts">
@@ -1578,15 +1583,17 @@ person removes, or leaves behind with Cancel, stays where the product stored it.
 <!-- in the side menu, before Settings -->
 <ReportButton label={t('report.open')} onclick={() => (user ? (open = true) : goto('/login'))} />
 
-<!-- once, in the root layout -->
-<ReportPanel
-	bind:open
-	title={t('report.panel')}
-	formLabel={t('report.new')}
-	listLabel={t('report.mine')}
-	form={{ onsend, title: t('report.title'), hint: t('report.hint'), …, pictures: { upload, addLabel: t('report.addPictures'), … } }}
-	list={{ load, formatDate, emptyText: t('report.none'), … }}
-/>
+<!-- once, in the root layout, made again for another account -->
+{#key user?.id}
+	<ReportPanel
+		bind:open
+		title={t('report.panel')}
+		formLabel={t('report.new')}
+		listLabel={t('report.mine')}
+		form={{ onsend, title: t('report.title'), hint: t('report.hint'), …, pictures: { upload, addLabel: t('report.addPictures'), … } }}
+		list={{ load, formatDate, emptyText: t('report.none'), … }}
+	/>
+{/key}
 ```
 
 Connection panel (`web/v0.30.0`), entry `/connection`: one connection to another service, such as Defect

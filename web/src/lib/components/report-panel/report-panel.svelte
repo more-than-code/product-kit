@@ -67,6 +67,8 @@
 	 * from a `ReportButton`. The kit names no route: the product uploads, sends and loads.
 	 *
 	 * What was typed and its pictures stay while the panel is closed, until Cancel or a sent report.
+	 * The next person on the device must not find them: where a sign-out does not load the page again,
+	 * remake the panel for each account, with `{#key user?.id}` around it.
 	 */
 	let {
 		open = $bindable(false),

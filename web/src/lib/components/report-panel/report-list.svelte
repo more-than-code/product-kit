@@ -95,9 +95,10 @@
 
 	async function first(): Promise<boolean> {
 		const mine = ++run;
-		older = "idle";
+		older = "loading"; // no older page until this one is in: it would drop the answer
 		const page = await attempt();
 		if (mine !== run) return false;
+		older = "idle";
 		phase = page ? "ready" : "failed";
 		reports = page?.reports ?? [];
 		hasMore = page?.hasMore ?? false;

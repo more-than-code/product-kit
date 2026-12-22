@@ -209,6 +209,32 @@ describe("ReportList", () => {
 		await settle();
 		expect(all("li").map((li) => li.dataset.reportId)).toEqual(["1"]);
 	});
+
+	it("keeps a reload's answer when older ones are asked for while it runs", async () => {
+		const again = later<unknown>();
+		const load = vi
+			.fn()
+			.mockResolvedValueOnce({ reports: [report(3), report(2)], hasMore: true })
+			.mockReturnValueOnce(again.promise)
+			.mockResolvedValue({ reports: [report(1)], hasMore: false });
+		const actions = createRawSnippet((r: () => SentReport, reload: () => () => Promise<void>) => ({
+			render: () => `<button data-delete="${r().id}">Delete</button>`,
+			setup: (el: Element) => el.addEventListener("click", () => void reload()()),
+		}));
+		show(load, { actions });
+		await settle();
+		q("[data-delete='3']")!.click();
+		await settle();
+		q("[data-report=older]")!.click();
+		await settle();
+		expect(load).toHaveBeenCalledTimes(2);
+		again.resolve({ reports: [report(2)], hasMore: true });
+		await settle();
+		expect(all("li").map((li) => li.dataset.reportId)).toEqual(["2"]);
+		q("[data-report=older]")!.click();
+		await settle();
+		expect(all("li").map((li) => li.dataset.reportId)).toEqual(["2", "1"]);
+	});
 });
 
 describe("ReportPanel", () => {
