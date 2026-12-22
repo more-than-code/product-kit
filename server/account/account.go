@@ -1,8 +1,9 @@
 // Package account holds the sign-in rules of personal accounts (Tutored
 // learners, Briefed job seekers) as functions over the product's Store:
 // register, confirm an emailed link, sign in, forgot and reset, change
-// password, change email, and sign in with an identity a provider proved
-// (Google), with the rule for linking it to an existing account.
+// password, change email, confirm the owner before a step that cannot be
+// undone, and sign in with an identity a provider proved (Google), with the
+// rule for linking it to an existing account.
 //
 // The product keeps its routes, request bodies, error and status codes, its
 // tables, the mail it sends and its text, the age box and terms, and the
@@ -318,6 +319,9 @@ func New(c Config) (*Service, error) {
 	}
 	if c.Limits == (Limits{}) {
 		c.Limits = DefaultLimits()
+	}
+	if c.Limits.ConfirmOwner == (Rule{}) {
+		c.Limits.ConfirmOwner = DefaultLimits().ConfirmOwner
 	}
 	if c.Now == nil {
 		c.Now = time.Now

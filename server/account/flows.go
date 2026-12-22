@@ -366,6 +366,50 @@ func (s *Service) CancelEmailChange(ctx context.Context, userID string) error {
 	return s.c.Store.VoidLinks(ctx, userID, PurposeChangeEmail)
 }
 
+// ConfirmOwner asks a signed-in user to confirm a step that cannot be undone,
+// such as scheduling the account's deletion, and returns the account's
+// address. It changes nothing and issues nothing: the product takes its step
+// only when err is nil, in the same request. Refusals: *RateLimited,
+// ErrInvalid, ErrNoAccount, ErrWrongPassword.
+//
+// userID is the session's user, never a value from the request. An account
+// with a password must give it, also when it signs in with a provider as
+// well: typedEmail is then ignored, right or wrong. Only an account without a
+// password types its own address instead, compared as NormalEmail returns it;
+// any other address is ErrInvalid, and current is ignored.
+//
+// The typed address stops an accident, not a thief: whoever holds the session
+// can usually read it on the settings page. So the product keeps the step
+// reversible for a while and mails the returned address about it.
+//
+// Every call takes a slot of Limits.ConfirmOwner, before anything is checked
+// and whatever the outcome.
+func (s *Service) ConfirmOwner(ctx context.Context, userID, current, typedEmail string) (email string, err error) {
+	if err := s.c.Limiter.User(ctx, s.c.Limits.ConfirmOwner, userID); err != nil {
+		return "", err
+	}
+	if tooLong(current) {
+		return "", ErrInvalid
+	}
+	u, err := s.c.Store.UserByID(ctx, userID)
+	if err != nil {
+		return "", err
+	}
+	if u == nil {
+		return "", ErrNoAccount
+	}
+	if u.PasswordHash != "" {
+		if !s.verify(current, u.PasswordHash) {
+			return "", ErrWrongPassword
+		}
+		return u.Email, nil
+	}
+	if typed, ok := NormalEmail(typedEmail); !ok || typed != u.Email {
+		return "", ErrInvalid
+	}
+	return u.Email, nil
+}
+
 // SignIn checks an address and password and returns the user id; the product
 // then opens the session (the web cookie, or a mobile bearer). Refusals:
 // *RateLimited, ErrInvalid, ErrInvalidCredentials, ErrEmailUnverified.
