@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
-## Unreleased
+## v0.38.0 — 2026-12-22
 
 - New `agent-progress` entry: `AgentProgress`, what an agent is doing and for how long, on one line whose words change in place, right under the text it has written so far, and `currentAction`, which picks the words from the parts of the reply that is streaming: the call that runs now, or the last one until the answer's text starts. The same action again changes nothing but the time. For a chat that adds a row per tool call (Product Kit xmbo).
 - Not breaking: a new entry only.
