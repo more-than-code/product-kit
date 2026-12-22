@@ -45,6 +45,8 @@ its own.
 | `server/console` | Deprecated: the old name of `server/webui`, the same identifiers forwarding to it. Removed in the next server minor after `v0.23.0`; change the import | `server/v0.3.0` |
 | `server/mcpkit` | The `/mcp` endpoint: `NewHandler(Options, Bind)` (go-sdk Streamable HTTP, stateless, JSON responses, a fresh server per request, one schema cache) and its call log, one `Call` record per request | `server/v0.4.0` |
 | `server/oauth/authserver` | The MCP host's OAuth 2.1 server behind a product `Store[R]`: metadata, client registration, authorize, token (PKCE S256, rotation, reuse revokes), `Bearer`, `AccessHash`, `SetChallenge`; revocation with an optional `Revoker` store; options to keep a ported server's clients; another protected path and a single token with no expiry (`ResourcePath`, `SingleToken`); `authservertest` has an in-memory store and `Run`, the Store contract suite | `server/v0.5.0`; revocation and options `server/v0.19.0`; `ResourcePath`, `SingleToken`, `Result.Extra` `server/v0.26.0` |
+| `server/oauth/connect` | One connection from a product's server to a service that runs `oauth/authserver` in single-token mode (Defect Drainer's Connect): `Start`, `Callback`, `Status`, `Disconnect`, `Token` and `MarkEnded` behind a product `Store`; discovery, client registration, PKCE S256, state tied to the owner's session, revocation; the token stored sealed. `connecttest` has an in-memory store, a stand-in service and `Run`, the Store contract suite | `server/v0.27.0` |
+| `server/seal` | A stored secret the product must read back (another service's token), sealed with AES-256-GCM: `Parse("id:key,...")`, `Seal(secret, binding)`, `Open(sealed, binding)`; the key id lets the key change. Standard library only | `server/v0.27.0` |
 | `server/uistream` | Writer for the AI SDK UI message stream v1: headers, typed chunks, `[DONE]`, and every chunk written (`Chunks`), so a turn whose client left can still be stored | `server/v0.6.0` |
 | `server/agent` | One chat turn: the `Model` interface, `Tool`, `Run` with a step cap, a 780 s deadline, an `abort` part on Stop or deadline, a last step that may not call tools, tools in order, and an `Outcome` with token usage; since `server/v0.13.0` `Outcome.Calls` lists each model call (answering model, usage with 1-hour cache writes apart, cut off or not, bytes streamed); `Tool.ModelOutput` gives the model its own text for a tool's result while the stream keeps the result, and `Options.MessageID` sets the start part's `messageId`; since `server/v0.20.0` `Tool.EndsTurn` ends the turn after a tool, `Options.PrepareStep` locks the tools for a step with a note for the model (`Request.Note`), and `Options.StepTimeout` bounds each step | `server/v0.6.0` |
 | `server/turns` | Stop for a chat turn on any instance: `IsTurnID`, `Registry` (`Start`, `Stop`) over the product's two-method stop-flag `Store`, polled once a second; `MemoryStore` for tests | `server/v0.6.0` |
@@ -330,6 +332,62 @@ not run). The "revoke" subtest runs only when the store is a `Revoker`. `Run` ca
 function once more, outside the subtests, to see which apply. The store of a `SingleToken` server
 sets `Fixture.SingleToken`: the subtests about refresh tokens do not run, and one checks that the
 token has no expiry and is not pruned.
+
+`oauth/connect` is the other end: a product's server connects once to such a service, with an admin of
+that service approving in the browser, and gets a token that lasts until either side ends it. The kit
+owns the protocol and keeps the token out of the browser, errors and logs. The product owns one table
+row, the routes, the page (web `connection`) and the check that the caller is an owner.
+
+```go
+import (
+	"github.com/more-than-code/product-kit/server/oauth/connect"
+	"github.com/more-than-code/product-kit/server/seal"
+)
+
+box, err := seal.Parse(os.Getenv("CONNECTION_TOKEN_KEY")) // "k1:" + openssl rand -base64 32
+dd, err := connect.New(connect.Config{
+	Name: "defect_drainer", Issuer: "https://api.example.com", // the service's origin, from settings
+	ResourcePath: "/api/intake", Scope: "intake:write",         // as the service's authserver has them
+	ClientName:  "Tutored",                                     // on the service's approval page
+	RedirectURL: "https://app.example.org/api/connections/defect-drainer/callback",
+	Fields:      []string{"project_name"},                      // extra answer fields to keep and show
+	Box:         box, Store: connectionStore,
+})
+
+// Every route below is owner-only. sessionID is the browser session's id or token hash.
+to, err := dd.Start(ctx, sessionID)                  // then redirect the browser to it
+_, err = dd.Callback(ctx, sessionID, r.URL.Query())  // then always redirect to the page: the code leaves the address bar
+in, err := dd.Status(ctx)                            // in.Status: disconnected, connected or ended; in.Fields
+revoked, err := dd.Disconnect(ctx)                   // false: an admin can still revoke it at the service
+
+// Calling the service.
+tok, err := dd.Token(ctx)                            // connect.ErrNotConnected: offer nothing
+req.Header.Set("Authorization", "Bearer "+tok.Secret())
+if res.StatusCode == http.StatusUnauthorized {
+	err = dd.MarkEnded(ctx, tok.ID)                  // a newer connection is left alone
+}
+```
+
+- `Callback` answers `ErrState` (no such attempt: expired, used, replaced or another session's),
+  `ErrDenied` or `ErrService`; each leaves an earlier connection as it was. A new connection replaces
+  the earlier one and revokes its token. An attempt lasts 15 minutes.
+- The session cookie must reach the callback, which arrives from another site: `SameSite=Lax`, not
+  `Strict`. Log route patterns only: the callback's query holds a one-time code.
+- `Disconnect` always deletes the stored copy, even when the service can't be reached.
+- `Issuer` is https only (http on a loopback host for tests), and every endpoint in its metadata must
+  be on that origin. The stored token is tied to `Name` and `Issuer`: change either and the connection
+  reads as `ended`, so a token is never sent to another service.
+- An answer whose token expires, or has another scope than the one asked for, is refused and the token
+  is revoked.
+- The Store is six methods over one row. `oauth/connect/postgres_test.go` has a working table and store
+  to start from. Run `connecttest.Run` against the real one, and use `connecttest.NewService` in route
+  tests in place of the real service.
+
+`seal` also suits any other token a product stores (Briefed's Google refresh token). The binding says
+what the value belongs to, such as `"mail_connections/user:42"`, and a value copied to another row does
+not open. To change the key, put the new one first and keep the old one
+(`k2:<new>,k1:<old>`) until every value it sealed has been opened and sealed again. Losing the key
+loses the values: the person connects again.
 
 `password` and `session` are the first two packages of personal sign-in: accounts for individual
 people (Tutored learners, Briefed job seekers), as opposed to the consoles' organization sign-in.

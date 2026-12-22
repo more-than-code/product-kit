@@ -264,6 +264,14 @@ then Briefed's. It is new protocol code, not lifted from a product: no product i
 over OAuth today, and it belongs beside the code swap it changes. Products keep the token's table,
 the approval page, the admin check and what the token may do.
 
+The product's end of that connection is `server/oauth/connect`, with `server/seal` for the stored
+token (DD yw8c under w69n). Tutored (`ttd-backend` 7b6a300) reads a pasted `DD_INGEST_TOKEN` from its
+environment and Briefed (`bfd-backend` 3655aa3) has no Defect Drainer client, so the flow is new code,
+written once because both need it. `seal` follows the one copy that existed: Briefed's Gmail
+connection (`internal/mailconn`, PR 220, open) seals a Google refresh token with AES-256-GCM bound to
+the user id; the kit adds a key id. Products keep the table, the routes, the owner check, the page and
+the key.
+
 ### MCP server wiring: near-identical in DD and SKF
 
 DD `internal/mcp/server.go` (`NewHandler`) and SKF `api/internal/httpapi/mcp.go` (`mcpHandler`)
