@@ -1204,6 +1204,7 @@ Page pieces (`web/v0.13.0`), each its own entry; every word is a prop with an En
 | `/copy-button` | `CopyButton` (`value`, `label`, `iconOnly`, `tip`, `icon`, `copiedLabel`, `failedLabel`, `onResult(copied)`): says Copied, or that the copy failed and to copy by hand; `copyText(value)` for copies without a button |
 | `/secret-once` | `SecretOnce` (`id`, `label`, `value`, `note`, `ondismiss`, labels): a value the server shows once, a read-only field that selects on focus, a copy button, a warning and Done; the value lives only in the component. From `web/v0.22.0` Done is an outline button, `donePrimary` makes it primary and `oncopy(copied)` reports each copy, so the product can make Done primary once everything is copied |
 | `/notice` | `Notice` (`tone` info, warning, error or success, `text` or children, `onclose`, `closeLabel`): an icon per tone; errors are `role="alert"`, the rest `role="status"` |
+| `/tip-card` | `TipCard`: one tip about the product, where `Notice` reports a state. `icon` (required, a snippet), `text` or children, `onrollup` with `rollUpLabel` (required together: the double up arrow), `onclose` with `closeLabel`, and `compact` for a header bar of fixed height (no border or background, small text, at most two lines; at least 44 px tall on a phone, for the buttons). Other attributes, `class` and `style` go on the card. The text is `card-foreground`, or `foreground` when compact; the icon and arrow are `warning`. The product keeps which tip shows, for how long, and any fade or roll |
 | `/state` | `LoadingState` (`label`), `ErrorState` (`message`, `title`, `onretry`, `retryLabel`; from `web/v0.18.0` `details` behind a closed disclosure named by `detailsLabel`, and `variant="default"` for a calm card instead of the red one), `EmptyState` (`title`, `description`, `icon`, `action`, a dashed card) |
 | `/row-menu` | `RowMenu` (`id`, `label`, `items`, `subject`, `drop`, `disabled`, `keepSlot`): a row's ⋯ menu, a dropdown from 640 px up and a bottom sheet on phones; an item is `{ key, label, icon, onselect, href, destructive, disabledReason, phoneOnly }` or `"separator"`; the action runs after the menu closes, `href` items are links, and a click never reaches the row |
 | `/row-action` | `RowAction` (`label`, `icon`, `tip`, `destructive`, `onclick`, `href`, `blockedReason`, `trigger`, `type`, `name`, `value`): an icon button with a tooltip; a blocked action stays focusable and says why; a click, on a `disabled` action too, never reaches the row |
@@ -1218,7 +1219,7 @@ Page pieces (`web/v0.13.0`), each its own entry; every word is a prop with an En
 | `/pager` (`web/v0.17.0`) | `Pager` (`count`, bindable `page` from 1 and `pageSize`, `pageSizes` for "Rows per page", `href(page)`, `rowsPerPageLabel`, `previousLabel`, `nextLabel`, `rangeText(range)`, `class`): `DataTable`'s pager for lists that are not a table; the table uses it. The page shown is `page` clamped into range; a new page size goes back to page 1. With `href`, previous and next are links to server-rendered pages and `page` is only read. From `web/v0.23.0` also `LoadMore` (`count`, `shown`, `onmore`, `label`, `text(shown, count)`, `class`): "25 of 57" and a full-width 44 px Load more button; the product adds a page on `onmore`; once every item shows the button goes and focus moves to the line |
 
 The theme contract gains three colour names beside shadcn's `destructive`: `info`, `warning` and
-`success` (used by `Notice`). Each product defines them in its own `app.css`, as
+`success` (used by `Notice`; `TipCard` uses `warning`). Each product defines them in its own `app.css`, as
 `--color-info: var(--info);` and the like in its `@theme inline` block, with the values it chooses.
 
 Consent card (`web/v0.20.0`), entry `/consent`: the card an agent's OAuth consent page shows.
@@ -1567,7 +1568,7 @@ a group are checked by eye in review.**
 
 ### Email accounts: the sign-in pages
 
-Entry `/sign-in` (`web/v0.34.0`): one card for each page of a product whose accounts run on
+Entry `/sign-in` (`web/v0.35.0`): one card for each page of a product whose accounts run on
 `server/account`. A card is the page's content with its `h1`; the product keeps the routes, the calls and
 where to go next. The password is asked for once, on the page the mailed link opens.
 

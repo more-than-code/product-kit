@@ -4,13 +4,18 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
-## v0.34.0 — 2026-12-22
+## v0.35.0 — 2026-12-22
 
 - New `sign-in` entry, the pages of email accounts on `server/account` (README, "Email accounts"; Product Kit 2ody): `SignInCard` (an email form, the Google button or both, as the server says), `SignUpCard` (a name and an address, no password), `ForgotPasswordCard`, and `SetPasswordCard`, the page a mailed link opens for a sign-up or a reset: it shows whose link it is and takes the new password. Each covers its own next step: "Check your email" with Send again, an address not confirmed yet, a dead link, no connection.
 - `SetPasswordCard` reads the link's token from the URL fragment and takes it out of the address bar at once. Only its button uses the link up, not opening the page.
 - `postAccount` makes the call and `accountErrorText` has the one sentence for each refusal. A 401 from it is a wrong password or a used link; it never sends the person to sign in again.
 - The kit's own text has 49 new texts for these pages (`signin_…`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.
 - Not breaking: a new entry. A product that runs the guard with `kit` sees the new texts reported until it translates them.
+
+## v0.34.0 — 2026-12-22
+
+- New `tip-card` entry: `TipCard`, one tip about the product with the product's own icon (a snippet), a roll-up button with a double up arrow (`onrollup`, `rollUpLabel`), a close button (`onclose`, `closeLabel`), or both. The text is the theme's own text colour in light and dark; only the icon and the arrow take the `warning` accent. `compact` is the form for a header bar: no border or background, small text, at most two lines. Lifted from Tutored's chat tips, whose text could not be read in dark mode (Product Kit amus).
+- Not breaking: a new entry only.
 
 ## v0.33.0 — 2026-12-22
 
