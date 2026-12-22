@@ -103,6 +103,7 @@ describe("package layout", () => {
 				"notice",
 				"page-header",
 				"handle-field",
+				"move-project",
 				"org-switch",
 				"pager",
 				"record-header",

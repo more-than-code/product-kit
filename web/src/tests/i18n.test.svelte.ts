@@ -507,12 +507,14 @@ describe("the kit's own text", () => {
 		const pressed = ["copied", "copy_failed", "error_general", "language_failed", "sorted_descending", "sort_by", "toast_close", "notifications_unread", "details"];
 		// The refusals of a name, and the switch's options, which words() leaves out: orgs.test.svelte.ts.
 		const orgs = /^org_(error_|account|unnamed)/;
+		// The move's dialog and refusals: move-project.test.svelte.ts.
+		const moves = /^move_(?!to$|project$)/;
 		// The account cards' refusals and later views: sign-in.test.svelte.ts walks through them.
 		const afterSending = /^signin_(error|mail|link_dead|reset_done|unverified)_|^signin_(forgot_sent|get_link|new_password|password_for|password_hint|link_checking|reset_submit|reset_title|signup_sent|verify_sent|verify_submit|verify_title)$/;
 		const matches = (text: string) => {
 			const pattern = new RegExp(`^${text.replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace(/\{\w+\}/g, ".*")}`);
 			return [...seen].some((s) => pattern.test(s));
 		};
-		expect(Object.entries(kitEnglish).filter(([key, text]) => !pressed.includes(key) && !afterSending.test(key) && !orgs.test(key) && !matches(text)).map(([key]) => key)).toEqual([]);
+		expect(Object.entries(kitEnglish).filter(([key, text]) => !pressed.includes(key) && !afterSending.test(key) && !orgs.test(key) && !moves.test(key) && !matches(text)).map(([key]) => key)).toEqual([]);
 	});
 });

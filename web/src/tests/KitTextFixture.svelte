@@ -12,6 +12,7 @@
 	// Every kit component with none of its own labels passed, and the product's words in Chinese,
 	// so any English on the page is the kit's.
 	import { HandleField } from "../lib/components/handle-field/index.js";
+	import { MoveProject } from "../lib/components/move-project/index.js";
 	import { OrgSwitch } from "../lib/components/org-switch/index.js";
 	import Bell from "@lucide/svelte/icons/bell";
 	import { AccountMenu } from "../lib/components/account-menu/index.js";
@@ -100,6 +101,7 @@
 {:else if part === "orgs"}
 	<OrgSwitch orgs={[{ id: "1", name: "甲", personal: true }, { id: "2", name: "乙" }]} value="2" onswitch={nothing} />
 	<HandleField value="" current="甲" gitHub />
+	<MoveProject name="丙" orgs={[{ id: "2", name: "乙" }]} preview={() => new Promise(nothing)} move={later} blockerText={() => "字"} />
 {:else if part === "pager"}
 	<Pager count={57} pageSize={10} pageSizes={[10, 20]} />
 {:else if part === "pager-empty"}

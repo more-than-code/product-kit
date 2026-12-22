@@ -4,6 +4,13 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## Unreleased
+
+- New `move-project` entry: `MoveProject`, the choice of an organization and the dialog that moves a project there, on `server/org`'s `Mover` (README, "Organizations"; Product Kit icb9). The dialog says how many people lose access and how many invitations and share links stop working before the person confirms, and shows what holds the project.
+- `orgErrorText` also has the sentences for `project_same_org`, `project_changed` and `project_move_blocked`.
+- The kit's own text has 15 new texts for this (`move_…`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there.
+- Not breaking: a new entry.
+
 ## v0.37.0 — 2026-12-22
 
 - New `org-switch` entry: `OrgSwitch`, the current organization and the switch to another, with the person's own account first as "Your account" (README, "Organizations"; Product Kit fuw8). It moves only when the product changes `value`, and shows nothing for fewer than two organizations.
