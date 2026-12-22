@@ -6,7 +6,7 @@ a release from its GitHub release tarball (README, "Install").
 
 ## Unreleased
 
-- New `agent-progress` entry: `AgentProgress`, what an agent is doing on one line whose words change in place, and `currentAction`, which picks the words from the parts of the reply that is streaming: the call that runs now, or the last one until the answer's text starts. The same action again changes nothing on the page. For a chat that adds a row per tool call (Product Kit xmbo).
+- New `agent-progress` entry: `AgentProgress`, what an agent is doing and for how long, on one line whose words change in place, right under the text it has written so far, and `currentAction`, which picks the words from the parts of the reply that is streaming: the call that runs now, or the last one until the answer's text starts. The same action again changes nothing but the time. For a chat that adds a row per tool call (Product Kit xmbo).
 - Not breaking: a new entry only.
 
 ## v0.37.0 — 2026-12-22

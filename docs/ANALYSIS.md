@@ -1565,10 +1565,12 @@ log lines under one "Agent working" row and keeps that; Deploybot, SKF Cloud and
 | Tutored (ttd-webapp e3d88a8) | One line in place of the typing dots, for two of its tools | `src/lib/components/chat/ChatCanvas.svelte` (`typingActivity`), `ChatMessages.svelte` |
 
 - From Tutored: one line, replaced in place. From Briefed: the words for each tool, by name and input.
+- From Joe (2026-12-22): it follows the agent's text, or is the first line when there is none, and looks
+  like Claude's own: moving dots, a word, the seconds. Briefed's line above the composer goes.
 - New: the line stays on the last call until the next one or the answer's text, so it does not switch
   back and forth in a run of short calls. A tool with no words leaves the `idle` text.
 - `server/uistream` needs no change: it sends each call once, and the list was the page's own.
-- Left in the products: the words, where the line sits, and showing it only while a turn runs. Nothing
+- Left in the products: the words, and showing the line only while a turn runs. Nothing
   stays when the turn ends, as in both today.
 
 ### `server/webui`: the handler's neutral name (`server/v0.23.0`, DD crdq)
