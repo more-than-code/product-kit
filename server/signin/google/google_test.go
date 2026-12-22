@@ -51,12 +51,16 @@ type fakeIssuer struct {
 	// (empty: sign-in's); offline makes it also require access_type=offline
 	// and the token answer carry a refresh token. grantScope is the token
 	// answer's scope field (empty: none). revokeStatus answers /revoke
-	// (0: 200), and revoked lists the tokens sent there.
+	// (0: 200) with revokeError as its error code, and revoked lists the
+	// tokens sent there. refreshStatus, when set, answers every refresh grant
+	// with that status and no token.
 	wantPrompt, wantScope string
 	offline               bool
 	grantScope            string
 	revokeStatus          int
+	revokeError           string
 	revoked               []string
+	refreshStatus         int
 }
 
 type authReq struct{ challenge, nonce string }
@@ -98,6 +102,10 @@ func newFakeIssuer(t *testing.T, now func() time.Time) *fakeIssuer {
 		f.exchanges++
 		w.Header().Set("Content-Type", "application/json")
 		if r.PostForm.Get("grant_type") == "refresh_token" {
+			if f.refreshStatus != 0 {
+				w.WriteHeader(f.refreshStatus)
+				return
+			}
 			if r.PostForm.Get("refresh_token") != "rt-1" {
 				w.WriteHeader(http.StatusBadRequest)
 				_, _ = w.Write([]byte(`{"error":"invalid_grant"}`))
@@ -142,7 +150,9 @@ func newFakeIssuer(t *testing.T, now func() time.Time) *fakeIssuer {
 		defer f.mu.Unlock()
 		f.revoked = append(f.revoked, r.PostForm.Get("token"))
 		if f.revokeStatus != 0 {
+			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(f.revokeStatus)
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": f.revokeError})
 		}
 	})
 	return f
@@ -633,15 +643,43 @@ func TestRefresh(t *testing.T) {
 	}
 }
 
+// A passing failure must not read as a lost grant: the product would drop
+// a connection that still works.
+func TestRefreshPassingFailureIsUnavailable(t *testing.T) {
+	e := connect(t)
+	e.f.refreshStatus = http.StatusServiceUnavailable
+	if tok, err := e.h.Refresh(ctx, "rt-1"); !errors.Is(err, google.ErrUnavailable) || tok != nil {
+		t.Errorf("Refresh on a 503 = %+v, %v; want ErrUnavailable", tok, err)
+	}
+	e.f.refreshStatus = 0
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	if tok, err := e.h.Refresh(cancelled, "rt-1"); !errors.Is(err, google.ErrUnavailable) || tok != nil {
+		t.Errorf("Refresh with a cancelled context = %+v, %v; want ErrUnavailable", tok, err)
+	}
+}
+
 func TestRevoke(t *testing.T) {
 	e := connect(t)
-	for status, want := range map[int]error{0: nil, http.StatusBadRequest: nil, http.StatusServiceUnavailable: google.ErrRevoke} {
-		e.f.revokeStatus = status
-		if err := e.h.Revoke(ctx, "rt-1"); !errors.Is(err, want) {
-			t.Errorf("status %d: Revoke = %v, want %v", status, err, want)
+	for _, c := range []struct {
+		status int
+		code   string
+		want   error
+	}{
+		{0, "", nil},
+		{http.StatusBadRequest, "invalid_token", nil}, // Google no longer holds it
+		{http.StatusBadRequest, "invalid_request", google.ErrRevoke},
+		{http.StatusServiceUnavailable, "", google.ErrRevoke},
+	} {
+		e.f.revokeStatus, e.f.revokeError = c.status, c.code
+		if err := e.h.Revoke(ctx, "rt-1"); !errors.Is(err, c.want) {
+			t.Errorf("status %d %q: Revoke = %v, want %v", c.status, c.code, err, c.want)
 		}
 	}
-	if len(e.f.revoked) != 3 || e.f.revoked[0] != "rt-1" {
+	if len(e.f.revoked) != 4 || e.f.revoked[0] != "rt-1" {
 		t.Errorf("revoked %v", e.f.revoked)
+	}
+	if err := e.h.Revoke(ctx, ""); !errors.Is(err, google.ErrRevoke) || len(e.f.revoked) != 4 {
+		t.Errorf("Revoke of an empty token = %v, sent %v", err, e.f.revoked)
 	}
 }

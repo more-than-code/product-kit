@@ -439,6 +439,13 @@ res, err := connect.Callback(ctx, w, r) // also google.ErrScope when a scope was
 // connect.Revoke(ctx, rt) when the person disconnects.
 ```
 
+The connect callback runs only for a signed-in person, on the product's own session: it attaches the
+token to that user (carry the user id in the signed `Data` and compare it in the callback),
+never to `res.Identity`, because the person may pick another Google account there, and it never passes
+`res.Identity` to `SignInWithIdentity`. Check that `res.Token.RefreshToken` is set before counting the
+connection as made. `Refresh` answers `ErrRefresh` only when Google refuses the refresh token (drop the
+connection); `ErrUnavailable` is a passing failure (keep it and try again).
+
 `Callback` does not refuse an unverified address: it reports `EmailVerified`, and
 `SignInWithIdentity` refuses to create or link on it. The state cookie is cleared by every
 callback, so a replayed callback URL fails with `ErrState`.

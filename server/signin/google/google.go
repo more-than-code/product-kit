@@ -83,10 +83,13 @@ const (
 	// ErrScope: the person did not grant every scope in Config.Scopes
 	// (Google lets them untick some).
 	ErrScope Error = "scope"
-	// ErrRefresh: Refresh got no access token (a revoked or expired refresh
-	// token, or Google unreachable).
+	// ErrRefresh: Google refused the refresh token (invalid_grant: revoked,
+	// expired or unknown). Only this error means the grant is gone; a passing
+	// failure (Google unreachable, a 5xx, a cancelled request) is
+	// ErrUnavailable.
 	ErrRefresh Error = "refresh"
-	// ErrRevoke: Revoke could not reach Google or Google refused the token.
+	// ErrRevoke: Revoke had no token, could not reach Google, or Google
+	// refused the request for another reason than an unknown token.
 	ErrRevoke Error = "revoke"
 )
 
@@ -120,7 +123,9 @@ type Config struct {
 	Scopes []string
 	// Offline asks for a refresh token (access_type=offline). Google returns
 	// one only when the person sees the consent screen, so Start also asks
-	// for prompt=consent. Callback returns Result.Token.
+	// for prompt=consent. Callback returns Result.Token. Google can still
+	// leave Token.RefreshToken empty (a reused grant): the product checks it
+	// before it counts the connection as made.
 	Offline bool
 }
 
@@ -324,8 +329,11 @@ func (h *Handshake) Callback(ctx context.Context, w http.ResponseWriter, r *http
 }
 
 // Refresh trades a refresh token from Result.Token for a new access token.
-// It fails with ErrUnavailable or ErrRefresh; the error never carries the
-// token. A product that gets ErrRefresh treats the connection as gone.
+// It fails with ErrRefresh only when Google refuses the refresh token
+// (invalid_grant), and the product then treats the connection as gone. Any
+// other failure (Google unreachable, a 5xx, a cancelled context, another
+// error code) is ErrUnavailable: keep the connection and try again later.
+// The error never carries the token.
 func (h *Handshake) Refresh(ctx context.Context, refreshToken string) (*Token, error) {
 	if refreshToken == "" {
 		return nil, ErrRefresh
@@ -336,16 +344,27 @@ func (h *Handshake) Refresh(ctx context.Context, refreshToken string) (*Token, e
 		return nil, ErrUnavailable
 	}
 	t, err := h.oauth(p).TokenSource(ctx, &oauth2.Token{RefreshToken: refreshToken}).Token()
-	if err != nil || t.AccessToken == "" {
-		return nil, ErrRefresh
+	if err != nil {
+		var re *oauth2.RetrieveError
+		if errors.As(err, &re) && re.ErrorCode == "invalid_grant" {
+			return nil, ErrRefresh
+		}
+		return nil, ErrUnavailable
+	}
+	if t.AccessToken == "" {
+		return nil, ErrUnavailable
 	}
 	return tokenFrom(t), nil
 }
 
 // Revoke asks Google to revoke a token (a refresh token revokes the whole
 // grant), at the discovery document's revocation_endpoint. A token Google no
-// longer knows counts as revoked. Errors: ErrUnavailable or ErrRevoke.
+// longer knows (400 invalid_token) counts as revoked. Errors: ErrUnavailable
+// or ErrRevoke (an empty token included).
 func (h *Handshake) Revoke(ctx context.Context, tok string) error {
+	if tok == "" {
+		return ErrRevoke
+	}
 	ctx = oidc.ClientContext(ctx, h.c.HTTPClient)
 	p, err := h.discover(ctx)
 	if err != nil {
@@ -368,12 +387,20 @@ func (h *Handshake) Revoke(ctx context.Context, tok string) error {
 		return ErrRevoke
 	}
 	defer res.Body.Close()
-	_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, 4096))
-	// Google answers 400 invalid_token for a token it no longer holds.
-	if res.StatusCode != http.StatusOK && res.StatusCode != http.StatusBadRequest {
-		return ErrRevoke
+	switch res.StatusCode {
+	case http.StatusOK:
+		return nil
+	case http.StatusBadRequest:
+		// Google answers 400 invalid_token for a token it no longer holds;
+		// any other 400 (invalid_request) is a refusal.
+		var body struct {
+			Error string `json:"error"`
+		}
+		if json.NewDecoder(io.LimitReader(res.Body, 4096)).Decode(&body) == nil && body.Error == "invalid_token" {
+			return nil
+		}
 	}
-	return nil
+	return ErrRevoke
 }
 
 func (h *Handshake) discover(ctx context.Context) (*oidc.Provider, error) {
