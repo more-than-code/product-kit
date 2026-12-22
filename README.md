@@ -1861,7 +1861,9 @@ sets it.** A page never writes its own greatest width.
 - **An app with a sidebar** puts each page's content in `PageBody`. It takes the whole room up to the
   width, also when the page is nearly empty, with 16 px at the sides, 24 px above and 40 px below.
 - **A console** sets `AppShell`'s `width` once, `wide` or `full`, and its pages need nothing. A
-  `narrow` page there goes in a `PageBody` too, which leaves the space at the sides to `AppShell`.
+  `narrow` page there goes in a `PageBody` too, and so does a centred block on a page, such as a message
+  in the middle (`<PageBody width="narrow" class="text-center">`). Inside `AppShell` a `PageBody` adds
+  no space of its own, only what its `class` sets.
 - **What is inside a page** may be narrower: keep a password field or a chat message short with a
   width of its own, inside the `PageBody`.
 - **A bar that lines up with the page**, such as Save at the bottom of the screen, is a second
@@ -1881,7 +1883,9 @@ sets it.** A page never writes its own greatest width.
 The guard's `page-width` rule reports, in every `.svelte` file, a centred column with a greatest width
 of its own from 448 px up (`mx-auto max-w-lg`), and `AppShell` with `width="5xl"`. It leaves alone
 what is inside a `PageBody`, dialogs and other overlays, and text and pictures. It cannot see a page
-that sets no width at all, a width set in CSS, or a column centred another way: those are for review.
+that sets no width at all, a width set in CSS, `container`, a fixed width (`w-[640px]`), a width from a
+variable or a formula (`max-w-(--w)`, `max-w-[min(100%,48rem)]`), or a column centred another way: those
+are for review.
 A page with a layout of its own, such as a public landing page, is an `allow` entry,
 `page-width:<file>`, with the reason.
 

@@ -22,6 +22,8 @@ describe("findOwnPageWidths: reported", () => {
 		["<div class={cn('mx-auto max-w-lg', className)}>x</div>", "<div> with max-w-lg"],
 		["<div class={{ 'mx-auto max-w-lg': true }}>x</div>", "<div> with max-w-lg"],
 		["<div class={`mx-auto max-w-lg ${extra}`}>x</div>", "<div> with max-w-lg"],
+		['<div class="mx-auto !max-w-lg">x</div>', "<div> with !max-w-lg"],
+		['<div class="mx-auto! md:max-w-lg!">x</div>', "<div> with md:max-w-lg!"],
 		['<Page>{#if a}<section class="mx-auto max-w-xl">x</section>{/if}</Page>', "<section> with max-w-xl"],
 		['<AppShell width="5xl">x</AppShell>', '<AppShell> with width="5xl"'],
 		["<AppShell width={'5xl'}>x</AppShell>", '<AppShell> with width="5xl"'],

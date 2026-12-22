@@ -7,7 +7,8 @@
  *   so may a dialog, a paragraph, a heading and a picture;
  * - `AppShell` with `width="5xl"`, the older frame width.
  *
- * It cannot see a page that sets no width at all, or a width set in CSS or in another file.
+ * It cannot see a page that sets no width at all, a width set in CSS or in another file, or one written
+ * another way: `container`, a fixed `w-[640px]`, a variable (`max-w-(--w)`) or a formula (`min()`).
  */
 import { parse } from "svelte/compiler";
 import { attribute, isElement, OVERLAY, within, type Element, type Node } from "./page-actions.js";
@@ -17,8 +18,8 @@ export type OwnPageWidth = { line: number; match: string };
 /** The narrowest page, `max-w-md`. A narrower column is a card on a page, such as the sign-in card. */
 const MIN_PX = 448;
 const NAMED = /^(?:md|lg|xl|[2-7]xl|prose|screen-\w+)$/;
-const CENTRED = /^(?:[\w-]+:)*mx?-auto$/;
-const MAX_WIDTH = /^(?:[\w-]+:)*max-w-(.+)$/;
+const CENTRED = /^(?:[\w-]+:)*!?mx?-auto!?$/;
+const MAX_WIDTH = /^(?:[\w-]+:)*!?max-w-(.+?)!?$/;
 const PX = { px: 1, rem: 16, em: 16, ch: 8 } as const;
 /** Text and pictures: a width there is a line length or a size, not the page's. */
 const CONTENT = /^(p|h[1-6]|span|blockquote|figure|img|svg|video|canvas|iframe|input|button|a|ul|ol|dl)$/;

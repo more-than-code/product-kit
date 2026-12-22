@@ -3,6 +3,7 @@
 	import { cn } from "../../utils.js";
 	import AppNav from "./app-nav.svelte";
 	import { BAR_MAX, isCurrentPath, type NavItem } from "./app-nav.js";
+	import { setInFrame } from "./frame.js";
 	import { kitText } from "../i18n/kit-text.svelte.js";
 
 	/**
@@ -52,6 +53,7 @@
 		skipLabel?: string;
 	} = $props();
 
+	setInFrame();
 	const WIDTH = { wide: "max-w-6xl", "5xl": "max-w-5xl", "6xl": "max-w-6xl", full: "max-w-none" } as const;
 	const hasNav = $derived(nav.length > 0);
 </script>

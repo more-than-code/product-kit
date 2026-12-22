@@ -2,6 +2,7 @@
 	import type { Snippet } from "svelte";
 	import type { HTMLAttributes } from "svelte/elements";
 	import { cn } from "../../utils.js";
+	import { isInFrame } from "../app-shell/frame.js";
 
 	/**
 	 * A page's content column: the one place that sets how wide a page is, with the space at its
@@ -21,13 +22,14 @@
 		children: Snippet;
 	} = $props();
 
+	const space = isInFrame() ? "" : "px-4 pt-6 pb-10";
 	const WIDTH = { page: "max-w-3xl", wide: "max-w-6xl", narrow: "max-w-md" } as const;
 </script>
 
 <div
 	data-slot="page-body"
 	{...rest}
-	class={cn("mx-auto w-full min-w-0 px-4 pt-6 pb-10 in-data-[slot=app-shell]:p-0", WIDTH[width], className)}
+	class={cn("mx-auto w-full min-w-0", space, WIDTH[width], className)}
 >
 	{@render children()}
 </div>

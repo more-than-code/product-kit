@@ -1,5 +1,5 @@
 // The page body and the frame's widths (DD 14ox).
-import { createRawSnippet, flushSync, mount, unmount, type Component } from "svelte";
+import { createRawSnippet, flushSync, getAllContexts, mount, unmount, type Component } from "svelte";
 import { afterEach, describe, expect, it } from "vitest";
 import { AppShell } from "../lib/components/app-shell/index.js";
 import { PageBody } from "../lib/components/page-body/index.js";
@@ -44,6 +44,30 @@ describe("PageBody", () => {
 		expect([...el.classList]).not.toContain("pb-10");
 		expect(el.id).toBe("save-bar");
 		expect(el.dataset.testid).toBe("bar");
+	});
+});
+
+describe("PageBody inside AppShell", () => {
+	const inShell = (props = {}) => {
+		const children = createRawSnippet(() => ({
+			render: () => "<div></div>",
+			setup: (target) => {
+				const inner = mount(PageBody, { target, props: { children: text("Hi"), ...props }, context: getAllContexts() });
+				return () => void unmount(inner);
+			},
+		}));
+		return show(AppShell, { brand: text("Brand"), children, pathname: "/" }, "page-body");
+	};
+	const space = (el: HTMLElement) => [...el.classList].filter((c) => /(^|:)p[xytb]?-/.test(c));
+
+	it("adds no space of its own: the frame has it", () => {
+		const el = inShell({ width: "narrow" });
+		expect(widths(el)).toEqual(["max-w-md"]);
+		expect(space(el)).toEqual([]);
+	});
+
+	it("keeps the space the product sets", () => {
+		expect(space(inShell({ class: "flex py-3" }))).toEqual(["py-3"]);
 	});
 });
 
