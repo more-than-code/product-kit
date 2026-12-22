@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
-## Unreleased
+## v0.34.0 — 2026-12-22
 
 - New `org`: accounts, organizations and their members, over the product's own tables. `Service.SignUp` gives each person one account, an organization marked personal and named after the login GitHub proved, or without a name when they cannot have it. `Create` makes another organization with a name from `handle`, up to 20 owned (`org_limit`). `SetRole` is the owners'; `Remove` is an owner's for anyone, an admin's for everyone below an admin, and everyone's for themselves. The last owner stays (`last_owner`), and an account keeps its one owner (`personal_org`). `Status` gives each refusal, `handle`'s included, its HTTP status and code, and `ToolList`, `ToolCreate` and `ToolRename` name the MCP tools. The product implements `Store` and asks `Facts` inside its transaction; `orgtest` has `Run`, the Store contract suite, and `MemStore`.
 - Not breaking: a new package only.
