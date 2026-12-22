@@ -4,6 +4,10 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## Unreleased
+
+- `signin/google`: tests only. The key rotation and key outage tests no longer fail at random under load.
+
 ## v0.35.0 — 2026-12-22
 
 - `org`: moving a project between two organizations one person owns. `NewMover` over the product's own `MoveStore`; `Preview` says who and what will not follow and what holds the project, and `Move` checks, rewrites and logs in both organizations in one transaction, or changes nothing. New refusals: `project_move_blocked` (`MoveBlocked`, whose `Fields` are the counts and `name_taken`), `project_same_org` and `project_changed`, all in `Status`; `ToolMove` names the MCP tool. `orgtest` has `RunMove`, the contract suite, and `MemStore` moves projects too.
