@@ -668,6 +668,8 @@ What the kit cannot check, for each product's adoption:
 - The audit log leaves out `Event.Change.ArgsHash`: short arguments can be guessed from it.
 - A held write answers as an error result, so no client reads it as saved.
 - The page warns when the client named itself (`Requester.Unverified`).
+- An assistant that drives the person's own signed-in browser can open the page and press Approve. No
+  session rule stops that, so each product decides whether approving asks for a fresh confirmation.
 
 `toolparity` is a test for a product with both an in-app agent and MCP tools. Each action is a row with
 the tools of both sides, or a `Gap` that says why one side has none:

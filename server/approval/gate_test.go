@@ -70,6 +70,7 @@ func TestDecide(t *testing.T) {
 		held     bool
 	}{
 		"read-only":                         {Defaults(), "get_note", true, `{}`, "", false},
+		"gated, wrongly marked read-only":   {Defaults(), "delete_note", true, `{}`, Deletes, true},
 		"not gated":                         {Defaults(), "send_message", false, `{}`, "", false},
 		"gated, waits":                      {Defaults(), "update_note", false, `{}`, Edits, true},
 		"gated, switched off":               {off, "delete_note", false, `{}`, Deletes, false},

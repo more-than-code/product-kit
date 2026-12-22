@@ -21,15 +21,12 @@ type Gate struct {
 }
 
 // Decide says whether a call is held. readOnly is the tool's own read-only mark.
-//   - a read-only tool, or one only in NotGated: ("", false)
-//   - a tool in Gated: its kind, and s.Waits(kind)
+//   - a tool in Gated: its kind, and s.Waits(kind), whatever readOnly and NotGated say
+//   - else a read-only tool, or one in NotGated: ("", false)
 //   - a tool that is not read-only and in neither list: (Edits, true), whatever s says (fail closed)
 //
-// A tool in both lists counts as gated; Check reports it.
+// Check reports a tool in both lists, and a listed tool that is marked read-only.
 func (g Gate) Decide(s Settings, tool string, readOnly bool, args json.RawMessage) (Kind, bool) {
-	if readOnly {
-		return "", false
-	}
 	if kind, ok := g.Gated[tool]; ok {
 		if g.KindOf != nil {
 			if k := g.KindOf(tool, args); k.known() {
@@ -38,7 +35,7 @@ func (g Gate) Decide(s Settings, tool string, readOnly bool, args json.RawMessag
 		}
 		return kind, s.Waits(kind)
 	}
-	if _, ok := g.NotGated[tool]; ok {
+	if _, ok := g.NotGated[tool]; ok || readOnly {
 		return "", false
 	}
 	return Edits, true
