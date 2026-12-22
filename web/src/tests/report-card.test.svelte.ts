@@ -297,6 +297,21 @@ describe("ReportCard", () => {
 		expect(document.activeElement).toBe(button());
 	});
 
+	it("moves the focus from the join button to Send when the match goes away, and leaves it elsewhere", async () => {
+		const props = show({ status: "failed", match: { ...matchWords, onjoin: vi.fn() } }) as Record<string, unknown>;
+		q("[data-report=join]")!.focus();
+		props.match = undefined;
+		flushSync();
+		await vi.waitFor(() => expect(document.activeElement).toBe(send()));
+
+		props.match = { ...matchWords, onjoin: vi.fn() };
+		flushSync();
+		title().focus();
+		props.match = undefined;
+		flushSync();
+		await Promise.resolve();
+		expect(document.activeElement).toBe(title());
+	});
 	it("shows no match and no join button without one, and none once sent", () => {
 		show();
 		expect(q("[data-slot=notice]")).toBeNull();

@@ -18,7 +18,7 @@
 </script>
 
 <script lang="ts">
-	import { untrack } from "svelte";
+	import { tick, untrack } from "svelte";
 	import CircleCheck from "@lucide/svelte/icons/circle-check";
 	import MessageSquareWarning from "@lucide/svelte/icons/message-square-warning";
 	import { Button } from "../button/index.js";
@@ -150,6 +150,14 @@
 		pressed = false;
 		const active = document.activeElement;
 		if (!active || active === document.body) (now === "sent" ? heading : ((joining && joinButton) || sendButton))?.focus();
+	});
+
+	// The same when the product takes the match away while the focus is on its button.
+	$effect.pre(() => {
+		if (match || !joinButton || document.activeElement !== joinButton) return;
+		void tick().then(() => {
+			if (document.activeElement === document.body) sendButton?.focus();
+		});
 	});
 </script>
 
