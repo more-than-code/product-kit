@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
-## Unreleased
+## v0.37.0 — 2026-12-22
 
 - New `org-switch` entry: `OrgSwitch`, the current organization and the switch to another, with the person's own account first as "Your account" (README, "Organizations"; Product Kit fuw8). It moves only when the product changes `value`, and shows nothing for fewer than two organizations.
 - New `handle-field` entry: `HandleField`, the name box of an account or organization on `server/handle`, with the rule under it and the server's refusal in words, and `orgErrorText`, the sentence for every refusal of `server/handle` and `server/org`.
