@@ -4,12 +4,17 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
-## Unreleased
+## v0.39.0 — 2026-12-22
 
 - New `move-project` entry: `MoveProject`, the choice of an organization and the dialog that moves a project there, on `server/org`'s `Mover` (README, "Organizations"; Product Kit icb9). The dialog says how many people lose access and how many invitations and share links stop working before the person confirms, and shows what holds the project.
 - `orgErrorText` also has the sentences for `project_same_org`, `project_changed` and `project_move_blocked`.
 - The kit's own text has 15 new texts for this (`move_…`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there.
 - Not breaking: a new entry.
+
+## v0.38.0 — 2026-12-22
+
+- New `agent-progress` entry: `AgentProgress`, what an agent is doing and for how long, on one line whose words change in place, right under the text it has written so far, and `currentAction`, which picks the words from the parts of the reply that is streaming: the call that runs now, or the last one until the answer's text starts. The same action again changes nothing but the time. For a chat that adds a row per tool call (Product Kit xmbo).
+- Not breaking: a new entry only.
 
 ## v0.37.0 — 2026-12-22
 

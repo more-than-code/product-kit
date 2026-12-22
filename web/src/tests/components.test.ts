@@ -86,6 +86,7 @@ describe("package layout", () => {
 			[
 				"account-menu",
 				"activity-list",
+				"agent-progress",
 				"alert",
 				"approval",
 				"app-shell",
