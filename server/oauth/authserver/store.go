@@ -14,7 +14,8 @@ import (
 // from Approve to IssueCode and never reads it.
 type Store[R any] interface {
 	// RegisterClient prunes expired codes and tokens and idle clients (no
-	// live token and not used lately: RedeemCode and Rotate mark use), then
+	// live token and not used lately: RedeemCode and Rotate mark use; a
+	// token with no expiry is live until it is revoked), then
 	// stores c, unless maxPerHour clients registered in the last hour (all
 	// addresses together): then it stores nothing and returns false.
 	RegisterClient(ctx context.Context, c Client, maxPerHour int) (stored bool, err error)
@@ -27,13 +28,14 @@ type Store[R any] interface {
 	IssueCode(ctx context.Context, c NewCode, reach R) error
 	// Code returns a code without spending it, or nil when there is none.
 	Code(ctx context.Context, codeHash []byte) (*Code, error)
-	// RedeemCode spends the code and stores its grant's first token pair, in
-	// one step. A code already spent is Reused, and every token of its grant
-	// is revoked in the same step, so of two concurrent redemptions exactly
-	// one is OK. A spent code is Reused even after its lifetime, until it is
-	// pruned: check used before expiry. An expired code is Expired; a user
-	// who lost access to everything the code reaches is Gone; an unknown code
-	// is Invalid. OK also marks the client as used, for RegisterClient's idle
+	// RedeemCode spends the code and stores its grant's first token pair (or
+	// with Config.SingleToken its only token, see NewPair), in one step. A
+	// code already spent is Reused, and every token of its grant is revoked
+	// in the same step, so of two concurrent redemptions exactly one is OK.
+	// A spent code is Reused even after its lifetime, until it is pruned:
+	// check used before expiry. An expired code is Expired; a user who lost
+	// access to everything the code reaches is Gone; an unknown code is
+	// Invalid. OK also marks the client as used, for RegisterClient's idle
 	// pruning.
 	RedeemCode(ctx context.Context, codeHash []byte, p NewPair) (Result, error)
 	// Rotate spends a refresh token of clientID and stores the next pair of
@@ -41,12 +43,14 @@ type Store[R any] interface {
 	// every token of its grant is revoked. Unknown, revoked, expired or
 	// another client's is Invalid (Expired is read the same way). A user who
 	// lost access is Gone, and the grant is revoked. OK carries the grant's
-	// scopes, and also marks the client as used.
+	// scopes, and also marks the client as used. Never called with
+	// Config.SingleToken.
 	Rotate(ctx context.Context, refreshHash []byte, clientID string, p NewPair) (Result, error)
 }
 
 // Revoker is an optional Store method. With it the server offers RFC 7009
 // revocation (Revoke, and revocation_endpoint in the metadata).
+// Config.SingleToken requires it.
 type Revoker interface {
 	// RevokeToken revokes the grant of a live or spent access or refresh
 	// token, by hash, when clientID is empty or is the token's client: every
@@ -84,6 +88,12 @@ type Code struct {
 
 // NewPair is a freshly minted access and refresh token, as hashes, with
 // their lifetimes.
+//
+// With Config.SingleToken it is one token: RefreshHash is nil, both
+// lifetimes are 0, and the access token has no expiry. Tell the two apart by
+// RefreshHash, never by the lifetime: with a RefreshHash, a lifetime of 0
+// means already expired. Store no refresh hash for it (NULL, not an empty
+// value, which a unique index would refuse the second time).
 type NewPair struct {
 	AccessHash, RefreshHash []byte
 	AccessTTL, RefreshTTL   time.Duration
@@ -120,4 +130,10 @@ type Result struct {
 	Scopes  []string // Rotate, OK: the grant's scopes
 	UserID  string   // for Event; may be empty
 	GrantID string   // the token family, for Event; may be empty
+	// Extra are more fields for the token answer, such as the name of the
+	// project the grant reaches (RedeemCode and Rotate, OK). The client's
+	// server reads them, so put in only what the approving user agreed to
+	// share. A standard field's name (access_token, expires_in, scope and so
+	// on, in any letter case) is left out.
+	Extra map[string]string
 }
