@@ -4,6 +4,13 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## v0.37.0 — 2026-12-22
+
+- New `org-switch` entry: `OrgSwitch`, the current organization and the switch to another, with the person's own account first as "Your account" (README, "Organizations"; Product Kit fuw8). It moves only when the product changes `value`, and shows nothing for fewer than two organizations.
+- New `handle-field` entry: `HandleField`, the name box of an account or organization on `server/handle`, with the rule under it and the server's refusal in words, and `orgErrorText`, the sentence for every refusal of `server/handle` and `server/org`.
+- The kit's own text has 19 new texts for these (`org_…`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.
+- Not breaking: two new entries.
+
 ## v0.36.0 — 2026-12-22
 
 - New `sign-in` entry, the pages of email accounts on `server/account` (README, "Email accounts"; Product Kit 2ody): `SignInCard` (an email form, the Google button or both, as the server says), `SignUpCard` (a name and an address, no password), `ForgotPasswordCard`, and `SetPasswordCard`, the page a mailed link opens for a sign-up or a reset: it shows whose link it is and takes the new password. Each covers its own next step: "Check your email" with Send again, an address not confirmed yet, a dead link, no connection.

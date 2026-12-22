@@ -1286,6 +1286,8 @@ Page pieces (`web/v0.13.0`), each its own entry; every word is a prop with an En
 | `/copy-button` | `CopyButton` (`value`, `label`, `iconOnly`, `tip`, `icon`, `copiedLabel`, `failedLabel`, `onResult(copied)`): says Copied, or that the copy failed and to copy by hand; `copyText(value)` for copies without a button |
 | `/secret-once` | `SecretOnce` (`id`, `label`, `value`, `note`, `ondismiss`, labels): a value the server shows once, a read-only field that selects on focus, a copy button, a warning and Done; the value lives only in the component. From `web/v0.22.0` Done is an outline button, `donePrimary` makes it primary and `oncopy(copied)` reports each copy, so the product can make Done primary once everything is copied |
 | `/notice` | `Notice` (`tone` info, warning, error or success, `text` or children, `onclose`, `closeLabel`): an icon per tone; errors are `role="alert"`, the rest `role="status"` |
+| `/org-switch` (`web/v0.37.0`) | `OrgSwitch` (`orgs` of `{ id, name, personal }`, `value`, `onswitch(id)`, `label`, `showLabel`, `disabled`, `class`): the current organization and the switch to another, a real select. The person's account comes first, as "Your account". It moves when `value` does, so the product may ask first. Nothing shows for fewer than two. See "Organizations" below |
+| `/handle-field` (`web/v0.37.0`) | `HandleField` (`bind:value`, `name`, `label`, `current`, `gitHub`, `error`, `disabled`, `bind:ref`): the name box of an account or organization, with the rule and the server's refusal in words. `orgErrorText(error)` is the sentence for every refusal of `server/handle` and `server/org`; `HANDLE_MAX` and `HANDLE_PATTERN` are the rule for the browser |
 | `/tip-card` | `TipCard`: one tip about the product, where `Notice` reports a state. `icon` (required, a snippet), `text` or children, `onrollup` with `rollUpLabel` (required together: the double up arrow), `onclose` with `closeLabel`, and `compact` for a header bar of fixed height (no border or background, small text, at most two lines; at least 44 px tall on a phone, for the buttons). Other attributes, `class` and `style` go on the card. The text is `card-foreground`, or `foreground` when compact; the icon and arrow are `warning`. The product keeps which tip shows, for how long, and any fade or roll |
 | `/state` | `LoadingState` (`label`), `ErrorState` (`message`, `title`, `onretry`, `retryLabel`; from `web/v0.18.0` `details` behind a closed disclosure named by `detailsLabel`, and `variant="default"` for a calm card instead of the red one), `EmptyState` (`title`, `description`, `icon`, `action`, a dashed card) |
 | `/row-menu` | `RowMenu` (`id`, `label`, `items`, `subject`, `drop`, `disabled`, `keepSlot`): a row's ⋯ menu, a dropdown from 640 px up and a bottom sheet on phones; an item is `{ key, label, icon, onselect, href, destructive, disabledReason, phoneOnly }` or `"separator"`; the action runs after the menu closes, `href` items are links, and a click never reaches the row |
@@ -1746,6 +1748,25 @@ Every card also takes `title`, `lead` (not `SetPasswordCard`), `footer` (a snipp
   after that shows the dead-link view, and the mailed link still works. The page needs JavaScript.
 - **Text** is the kit's own (`signin_…` in `kitEnglish`), in English and Simplified Chinese. For other
   languages add those keys to the product's `kit` file ("Translation" below).
+
+### Organizations
+
+The web half of `server/handle` and `server/org`. The product keeps the pages, the calls and the list
+of organizations, which marks the person's account with `personal: true`:
+
+```svelte
+<!-- The header; on a phone the same switch goes in AccountMenu's extra("sheet"), with showLabel -->
+<OrgSwitch orgs={data.orgs} value={data.orgId} onswitch={switchOrg} />
+
+<!-- In the form of a create dialog or a rename card -->
+<HandleField bind:value={name} current={org.name} gitHub error={refusal} />
+```
+
+- `error` takes the API's answer (`{ error: "name_unavailable" }`) or an error with its fields. For
+  `rename_too_soon`, answer the day as `rename_after` (RFC 3339) and the sentence names it.
+- When a rename is not possible yet, show `orgErrorText({ error: 'rename_too_soon', rename_after })` in
+  a `Notice` instead of the box.
+- Set `gitHub` where the product asks GitHub about names (`handle.Config.GitHub`).
 
 ### Translation
 
