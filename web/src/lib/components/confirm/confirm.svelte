@@ -2,6 +2,7 @@
 	import type { Snippet } from "svelte";
 	import * as AlertDialog from "../alert-dialog/index.js";
 	import { buttonVariants } from "../button/index.js";
+	import { PHONE_DIALOG } from "../../phone-dialog.js";
 	import { cn } from "../../utils.js";
 
 	/**
@@ -11,8 +12,9 @@
 	 * button works and Escape and taps outside are ignored, so the outcome stays visible. The caller
 	 * closes it (`open = false`) when the action is done, or leaves it open and shows the error in
 	 * `details`. Escape, Cancel and a tap outside close it otherwise and return focus to whatever
-	 * opened it. Below 640 px the same dialog sits at the bottom of the screen, full width, its
-	 * buttons stacked, above the on-screen keyboard when the product runs `watchKeyboard`.
+	 * opened it. It is never taller than the screen: the message and `details` scroll between the title
+	 * and the buttons, which stay in view. Below 640 px the same dialog sits at the bottom of the screen, full
+	 * width, its buttons stacked, above the on-screen keyboard when the product runs `watchKeyboard`.
 	 * Lifted from Defect Drainer's console (`ConfirmAction`); the phone placement is Deploybot's.
 	 */
 	let {
@@ -62,9 +64,6 @@
 		}
 	}
 
-	/** Deploybot's phone rule for dialogs (its `app.css`), as classes: a sheet at the bottom. `!` beats the content's `data-[size=default]:max-w-xs`. */
-	const PHONE =
-		"max-sm:top-auto max-sm:bottom-[var(--keyboard-inset,0px)] max-sm:left-0 max-sm:translate-x-0 max-sm:translate-y-0 max-sm:w-full max-sm:max-w-none! max-sm:max-h-[min(85dvh,calc(100dvh-var(--keyboard-inset,0px)-1rem))] max-sm:overflow-y-auto max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:pb-[max(1rem,env(safe-area-inset-bottom))]";
 </script>
 
 <AlertDialog.Root
@@ -75,7 +74,7 @@
 >
 	<AlertDialog.Content
 		bind:ref={content}
-		class={PHONE}
+		class={cn("flex flex-col", PHONE_DIALOG)}
 		onOpenAutoFocus={(e) => {
 			if (!focusCancel) return;
 			e.preventDefault();
@@ -84,12 +83,15 @@
 		escapeKeydownBehavior={locked ? "ignore" : "close"}
 		interactOutsideBehavior={locked || holdOutside ? "ignore" : "close"}
 	>
-		<AlertDialog.Header>
+		<AlertDialog.Header class="shrink-0">
 			<AlertDialog.Title class="break-words">{title}</AlertDialog.Title>
-			<AlertDialog.Description class="break-words">{message}</AlertDialog.Description>
 		</AlertDialog.Header>
-		{@render details?.()}
-		<AlertDialog.Footer>
+		<!-- Out to the dialog's edges and back in, so a field's focus ring is not cut off. -->
+		<div data-slot="confirm-body" class="-mx-4 -mt-5 -mb-1 grid min-h-0 content-start gap-4 overflow-y-auto px-4 py-1">
+			<AlertDialog.Description class="text-center break-words sm:text-left">{message}</AlertDialog.Description>
+			{@render details?.()}
+		</div>
+		<AlertDialog.Footer class="shrink-0">
 			<!-- bits-ui's Cancel ignores clicks while disabled but does not set the attribute; the child sets it. -->
 			<AlertDialog.Cancel disabled={locked} class="max-sm:min-h-11" data-confirm-cancel>
 				{#snippet child({ props })}

@@ -6,7 +6,9 @@
  *   `src/lib/components/ui/<name>` with a kit component's name), or
  * - writes a colour literal in a `.svelte` file outside `src/lib/components/ui/` (`colour`: hex,
  *   `rgb()`/`hsl()`/`oklch()`/`oklab()`/`lab()`/`lch()`, a `color-mix()` of anything but tokens, or a
- *   Tailwind palette class such as `bg-red-500`). Colours are tokens in the product's `app.css`.
+ *   Tailwind palette class such as `bg-red-500`). Colours are tokens in the product's `app.css`, or
+ * - puts a form, or a button that opens one, under the list it acts on (`action-below-list`,
+ *   `page-actions.ts`; README, "Page layout").
  *
  * The list of kit components is read from the installed package, so a new kit release needs no
  * product edit. Exceptions are listed with a reason; one that no longer matches anything is
@@ -17,6 +19,7 @@
  * import { checkKitGuard, formatViolations } from '@more-than-code/product-kit-web/guard';
  * const violations = checkKitGuard({ root: new URL('..', import.meta.url), allow: {
  *   'ui/command': 'not in the kit yet (DD j0db)',
+ *   'action-below-list:src/routes/members/+page.svelte': 'moves to the header (DD 12ab)',
  * } });
  * assert.deepEqual(violations, [], formatViolations(violations));
  * ```
@@ -24,14 +27,17 @@
 import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { findActionsBelowLists, type ActionBelowList } from "./page-actions.js";
 
-export type GuardRule = "local-copy" | "colour" | "unused-allow" | "bad-allow";
+export { findActionsBelowLists, type ActionBelowList } from "./page-actions.js";
+
+export type GuardRule = "local-copy" | "colour" | "action-below-list" | "unused-allow" | "bad-allow";
 
 export type GuardViolation = {
 	rule: GuardRule;
 	/** Relative to `root`, with `/` separators. */
 	file: string;
-	/** 1-based, for `colour`. */
+	/** 1-based, for `colour` and `action-below-list`. */
 	line?: number;
 	detail: string;
 };
@@ -41,7 +47,8 @@ export type GuardOptions = {
 	root: string | URL;
 	/**
 	 * Exceptions, each with its reason: `ui/<name>` allows that local copy, a file path relative to
-	 * `root` (such as `src/routes/brand/+page.svelte`) allows colour literals in that file.
+	 * `root` (such as `src/routes/brand/+page.svelte`) allows colour literals in that file,
+	 * and `action-below-list:` before a file path allows actions under a list in that file.
 	 */
 	allow?: Record<string, string>;
 	/** The kit's component names; defaults to those of the installed package (`kitComponents()`). */
@@ -125,7 +132,15 @@ function svelteFiles(dir: string): string[] {
 	return out;
 }
 
-/** Runs both rules and returns every violation, sorted by file and line. Throws when `root` has no `src/`. */
+function actionsBelowLists(source: string, file: string): ActionBelowList[] {
+	try {
+		return findActionsBelowLists(source);
+	} catch (e) {
+		throw new Error(`kit guard: cannot parse ${file}: ${e instanceof Error ? e.message : String(e)}`);
+	}
+}
+
+/** Runs every rule and returns every violation, sorted by file and line. Throws when `root` has no `src/`. */
 export function checkKitGuard(options: GuardOptions): GuardViolation[] {
 	const root = typeof options.root === "string" ? options.root : fileURLToPath(options.root);
 	const src = join(root, "src");
@@ -168,15 +183,30 @@ export function checkKitGuard(options: GuardOptions): GuardViolation[] {
 	for (const path of files) {
 		const file = rel(path);
 		if (file.startsWith(`${UI_DIR}/`)) continue;
-		const hits = findColourLiterals(readFileSync(path, "utf8"));
-		if (hits.length === 0) continue;
-		if (file in allow) {
-			used.add(file);
-			continue;
-		}
-		for (const hit of hits) {
-			out.push({ rule: "colour", file, line: hit.line, detail: `colour literal ${hit.match}: use a token from app.css` });
-		}
+		const source = readFileSync(path, "utf8");
+		const report = (key: string, hits: GuardViolation[]) => {
+			if (hits.length === 0) return;
+			if (key in allow) used.add(key);
+			else out.push(...hits);
+		};
+		report(
+			file,
+			findColourLiterals(source).map((hit) => ({
+				rule: "colour",
+				file,
+				line: hit.line,
+				detail: `colour literal ${hit.match}: use a token from app.css`,
+			})),
+		);
+		report(
+			`action-below-list:${file}`,
+			actionsBelowLists(source, file).map((hit) => ({
+				rule: "action-below-list",
+				file,
+				line: hit.line,
+				detail: `${hit.match} is under the list on line ${hit.listLine}: move it above, into the header's actions or a FormDialog there`,
+			})),
+		);
 	}
 
 	for (const key of Object.keys(allow)) {
