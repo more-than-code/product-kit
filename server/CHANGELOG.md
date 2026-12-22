@@ -4,11 +4,17 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
-## Unreleased
+## v0.25.0 — 2026-12-22
 
 - New `approval`: a write an assistant asks for waits until the signed-in person approves or declines it. `Gate` lists a product's write tools by kind (`Edits`, `Deletes`, `Creates`): `Decide` says whether a call is held (a write tool in neither list always is) and `Check` is the write check for a test. `Settings` says which kinds wait (`Defaults`: edits and deletes). `Service` holds a call as a pending `Change` (7 days, at most 50 a user and 256 KiB of arguments by default; a retry finds the one waiting), and `Approve` runs the product's code and writes the status in one transaction, once; a refusal leaves the change `failed` with nothing saved. `CodeApprovalRequired` (`approval_required`) and `ToolGetChange` (`get_change`) are the names every product uses. The product implements `Store` on its own table; `approvaltest` has `MemStore` and `Run`, the Store contract suite. Nothing here checks who is calling: approve and decline only from a signed-in session (README has the checklist).
 - New `toolparity`: `Check` fails a test when a tool of a product's in-app agent or MCP server has neither a counterpart on the other side nor a reason.
 - Not breaking: new packages only.
+
+## v0.24.0 — 2026-12-22
+
+- `account`: new `Service.ConfirmOwner(ctx, userID, current, typedEmail)`, the check before a destructive step, such as scheduling an account's deletion. An account with a password must give it, also when it signs in with a provider as well; one without types its own address, which is no proof of ownership: keep the step reversible for a while and mail the address about it. It returns the account's address and changes nothing. New limit `Limits.ConfirmOwner`, 5 an hour per user, every call counted; a product that sets its own `Limits` gets this default until it sets the rule.
+- The deprecated `console` alias is still here; a later server minor removes it, not this one.
+- Not breaking: additions only. `Store` and its contract tests are unchanged.
 
 ## v0.23.0 — 2026-12-19
 
