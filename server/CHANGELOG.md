@@ -4,9 +4,10 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
-## Unreleased
+## v0.24.0 — 2026-12-22
 
 - `account`: new `Service.ConfirmOwner(ctx, userID, current, typedEmail)`, the check before a destructive step, such as scheduling an account's deletion. An account with a password must give it, also when it signs in with a provider as well; one without types its own address, which is no proof of ownership: keep the step reversible for a while and mail the address about it. It returns the account's address and changes nothing. New limit `Limits.ConfirmOwner`, 5 an hour per user, every call counted; a product that sets its own `Limits` gets this default until it sets the rule.
+- The deprecated `console` alias is still here; a later server minor removes it, not this one.
 - Not breaking: additions only. `Store` and its contract tests are unchanged.
 
 ## v0.23.0 — 2026-12-19
