@@ -1518,10 +1518,10 @@ shown as text. Posting the report, its id and storing the outcome stay in the pr
 
 | Export | What it is |
 |---|---|
-| `ReportCard` | `report` (`{ kind, title, details }`, read once: wrap the card in `{#key id}` when another draft can take its place), `status` (`draft`, `sending`, `sent`, `failed` or `limited`, set as `data-status`), `onsend(report)` (cleaned as below), `oncancel()`, `level` (2 or 3, default 3), `reporter` (one line, a role only: "Sent as: learner"; never a name, e-mail or id), `class`, and the words `title`, `kindLabel`, `defectLabel`, `requirementLabel`, `titleLabel`, `detailsLabel`, `hint`, `sendLabel`, `sendingLabel`, `cancelLabel`, `sentText`, `failedText`, `limitedText`. `failed` and `limited` keep what was typed and leave Send on. Focus that Send lost comes back to it, or goes to the heading once sent. With pictures, also `pictures` (`ReportPicture[]`, at most `REPORT_PICTURES_MAX`, 4), `picturesLabel`, `removePictureLabel(picture)` and `onremovepicture(id)`: all four or none. The product keeps the list: take the picture out of it, and send the ones still in it. Two optional props: `addMore` (`{ label, onclick }`), a button on the sent card that opens a `ReportAdditionCard`, and `match` (`ReportMatch`: `text`, `summary`, `joinLabel`, `sendLabel`, `onjoin(report)`), which says that it may already be reported and puts a "Me too" button before Send. The check behind it can be wrong, so Send stays, under `sendLabel` |
+| `ReportCard` | `report` (`{ kind, title, details }`, read once: wrap the card in `{#key id}` when another draft can take its place), `status` (`draft`, `sending`, `sent`, `failed` or `limited`, set as `data-status`), `onsend(report)` (cleaned as below), `oncancel()`, `level` (2 or 3, default 3), `reporter` (one line, a role only: "Sent as: learner"; never a name, e-mail or id), `class`, and the words `title`, `kindLabel`, `defectLabel`, `requirementLabel`, `titleLabel`, `detailsLabel`, `hint`, `sendLabel`, `sendingLabel`, `cancelLabel`, `sentText`, `failedText`, `limitedText`. `failed` and `limited` keep what was typed and leave Send on. Focus that Send lost comes back to it, or goes to the heading once sent. With pictures, also `pictures` (`ReportPicture[]`, at most `REPORT_PICTURES_MAX`, 4), `picturesLabel`, `removePictureLabel(picture)` and `onremovepicture(id)`: all four or none. The product keeps the list: take the picture out of it, and send the ones still in it. With them, optional: `addPicturesLabel` and `onaddpictures(files)`, a button that picks files, as on `ReportAdditionCard`. `onedit(report)` reports each edit, for a product that keeps the draft while the card is gone. Two optional props: `addMore` (`{ label, onclick }`), a button on the sent card that opens a `ReportAdditionCard`, and `match` (`ReportMatch`: `text`, `summary`, `joinLabel`, `sendLabel`, `onjoin(report)`), which says that it may already be reported and puts a "Me too" button before Send. The check behind it can be wrong, so Send stays, under `sendLabel` |
 | `ReportAdditionCard` | Adds to a report the person sent: `subject` (that report's title), `note` (a draft, read once), `status` (`draft`, `sending`, `sent`, `failed`, `limited` or `closed`), `onsend(note)` (cleaned; `""` when only pictures go), `onnewreport(note)` (takes Send's place once `closed`), `oncancel()`, `level`, `class`, the pictures as on `ReportCard`, and the words `title`, `noteLabel`, `hint`, `sendLabel`, `sendingLabel`, `cancelLabel`, `sentText`, `failedText`, `limitedText`, `closedText`, `newReportLabel`. Optional, both or none: `addPicturesLabel` and `onaddpictures(files)`, a button that picks PNG, JPEG and WebP files. It passes on no more than there is room for; size and type are the server's to check |
 | `cleanReport(draft)`, `REPORT_TITLE_MAX` (120), `REPORT_DETAILS_MAX` (4000), `cleanNote(note)`, `REPORT_NOTE_MAX` (4000) | The title on one line, the texts trimmed and cut to the limits of `server/feedback` |
-| `ReportPicture` | `{ id, src, label }`: `src` is the product's own address or a blob address, `label` the alternative text ("Picture 1") |
+| `ReportPicture` | `{ id, src, label }`: `src` is the product's own address or a blob address, `label` the alternative text ("Picture 1"). While it is not on the server yet, `upload`: `{ text, percent? }` on its way, or `{ text, retryLabel, onretry }` once it failed. Send waits until no picture has one |
 | `ReportDraft`, `ReportKind`, `ReportStatus`, `ReportAdditionStatus`, `ReportMatch` | `kind` is `defect` (a problem) or `requirement` (an idea), Defect Drainer's words |
 
 ```svelte
@@ -1551,6 +1551,50 @@ can show more than the person thinks of):
 <ReportCard … {pictures} picturesLabel={t('report.pictures')}
 	removePictureLabel={(p) => t('report.removePicture', { name: p.label })}
 	onremovepicture={(id) => (pictures = pictures.filter((p) => p.id !== id))} />
+```
+
+Report button (`web/v0.43.0`), entry `/report-panel`: a person reports a problem or an idea by hand, without the product's
+agent, and sees the reports they sent. Every word is a prop and the kit names no route: the product
+uploads, sends and loads.
+
+| Export | What it is |
+|---|---|
+| `ReportButton` | The icon button beside Settings: `label` (its name and tooltip) and `onclick`. It only calls `onclick`, so the product decides what it does for a person who is not signed in. `variant`, `size`, `class` and other attributes go on the button |
+| `ReportPanel` | The drawer on the right, the whole screen below 640 px. `open` (bindable), `title`, `formLabel` and `listLabel` (the two tabs), `form` (the words of `ReportCard`, `onsend(report)`, and `pictures` when it takes them) and `list` (the props of `ReportList`). Mount it once, outside a side menu that closes on a phone. What was typed and its pictures stay while it is closed, until Cancel or a sent report |
+| `ReportList` | The person's reports, newest first, in the panel or on a page of its own: `load(last?)` (the first page, or the one after the report `last`; answers `{ reports, hasMore }`, and rejects when it failed), `formatDate(iso)`, `level` (2 or 3, default 3), `class`, and the words `defectLabel`, `requirementLabel`, `loadingText`, `emptyText`, `failedText`, `retryLabel`, `olderLabel`. Optional: `pictures` (`listLabel`, `openLabel(picture)`, `goneText`), which shows each report's pictures small and opens them larger, and `actions`, a snippet under each report with the report and a `reload` |
+| `SentReport`, `SentPicture`, `SentReportPage`, `ReportToSend`, `ReportPanelForm`, `ReportPanelPictures`, `ReportListProps` | The types |
+
+`form.onsend` gets the cleaned report with an `id` (a UUID, the same on every try, so a retry files nothing
+twice: `server/feedback`'s `Report.ID`) and the `pictures` ids, and answers `sent`, `failed` or `limited`;
+a rejection is `failed`. `form.pictures.upload(file, { signal, onprogress })` stores one picture and
+returns its id, or rejects; the size, the type and who may upload are the server's to check. A picture the
+person removes, or leaves behind with Cancel, stays where the product stored it. The form shows a picked
+picture from a `blob:` address, so a Content-Security-Policy needs `blob:` in its `img-src`.
+
+Remake the panel for each account, with `{#key user?.id}` around it as below. It holds the draft, its
+pictures and the list, and without the key a sign-out that does not load the page again leaves them to the
+next person on that device.
+
+```svelte
+<script lang="ts">
+	import { ReportButton, ReportPanel } from '@more-than-code/product-kit-web/report-panel';
+	let open = $state(false);
+</script>
+
+<!-- in the side menu, before Settings -->
+<ReportButton label={t('report.open')} onclick={() => (user ? (open = true) : goto('/login'))} />
+
+<!-- once, in the root layout, made again for another account -->
+{#key user?.id}
+	<ReportPanel
+		bind:open
+		title={t('report.panel')}
+		formLabel={t('report.new')}
+		listLabel={t('report.mine')}
+		form={{ onsend, title: t('report.title'), hint: t('report.hint'), …, pictures: { upload, addLabel: t('report.addPictures'), … } }}
+		list={{ load, formatDate, emptyText: t('report.none'), … }}
+	/>
+{/key}
 ```
 
 Connection panel (`web/v0.30.0`), entry `/connection`: one connection to another service, such as Defect

@@ -124,6 +124,7 @@ describe("package layout", () => {
 				"radio-group",
 				"release-notes",
 				"report-card",
+				"report-panel",
 				"textarea",
 				"data-table",
 				"dropdown-menu",
