@@ -134,6 +134,7 @@ describe("package layout", () => {
 				"separator",
 				"sheet",
 				"sidebar",
+				"sign-in",
 				"skeleton",
 				"sonner",
 				"star-toggle",

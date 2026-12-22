@@ -1462,6 +1462,25 @@ Changed on the way in: the kinds are real radios (arrow keys work), colours come
 the limits is cut instead of leaving Send off without a reason, and focus comes back after a send. Tutored's
 transcript helpers (`src/lib/report-card.ts`) stay: they know its message shape.
 
+### `web/`: email account pages (`/sign-in`, DD 2ody)
+
+The web half of `server/account`, read 2026-12-22. Two products had these pages, near-identical in shape:
+
+| Page | Tutored (ttd-webapp dev) | Briefed (bfd-backend dev) | In the kit |
+|---|---|---|---|
+| Sign in | `src/routes/login/+page.svelte` | `web/src/lib/components/SignInForm.svelte` | `SignInCard` |
+| Sign up | same page | same form | `SignUpCard`, without a password (Joe, 2026-12-22) |
+| Forgot | `src/routes/forgot-password/+page.svelte` | `web/src/routes/forgot-password/+page.svelte` | `ForgotPasswordCard` |
+| Mailed link | `confirm-sign-up`, `reset-password`, `ExpiredSignUpLink.svelte` | `verify-email`, `reset-password` | `SetPasswordCard` for both |
+| Refusals | `src/lib/auth-errors.ts` | `messageFor` in each page | `accountErrorText` |
+
+From Tutored: the four views of a link page, focus on the new view's heading, the hidden username field.
+Changed: the token comes in the fragment, not `?token=`; an ambiguous 401 never reaches a product's
+signed-out handling; a password can be shown; field errors are the kit's text, not the browser's, so they
+follow the page's language. Deploybot (bot-control-plane e1cbcfa, `docs/spec-email-sign-in.md`) adopts
+first. Left in the products: the age box of Tutored and Briefed, change of password and of address, and
+Google's logo (brand colours). Defect Drainer and SKF Cloud have no email accounts; Tutored Ops has no sign-in.
+
 ### `web/`: connection rows and the short activity list (`ConnectionRow`, `/activity-list`, DD hz8n)
 
 Joe, 2026-12-22: the layout of a connections page comes from the kit. Briefed (bfd-backend 5102252)

@@ -458,7 +458,7 @@ describe("the kit's own text", () => {
 	it("is complete in Chinese", () => {
 		expect(findTableProblems(kitEnglish, { "zh-CN": kitChinese })).toEqual([]);
 		expect(Object.keys(kitChinese).sort()).toEqual(Object.keys(kitEnglish).sort());
-		for (const [key, text] of Object.entries(kitChinese)) expect(text.replace(/\{\w+\}/g, ""), key).not.toMatch(/[A-Za-z]/);
+		for (const [key, text] of Object.entries(kitChinese)) expect(text.replace("Google", "").replace(/\{\w+\}/g, ""), key).not.toMatch(/[A-Za-z]/);
 	});
 
 	it("is English for a language the kit has no table for, and the notifications label follows the language", async () => {
@@ -497,18 +497,20 @@ describe("the kit's own text", () => {
 		await i18n.setLocale("zh-CN");
 		await settle();
 		const translated = words();
-		// The return address is an address; svelte-sonner adds its shortcut to the toasts' name.
-		expect(translated.filter((s) => /[A-Za-z]{2,}/.test(s) && !/^http:/.test(s) && !/ alt\+T$/.test(s))).toEqual([]);
+		// The return address is an address, Google is a name; svelte-sonner adds its shortcut to the toasts' name.
+		expect(translated.filter((s) => /[A-Za-z]{2,}/.test(s.replace("Google", "")) && !/^http:/.test(s) && !/ alt\+T$/.test(s))).toEqual([]);
 		expect(translated).toHaveLength(english.length);
 		for (const s of [...english, ...translated]) seen.add(s);
 	});
 
 	it("covers every text: each shows in one of the components above, or needs a press", () => {
 		const pressed = ["copied", "copy_failed", "error_general", "language_failed", "sorted_descending", "sort_by", "toast_close", "notifications_unread", "details"];
+		// The account cards' refusals and later views: sign-in.test.svelte.ts walks through them.
+		const afterSending = /^signin_(error|mail|link_dead|reset_done|unverified)_|^signin_(forgot_sent|get_link|new_password|password_for|password_hint|link_checking|reset_submit|reset_title|signup_sent|verify_sent|verify_submit|verify_title)$/;
 		const matches = (text: string) => {
 			const pattern = new RegExp(`^${text.replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace(/\{\w+\}/g, ".*")}`);
 			return [...seen].some((s) => pattern.test(s));
 		};
-		expect(Object.entries(kitEnglish).filter(([key, text]) => !pressed.includes(key) && !matches(text)).map(([key]) => key)).toEqual([]);
+		expect(Object.entries(kitEnglish).filter(([key, text]) => !pressed.includes(key) && !afterSending.test(key) && !matches(text)).map(([key]) => key)).toEqual([]);
 	});
 });

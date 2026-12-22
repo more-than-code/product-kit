@@ -4,6 +4,14 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## v0.36.0 — 2026-12-22
+
+- New `sign-in` entry, the pages of email accounts on `server/account` (README, "Email accounts"; Product Kit 2ody): `SignInCard` (an email form, the Google button or both, as the server says), `SignUpCard` (a name and an address, no password), `ForgotPasswordCard`, and `SetPasswordCard`, the page a mailed link opens for a sign-up or a reset: it shows whose link it is and takes the new password. Each covers its own next step: "Check your email" with Send again, an address not confirmed yet, a dead link, no connection.
+- `SetPasswordCard` reads the link's token from the URL fragment and takes it out of the address bar at once. Only its button uses the link up, not opening the page.
+- `postAccount` makes the call and `accountErrorText` has the one sentence for each refusal. A 401 from it is a wrong password or a used link; it never sends the person to sign in again.
+- The kit's own text has 49 new texts for these pages (`signin_…`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.
+- Not breaking: a new entry. A product that runs the guard with `kit` sees the new texts reported until it translates them.
+
 ## v0.35.0 — 2026-12-22
 
 - Breaking: `guard`: the `action-below-list` rule, on by default, now sees plain buttons: a `<button>` or `Button` that starts something ("Connect Gmail", "Send invite", "Delete all"), a button in a form with nothing to fill in, and a `ConnectionRow` or `ConnectionPanel`, placed after a list. It also reads a wrapper named `…Page`, `…Shell` or `…Layout` as the page itself, whatever its title, so a section under that page's own list is caught, forms included; and it reports any action after an `ActivityList`. Left alone: buttons that finish ("Save", "Approve", "Try again") or bring more ("Load more", "Show all"), by their text or translation key, icons with no text, links inside the app, and dialog footers. A list that is a value in a `<dl>` no longer counts as a list. A product's guard test fails on this upgrade until each place it names is moved or listed. To move: put the button in `PageHeader`'s `actions`, `Card.Action` or above the list (README, "Page layout"); for a place that has to wait, or a button whose words the check misreads, add `'action-below-list:<file>': '<reason and item id>'` to `allow` (Product Kit hz8n).

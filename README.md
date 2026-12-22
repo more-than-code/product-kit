@@ -1606,6 +1606,65 @@ page. `{#if}` and `{:else}` count as one. A page that has to wait is an `allow` 
 `settings-page:<file>`, with the reason and item id. **Rules 5, 6, 8, 9, 11 and 12 and the order inside
 a group are checked by eye in review.**
 
+### Email accounts: the sign-in pages
+
+Entry `/sign-in` (`web/v0.36.0`): one card for each page of a product whose accounts run on
+`server/account`. A card is the page's content with its `h1`; the product keeps the routes, the calls and
+where to go next. The password is asked for once, on the page the mailed link opens.
+
+| Export | What it is |
+|---|---|
+| `SignInCard` | `methods` (`{ email, google }`, as the server says), `onsubmit({ email, password })`, `onresend(email)`, `googleHref` (a route that sends the browser on) or `ongoogle()`, `error` (why the last Google sign-in failed; gone at the next try), `signUpHref`, `forgotHref`. An address that is not confirmed yet gets its own view with a new link |
+| `SignUpCard` | `onsubmit({ name, email })`, `onresend(email)`, `signInHref`, `forgotHref`. No password field. Afterwards the text is the same for a new and a taken address. The name may be empty: the server fills it in |
+| `ForgotPasswordCard` | `onsubmit(email)`, also called by Send again; `signInHref` |
+| `SetPasswordCard` | The page a mailed link opens. `purpose` (`verify` or `reset`), `oninspect(token)` (resolves to `{ email }`, without using the link up), `onsubmit({ token, password })`, `signInHref`, and `onresend(email)` for `verify` or `forgotHref` for `reset` |
+| `postAccount(url, body, fetchFn?)` | Posts JSON and returns the answer (or an envelope's `payload`); rejects with an `AccountRefusal` (`code`, `status`, `retryAfter`) |
+| `accountErrorText(error)` | The sentence for a refusal of `server/account`, in the current language |
+| `PASSWORD_MIN`, `PASSWORD_MAX` | 10 and 1024, as in `server/password` |
+
+Every card also takes `title`, `lead` (not `SetPasswordCard`), `footer` (a snippet: the terms, a
+`LanguageSwitch`) and `class`.
+
+```svelte
+<!-- src/routes/signin/+page.svelte -->
+<script lang="ts">
+	import { csrfFetch } from '@more-than-code/product-kit-web';
+	import { postAccount, SignInCard } from '@more-than-code/product-kit-web/sign-in';
+
+	let { data } = $props(); // methods from GET /auth/methods, next checked by the product
+	const post = <T,>(url: string, body: object) => postAccount<T>(url, body, csrfFetch('X-Deploybot-Console'));
+</script>
+
+<SignInCard
+	methods={data.methods}
+	onsubmit={async (values) => location.assign((await post<{ next: string }>('/auth/signin/password', { ...values, next: data.next })).next)}
+	onresend={(email) => post('/auth/verify/resend', { email })}
+	{ongoogle}
+	signUpHref="/signup"
+	forgotHref="/forgot"
+/>
+
+<!-- src/routes/verify/+page.svelte -->
+<SetPasswordCard
+	purpose="verify"
+	oninspect={(token) => post('/auth/verify/inspect', { token })}
+	onsubmit={async (values) => location.assign((await post<{ next: string }>('/auth/verify', values)).next)}
+	onresend={(email) => post('/auth/verify/resend', { email })}
+	signInHref="/signin"
+/>
+```
+
+- **Callbacks** resolve when it worked and reject with the refusal. After a sign-in, a confirmed sign-up or
+  `ongoogle` the card stays busy while the product goes to the next page. After a reset it says so and
+  links to sign in, since a reset opens no session.
+- **A 401 here is not an ended session.** It is a wrong password or a used link. Use `postAccount`, not the
+  product's own API client, if that one answers a 401 by sending the person to sign in.
+- **The link's token** is the whole fragment, `https://app.example/verify#<token>`, so it reaches no server
+  log or referrer. The card takes it out of the address bar; the product does not read it. A page reloaded
+  after that shows the dead-link view, and the mailed link still works. The page needs JavaScript.
+- **Text** is the kit's own (`signin_…` in `kitEnglish`), in English and Simplified Chinese. For other
+  languages add those keys to the product's `kit` file ("Translation" below).
+
 ### Translation
 
 Entry `/i18n` (`web/v0.31.0`). The kit owns the setup, the language control and the saved choice, date
