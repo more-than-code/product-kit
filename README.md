@@ -44,13 +44,15 @@ its own.
 | `server/webui` | The embedded web UI handler, for every product's front end: `Handler(fsys, Options{Header, Pages, PageCacheControl, Page})`; for a web app with public pages on its own host, `Options{Prerendered, NotFound, ImmutableCacheControl}`, `Redirect(origin)` and `ByHost(hosts, other)` | `server/v0.23.0` (was `server/console`, `server/v0.3.0`, host options `server/v0.11.0`) |
 | `server/console` | Deprecated: the old name of `server/webui`, the same identifiers forwarding to it. Removed in the next server minor after `v0.23.0`; change the import | `server/v0.3.0` |
 | `server/mcpkit` | The `/mcp` endpoint: `NewHandler(Options, Bind)` (go-sdk Streamable HTTP, stateless, JSON responses, a fresh server per request, one schema cache) and its call log, one `Call` record per request | `server/v0.4.0` |
-| `server/oauth/authserver` | The MCP host's OAuth 2.1 server behind a product `Store[R]`: metadata, client registration, authorize, token (PKCE S256, rotation, reuse revokes), `Bearer`, `AccessHash`, `SetChallenge`; revocation with an optional `Revoker` store; options to keep a ported server's clients; `authservertest` has an in-memory store and `Run`, the Store contract suite | `server/v0.5.0`; revocation and options `server/v0.19.0` |
+| `server/oauth/authserver` | The MCP host's OAuth 2.1 server behind a product `Store[R]`: metadata, client registration, authorize, token (PKCE S256, rotation, reuse revokes), `Bearer`, `AccessHash`, `SetChallenge`; revocation with an optional `Revoker` store; options to keep a ported server's clients; another protected path and a single token with no expiry (`ResourcePath`, `SingleToken`); `authservertest` has an in-memory store and `Run`, the Store contract suite | `server/v0.5.0`; revocation and options `server/v0.19.0`; `ResourcePath`, `SingleToken`, `Result.Extra` `server/v0.26.0` |
+| `server/oauth/connect` | One connection from a product's server to a service that runs `oauth/authserver` in single-token mode (Defect Drainer's Connect): `Start`, `Callback`, `Status`, `Disconnect`, `Token` and `MarkEnded` behind a product `Store`; discovery, client registration, PKCE S256, state tied to the owner's session, revocation; the token stored sealed. `connecttest` has an in-memory store, a stand-in service and `Run`, the Store contract suite | `server/v0.27.0` |
+| `server/seal` | A stored secret the product must read back (another service's token), sealed with AES-256-GCM: `Parse("id:key,...")`, `Seal(secret, binding)`, `Open(sealed, binding)`; the key id lets the key change. Standard library only | `server/v0.27.0` |
 | `server/uistream` | Writer for the AI SDK UI message stream v1: headers, typed chunks, `[DONE]`, and every chunk written (`Chunks`), so a turn whose client left can still be stored | `server/v0.6.0` |
 | `server/agent` | One chat turn: the `Model` interface, `Tool`, `Run` with a step cap, a 780 s deadline, an `abort` part on Stop or deadline, a last step that may not call tools, tools in order, and an `Outcome` with token usage; since `server/v0.13.0` `Outcome.Calls` lists each model call (answering model, usage with 1-hour cache writes apart, cut off or not, bytes streamed); `Tool.ModelOutput` gives the model its own text for a tool's result while the stream keeps the result, and `Options.MessageID` sets the start part's `messageId`; since `server/v0.20.0` `Tool.EndsTurn` ends the turn after a tool, `Options.PrepareStep` locks the tools for a step with a note for the model (`Request.Note`), and `Options.StepTimeout` bounds each step | `server/v0.6.0` |
 | `server/turns` | Stop for a chat turn on any instance: `IsTurnID`, `Registry` (`Start`, `Stop`) over the product's two-method stop-flag `Store`, polled once a second; `MemoryStore` for tests | `server/v0.6.0` |
 | `server/password` | Personal-account passwords in the apps' stored scrypt format (`saltHex:hashHex`, N=16384, r=8, p=1, 64-byte key): `Hash`, `Verify` (one scrypt whatever is stored, constant-time compare), `DummyHash`, `MinLength`, `MaxLength`, `Len` | `server/v0.7.0` |
 | `server/session` | Personal-account sessions behind a product `Store`: one opaque prefixed token for the web cookie and the mobile bearer, only its SHA-256 stored; `Manager` with `Issue`, `Start`, `End`, `Resolve`, `List` (the devices list), `Revoke`, `RevokeOthers`, `CrossSiteWrite`; `sessiontest` has an in-memory store and `Run`, the Store contract suite | `server/v0.7.0` |
-| `server/account` | Personal-account sign-in rules as flows over a product `Store`: `Register`, `ConfirmLink`, `ResendVerification`, `SignIn`, `Forgot`, `InspectReset`, `Reset`, `ChangePassword`, `ChangeEmail`, `CancelEmailChange`, `SignInWithIdentity` (the linking rule); typed `Refusal`s and `*RateLimited`; `Limiter` (fixed windows, HMAC keys) over a `LimitStore`; `NormalEmail`; `accounttest` has an in-memory store and `Run`, the Store contract suite | `server/v0.7.0` |
+| `server/account` | Personal-account sign-in rules as flows over a product `Store`: `Register`, `ConfirmLink`, `ResendVerification`, `SignIn`, `Forgot`, `InspectReset`, `Reset`, `ChangePassword`, `ChangeEmail`, `CancelEmailChange`, `ConfirmOwner` (the check before an account deletion), `SignInWithIdentity` (the linking rule); typed `Refusal`s and `*RateLimited`; `Limiter` (fixed windows, HMAC keys) over a `LimitStore`; `NormalEmail`; `accounttest` has an in-memory store and `Run`, the Store contract suite | `server/v0.7.0` |
 | `server/signin/google` | The Google sign-in handshake (go-oidc, x/oauth2): `Handshake.Start` (state, nonce and PKCE S256 in a signed, ten-minute state cookie; `prompt=select_account`) and `Callback` (state, code exchange, ID token signature, issuer, audience, expiry and nonce checked), returning an `account.Identity`, `Next` and `Data`; typed `Error`s. With `Scopes` or `Offline` set it also returns the OAuth token (`Result.Token`), with `Refresh` and `Revoke` | `server/v0.7.0` |
 | `server/mail` | One account mail through a provider: `Message`, the one-method `Sender`, `NewResend(Config)` (Resend over net/http, 10 s timeout, `ErrNotConfigured` when the key or sender is missing, `*StatusError` with the status only, no retry, never logs); `mailtest.Recorder` for tests. The mail text stays in the product | `server/v0.8.0` |
 | `server/release` | Release notes from one Markdown changelog format (`## vX.Y.Z — YYYY-MM-DD` or `## name — YYYY-MM-DD`, `## Unreleased` first, `- ` changes): `Release`, `Parse`, `ParseSet` (one file per language, same releases), `Latest`, `Released`, `Highlights` (the MCP instructions line), `IsUnseen`, `Anchor` | `server/v0.10.0` |
@@ -64,6 +66,9 @@ its own.
 | `server/jsjson` | JSON as Node's JavaScript holds and writes it, for a Go server that replaces a Node one and must answer byte for byte: `*Object` (keys in JS order: array indexes ascending, then first-set order; `NewObject(kv...)`, `Set`, `Get`, `Value`, `Has`, `Delete`, `Keys`, `Len`, `Clone`), `Parse` (JSON.parse), `ParseBody` (Fastify's parser: BOM dropped, `__proto__` and `constructor.prototype` refused with `ErrForbidden`), `Marshal`, `MustMarshal` and `MarshalIndent(v, indent)` (JSON.stringify, compact or indented), `Raw`, `Number` (Number#toString), `Quote`, deep `Clone`, and `String`, `Truthy`, `Trim`, `ToLower`, `IsSpace`, `Len16`. Lone UTF-16 surrogates are kept as WTF-8 and written as `\uXXXX` | `server/v0.14.0` |
 | `server/pgdb` | Postgres rules every product must get the same (pgx/v5): `Pooler(cc)` (exec mode `PoolerMode` and no statement caches, for Supabase's transaction pooler or PgBouncer) and `JSON(v)`, the json/jsonb argument that works in every exec mode (raw JSON bytes or text checked, anything else marshalled; never bind a `[]byte` to jsonb). `pgtest` for database tests: `Config(t, envVar, open)` builds the test pool with the product's own production config function (nil: `Pooler`), so tests run in production's exec mode; skips without the variable; `Schema(t, cfg)` is a fresh schema dropped after the test | `server/v0.21.0` |
 | `server/skillstore` | Versioned skill and system-prompt text in the product's own database, loaded live: `Version` (skill, version, source, content, extra files, SHA-256; `NewVersion`, `Digest`, `Verify`), the four-method `Store` (`Put`, never overwriting; `Pin`; `Pinned`; `Versions`), `Loader.Get` (the pinned version with its hash checked, kept per instance for a minute, else the product's embedded copy, logged with the reason) and `FromRegistry` (files fetched from the Skill Forge registry checked against its `registry-lock.json`); `skillstoretest` has an in-memory store and `Run`, the Store contract suite | `server/v0.22.0` |
+| `server/approval` | A write an assistant asks for waits until the signed-in person approves or declines it: `Gate` (a product's write tools by kind; `Decide` holds a call, also one of an unlisted write tool; `Check` is the write check for a test), `Settings` (which kinds wait), and `Service` over the product's own table (`Hold`, `Get`, `List`, `Approve`, `Decline`). Approving runs the product's code and writes the change's status in one transaction, once. The names every product gives assistants: `CodeApprovalRequired` (`approval_required`) and `ToolGetChange` (`get_change`); `approvaltest` has an in-memory store and `Run`, the Store contract suite | `server/v0.25.0` |
+| `server/toolparity` | `Check(rows, agent, mcp)`: every tool of a product's in-app agent and of its MCP server is matched to the other side in a `Row`, or has the reason it has no counterpart | `server/v0.25.0` |
+| `server/feedback` | A signed-in person's report (a problem or an idea) filed in the product's Defect Drainer project through its intake push v1: `ReadReport` and `ReadDraft` (fields, limits, error codes), `New(Config)` and `Sender.Send` over the product's own table (a daily limit per user, a daily cap for the product, push, store once; sending again files nothing new), `Status` (error to HTTP status and code), `Key` and `DraftID`. The reporter is one of the product's declared role labels and no user id leaves the product. `ToolPropose` (`propose_report`) with `ProposeTool`, and `ToolSend` (`send_report`), are the names every product uses; `feedbacktest` has `Run`, the Store contract suite, an in-memory store and a stand-in for Defect Drainer | `server/v0.27.0` |
 | `server/llm/anthropic` (module `server/llm`) | The `agent.Model` for Claude on the Messages API (official Go SDK): adaptive thinking with summarized reasoning, effort, cached system prompt and conversation, eager tool input, web search 20260318 with its code execution step, `tool_choice` none on the final step; the app shapes provider tool output with `ServerToolOutput`; since `server/llm/v0.2.0` each step reports the answering model and the 1-hour cache writes (for `server/usage`); `Call` runs one call with no tools (text, optional text-delta callback, answering model, usage; no cache mark for the conversation or `System` since `server/llm/v0.3.1`), `Fallbacks` sends the server-side refusal fallback, `RefusalText` ends a refused step with a text and `content-filter`, `SystemBlocks` sends the system prompt as blocks with or without a cache mark | `server/llm/v0.1.0` |
 
 ## Versions and tags
@@ -280,6 +285,35 @@ as, err := authserver.New(authserver.Config[struct{}]{
 request and a 303 to the consent page with its id) and later passes the rebuilt `AuthRequest` to
 `Approve`. New clients always get `ClientPrefix` ids.
 
+A second server can protect something other than `/mcp` and issue one token that only files into the
+product (Defect Drainer's Connect: a product's server gets an intake token for one project). It
+needs its own `Issuer`, prefixes and `Store`, and that store must know only its own clients and codes:
+
+```go
+as, err := authserver.New(authserver.Config[Project]{
+	Issuer: "https://api.example.com", ConsoleOrigin: "https://app.example.com", ResourceName: "Example intake",
+	BaseScope:    "intake:write", // the one thing the token may do; no OptionalScopes
+	AccessPrefix: "ex_ing_",      // no RefreshPrefix
+	CodePrefix:   "ex_ingc_",
+	Store:        intakeStore,       // must be a Revoker, so the client can disconnect
+	Redirect:     redirect.AnyHTTPS, // the clients are web servers
+	ResourcePath: "/api/intake",     // default PathResource, "/mcp"
+	SingleToken:  true,
+})
+mux.HandleFunc("GET "+authserver.PathResourceMetadata+"/api/intake", as.ProtectedResourceMetadata)
+```
+
+With `SingleToken` a code issues one token under `AccessPrefix` that lasts until it is revoked. The
+answer has no `refresh_token` and no `expires_in`, the `refresh_token` grant is refused
+(`unsupported_grant_type`), and `Store.Rotate` is never called. A code used twice still revokes the
+token it issued. `RedeemCode` gets a `NewPair` with a nil `RefreshHash` and lifetimes of 0: store
+that token with no expiry and no refresh hash (NULL, not an empty value, which a unique index would
+refuse the second time), and never prune it or its client while it is live. Tell the two forms
+apart by `RefreshHash`; a pair with a lifetime of 0 has already expired.
+
+In either mode a store may set `Result.Extra`, more fields for the token answer such as the name of
+the connected project. A standard field's name is left out, in any letter case.
+
 Every product runs the Store contract against its real store, on each database driver it
 supports. Every `Fixture` field is required: `AccessLive` is the product's own `Verify`, so the
 suite checks that revoking a grant stops its access tokens.
@@ -298,7 +332,67 @@ func TestOAuthStoreContract(t *testing.T) {
 A store with one fixed scope sets `Fixture.Scopes`; one whose grants reach only the user's own
 account sets `Fixture.NoReach` and leaves `RemoveAccess` out (the "lost access" subtest does
 not run). The "revoke" subtest runs only when the store is a `Revoker`. `Run` calls the fixture
-function once more, outside the subtests, to see which apply.
+function once more, outside the subtests, to see which apply. The store of a `SingleToken` server
+sets `Fixture.SingleToken`: the subtests about refresh tokens do not run, and one checks that the
+token has no expiry and is not pruned.
+
+`oauth/connect` is the other end: a product's server connects once to such a service, with an admin of
+that service approving in the browser, and gets a token that lasts until either side ends it. The kit
+owns the protocol and keeps the token out of the browser, errors and logs. The product owns one table
+row, the routes, the page (web `connection`) and the check that the caller is an owner.
+
+```go
+import (
+	"github.com/more-than-code/product-kit/server/oauth/connect"
+	"github.com/more-than-code/product-kit/server/seal"
+)
+
+box, err := seal.Parse(os.Getenv("CONNECTION_TOKEN_KEY")) // "k1:" + openssl rand -base64 32
+dd, err := connect.New(connect.Config{
+	Name: "defect_drainer", Issuer: "https://api.example.com", // the service's origin, from settings
+	ResourcePath: "/api/intake", Scope: "intake:write",         // as the service's authserver has them
+	ClientName:  "Tutored",                                     // on the service's approval page
+	RedirectURL: "https://app.example.org/api/connections/defect-drainer/callback",
+	Fields:      []string{"project_name"},                      // extra answer fields to keep and show
+	Box:         box, Store: connectionStore,
+})
+
+// Every route below is owner-only; Start and Disconnect are POST, behind the write check. sessionID is the browser session's id or token hash.
+to, err := dd.Start(ctx, sessionID)                  // answer with it; the page then goes there
+_, err = dd.Callback(ctx, sessionID, r.URL.Query())  // then always redirect to the page: the code leaves the address bar
+in, err := dd.Status(ctx)                            // in.Status: disconnected, connected or ended; in.Fields
+revoked, err := dd.Disconnect(ctx)                   // false: an admin can still revoke it at the service
+
+// Calling the service.
+tok, err := dd.Token(ctx)                            // connect.ErrNotConnected: offer nothing
+req.Header.Set("Authorization", "Bearer "+tok.Secret())
+if res.StatusCode == http.StatusUnauthorized {
+	err = dd.MarkEnded(ctx, tok.ID)                  // a newer connection is left alone
+}
+```
+
+- `Callback` answers `ErrState` (no such attempt: expired, used, replaced or another session's),
+  `ErrDenied` or `ErrService`; each leaves an earlier connection as it was. A new connection replaces
+  the earlier one and revokes its token. An attempt lasts 15 minutes.
+- `Start` and `Disconnect` are `POST` routes behind the product's write check (`writecheck`), so another
+  site can't trigger them. On the web `connection` panel that means `onconnect`, not `connectHref`.
+- The session cookie must reach the callback, which arrives from another site: `SameSite=Lax`, not
+  `Strict`. Log route patterns only: the callback's query holds a one-time code.
+- `Disconnect` always deletes the stored copy, even when the service can't be reached.
+- `Issuer` is https only (http on a loopback host for tests), and every endpoint in its metadata must
+  be on that origin. The stored token is tied to `Name` and `Issuer`: change either and the connection
+  reads as `ended`, so a token is never sent to another service.
+- An answer whose token expires, or has another scope than the one asked for, is refused and the token
+  is revoked.
+- The Store is six methods over one row. `oauth/connect/postgres_test.go` has a working table and store
+  to start from. Run `connecttest.Run` against the real one, and use `connecttest.NewService` in route
+  tests in place of the real service.
+
+`seal` also suits any other token a product stores (Briefed's Google refresh token). The binding says
+what the value belongs to, such as `"mail_connections/user:42"`, and a value copied to another row does
+not open. To change the key, put the new one first and keep the old one
+(`k2:<new>,k1:<old>`) until every value it sealed has been opened and sealed again. Losing the key
+loses the values: the person connects again.
 
 `password` and `session` are the first two packages of personal sign-in: accounts for individual
 people (Tutored learners, Briefed job seekers), as opposed to the consoles' organization sign-in.
@@ -387,7 +481,16 @@ if err == nil {
 
 // Google, after signin/google checked the ID token
 res, err := accounts.SignInWithIdentity(ctx, identity, ageBoxTicked)
+
+// POST /api/account/deletion: the user id comes from the session, never from the body
+email, err := accounts.ConfirmOwner(ctx, current.UserID, body.CurrentPassword, body.ConfirmEmail)
+if err == nil { /* schedule the deletion, then mail its date to email */ }
 ```
+
+`ConfirmOwner` asks an account with a password for it, also when the account signs in with Google
+as well; only an account without a password types its own address. The typed address stops an
+accident, not someone at an open session, so give the deletion a waiting period and mail the
+address it returns. The page asks for the one the account needs (whether it has a password).
 
 The emailed link opens a page of the app, and the page posts the token to the route that calls
 `ConfirmLink` or `Reset`, so a mail scanner that opens the link does not use it up. Never log a
@@ -583,6 +686,189 @@ err = pgSkillStore.Pin(ctx, "cv-authoring", v.Version)
 
 A product's Store passes `skillstoretest.Run(t, newStore)` against its own Postgres.
 
+`approval` holds a write an assistant asked for until the person approves it in the product's web
+UI. The product lists its write tools once and holds what the person's settings say:
+
+```go
+import "github.com/more-than-code/product-kit/server/approval"
+
+var gate = approval.Gate{
+	Gated:    map[string]approval.Kind{"create_note": approval.Creates, "update_note": approval.Edits, "delete_note": approval.Deletes},
+	NotGated: map[string]string{"send_message": "Changes no record: what the agent proposes waits on its own card."},
+}
+
+changes := &approval.Service[pgx.Tx]{
+	Store: pgChanges, // the product's table
+	Apply: func(ctx context.Context, tx pgx.Tx, c approval.Change) (json.RawMessage, error) {
+		return runTool(ctx, tx, c) // the tool's own code and checks; *approval.Refusal when it refuses
+	},
+	Event: func(e approval.Event) {}, // audit: held, approved, declined, failed; no arguments or result
+}
+
+// In the MCP server, once the arguments are parsed:
+settings := approval.Merge(stored) // the person's saved choices over the defaults: edits and deletes wait
+if kind, held := gate.Decide(settings, tool, readOnly, args); held {
+	c, _, err := changes.Hold(ctx, approval.NewChange{UserID: user, Requester: who, Tool: tool, Kind: kind, Args: args})
+	// Answer an error result: approval.CodeApprovalRequired, c.ID, the approve link, c.ExpiresAt.
+}
+```
+
+Every product answers assistants with the same error code, `approval.CodeApprovalRequired`, and names
+the tool that reads the outcome `approval.ToolGetChange`; use the constants, never your own string. The
+rest of the answer's JSON is the product's.
+
+A change is `pending`, then `approved` (saved), `declined`, or `failed` (approved, but the product's
+code refused it, so nothing was saved). `Change.State(now)` also says `expired`, which is computed and
+never stored. `Approve` runs `Apply` inside the transaction that writes the status, so a crash leaves
+the change pending and unsaved, never half done. That holds only while `Apply` writes nothing except
+through its transaction: do file, mail and model work after `Approve` returns.
+
+`Store.Decide` with pgx, which works through a transaction pooler:
+
+```go
+func (s *store) Decide(ctx context.Context, userID, id string,
+	fn func(context.Context, pgx.Tx, approval.Change) (approval.Decision, error)) (approval.Change, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return approval.Change{}, err
+	}
+	defer tx.Rollback(ctx) // nothing after Commit; runs on a panic too
+	c, err := scan(tx.QueryRow(ctx, `SELECT `+columns+` FROM pending_changes WHERE id = $1 AND user_id = $2 FOR UPDATE`, id, userID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return approval.Change{}, approval.ErrNotFound
+	}
+	if err != nil {
+		return approval.Change{}, err
+	}
+	sp, err := tx.Begin(ctx) // a savepoint
+	if err != nil {
+		return approval.Change{}, err
+	}
+	d, err := fn(ctx, sp, c)
+	if err != nil {
+		return approval.Change{}, err
+	}
+	if d.Undo {
+		err = sp.Rollback(ctx)
+	} else {
+		err = sp.Commit(ctx)
+	}
+	if err != nil {
+		return approval.Change{}, err
+	}
+	c, err = scan(tx.QueryRow(ctx, `UPDATE pending_changes SET status = $3, result = $4, decided_at = $5
+		WHERE id = $1 AND user_id = $2 RETURNING `+columns, id, userID, string(d.Status), d.Result, d.At))
+	if err != nil {
+		return approval.Change{}, err
+	}
+	return c, tx.Commit(ctx)
+}
+```
+
+`Hold` needs a lock per user (the user's row `FOR UPDATE`, or an advisory transaction lock), so that
+calls at the same moment cannot store one call twice or pass the limit. The whole store and its table
+are in `server/approval/approvaltest/approvaltest_test.go`, which runs the suite on Postgres. A
+product's Store passes `approvaltest.Run(t, harness)` against its own database, and its write tools pass
+`for _, p := range gate.Check(tools) { t.Error(p) }`.
+
+What the kit cannot check, for each product's adoption:
+
+- Approve, decline, list, read and the settings' route take the signed-in session only, with
+  `writecheck` on the writes. An agent's token is refused on all of them, and no MCP tool changes the
+  settings.
+- The approve page is never framed and never cached.
+- The page shows what will run: the stored arguments against the record as it is now, read by the
+  server. Links are built by the server, never taken from the arguments.
+- `get_change` answers only the client that asked (`Requester.ClientID`) and never returns the
+  arguments.
+- `Apply` checks again: the record is still the person's, has not changed since the assistant read it
+  and is not locked.
+- `Gate.KindOf` reads arguments the assistant wrote, and creates run at once by default. The tool's own
+  code refuses a call that would do more than the kind it was given: a create refuses a record that
+  already exists. Test each lowered shape against an existing record.
+- The audit log leaves out `Event.Change.ArgsHash`: short arguments can be guessed from it.
+- A held write answers as an error result, so no client reads it as saved.
+- The page warns when the client named itself (`Requester.Unverified`).
+- An assistant that drives the person's own signed-in browser can open the page and press Approve. No
+  session rule stops that, so each product decides whether approving asks for a fresh confirmation.
+
+`toolparity` is a test for a product with both an in-app agent and MCP tools. Each action is a row with
+the tools of both sides, or a `Gap` that says why one side has none:
+
+```go
+import "github.com/more-than-code/product-kit/server/toolparity"
+
+rows := []toolparity.Row{
+	{Action: "Read a note", Agent: []string{"readNote"}, MCP: []string{"get_note"}},
+	{Action: "Ask the person a question", Agent: []string{"askUser"}, Gap: "An MCP client asks in its own chat."},
+}
+for _, p := range toolparity.Check(rows, agentToolNames, mcpToolNames) {
+	t.Error(p)
+}
+```
+
+`feedback` files a signed-in person's report in the product's Defect Drainer project. The in-app
+chat shows an editable card first; a connected AI app files directly. Both share one daily limit:
+
+```go
+import "github.com/more-than-code/product-kit/server/feedback"
+
+reports, err := feedback.New(feedback.Config[pgx.Tx]{
+	Store:     pgReports, // the product's table
+	Product:   "tutored",
+	URL:       ddURL,                               // Defect Drainer's API address
+	Token:     intakeToken,                         // func(ctx) (secret, id string, err error); secret "" while not connected
+	Ended:     connectionEnded,                     // optional, func(ctx, id): Defect Drainer refused that token (401)
+	Reporters: []string{"learner", "tester"},       // roles, never a person
+	Sources:   map[string]string{"tutored-pip": "chat", "tutored-mcp": "mcp"}, // with the surface when there is no route
+	Area:      "learner-report",
+	Redact:    redactString,
+	Context:   recentErrors, // optional: technical detail the product already holds, redacted
+})
+
+// The card's Send, POST /api/reports (signed-in session only):
+r, err := feedback.ReadReport(body) // jsjson.ParseBody of the request
+if err == nil {
+	saved, err = reports.Send(ctx, feedback.From{UserID: user, Reporter: "learner", Source: "tutored-pip", DailyLimit: 10}, r)
+}
+if status, code, ok := feedback.Status(err); ok {
+	httpx.WriteError(w, status, code, nil) // else a 500
+}
+
+// The MCP tool feedback.ToolSend, input schema feedback.DraftSchema():
+d, err := feedback.ReadDraft(args)
+r := feedback.Report{ID: feedback.DraftID(serverSecret, user, d, time.Now()), Draft: d, Client: feedback.ClientMCP}
+```
+
+| Error | Status and code |
+|---|---|
+| a refused field | 400 `invalid_body`, `invalid_report_id`, `invalid_kind`, `invalid_title`, `invalid_details`, `invalid_client`, `invalid_route`, `invalid_app_version` |
+| `ErrDailyLimit` | 429 `rate_limited` |
+| `ErrNotSent`: nothing is stored, and the same report can be sent again | 502 `report_not_sent` |
+| `ErrUnavailable` (not connected, or the token was revoked), `ErrProductLimit` | 503 `reports_unavailable` |
+
+The chat's tool is `feedback.ProposeTool(description, tell)`: it writes nothing and returns the
+`Proposal` the card is drawn from. The product's Store (`Locked`, `Filed`, `Sent`, `Save`) passes
+`feedbacktest.Run(t, harness)` against its own database; a whole pgx store and its table are in
+`server/feedback/feedbacktest/feedbacktest_test.go`, which runs the suite on Postgres.
+`feedbacktest.NewDD(t)` stands in for Defect Drainer in a product's tests.
+
+What the kit cannot check, for each product's adoption:
+
+- The report route takes the signed-in session only, with `writecheck`; `ToolSend` files as the user
+  its token belongs to. Take `From.UserID` from there, never from the request.
+- Offer `ToolPropose` and `ToolSend` only while the product is connected.
+- Defect Drainer gets the route and what `Context` returns as the product gives them, after `Redact`
+  for the route. Neither may name or number a person, or hold a code or a token: send
+  `/chat`, not `/users/42` or `/invite/<code>`. The kit cuts the route's query and fragment only.
+- `Send` finishes after the person has gone, within three times `Timeout`. A host that stops the
+  handler at once needs that long to finish it.
+- An AI app's retry of `ToolSend` past midnight UTC gets a new `DraftID` and files a second item.
+- The push runs inside the Store's transaction, so a slow Defect Drainer holds one database connection
+  per waiting report for up to `Timeout`.
+- The push is work outside the database: when a report waits in `approval`, call `Send` after
+  `Approve` returns, not in `Apply`.
+
 `uistream`, `agent` and `turns` run an app's chat turn; the app keeps its request body, prompts,
 tools, model choice and stored format, and its own routes. The model adapter is a separate
 module, `server/llm`, so that a console that never talks to a model does not carry a model SDK.
@@ -746,7 +1032,7 @@ List pages and confirms (`web/v0.4.0`), each its own entry point, styled with to
 | Entry | What it is |
 |---|---|
 | `/bottom-sheet` | `BottomSheet`: a bottom sheet (85% high at most, safe-area padding, 44 px close button). `trigger` snippet optional; without it bind `open`. |
-| `/confirm` | `Confirm`: asks before a destructive action. `open` (bindable), `title`, `message`, `details`, `confirmLabel`, `onconfirm` (buttons wait while it runs; the caller closes it), `busy`, `confirmDisabled`, `focusCancel`, `holdOutside`, `oncancel`. A centred dialog, pinned to the bottom below 640 px. |
+| `/confirm` | `Confirm`: asks before a destructive action. `open` (bindable), `title`, `message`, `details`, `confirmLabel`, `onconfirm` (buttons wait while it runs; the caller closes it), `busy`, `confirmDisabled`, `focusCancel`, `holdOutside`, `oncancel`, and from `web/v0.30.0` `onCloseAutoFocus(event)` (prevent the default to focus something else when what opened it is gone). A centred dialog, pinned to the bottom below 640 px. |
 | `/data-table` | `DataTable`: columns (`key`, `label`, `value`, `sortable`, `compare`, `firstDir`, `numeric`, `srLabel`, `phoneTitle`, `class`, `searchable`, `searchValue`, `interactive`), `rows` (already filtered by the page), `rowKey`, `label`, `cell` snippet, bindable `sort` with `defaultSort`, `empty` (text or snippet)/`emptyFiltered`/`total`. Header buttons with `aria-sort`; below 640 px rows stack and a Sort button opens a bottom sheet (`stack={false}` keeps the table). From `web/v0.5.0`, all optional: paging (`pageSize`, `pageSizes` for "Rows per page", bindable `page` from 1, back to 1 when the sort, the page size or `resetOn` (the page's search and filter values) changes; a refresh of the rows keeps the page, shown clamped into range), selection (`selectable`, bindable `selected` set of row keys; the header checkbox covers the page) and row click (`onrowclick`, `rowLabel`, `activeKey`; Enter and Space too). From `web/v0.9.0`: detail rows under a row (`detail` snippet, bindable `expanded` set of row keys, or `ontoggle` to keep the open rows yourself; `expandable`, `expandLabel`): a leading arrow with `aria-expanded`/`aria-controls` toggles it, and so does a click on the row background when there is no `onrowclick`; the closed detail row stays in the page, `hidden`; the pager counts rows, not details. Column `hideBelowSm` hides a column below 640 px (for `stack={false}`); the detail then spans the columns on view. From `web/v0.14.0`: `stack={false}` keeps the phone Sort button, listing the hidden columns too; `rowOpenLabel` names a clickable row apart from `rowLabel` (which still names its checkbox, "Select …", and arrow); stacked rows keep an `interactive` field whose value is blank, give links in the title and fields a 44 px tap height (from `web/v0.21.1` not a Badge link, which keeps its pill height), and let `truncate` text wrap. Also `sortRows`, `nextSort`, `ariaSort`, `stackKinds`, `searchRows` (every word must match), `pageRows`, `rangeLabel`, `toggleKey`, `setPage`, `pageState`, `rowClickToggles`, `detailSpans`. From `web/v0.23.0`: `phoneMore` puts `LoadMore` in place of the pager below 640 px (the list grows by a page a tap, back to one page whenever `page` would go back to 1), with `moreLabel` and `moreText(shown, count)`. |
 | `/filter-bar` | `FilterBar`: bindable `query`, `searchLabel`, `toggles` and `fields` snippets, `changed`, `count`/`total` (a live "N of M"), `active` + `onclear`. Below 640 px the fields move into a "Filters (n)" bottom sheet. |
 | `/star-toggle` | `StarToggle`: bindable `pressed`, `onchange`, `labelOff`/`labelOn`; filled star when on. The product stores the star. |
@@ -885,6 +1171,7 @@ Page pieces (`web/v0.13.0`), each its own entry; every word is a prop with an En
 | `/row-action` | `RowAction` (`label`, `icon`, `tip`, `destructive`, `onclick`, `href`, `blockedReason`, `trigger`, `type`, `name`, `value`): an icon button with a tooltip; a blocked action stays focusable and says why; a click, on a `disabled` action too, never reaches the row |
 | `/page-header` | `PageHeader` (`title`, `headingId`, `level`, `subtitle`, `meta`; snippets `before` for breadcrumbs, `help` beside the title, `actions` on the right, `children` for a filter row under it). `level={2}` makes it one section's header: an `h2` in smaller type with the same slots. The page's actions go in `actions`: see "Page layout" below |
 | `/form-dialog` | `FormDialog`: a button that opens a dialog holding one form, for "Add member" or "Create project" in a header's `actions`. `label`, `icon` (default a plus, `null` for none), `variant` and `id` for the button; `title`, `description`, `bind:open`, `failed`, `holdOutside`, `cancelLabel`, `onCloseComplete`. Its children snippet gets `settle(result)` and the `cancel` button: `"success"` or `"redirect"` closes it, `"failure"` or `"error"` keeps it open with what was typed. `Confirm` stays for yes-or-no questions |
+| `/settings` (`web/v0.28.0`) | `SettingsGroup` (`title`, `kind`, `description`, `id` for an anchor) and `SettingsRow` (`title`, `description`, `error`; snippets `leading`, `trailing`): the only two pieces a Settings page needs. A row with `href` is one link with a chevron; one with a `control` snippet holds a switch, select or toggle group; with neither it is a line of information. `control` gets the `id` and `aria-*` that name the control by the row's text and make a press on the text work it: spread them on a switch or select, and leave them off a button, which keeps its own name. See "Settings pages" below |
 | `/sheet-resize` | `SheetResize` (`bind:width`, `min`, `max`, `label`, `oncommit(width)`, and from `web/v0.16.0` `step` and `largeStep` (default 20 and 80 px) and `onreset()`, called on a double-click): the drag handle for a side sheet's `after` slot; pointer drag and arrow keys (Shift for `largeStep`; Home the narrowest, End the widest), hidden below 768 px; the product saves the width, and on reset sets its default and forgets the saved one. From `web/v0.16.1` it sets `aria-valuemax` (`max`, or the window less 48 px, following a window resize) and a lost pointer capture ends the drag and commits the width reached |
 | `/badge` tone (`web/v0.17.0`) | `Badge` takes `tone`: `neutral`, `info`, `success`, `warning` or `error` (the `Notice` names and theme colours). With `variant="outline"` it tints the border and text, with any other variant it is a soft fill; without `tone` nothing changes. `badgeToneClass` holds the classes; from `web/v0.17.1` a toned link badge hovers in its tone. The product keeps its own map from status word to tone |
 | `/dropdown-menu` highlight (`web/v0.19.0`) | Menu items (and so `RowMenu` from 640 px up) highlight with `--menu-highlight` and `--menu-highlight-foreground`, which fall back to `--accent` and `--accent-foreground`. A product whose `--accent` is a brand colour sets the two in its `app.css` (Briefed: `--menu-highlight: var(--muted); --menu-highlight-foreground: var(--foreground);`); without them nothing changes |
@@ -999,6 +1286,110 @@ The record's ⋯ menu stays in the app header where the product has one; a conso
 passes a `RowMenu` as the last action. Moving a record page from `PageHeader`: change the import
 and move `actions` into the toolbar.
 
+Approval (`web/v0.29.0`), entry `/approval`: the page where a person approves or declines a change an
+assistant asked for, and the switches that say which kinds wait. Every word is the product's, with
+English defaults for the buttons and the warning. Every string is shown as text, never as HTML or
+Markdown, because an assistant may have written it. Loading the change, posting the decision and
+wording the outcome stay in the product.
+
+| Export | What it is |
+|---|---|
+| `ApprovalCard` | `title` (required: who asks to do what), `headingId`, `level` (1 or 2, default 1), `meta` (one muted line), `status` (required: `pending`, `approved`, `declined`, `failed` or `expired`, set as `data-status`), `statusText` (required, a `role="status"` line), `unverified` (required: the "Unverified app" warning, `unverifiedTitle`, `unverifiedHint`), `children` (the change, shown while pending), `hint` (the line above the buttons), `after` (snippet shown once it is not pending), `error` (an error `Notice`), `busy` (disables both buttons), `approveLabel`, `declineLabel`, `onapprove`, `ondecline`, `class`. The buttons exist only while `status` is `pending`. After a decision, focus that the pressed button lost goes to the heading, or back to the button when the change still waits |
+| `ApprovalFields` | `fields` of `{ key, label, before?, after }`, `value` (snippet that draws one field, such as a word diff), `class`. Without `value` it shows `after` only, line breaks kept |
+| `ApprovalRecords` | `label`, `records` of `{ title, href? }`, `emptyText`, `class`: what a delete removes. A title is a link only when `href` is a path on this site or an absolute `https:` address |
+| `ApprovalSwitches` | `items` of `{ kind, label, hint? }`, `values` (kind to boolean; a missing kind shows on), `disabled`, `error`, `onchange(kind, checked)`, `class`. It shows `values` and never flips by itself: save, then pass the saved `values` back. It draws its own box, so it goes on a second page such as Connected apps, not inside a `SettingsGroup` |
+
+```svelte
+<script lang="ts">
+	import { ApprovalCard, ApprovalFields, ApprovalRecords } from '@more-than-code/product-kit-web/approval';
+</script>
+
+<ApprovalCard
+	title={t('approval.asks', change.clientName, change.title)}
+	meta={t('approval.asked', when(change.createdAt))}
+	status={change.status}
+	statusText={outcome(change)}
+	unverified={change.unverified}
+	hint={t('approval.hint')}
+	error={failure}
+	{busy}
+	onapprove={() => decide('approve')}
+	ondecline={() => decide('decline')}
+>
+	{#if change.kind === 'deletes'}
+		<ApprovalRecords label={t('approval.deletes')} records={change.records} emptyText={t('approval.gone')} />
+	{:else}
+		<ApprovalFields fields={change.fields} />
+	{/if}
+	{#snippet after()}{#if change.url}<a href={change.url}>{t('approval.open')}</a>{/if}{/snippet}
+</ApprovalCard>
+```
+
+The product's part, which the kit cannot check: approve, decline and the setting take the signed-in
+session only, never an agent token; the page is never framed or cached; the server reads the stored
+change and builds every link.
+
+Report card (`web/v0.30.0`), entry `/report-card`: the card on which a person checks, edits and sends a
+problem or an idea about the product, often drafted by the product's assistant. Nothing goes out before
+Send. Every word is a required prop, so a missing translation fails the type check, and every string is
+shown as text. Posting the report, its id and storing the outcome stay in the product.
+
+| Export | What it is |
+|---|---|
+| `ReportCard` | `report` (`{ kind, title, details }`, read once: wrap the card in `{#key id}` when another draft can take its place), `status` (`draft`, `sending`, `sent`, `failed` or `limited`, set as `data-status`), `onsend(report)` (cleaned as below), `oncancel()`, `level` (2 or 3, default 3), `reporter` (one line, a role only: "Sent as: learner"; never a name, e-mail or id), `class`, and the words `title`, `kindLabel`, `defectLabel`, `requirementLabel`, `titleLabel`, `detailsLabel`, `hint`, `sendLabel`, `sendingLabel`, `cancelLabel`, `sentText`, `failedText`, `limitedText`. `failed` and `limited` keep what was typed and leave Send on. Focus that Send lost comes back to it, or goes to the heading once sent |
+| `cleanReport(draft)`, `REPORT_TITLE_MAX` (120), `REPORT_DETAILS_MAX` (4000) | The title on one line, both texts trimmed and cut to the limits of `server/feedback` |
+| `ReportDraft`, `ReportKind`, `ReportStatus` | `kind` is `defect` (a problem) or `requirement` (an idea), Defect Drainer's words |
+
+```svelte
+<script lang="ts">
+	import { ReportCard, type ReportDraft, type ReportStatus } from '@more-than-code/product-kit-web/report-card';
+
+	let status = $state<ReportStatus>('draft');
+	async function send(report: ReportDraft) {
+		status = 'sending';
+		try {
+			// The same report_id on every try, so a retry files nothing twice.
+			const res = await post('/api/reports', { report_id: id, ...report, client: 'web' });
+			status = res.ok ? 'sent' : res.status === 429 ? 'limited' : 'failed';
+		} catch {
+			status = 'failed';
+		}
+	}
+</script>
+
+<ReportCard {report} {status} onsend={send} oncancel={remove} title={t('report.title')} hint={t('report.hint')} … />
+```
+
+Connection panel (`web/v0.30.0`), entry `/connection`: one connection to another service, such as Defect
+Drainer for reports or a mailbox. It goes on a second page such as Connected apps, not among the rows of
+a Settings page. Who may open the page, the routes and the stored token stay in the product; no token or
+other secret belongs in a prop.
+
+| Export | What it is |
+|---|---|
+| `ConnectionPanel` | `title`, `status` (`disconnected`, `connected` or `ended`: the service no longer takes the stored token; set as `data-status`), `statusText` (the badge), `description`, `note` (more about the status; a warning while `ended`), `details` (`{ label, value }` rows), `error`, `busy`, `headingId`, `level` (2 or 3, default 2), `class`; `connectLabel` with either `connectHref` (the product's route that sends the browser on; a full page load) or `onconnect`; `disconnectLabel`, the confirm's `disconnectTitle`, `disconnectMessage`, `disconnectConfirmLabel` and `cancelLabel`, and `ondisconnect` (the dialog waits for its promise, then closes; set `status` or `error` before it settles, and catch your own failure: a rejection is not handled here). Connect shows unless connected, Disconnect unless disconnected, so an ended connection offers both |
+| `ConnectionDetail`, `ConnectionStatus` | The types |
+
+```svelte
+<ConnectionPanel
+	title="Defect Drainer"
+	description={t('dd.about')}
+	status={connection.status}
+	statusText={t(`dd.status.${connection.status}`)}
+	note={connection.status === 'ended' ? t('dd.ended') : undefined}
+	details={[{ label: t('dd.project'), value: connection.project }]}
+	{error}
+	connectLabel={connection.status === 'ended' ? t('dd.connectAgain') : t('dd.connect')}
+	connectHref="/api/connections/dd/start"
+	disconnectLabel={t('dd.disconnect')}
+	disconnectTitle={t('dd.confirm.title')}
+	disconnectMessage={t('dd.confirm.message')}
+	disconnectConfirmLabel={t('dd.confirm.yes')}
+	cancelLabel={t('cancel')}
+	ondisconnect={disconnect}
+/>
+```
+
 Release notes (`web/v0.12.0`), entry `/release-notes`: the same changelog format and rules as
 `server/release` in TypeScript (`parseChangelog`, `parseChangelogSet`, `latestRelease`,
 `isUnseen`, `releaseTitle`, `releaseAnchor`, `inlineParts`), and `ReleaseList`, the What's new
@@ -1067,12 +1458,82 @@ tell apart (with a second field, under a table, or in a component named `…Form
 field under a table, are expected `allow` entries: `action-below-list:<file>`, with the reason. The
 other way round, a form with one textarea that is not a composer passes too: check it in review.
 
+### Settings pages: a short list of named groups
+
+The rule for every product (Joe, 2026-12-22), for each page whose job is to change how the product
+behaves for a person, an organization or a project:
+
+1. **Groups, not a pile.** Every row sits in a named group; nothing stands outside one.
+2. **Lists live on a second page.** Signed-in devices, connected apps, passkeys, tokens, members: one
+   row with a count, which opens the list's own page.
+3. **What matters most comes first.** Groups stand in the order below; in a group, the row used most.
+4. **One row, one thing**: a control that changes in place, a link to a second page, or a line of
+   information. Anything with more than one field (email, password) has its own page.
+5. **A link row shows the state now** on its second line: the address, "3 devices", the plan.
+6. **Two levels.** Settings, then one page with its own URL and a breadcrumb back. A record opened
+   from a list on a second page is the one exception.
+7. **Short.** At most 7 groups, and at most 6 rows in a group. A group that needs more gets a page.
+8. **In-place settings save at once** and show a failure in their row (`error`). The primary page has
+   no Save button; a form on a second page has its own.
+9. **Rare and destructive things come last**, each behind a `Confirm`. Plain Sign out stays with the account.
+10. **Actions at the top** of a second page ("Page layout" above), "Sign out everywhere else" too.
+11. **Hide what a person cannot use**; don't show it disabled.
+12. **The same words everywhere**: Account, Email, Password, Passkeys, Signed-in devices, Connected
+    apps, Plan and usage, Appearance, What's new, About.
+
+| `kind`, in order | Rows |
+|---|---|
+| `account` | Name, email and Sign out, then Profile, Email, Password, Passkeys, Signed-in devices |
+| `plan` | One link: the plan, with its usage |
+| `product` | The product's own groups, 1 to 3 |
+| `connections` | Connected apps, Connect an AI assistant, tokens; each with a count |
+| `appearance` | Language, theme, notifications |
+| `tester` | Tester and developer tools, shown to testers only |
+| `about` | What's new with the version, Terms, Privacy |
+| `danger` | Sign out everywhere, Delete account |
+
+A product leaves out a group it does not have. Things a person makes or collects are content, not
+settings: they belong in the navigation, and until then get one link row each. Organization and
+project settings follow the same shape: General, Members, Access, the product's groups, Danger.
+
+```svelte
+<script lang="ts">
+	import { SettingsGroup, SettingsRow } from '@more-than-code/product-kit-web/settings';
+</script>
+
+<PageHeader title="Settings" />
+<div class="flex flex-col gap-6">
+	<SettingsGroup title="Account" kind="account">
+		<SettingsRow title={user.name} description={user.email}>
+			{#snippet control()}<Button variant="outline" onclick={signOut}>Sign out</Button>{/snippet}
+		</SettingsRow>
+		<SettingsRow title="Signed-in devices" description="{devices} devices" href="/settings/devices" />
+	</SettingsGroup>
+	<SettingsGroup title="Learning" kind="product">
+		<SettingsRow title="Read replies aloud" error={voiceError}>
+			{#snippet control(props)}<Switch {...props} checked={voice} onCheckedChange={saveVoice} />{/snippet}
+		</SettingsRow>
+	</SettingsGroup>
+</div>
+```
+
+The guard's `settings-page` rule holds rules 1, 2, 3 (the groups' order), 4 and 7 on every
+`src/routes/**/settings/+page.svelte`, and on the files listed in its `settingsPages` option. Such a
+page holds only headers (a component named `…Header` counts), `Notice`, the loading, error and empty
+states, dialogs, `SettingsGroup` and `SettingsRow`; plain `<div>`s and the page's shell component may
+wrap them. `kind` is written out, not computed. It reads that one file: it does not look into a
+component inside a row, and a group in a component of its own is reported, so keep the groups on the
+page. `{#if}` and `{:else}` count as one. A page that has to wait is an `allow` entry,
+`settings-page:<file>`, with the reason and item id. **Rules 5, 6, 8, 9, 11 and 12 and the order inside
+a group are checked by eye in review.**
+
 The guard (`web/v0.11.0`), entry `/guard`, is one test every product runs so the freeze rule
 holds the same way everywhere. `checkKitGuard` reports a local copy of a component the installed
 kit ships (a folder or file `src/lib/components/ui/<name>`) and a colour literal in a `.svelte`
 file outside `src/lib/components/ui/` (hex, `rgb()`, `hsl()`, `oklch()` and the like, a
 `color-mix()` of anything but `var(--token)`s, Tailwind palette classes such as `bg-red-500`), and
-a form, or a button that opens one, under the list it acts on ("Page layout" above).
+a form, or a button that opens one, under the list it acts on ("Page layout" above), and a
+Settings page that is not a short, ordered list of named groups ("Settings pages" above).
 Comments, `href`, `id` and `for` values, Svelte blocks and HTML entities are not colours. The list
 of kit components comes from the installed package, so taking a new kit tag needs no test edit.
 Each exception names its reason; one that matches nothing is reported, so it gets removed. It
@@ -1084,14 +1545,15 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { checkKitGuard, formatViolations } from '@more-than-code/product-kit-web/guard';
 
-test('no local copies of kit components, no colour literals, no actions under a list', () => {
+test('no local copies of kit components, no colour literals, page and Settings layout', () => {
 	const violations = checkKitGuard({
 		root: new URL('..', import.meta.url), // the folder that holds src/
 		allow: {
 			'ui/command': 'not in the kit yet',
 			'src/lib/components/GoogleLogo.svelte': "Google's brand colours",
-			// This rule only; the plain path above allows colours only.
+			// One rule each; the plain path above allows colours only.
 			'action-below-list:src/routes/members/+page.svelte': 'moves to the header (DD 12ab)',
+			'settings-page:src/routes/settings/+page.svelte': 'groups come with DD 34cd',
 		},
 	});
 	assert.deepEqual(violations, [], formatViolations(violations));

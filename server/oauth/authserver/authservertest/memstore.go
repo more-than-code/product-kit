@@ -24,6 +24,9 @@ type MemStore[R any] struct {
 	// Access reports whether userID may still have reach. nil allows every
 	// user everything. Set it before first use.
 	Access func(userID string, reach R) bool
+	// Extra, when set, is Result.Extra for a grant's reach. Set it before
+	// first use.
+	Extra func(reach R) map[string]string
 
 	mu      sync.Mutex
 	now     func() time.Time
@@ -58,10 +61,12 @@ type memGrant[R any] struct {
 type memToken struct {
 	refresh bool
 	grant   string
-	expires time.Time
+	expires time.Time // zero: no expiry (a single token)
 	used    bool
 	revoked bool
 }
+
+func (t *memToken) expired(now time.Time) bool { return !t.expires.IsZero() && !t.expires.After(now) }
 
 // NewMemStore returns an empty store on the real clock.
 func NewMemStore[R any]() *MemStore[R] {
@@ -98,7 +103,7 @@ func (m *MemStore[R]) RegisterClient(_ context.Context, c authserver.Client, max
 		}
 	}
 	for k, t := range m.tokens {
-		if !t.expires.After(now) {
+		if t.expired(now) {
 			delete(m.tokens, k)
 		}
 	}
@@ -181,6 +186,7 @@ func (m *MemStore[R]) RedeemCode(_ context.Context, codeHash []byte, p authserve
 		m.issue(c.grant, p)
 		res.Outcome = authserver.OK
 		res.Scopes = slices.Clone(c.Scopes)
+		res.Extra = m.extra(c.reach)
 	}
 	return res, nil
 }
@@ -202,7 +208,7 @@ func (m *MemStore[R]) Rotate(_ context.Context, refreshHash []byte, clientID str
 	case t.used:
 		m.revoke(g.id)
 		res.Outcome = authserver.Reused
-	case t.revoked || !t.expires.After(m.now()):
+	case t.revoked || t.expired(m.now()):
 		res.Outcome = authserver.Invalid
 	case !m.allowed(g.userID, g.reach):
 		m.revoke(g.id)
@@ -212,6 +218,7 @@ func (m *MemStore[R]) Rotate(_ context.Context, refreshHash []byte, clientID str
 		m.issue(g.id, p)
 		res.Outcome = authserver.OK
 		res.Scopes = slices.Clone(g.scopes)
+		res.Extra = m.extra(g.reach)
 	}
 	return res, nil
 }
@@ -232,7 +239,18 @@ func (m *MemStore[R]) RevokeToken(_ context.Context, tokenHash []byte, clientID 
 	return authserver.Result{Outcome: authserver.OK, UserID: g.userID, GrantID: g.id}, nil
 }
 
+func (m *MemStore[R]) extra(reach R) map[string]string {
+	if m.Extra == nil {
+		return nil
+	}
+	return m.Extra(reach)
+}
+
 func (m *MemStore[R]) issue(grant string, p authserver.NewPair) {
+	if p.RefreshHash == nil {
+		m.tokens[key(p.AccessHash)] = &memToken{grant: grant}
+		return
+	}
 	now := m.now()
 	m.tokens[key(p.AccessHash)] = &memToken{grant: grant, expires: now.Add(p.AccessTTL)}
 	m.tokens[key(p.RefreshHash)] = &memToken{refresh: true, grant: grant, expires: now.Add(p.RefreshTTL)}
@@ -259,7 +277,7 @@ func (m *MemStore[R]) Lookup(accessHash []byte) (Grant[R], bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	t, ok := m.tokens[key(accessHash)]
-	if !ok || t.refresh || t.revoked || !t.expires.After(m.now()) {
+	if !ok || t.refresh || t.revoked || t.expired(m.now()) {
 		return Grant[R]{}, false
 	}
 	g := m.grants[t.grant]
