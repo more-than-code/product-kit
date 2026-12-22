@@ -1489,6 +1489,23 @@ language of the learner's content. The rule was run on both products' `dev`: Tut
 tutor names are listed in `values`; Deploybot has 1,253 pieces of typed-in English in
 `console/src/routes`.
 
+### `web/`: tip card (`/tip-card`, DD amus)
+
+One product has it today: Tutored (ttd-webapp bf992b4, `src/lib/components/chat/ChatTipBanner.svelte`,
+used by `HomeModules.svelte` and `CanvasHeader.svelte`). Deploybot, DD, SKF Cloud, Briefed and
+Tutored Ops have none. It is in the kit on Joe's word (2026-12-22), not on the two-product rule.
+
+- Its text was a fixed `amber-950` with no dark colour, 1.2:1 on the dark card. The kit's text is the
+  theme's own.
+- A separate entry, not options on `Notice`: a `Notice` has a tone that sets its icon, colour and
+  role, and a tip has none of these. As options, the icon, the second button and the borderless form
+  would each have to say what they mean for an error.
+- One component for both places: Tutored's card and its header line are one component with the same
+  fault, so `compact` covers the header.
+- The card shows the whole text, where Tutored cut it at two lines; `compact` still cuts it, since the
+  bar's height is fixed.
+- Left in Tutored: which tip shows, the 10 seconds, the fade, the roll and the bar's background.
+
 ### `server/webui`: the handler's neutral name (`server/v0.23.0`, DD crdq)
 
 `server/console` served every product's built front end, consoles and end-user apps alike.

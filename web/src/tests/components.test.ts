@@ -141,6 +141,7 @@ describe("package layout", () => {
 				"table",
 				"theme",
 				"tabs",
+				"tip-card",
 				"toggle",
 				"toggle-group",
 				"tooltip",
