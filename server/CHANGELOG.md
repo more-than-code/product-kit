@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
-## Unreleased
+## v0.30.0 — 2026-12-22
 
 - Breaking: `account`: `ConfirmLink` on a sign-up link no longer keeps the password given at registration. It confirms the address and leaves the account without a password. Security fix; every product that uses `account` should upgrade. The signature is unchanged, so an upgrade without the step below is safe, but a new user then has to set a password by a reset link.
 - `account`: new `Service.ConfirmRegistration(ctx, token, newPassword, ip)` confirms a sign-up link, first or resent, and sets the password the person chooses on the confirm page. A weak password leaves the link usable. To move: link sign-up mails (`MailVerify`) to a page with a password field and post the token and password to a route that calls it; keep `ConfirmLink` for change-of-email mails (`MailChangeEmail`).
