@@ -4,6 +4,11 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## Unreleased
+
+- New `tip-card` entry: `TipCard`, one tip about the product with the product's own icon (a snippet), a roll-up button with a double up arrow (`onrollup`, `rollUpLabel`), a close button (`onclose`, `closeLabel`), or both. The text is the theme's own text colour in light and dark; only the icon and the arrow take the `warning` accent. `compact` is the form for a header bar: no border or background, small text, at most two lines. Lifted from Tutored's chat tips, whose text could not be read in dark mode (Product Kit amus).
+- Not breaking: a new entry only.
+
 ## v0.33.0 — 2026-12-22
 
 - `i18n`: `createI18n` takes `kit`, the kit's own text ("Cancel", "Clear filters") in any of the product's languages, as a table or a loader that runs with the language. A text left out shows the kit's own for that language if it has one, else English. `kitEnglish` is the list to translate, typed by `KitTextKey` and `KitMessages` (README, "Translation"; Product Kit tbzj).
