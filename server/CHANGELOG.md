@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
-## Unreleased
+## v0.28.0 — 2026-12-22
 
 - `signin/google`: a product can now connect a Google API on the person's behalf with the same handshake. New `Config.Scopes` (asked beside openid, email and profile; Callback fails with the new `ErrScope` unless Google granted them all) and `Config.Offline` (`access_type=offline` and `prompt=consent select_account`, so Google returns a refresh token). With either set, `Result.Token` carries the access token, its expiry, the refresh token and the granted scopes. New `Handshake.Refresh` (a new access token from a refresh token; `ErrRefresh` only when Google refuses the refresh token with `invalid_grant`, `ErrUnavailable` for a passing failure such as a 5xx or a cancelled request) and `Handshake.Revoke` (the discovery document's `revocation_endpoint`; a token Google no longer holds, 400 `invalid_token`, counts as revoked; any other refusal or an empty token is `ErrRevoke`). Nothing here stores a token: the product keeps the refresh token, encrypted.
 - Not breaking: additions only. A sign-in handshake that sets neither field asks for and returns exactly what it did, with `Result.Token` nil.
