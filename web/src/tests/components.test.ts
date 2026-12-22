@@ -92,6 +92,7 @@ describe("package layout", () => {
 				"app-shell",
 				"alert-dialog",
 				"badge",
+				"bar-list",
 				"bottom-sheet",
 				"breadcrumb",
 				"button",
