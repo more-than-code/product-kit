@@ -45,10 +45,23 @@ func (s *MemStore) Locked(ctx context.Context, userID string, fn func(context.Co
 	if err := fn(ctx, tx); err != nil {
 		return err
 	}
+	if err := ctx.Err(); err != nil { // as a database's commit
+		return err
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.rows = append(s.rows, tx.added...)
 	return nil
+}
+
+// Filed finds a report as feedback.Store says.
+func (s *MemStore) Filed(_ context.Context, tx *MemTx, userID, reportID string) (feedback.Saved, bool, error) {
+	for _, r := range s.visible(tx) {
+		if r.UserID == userID && r.Report.ID == reportID {
+			return r.saved(), true, nil
+		}
+	}
+	return feedback.Saved{}, false, nil
 }
 
 // Sent counts reports as feedback.Store says.

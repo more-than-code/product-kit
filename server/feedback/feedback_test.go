@@ -151,6 +151,86 @@ func TestSentAgain(t *testing.T) {
 	}
 }
 
+// A stored report sent again is answered from the table: no push, no limit, no connection needed.
+func TestSentAgainIsNotRefused(t *testing.T) {
+	s := newSetup(t)
+	from := learner("7")
+	from.DailyLimit = 1
+	first, err := s.send(t, from, micReport())
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.config.Token = func(context.Context) (string, error) { return "", nil }
+	if again, err := s.send(t, from, micReport()); err != nil || again != first {
+		t.Errorf("again %+v, %v; want %+v", again, err, first)
+	}
+	if n := len(s.dd.Posts()); n != 1 {
+		t.Errorf("%d posts, want 1", n)
+	}
+}
+
+// Closing the connection during the push must not file a report that nothing counts.
+func TestPersonGone(t *testing.T) {
+	s := newSetup(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	s.dd.Answer(func(w http.ResponseWriter, _ *http.Request) {
+		cancel()
+		time.Sleep(20 * time.Millisecond) // the client would give up here
+		w.WriteHeader(http.StatusAccepted)
+		_, _ = io.WriteString(w, `{"job":{"defectId":"DEF-1"}}`)
+	})
+	sender, err := feedback.New(s.config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved, err := sender.Send(ctx, learner("7"), micReport()); err != nil || saved.ItemID != "DEF-1" {
+		t.Errorf("got %+v, %v", saved, err)
+	}
+	if n := len(s.store.Rows()); n != 1 {
+		t.Errorf("%d rows, want 1", n)
+	}
+}
+
+// slowStore holds the user's lock until little time is left.
+type slowStore struct {
+	*feedbacktest.MemStore
+	wait time.Duration
+}
+
+func (s slowStore) Locked(ctx context.Context, userID string, fn func(context.Context, memTx) error) error {
+	return s.MemStore.Locked(ctx, userID, func(ctx context.Context, tx memTx) error {
+		time.Sleep(s.wait)
+		return fn(ctx, tx)
+	})
+}
+
+func TestNotSentWithoutTimeToStoreIt(t *testing.T) {
+	s := newSetup(t)
+	s.config.Timeout = 50 * time.Millisecond
+	s.config.Store = slowStore{s.store, 60 * time.Millisecond}
+	if _, err := s.send(t, learner("7"), micReport()); !errors.Is(err, feedback.ErrNotSent) || len(s.dd.Posts()) != 0 {
+		t.Errorf("error %v, %d posts", err, len(s.dd.Posts()))
+	}
+}
+
+func TestRouteWithoutQuery(t *testing.T) {
+	for route, want := range map[string]string{
+		"/reset?token=s3cret": "/reset", "/callback#access=s3cret": "/callback", "?code=s3cret": "chat", "/chat": "/chat",
+	} {
+		s := newSetup(t)
+		r := micReport()
+		r.Route = route
+		if _, err := s.send(t, learner("7"), r); err != nil {
+			t.Fatal(err)
+		}
+		body := string(s.dd.Posts()[0].Body)
+		if !strings.Contains(body, `"surface":"`+want+`"`) || strings.Contains(body+s.store.Rows()[0].Report.Route, "s3cret") {
+			t.Errorf("%s: sent %s", route, body)
+		}
+	}
+}
+
 func TestNoPersonLeavesTheProduct(t *testing.T) {
 	s := newSetup(t)
 	const user = "usr_41ce7fa0"

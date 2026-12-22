@@ -84,14 +84,18 @@ type Store[Tx any] interface {
 	// advisory transaction lock, or the user's row FOR UPDATE); other users do not wait. fn
 	// returned nil: commit. fn returned an error: roll back and return that error. A panic in fn
 	// rolls back and continues up. fn includes the push, so the transaction can stay open for
-	// Config.Timeout.
+	// Config.Timeout. Begin, commit and wait for the lock with ctx: it ends by itself, and not when
+	// the person goes away.
 	Locked(ctx context.Context, userID string, fn func(ctx context.Context, tx Tx) error) error
+
+	// Filed returns the user's report with this Report.ID, of any age, or ok false.
+	Filed(ctx context.Context, tx Tx, userID, reportID string) (saved Saved, ok bool, err error)
 
 	// Sent counts the reports with CreatedAt at or after since: the user's, and everyone's.
 	Sent(ctx context.Context, tx Tx, userID string, since time.Time) (user, all int, err error)
 
-	// Save stores r and returns it as stored. When the user already has a report with r.ItemID (a
-	// report sent again) it stores nothing and returns that one.
+	// Save stores r and returns it as stored. When the user already has a report with r.ItemID (one
+	// stored before the table held report ids) it stores nothing and returns that one.
 	Save(ctx context.Context, tx Tx, r Row) (Saved, error)
 }
 
@@ -118,7 +122,8 @@ type Config[Tx any] struct {
 	// Area is the item's area, such as "learner-report".
 	Area string
 	// Redact scrubs a text before it is sent or stored. It is called for the title, the details,
-	// the route and the app version.
+	// the route and the app version. The route has lost its query and fragment by then; a code or
+	// an id inside the path is Redact's to find.
 	Redact func(string) string
 	// Context adds technical detail the product already holds, such as the user's recent server
 	// errors, after "app" and "kind". The product redacts it itself, and it must not name or
@@ -219,9 +224,12 @@ type From struct {
 	DailyLimit int
 }
 
-// Send files r and stores it. Sending the same r.ID again files nothing new and returns the first
-// row. Nothing is stored unless Defect Drainer took the report; when Send fails after that (the
-// database, a lost answer), sending it again finds the same item.
+// Send files r and stores it. Sending a stored r.ID again returns the first row, also at a limit or
+// while not connected, and pushes nothing. Nothing is stored unless Defect Drainer took the report;
+// when Send fails after that (the database, a lost answer), sending it again finds the same item.
+//
+// Once started, Send finishes when ctx is cancelled: a person who closes the connection after the
+// push must not leave a report that is filed but neither stored nor counted.
 //
 // The error is an *Invalid, ErrDailyLimit, ErrProductLimit, ErrNotSent, ErrUnavailable, or an
 // error of the store or of the product's functions.
@@ -239,14 +247,15 @@ func (s *Sender[Tx]) Send(ctx context.Context, from From, r Report) (Saved, erro
 	if err != nil {
 		return Saved{}, err
 	}
+	// A page address can carry a code or a token there.
+	if i := strings.IndexAny(r.Route, "?#"); i >= 0 {
+		r.Route = r.Route[:i]
+	}
 	// Before the transaction, so that a Token that reads the database does not need a second
 	// connection while the first is held.
 	token, err := s.c.Token(ctx)
 	if err != nil {
 		return Saved{}, err
-	}
-	if token == "" {
-		return Saved{}, ErrUnavailable
 	}
 	for _, text := range []*string{&r.Title, &r.Details, &r.Route, &r.AppVersion} {
 		*text = clean(s.c.Redact(*text))
@@ -255,9 +264,25 @@ func (s *Sender[Tx]) Send(ctx context.Context, from From, r Report) (Saved, erro
 		surface = r.Route
 	}
 
+	// One Timeout each to wait for the user's other report, to push, and to store.
+	work, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*s.c.Timeout)
+	defer cancel()
+	deadline, _ := work.Deadline()
+
 	var saved Saved
 	revoked := false
-	err = s.c.Store.Locked(ctx, from.UserID, func(ctx context.Context, tx Tx) error {
+	err = s.c.Store.Locked(work, from.UserID, func(ctx context.Context, tx Tx) error {
+		first, filed, err := s.c.Store.Filed(ctx, tx, from.UserID, r.ID)
+		if err != nil {
+			return err
+		}
+		if filed {
+			saved = first
+			return nil
+		}
+		if token == "" {
+			return ErrUnavailable
+		}
 		now := s.c.Now().Truncate(time.Microsecond)
 		user, all, err := s.c.Store.Sent(ctx, tx, from.UserID, now.Add(-window))
 		if err != nil {
@@ -273,6 +298,9 @@ func (s *Sender[Tx]) Send(ctx context.Context, from From, r Report) (Saved, erro
 		body, err := s.body(ctx, tx, from, surface, r)
 		if err != nil {
 			return err
+		}
+		if time.Until(deadline) < 2*s.c.Timeout {
+			return ErrNotSent // too little time left to be sure of storing it
 		}
 		item, status, err := s.push(ctx, token, Key(s.c.Product, from.UserID, r.ID), body)
 		if err != nil {

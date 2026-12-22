@@ -605,7 +605,7 @@ r := feedback.Report{ID: feedback.DraftID(serverSecret, user, d, time.Now()), Dr
 | `ErrUnavailable` (not connected, or the token was revoked), `ErrProductLimit` | 503 `reports_unavailable` |
 
 The chat's tool is `feedback.ProposeTool(description, tell)`: it writes nothing and returns the
-`Proposal` the card is drawn from. The product's Store (`Locked`, `Sent`, `Save`) passes
+`Proposal` the card is drawn from. The product's Store (`Locked`, `Filed`, `Sent`, `Save`) passes
 `feedbacktest.Run(t, harness)` against its own database; a whole pgx store and its table are in
 `server/feedback/feedbacktest/feedbacktest_test.go`, which runs the suite on Postgres.
 `feedbacktest.NewDD(t)` stands in for Defect Drainer in a product's tests.
@@ -616,7 +616,11 @@ What the kit cannot check, for each product's adoption:
   its token belongs to. Take `From.UserID` from there, never from the request.
 - Offer `ToolPropose` and `ToolSend` only while the product is connected.
 - Defect Drainer gets the route and what `Context` returns as the product gives them, after `Redact`
-  for the route. Neither may name or number a person: send `/chat`, not `/users/42`.
+  for the route. Neither may name or number a person, or hold a code or a token: send
+  `/chat`, not `/users/42` or `/invite/<code>`. The kit cuts the route's query and fragment only.
+- `Send` finishes after the person has gone, within three times `Timeout`. A host that stops the
+  handler at once needs that long to finish it.
+- An AI app's retry of `ToolSend` past midnight UTC gets a new `DraftID` and files a second item.
 - The push runs inside the Store's transaction, so a slow Defect Drainer holds one database connection
   per waiting report for up to `Timeout`.
 - The push is work outside the database: when a report waits in `approval`, call `Send` after

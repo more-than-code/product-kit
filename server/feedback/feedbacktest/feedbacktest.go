@@ -4,7 +4,9 @@ package feedbacktest
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -57,6 +59,7 @@ func Run[Tx any](t *testing.T, h Harness[Tx]) {
 	run("stored once", (*suite[Tx]).once)
 	run("another user's report", (*suite[Tx]).otherUser)
 	run("every valid report fits", (*suite[Tx]).fits)
+	run("Filed", (*suite[Tx]).filed)
 	run("Sent", (*suite[Tx]).sent)
 	run("fn error", (*suite[Tx]).fnError)
 	run("fn panic", (*suite[Tx]).fnPanic)
@@ -64,8 +67,12 @@ func Run[Tx any](t *testing.T, h Harness[Tx]) {
 	run("other users do not wait", (*suite[Tx]).independent)
 }
 
+// row is a report of its own id for each item.
 func row(userID, item string, at time.Time) feedback.Row {
-	return feedback.Row{UserID: userID, Report: report, Source: "test", ItemID: item, CreatedAt: at}
+	r := report
+	sum := sha256.Sum256([]byte(item))
+	r.ID = fmt.Sprintf("%x-%x-4%.3x-8%.3x-%x", sum[:4], sum[4:6], sum[6:8], sum[8:10], sum[10:16])
+	return feedback.Row{UserID: userID, Report: r, Source: "test", ItemID: item, CreatedAt: at}
 }
 
 func (s *suite[Tx]) save(r feedback.Row) feedback.Saved {
@@ -127,16 +134,45 @@ func (s *suite[Tx]) fits() {
 	user := s.UserID(s.t)
 	long := row(user, "DEF-"+strings.Repeat("x", 121), base)
 	long.Report.Kind = feedback.KindRequirement
-	long.Report.Title = strings.Repeat("學", feedback.MaxTitle)
-	long.Report.Details = strings.Repeat("學", feedback.MaxDetails)
-	long.Report.Route = strings.Repeat("學", feedback.MaxRoute)
-	long.Report.AppVersion = strings.Repeat("9", feedback.MaxAppVersion)
+	// Four times the limits: redaction can make a text longer ("a@b.co" to "[redacted-email]").
+	long.Report.Title = strings.Repeat("學", 4*feedback.MaxTitle)
+	long.Report.Details = strings.Repeat("學", 4*feedback.MaxDetails)
+	long.Report.Route = strings.Repeat("學", 4*feedback.MaxRoute)
+	long.Report.AppVersion = strings.Repeat("9", 4*feedback.MaxAppVersion)
 	s.save(long)
+	empty := row(user, "DEF-empty", base) // redaction can also leave nothing
+	empty.Report.Title, empty.Report.Details = "", ""
+	s.save(empty)
 	for _, client := range []string{feedback.ClientWeb, feedback.ClientIOS, feedback.ClientAndroid, feedback.ClientMCP} {
 		r := row(user, "DEF-"+client, base)
 		r.Report.Client = client
 		s.save(r)
 	}
+}
+
+func (s *suite[Tx]) filed() {
+	a, b := s.UserID(s.t), s.UserID(s.t)
+	r := row(a, sent, base)
+	find := func(userID, reportID string, want feedback.Saved, wantOK bool) {
+		s.t.Helper()
+		err := s.store.Locked(s.ctx, userID, func(ctx context.Context, tx Tx) error {
+			got, ok, err := s.store.Filed(ctx, tx, userID, reportID)
+			if err == nil && (ok != wantOK || ok && (got.ID != want.ID || got.ItemID != want.ItemID || !got.CreatedAt.Equal(want.CreatedAt))) {
+				s.t.Errorf("Filed = %+v, %v, want %+v, %v", got, ok, want, wantOK)
+			}
+			return err
+		})
+		if err != nil {
+			s.t.Fatalf("Filed: %v", err)
+		}
+	}
+	find(a, r.Report.ID, feedback.Saved{}, false)
+	first := s.save(r)
+	s.save(row(a, "DEF-test-2", base.Add(time.Hour)))
+	find(a, r.Report.ID, first, true)
+	find(b, r.Report.ID, feedback.Saved{}, false) // another user's report
+	second := s.save(row(b, sent, base.Add(time.Hour)))
+	find(b, r.Report.ID, second, true)
 }
 
 func (s *suite[Tx]) sent() {

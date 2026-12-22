@@ -46,6 +46,7 @@ const schema = `
 CREATE TABLE reports (
   id          bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   user_id     text        NOT NULL,
+  report_id   text        NOT NULL,
   kind        text        NOT NULL CHECK (kind IN ('defect', 'requirement')),
   title       text        NOT NULL,
   details     text        NOT NULL,
@@ -55,6 +56,7 @@ CREATE TABLE reports (
   source      text        NOT NULL,
   item_id     text        NOT NULL,
   created_at  timestamptz NOT NULL,
+  UNIQUE (user_id, report_id),
   UNIQUE (user_id, item_id)
 );
 CREATE INDEX reports_created ON reports (created_at);`
@@ -77,6 +79,15 @@ func (s *pgStore) Locked(ctx context.Context, userID string, fn func(context.Con
 	return tx.Commit(ctx)
 }
 
+func (s *pgStore) Filed(ctx context.Context, tx pgx.Tx, userID, reportID string) (saved feedback.Saved, ok bool, err error) {
+	err = tx.QueryRow(ctx, `SELECT id::text, item_id, created_at FROM reports WHERE user_id = $1 AND report_id = $2`,
+		userID, reportID).Scan(&saved.ID, &saved.ItemID, &saved.CreatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return saved, false, nil
+	}
+	return saved, err == nil, err
+}
+
 func (s *pgStore) Sent(ctx context.Context, tx pgx.Tx, userID string, since time.Time) (user, all int, err error) {
 	err = tx.QueryRow(ctx, `SELECT count(*) FILTER (WHERE user_id = $1), count(*) FROM reports WHERE created_at >= $2`,
 		userID, since).Scan(&user, &all)
@@ -85,9 +96,9 @@ func (s *pgStore) Sent(ctx context.Context, tx pgx.Tx, userID string, since time
 
 func (s *pgStore) Save(ctx context.Context, tx pgx.Tx, r feedback.Row) (feedback.Saved, error) {
 	saved := feedback.Saved{ItemID: r.ItemID}
-	err := tx.QueryRow(ctx, `INSERT INTO reports (user_id, kind, title, details, client, route, app_version, source, item_id, created_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT (user_id, item_id) DO NOTHING RETURNING id::text, created_at`,
-		r.UserID, r.Report.Kind, r.Report.Title, r.Report.Details, r.Report.Client, r.Report.Route, r.Report.AppVersion,
+	err := tx.QueryRow(ctx, `INSERT INTO reports (user_id, report_id, kind, title, details, client, route, app_version, source, item_id, created_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) ON CONFLICT (user_id, item_id) DO NOTHING RETURNING id::text, created_at`,
+		r.UserID, r.Report.ID, r.Report.Kind, r.Report.Title, r.Report.Details, r.Report.Client, r.Report.Route, r.Report.AppVersion,
 		r.Source, r.ItemID, r.CreatedAt).Scan(&saved.ID, &saved.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) { // sent again
 		err = tx.QueryRow(ctx, `SELECT id::text, created_at FROM reports WHERE user_id = $1 AND item_id = $2`,

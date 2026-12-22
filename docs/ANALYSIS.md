@@ -1401,7 +1401,10 @@ what counts as filed, the limit under a lock per user, storing one row per item,
 What changed against Tutored: the idempotency key hashes the user id, which it held in clear; the
 reporter and the source must be declared; a 401 is `reports_unavailable` and ends the connection
 (it was `report_not_sent`); a redirect is not followed; NUL and half surrogates are removed, because
-Postgres refuses them after the report was filed; the product has a daily cap (200 by default); and
+Postgres refuses them after the report was filed; the send finishes when the person has gone, so a
+closed connection cannot file reports that no limit counts; a stored report sent again is answered
+from the table (Tutored needs a report id column), so it is not refused at the limit; the route
+loses its query and fragment; the product has a daily cap (200 by default); and
 a report can come from an AI app (`send_report`, client `mcp`).
 
 What stays in each product: its table and Store, the routes and who may call them, the limits'
