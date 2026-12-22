@@ -1480,8 +1480,9 @@ Simplified Chinese.
 | Guard rule `i18n` | `scripts/check-i18n.ts` (980dc2e) | Parses the page instead of matching lines, so text over several lines and in `{a ? 'x' : 'y'}` is seen; adds empty texts, plurals and value names |
 
 The kit's own text was about 80 English strings: label defaults, and some fixed in the markup
-("Close", "Select page"). They are one table now, in English and Simplified Chinese. No outside
-library: Paraglide needs a build plugin in each product and a rewrite of Tutored's 1,740 calls.
+("Close", "Select page"). They are one table now, in English and Simplified Chinese. Products support
+different languages, so each supplies the kit's text in its others (`createI18n`'s `kit`, Joe,
+2026-12-22, DD tbzj); the kit does not add them one by one. No outside library: Paraglide needs a build plugin in each product and a rewrite of Tutored's 1,740 calls.
 
 Stays in Tutored: its study-language names, tutor names in every text (`tWithTutorNames`), and the
 language of the learner's content. The rule was run on both products' `dev`: Tutored passes once its

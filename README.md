@@ -1574,10 +1574,11 @@ does not call `createI18n` sees no change.
 
 | Export | What it does |
 |---|---|
-| `createI18n({ key, base, locales, detect?, regions? })` | One object per product: `t(key, values?)`, `tIn(locale, key, values?)`, `has(key)`, `locale` (reactive), `locales`, `isLocale`, `start()`, `setLocale(id)`, `errorText(error)`, `formatDate`, `formatTime`, `formatNumber`, `formatBytes`, `relativeTime` |
+| `createI18n({ key, base, locales, kit?, detect?, regions? })` | One object per product: `t(key, values?)`, `tIn(locale, key, values?)`, `has(key)`, `locale` (reactive), `locales`, `isLocale`, `start()`, `setLocale(id)`, `errorText(error)`, `formatDate`, `formatTime`, `formatNumber`, `formatBytes`, `relativeTime` |
 | `LanguageSwitch` | The control that changes the language in place: a language icon, the current language in its own name and the browser's own list. For a page header, a Settings row, the sign-in page or a footer. Nothing shows with one language |
 | `LanguageLinks` | The same look for a site with one page per language: a list of links (since `web/v0.32.0`). Works without JavaScript |
 | `matchLocale(tag, ids)` | The language of `ids` that reads as a browser's tag does (`zh-HK` finds `zh-TW`) |
+| `kitEnglish`, types `KitTextKey` and `KitMessages` | The list of the kit's own texts with their English, and the type of a translation of them (since `web/v0.33.0`) |
 
 **To adopt it:**
 
@@ -1617,10 +1618,28 @@ does not call `createI18n` sees no change.
    follows the language: in the markup, a function or a `$derived`. A plain `const` and a prop's
    default keep the first language.
 5. Show the choice: `<AccountMenu {i18n} … />`, and `<LanguageSwitch {i18n} />` on the sign-in page.
-   The kit's own text follows by itself.
+   The kit's own text follows by itself in Simplified Chinese; for another language, see below.
    Never build a language switch from plain header links or labels.
 6. Turn on the check in the product's guard test (below), with the folders that are done, and add
    folders as pages are translated.
+
+**The kit's own text** ("Cancel", "Clear filters", "Select page") is built in in English and Simplified
+Chinese. For any other language the product supplies it (since `web/v0.33.0`): one more file per
+language, loaded with that language. `kitEnglish` is the list to translate; a `{name}` in it is a value
+the kit fills in.
+
+```ts
+// src/lib/i18n/kit-zh-TW.ts
+import type { KitMessages } from '@more-than-code/product-kit-web/i18n';
+export default { cancel: '取消', clear_filters: '清除篩選', selected_count: '已選取 {count} 項' } satisfies KitMessages;
+// src/lib/i18n.ts, in createI18n
+locales: { 'zh-CN': () => import('./i18n/zh-CN'), 'zh-TW': () => import('./i18n/zh-TW') },
+kit: { 'zh-TW': () => import('./i18n/kit-zh-TW') },
+```
+
+A text the file leaves out shows the kit's own for that language if it has one, else English. So a
+product can also change a few of the kit's Simplified Chinese texts and keep the rest. The English is
+not changed here: pass the component's label prop.
 
 **A landing page with one page per language** doesn't need `createI18n`. Give `LanguageLinks` this page in
 every language, the current one included, and the control's name in the page's language:
@@ -1672,6 +1691,11 @@ not, and on English typed into a `.svelte` file in `folders`: text between tags,
 a person reads. `<code>`, `<pre>`, `<kbd>` and anything marked `translate="no"` are left alone, and so are
 the names in `words`. `values` lists values the product fills in every text. A file that has to wait is an
 `allow` entry, `i18n:<file>`. Text in a `<script>` (a toast, a table's columns) is not seen: review holds that.
+
+Pass `kit: { 'zh-TW': kitZhTW }` as well (since `web/v0.33.0`), and it also fails on each of the kit's
+own texts that a language in `locales` still shows in English, so a kit release that adds a text is
+noticed. A text the kit has in that language itself is not missing. `kit: {}` lists everything still to
+translate; without `kit` these texts are not checked.
 
 The guard (`web/v0.11.0`), entry `/guard`, is one test every product runs so the freeze rule
 holds the same way everywhere. `checkKitGuard` reports a local copy of a component the installed

@@ -3,7 +3,7 @@ import { flushSync, mount, tick, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import KitTextFixture, { PARTS } from "./KitTextFixture.svelte";
 import { AccountMenu } from "../lib/components/account-menu/index.js";
-import { createI18n, LanguageLinks, LanguageSwitch, matchLocale } from "../lib/components/i18n/index.js";
+import { createI18n, kitEnglish as kitList, LanguageLinks, type KitMessages, LanguageSwitch, matchLocale } from "../lib/components/i18n/index.js";
 import { en as kitEnglish } from "../lib/components/i18n/kit-en.js";
 import { kitText, setKitTable } from "../lib/components/i18n/kit-text.svelte.js";
 import { zhCN as kitChinese } from "../lib/components/i18n/kit-zh-cn.js";
@@ -199,6 +199,76 @@ describe("createI18n: tables that load", () => {
 		arrive({ default: chinese });
 		await first;
 		expect([i18n.locale, localStorage.getItem("t.locale")]).toEqual(["ja", "ja"]);
+	});
+});
+
+describe("createI18n: the kit's own text from the product", () => {
+	const traditional = { cancel: "取消", clear_filters: "清除篩選", selected_count: "已選取 {count} 項" } satisfies KitMessages;
+
+	it("shows the product's text, and English for what it leaves out", async () => {
+		const i18n = make({ kit: { ja: { cancel: "キャンセル", close: undefined } } });
+		await i18n.setLocale("ja");
+		expect([kitText("cancel"), kitText("close"), kitText("copy")]).toEqual(["キャンセル", "Close", "Copy"]);
+		await i18n.setLocale("en");
+		expect(kitText("cancel")).toBe("Cancel");
+	});
+
+	it("goes over the kit's own Chinese, which shows for the rest", async () => {
+		const i18n = make({ kit: { "zh-CN": { cancel: "算了", close: undefined } } });
+		await i18n.setLocale("zh-CN");
+		expect([kitText("cancel"), kitText("close"), kitText("copy")]).toEqual(["算了", kitChinese.close, kitChinese.copy]);
+	});
+
+	it("without it, shows the kit's Chinese and English elsewhere, as before", async () => {
+		const i18n = make();
+		await i18n.setLocale("zh-CN");
+		for (const key of Object.keys(kitEnglish) as (keyof typeof kitEnglish)[]) expect(kitText(key)).toBe(kitChinese[key]);
+		await i18n.setLocale("ja");
+		expect(kitText("cancel")).toBe("Cancel");
+	});
+
+	it("loads with the language, which switches once both tables are here", async () => {
+		let arrive = (_: { default: KitMessages }) => {};
+		const kit = vi.fn(() => new Promise<{ default: KitMessages }>((resolve) => (arrive = resolve)));
+		const i18n = createI18n({ key: "t.locale", base, locales: { "zh-TW": async () => ({ default: { hello: "你好" } }), ja: japanese }, kit: { "zh-TW": kit } });
+		await i18n.setLocale("ja");
+		expect(kit).not.toHaveBeenCalled();
+		const done = i18n.setLocale("zh-TW");
+		await settle();
+		expect([i18n.locale, kitText("cancel")]).toEqual(["ja", "Cancel"]);
+		arrive({ default: traditional });
+		await done;
+		expect([i18n.t("hello"), kitText("clear_filters"), kitText("selected_count", { count: 3 })]).toEqual(["你好", "清除篩選", "已選取 3 項"]);
+		await i18n.setLocale("en");
+		await i18n.setLocale("zh-TW");
+		expect(kit).toHaveBeenCalledOnce();
+	});
+
+	it("start() brings it back with the saved language", async () => {
+		localStorage.setItem("t.locale", "zh-TW");
+		const i18n = createI18n({ key: "t.locale", base, locales: { "zh-TW": {} }, kit: { "zh-TW": async () => ({ default: traditional }) } });
+		await i18n.start();
+		expect([i18n.locale, kitText("cancel")]).toEqual(["zh-TW", "取消"]);
+	});
+
+	it("changes nothing when it can't be loaded, and fetches only that part next time", async () => {
+		const own = vi.fn(async () => ({ default: { hello: "你好" } }));
+		const kit = vi.fn<() => Promise<{ default: KitMessages }>>().mockRejectedValueOnce(new Error("offline")).mockResolvedValue({ default: traditional });
+		const i18n = createI18n({ key: "t.locale", base, locales: { "zh-TW": own }, kit: { "zh-TW": kit } });
+		await expect(i18n.setLocale("zh-TW")).rejects.toThrow("offline");
+		expect([i18n.locale, kitText("cancel"), localStorage.getItem("t.locale")]).toEqual(["en", "Cancel", null]);
+		await i18n.setLocale("zh-TW");
+		expect([i18n.locale, kitText("cancel")]).toEqual(["zh-TW", "取消"]);
+		expect([own.mock.calls.length, kit.mock.calls.length]).toEqual([1, 2]);
+	});
+
+	it("publishes the list of texts, typed, and takes only the product's languages", () => {
+		expect(kitList).toBe(kitEnglish);
+		expectTypeOf<{ cancel: string }>().toExtend<KitMessages>();
+		// @ts-expect-error not one of the kit's texts
+		({ cancell: "取消" }) satisfies KitMessages;
+		// @ts-expect-error fr is not one of the product's languages
+		createI18n({ key: "t.locale", base, locales: { ja: japanese }, kit: { fr: { cancel: "Annuler" } } });
 	});
 });
 

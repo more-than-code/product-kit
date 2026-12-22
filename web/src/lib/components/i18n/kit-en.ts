@@ -78,3 +78,5 @@ export const en = {
 
 export type KitTextKey = keyof typeof en;
 export type KitTable = Readonly<Record<KitTextKey, string>>;
+/** The kit's text as a product translates it: any of the keys. One it leaves out shows the kit's own text. */
+export type KitMessages = Partial<KitTable>;

@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## v0.33.0 — 2026-12-22
+
+- `i18n`: `createI18n` takes `kit`, the kit's own text ("Cancel", "Clear filters") in any of the product's languages, as a table or a loader that runs with the language. A text left out shows the kit's own for that language if it has one, else English. `kitEnglish` is the list to translate, typed by `KitTextKey` and `KitMessages` (README, "Translation"; Product Kit tbzj).
+- `guard`: the `i18n` rule takes `kit` too, and then reports each of the kit's texts a language still shows in English, so a kit release that adds one is noticed.
+- Not breaking: optional settings and new exports. The kit's Simplified Chinese stays built in, and a product that passes no `kit` sees no change.
+
 ## v0.32.0 — 2026-12-22
 
 - `i18n`: `LanguageSwitch` looks like a language switch: a language icon (文A) before the current language (Product Kit f5su).
