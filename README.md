@@ -1472,8 +1472,10 @@ draws no card; wrap it in the kit card where the page wants a box.
 </Card.Root>
 ```
 
-Bar list (unreleased), entry `/bar-list`: a few values to compare, each with a name, its value as
+Bar list (`web/v0.45.0`), entry `/bar-list`: a few values to compare, each with a name, its value as
 text and a thin bar, in the order given. It draws no card and no title. Every word is the product's.
+A `tone` needs its colour in the product's `app.css` (`--color-warning` and the like, as for the
+`Badge` tones above); without it the bar has no fill and reads as zero.
 
 | Export | What it is |
 |---|---|
