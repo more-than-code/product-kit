@@ -1462,6 +1462,10 @@ Changed on the way in: the kinds are real radios (arrow keys work), colours come
 the limits is cut instead of leaving Send off without a reason, and focus comes back after a send. Tutored's
 transcript helpers (`src/lib/report-card.ts`) stay: they know its message shape.
 
+`ReportAdditionCard` and `ReportCard`'s `addMore` and `match` (DD adoz, 2026-12-22) are new: no product has them. Tutored's
+approved design (DD t0of) is the first user, in its chat and on a "My reports" page; that page, its list and
+Delete stay in Tutored until a second product has one.
+
 ### `web/`: email account pages (`/sign-in`, DD 2ody)
 
 The web half of `server/account`, read 2026-12-22. Two products had these pages, near-identical in shape:
@@ -1651,6 +1655,11 @@ once: `SendWithPictures`, and the pictures of the web `ReportCard`. They use Def
 form route, `POST /api/intake`; a report without pictures goes to `/api/intake/json` as before. Metadata is
 removed here because no product removes it today (Tutored's Library stores the file as it came) and a
 photo's place would break the rule that Defect Drainer learns a role and never a person. Video waits.
+
+The code per report (DD adoz; Joe, 2026-12-22: "Yes, made by Defect Drainer"): Defect Drainer makes a random
+code for each report and returns it as `report_ref`; the kit hands it to the product's Store and still sends
+only the role. Tutored's approved design (DD t0of) needs it for its "Who sent this?" lookup; Briefed's report plan
+will use the same part.
 
 What stays in each product: its table and Store, the routes and who may call them, the limits'
 numbers, the redaction, the extra context, the tools' descriptions, the prompt and all text.

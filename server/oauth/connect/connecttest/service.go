@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"testing"
 
 	"github.com/more-than-code/product-kit/server/oauth/authserver"
@@ -19,6 +20,8 @@ import (
 const (
 	ResourcePath = "/api/intake"
 	Scope        = "intake:write"
+	// OptionalScope is granted only when it is asked for and passed to Approve.
+	OptionalScope = "intake:check"
 	// ProjectField is the extra field of the token answer; its value is the
 	// project given to Approve.
 	ProjectField = "project_name"
@@ -44,7 +47,7 @@ func NewService(t testing.TB) *Service {
 	s := &Service{URL: ts.URL, store: authservertest.NewMemStore[string]()}
 	s.store.Extra = func(project string) map[string]string { return map[string]string{ProjectField: project} }
 	as, err := authserver.New(authserver.Config[string]{
-		Issuer: ts.URL, ConsoleOrigin: ts.URL, ResourceName: "Test service", BaseScope: Scope,
+		Issuer: ts.URL, ConsoleOrigin: ts.URL, ResourceName: "Test service", BaseScope: Scope, OptionalScopes: []string{OptionalScope},
 		AccessPrefix: "test_ing_", CodePrefix: "test_ingc_", Store: s.store,
 		Redirect: redirect.AnyHTTPS, ResourcePath: ResourcePath, SingleToken: true,
 	})
@@ -60,13 +63,19 @@ func NewService(t testing.TB) *Service {
 	return s
 }
 
-// Approve plays the browser and an admin who approves project: it opens the
+// Approve plays the browser and an admin who approves project, and ticks the
+// optional scopes given (which must have been asked for): it opens the
 // address connect.Service.Start returned and gives the address the service
 // sends the browser back to, with the code and state in its query.
-func (s *Service) Approve(t testing.TB, authorizeURL, project string) *url.URL {
+func (s *Service) Approve(t testing.TB, authorizeURL, project string, optional ...string) *url.URL {
 	t.Helper()
 	req := s.open(t, authorizeURL)
-	to, err := s.as.Approve(context.Background(), req, "usr_admin", nil, project)
+	for _, o := range optional {
+		if !slices.Contains(req.Scopes, o) {
+			t.Fatalf("approve: %s was not asked for", o)
+		}
+	}
+	to, err := s.as.Approve(context.Background(), req, "usr_admin", optional, project)
 	if err != nil {
 		t.Fatal(err)
 	}

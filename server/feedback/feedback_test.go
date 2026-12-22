@@ -514,3 +514,48 @@ func TestNew(t *testing.T) {
 		}
 	}
 }
+
+// Defect Drainer makes each report's code. It is stored with the report, also when the first answer
+// was lost, and an answer without a usable one still files the report.
+func TestStoresTheReference(t *testing.T) {
+	s := newSetup(t)
+	key := feedback.Key("tutored", "7", reportID)
+	req, _ := http.NewRequest(http.MethodPost, s.dd.URL+"/api/intake/json", strings.NewReader("{}"))
+	req.Header.Set("Authorization", "Bearer "+s.dd.Token)
+	req.Header.Set("Idempotency-Key", key)
+	lost, err := http.DefaultClient.Do(req) // filed, but its answer never reached the product
+	if err != nil {
+		t.Fatal(err)
+	}
+	lost.Body.Close()
+	if _, err := s.send(t, learner("7"), micReport()); err != nil {
+		t.Fatal(err)
+	}
+	if rows := s.store.Rows(); len(rows) != 1 || rows[0].Reference != feedbacktest.Reference(key) {
+		t.Errorf("stored %+v, want the code %q", rows, feedbacktest.Reference(key))
+	}
+
+	for name, c := range map[string]struct{ sent, want string }{
+		"a code":        {`"7K4Q-M2XD"`, "7K4Q-M2XD"},
+		"none":          {`null`, ""},
+		"lower case":    {`"7k4q-m2xd"`, ""},
+		"unused letter": {`"7K4Q-M2XU"`, ""},
+		"too long":      {`"7K4Q-M2XDD"`, ""},
+		"a line break":  {`"7K4Q-M2XD\n"`, ""},
+		"not a string":  {`{"code":"7K4Q-M2XD"}`, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newSetup(t)
+			s.dd.Answer(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusAccepted)
+				_, _ = io.WriteString(w, `{"job":{"defectId":"DEF-1"},"report_ref":`+c.sent+`}`)
+			})
+			if _, err := s.send(t, learner("7"), micReport()); err != nil {
+				t.Fatal(err)
+			}
+			if rows := s.store.Rows(); len(rows) != 1 || rows[0].Reference != c.want {
+				t.Errorf("stored %+v, want the code %q", rows, c.want)
+			}
+		})
+	}
+}

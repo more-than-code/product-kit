@@ -16,8 +16,9 @@ import (
 )
 
 // DD is a stand-in for Defect Drainer's intake push v1 on a loopback address, so no report leaves
-// the machine. It takes JSON, and a form for a report with pictures. A new Idempotency-Key answers 202 with an item id made from the key; a key seen
-// before answers 200 with the same item; a wrong token answers 401.
+// the machine. It takes JSON, and a form for a report with pictures. A new Idempotency-Key answers
+// 202 with an item id and a report code made from the key; a key seen before answers 200 with the
+// same two; a wrong token answers 401.
 type DD struct {
 	URL   string
 	Token string // the token it accepts
@@ -75,6 +76,17 @@ func ItemID(key string) string {
 	return "DEF-test-" + hex.EncodeToString(sum[:6])
 }
 
+// Reference is the code DD gives the report with this key. The real one is random.
+func Reference(key string) string {
+	const digits = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+	sum := sha256.Sum256([]byte("reference " + key))
+	code := make([]byte, 8)
+	for i := range code {
+		code[i] = digits[sum[i]%32]
+	}
+	return string(code[:4]) + "-" + string(code[4:])
+}
+
 func (d *DD) intake(w http.ResponseWriter, r *http.Request) {
 	body, _ := io.ReadAll(r.Body)
 	p := Post{Key: r.Header.Get("Idempotency-Key"), Authorization: r.Header.Get("Authorization"), ContentType: r.Header.Get("Content-Type"), Body: body}
@@ -102,11 +114,13 @@ func (d *DD) intake(w http.ResponseWriter, r *http.Request) {
 	d.filed[p.Key] = true
 	d.mu.Unlock()
 	job := map[string]any{"id": "job-1", "defectId": ItemID(p.Key)}
+	answered := map[string]any{"job": job, "report_ref": Reference(p.Key)}
 	if seen {
-		reply(w, http.StatusOK, map[string]any{"job": job, "duplicate": true})
+		answered["duplicate"] = true
+		reply(w, http.StatusOK, answered)
 		return
 	}
-	reply(w, http.StatusAccepted, map[string]any{"job": job})
+	reply(w, http.StatusAccepted, answered)
 }
 
 // readForm fills in Fields and Pictures, and says whether the body is a form Defect Drainer takes.

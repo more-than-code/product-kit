@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## v0.38.0 — 2026-12-22
+
+- `feedback`: `Row.Reference` is the code Defect Drainer makes for each report and shows beside the reporter's role, such as `7K4Q-M2XD` (Product Kit adoz). Store it to find a report, and the person, by its code. It is `""` until Defect Drainer sends codes. What the kit sends has not changed: a role, and nothing that names or links a person. `feedbacktest.DD` answers with a code (`feedbacktest.Reference`).
+- `oauth/connect`: `Config.OptionalScopes` asks for more than the one needed scope, such as `intake:check`, and `Info.Scopes` says what the approver granted (Product Kit adoz). An answer with the needed scope alone is accepted. A scope the service does not list in its metadata is not asked for, so a product can set it before the service has it. The table does not change; a connection made before this has the needed scope only, until the owner connects again. In `connecttest`, `Service.Approve` takes the optional scopes to tick.
+- Not breaking: additions only. A store that ignores `Row.Reference` works as before. No new dependency.
+
 ## v0.37.0 — 2026-12-22
 
 - `feedback`: a report can carry up to 4 pictures (Product Kit aixe). `Sender.SendWithPictures` sends PNG, JPEG or WebP files with the report to Defect Drainer, under the same key, as one item. Place, time, device and file names are taken out; the pixels are not touched. New refusal `invalid_pictures` (400). `feedbacktest.DD` takes them too (`Post.Fields`, `Post.Pictures`).
