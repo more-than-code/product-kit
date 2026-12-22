@@ -874,6 +874,7 @@ Page pieces (`web/v0.13.0`), each its own entry; every word is a prop with an En
 | `/row-action` | `RowAction` (`label`, `icon`, `tip`, `destructive`, `onclick`, `href`, `blockedReason`, `trigger`, `type`, `name`, `value`): an icon button with a tooltip; a blocked action stays focusable and says why; a click, on a `disabled` action too, never reaches the row |
 | `/page-header` | `PageHeader` (`title`, `headingId`, `level`, `subtitle`, `meta`; snippets `before` for breadcrumbs, `help` beside the title, `actions` on the right, `children` for a filter row under it). `level={2}` makes it one section's header: an `h2` in smaller type with the same slots. The page's actions go in `actions`: see "Page layout" below |
 | `/form-dialog` | `FormDialog`: a button that opens a dialog holding one form, for "Add member" or "Create project" in a header's `actions`. `label`, `icon` (default a plus, `null` for none), `variant` and `id` for the button; `title`, `description`, `bind:open`, `failed`, `holdOutside`, `cancelLabel`, `onCloseComplete`. Its children snippet gets `settle(result)` and the `cancel` button: `"success"` or `"redirect"` closes it, `"failure"` or `"error"` keeps it open with what was typed. `Confirm` stays for yes-or-no questions |
+| `/settings` (`web/v0.28.0`) | `SettingsGroup` (`title`, `kind`, `description`, `id` for an anchor) and `SettingsRow` (`title`, `description`, `error`; snippets `leading`, `trailing`): the only two pieces a Settings page needs. A row with `href` is one link with a chevron; one with a `control` snippet holds a switch, select or toggle group; with neither it is a line of information. `control` gets the `id` and `aria-*` that name the control by the row's text and make a press on the text work it: spread them on a switch or select, and leave them off a button, which keeps its own name. See "Settings pages" below |
 | `/sheet-resize` | `SheetResize` (`bind:width`, `min`, `max`, `label`, `oncommit(width)`, and from `web/v0.16.0` `step` and `largeStep` (default 20 and 80 px) and `onreset()`, called on a double-click): the drag handle for a side sheet's `after` slot; pointer drag and arrow keys (Shift for `largeStep`; Home the narrowest, End the widest), hidden below 768 px; the product saves the width, and on reset sets its default and forgets the saved one. From `web/v0.16.1` it sets `aria-valuemax` (`max`, or the window less 48 px, following a window resize) and a lost pointer capture ends the drag and commits the width reached |
 | `/badge` tone (`web/v0.17.0`) | `Badge` takes `tone`: `neutral`, `info`, `success`, `warning` or `error` (the `Notice` names and theme colours). With `variant="outline"` it tints the border and text, with any other variant it is a soft fill; without `tone` nothing changes. `badgeToneClass` holds the classes; from `web/v0.17.1` a toned link badge hovers in its tone. The product keeps its own map from status word to tone |
 | `/dropdown-menu` highlight (`web/v0.19.0`) | Menu items (and so `RowMenu` from 640 px up) highlight with `--menu-highlight` and `--menu-highlight-foreground`, which fall back to `--accent` and `--accent-foreground`. A product whose `--accent` is a brand colour sets the two in its `app.css` (Briefed: `--menu-highlight: var(--muted); --menu-highlight-foreground: var(--foreground);`); without them nothing changes |
@@ -1056,12 +1057,82 @@ tell apart (with a second field, under a table, or in a component named `…Form
 field under a table, are expected `allow` entries: `action-below-list:<file>`, with the reason. The
 other way round, a form with one textarea that is not a composer passes too: check it in review.
 
+### Settings pages: a short list of named groups
+
+The rule for every product (Joe, 2026-12-22), for each page whose job is to change how the product
+behaves for a person, an organization or a project:
+
+1. **Groups, not a pile.** Every row sits in a named group; nothing stands outside one.
+2. **Lists live on a second page.** Signed-in devices, connected apps, passkeys, tokens, members: one
+   row with a count, which opens the list's own page.
+3. **What matters most comes first.** Groups stand in the order below; in a group, the row used most.
+4. **One row, one thing**: a control that changes in place, a link to a second page, or a line of
+   information. Anything with more than one field (email, password) has its own page.
+5. **A link row shows the state now** on its second line: the address, "3 devices", the plan.
+6. **Two levels.** Settings, then one page with its own URL and a breadcrumb back. A record opened
+   from a list on a second page is the one exception.
+7. **Short.** At most 7 groups, and at most 6 rows in a group. A group that needs more gets a page.
+8. **In-place settings save at once** and show a failure in their row (`error`). The primary page has
+   no Save button; a form on a second page has its own.
+9. **Rare and destructive things come last**, each behind a `Confirm`. Plain Sign out stays with the account.
+10. **Actions at the top** of a second page ("Page layout" above), "Sign out everywhere else" too.
+11. **Hide what a person cannot use**; don't show it disabled.
+12. **The same words everywhere**: Account, Email, Password, Passkeys, Signed-in devices, Connected
+    apps, Plan and usage, Appearance, What's new, About.
+
+| `kind`, in order | Rows |
+|---|---|
+| `account` | Name, email and Sign out, then Profile, Email, Password, Passkeys, Signed-in devices |
+| `plan` | One link: the plan, with its usage |
+| `product` | The product's own groups, 1 to 3 |
+| `connections` | Connected apps, Connect an AI assistant, tokens; each with a count |
+| `appearance` | Language, theme, notifications |
+| `tester` | Tester and developer tools, shown to testers only |
+| `about` | What's new with the version, Terms, Privacy |
+| `danger` | Sign out everywhere, Delete account |
+
+A product leaves out a group it does not have. Things a person makes or collects are content, not
+settings: they belong in the navigation, and until then get one link row each. Organization and
+project settings follow the same shape: General, Members, Access, the product's groups, Danger.
+
+```svelte
+<script lang="ts">
+	import { SettingsGroup, SettingsRow } from '@more-than-code/product-kit-web/settings';
+</script>
+
+<PageHeader title="Settings" />
+<div class="flex flex-col gap-6">
+	<SettingsGroup title="Account" kind="account">
+		<SettingsRow title={user.name} description={user.email}>
+			{#snippet control()}<Button variant="outline" onclick={signOut}>Sign out</Button>{/snippet}
+		</SettingsRow>
+		<SettingsRow title="Signed-in devices" description="{devices} devices" href="/settings/devices" />
+	</SettingsGroup>
+	<SettingsGroup title="Learning" kind="product">
+		<SettingsRow title="Read replies aloud" error={voiceError}>
+			{#snippet control(props)}<Switch {...props} checked={voice} onCheckedChange={saveVoice} />{/snippet}
+		</SettingsRow>
+	</SettingsGroup>
+</div>
+```
+
+The guard's `settings-page` rule holds rules 1, 2, 3 (the groups' order), 4 and 7 on every
+`src/routes/**/settings/+page.svelte`, and on the files listed in its `settingsPages` option. Such a
+page holds only headers (a component named `…Header` counts), `Notice`, the loading, error and empty
+states, dialogs, `SettingsGroup` and `SettingsRow`; plain `<div>`s and the page's shell component may
+wrap them. `kind` is written out, not computed. It reads that one file: it does not look into a
+component inside a row, and a group in a component of its own is reported, so keep the groups on the
+page. `{#if}` and `{:else}` count as one. A page that has to wait is an `allow` entry,
+`settings-page:<file>`, with the reason and item id. **Rules 5, 6, 8, 9, 11 and 12 and the order inside
+a group are checked by eye in review.**
+
 The guard (`web/v0.11.0`), entry `/guard`, is one test every product runs so the freeze rule
 holds the same way everywhere. `checkKitGuard` reports a local copy of a component the installed
 kit ships (a folder or file `src/lib/components/ui/<name>`) and a colour literal in a `.svelte`
 file outside `src/lib/components/ui/` (hex, `rgb()`, `hsl()`, `oklch()` and the like, a
 `color-mix()` of anything but `var(--token)`s, Tailwind palette classes such as `bg-red-500`), and
-a form, or a button that opens one, under the list it acts on ("Page layout" above).
+a form, or a button that opens one, under the list it acts on ("Page layout" above), and a
+Settings page that is not a short, ordered list of named groups ("Settings pages" above).
 Comments, `href`, `id` and `for` values, Svelte blocks and HTML entities are not colours. The list
 of kit components comes from the installed package, so taking a new kit tag needs no test edit.
 Each exception names its reason; one that matches nothing is reported, so it gets removed. It
@@ -1073,14 +1144,15 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { checkKitGuard, formatViolations } from '@more-than-code/product-kit-web/guard';
 
-test('no local copies of kit components, no colour literals, no actions under a list', () => {
+test('no local copies of kit components, no colour literals, page and Settings layout', () => {
 	const violations = checkKitGuard({
 		root: new URL('..', import.meta.url), // the folder that holds src/
 		allow: {
 			'ui/command': 'not in the kit yet',
 			'src/lib/components/GoogleLogo.svelte': "Google's brand colours",
-			// This rule only; the plain path above allows colours only.
+			// One rule each; the plain path above allows colours only.
 			'action-below-list:src/routes/members/+page.svelte': 'moves to the header (DD 12ab)',
+			'settings-page:src/routes/settings/+page.svelte': 'groups come with DD 34cd',
 		},
 	});
 	assert.deepEqual(violations, [], formatViolations(violations));
