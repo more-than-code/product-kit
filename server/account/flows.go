@@ -55,9 +55,9 @@ type Registration struct {
 // ErrWeakPassword, ErrEmailTaken.
 //
 // A verified address is taken. An unverified one can be registered again:
-// nothing on the account changes, and this registration's password and name
-// travel on its own link, so whoever confirms a link gets the password they
-// chose themselves.
+// nothing on the account changes, and this registration's name travels on its
+// own link. plain does not sign in after the confirmation: whoever confirms
+// the link chooses the password then (ConfirmRegistration).
 func (s *Service) Register(ctx context.Context, email, plain, name, ip string) (*Registration, error) {
 	if err := s.c.Limiter.IP(ctx, s.c.Limits.Register, ip); err != nil {
 		return nil, err
@@ -69,6 +69,12 @@ func (s *Service) Register(ctx context.Context, email, plain, name, ip string) (
 	if weak(plain) {
 		return nil, ErrWeakPassword
 	}
+	// Hashed before the lookup, so a taken address costs the same scrypt as a
+	// free one.
+	hash, err := s.hash(plain)
+	if err != nil {
+		return nil, err
+	}
 	prior, err := s.c.Store.UserByEmail(ctx, email)
 	if err != nil {
 		return nil, err
@@ -76,10 +82,6 @@ func (s *Service) Register(ctx context.Context, email, plain, name, ip string) (
 	// Without verification there is no unproven state, so any match is taken.
 	if prior != nil && (prior.Verified || s.c.SkipVerification) {
 		return nil, ErrEmailTaken
-	}
-	hash, err := s.hash(plain)
-	if err != nil {
-		return nil, err
 	}
 	name = displayName(name, email)
 	var userID string
@@ -117,7 +119,8 @@ func (s *Service) Register(ctx context.Context, email, plain, name, ip string) (
 	return reg, nil
 }
 
-// Confirmed is ConfirmLink's outcome.
+// Confirmed is the outcome of ConfirmRegistration, ConfirmLink and
+// ConfirmEmailChange.
 type Confirmed struct {
 	Purpose Purpose // PurposeVerify or PurposeChangeEmail
 	UserID  string
@@ -125,33 +128,118 @@ type Confirmed struct {
 	Email string
 }
 
-// ConfirmLink uses a verify or change-email link up. The emailed link opens
-// a page of the product, and that page posts the token here, so a mail
-// scanner that opens the link does not use it up. Refusals: *RateLimited,
-// ErrInvalidToken, ErrEmailTaken.
+// ConfirmRegistration uses a verify link up, a registration's or a resent
+// one, and sets newPlain as the account's password. The emailed link opens a
+// page of the product with a password field, and the page posts the token and
+// the password here. Refusals: *RateLimited, ErrWeakPassword (the link stays
+// usable), ErrInvalidToken (also for a change-email link, which stays usable
+// and goes to ConfirmEmailChange).
 //
-// After PurposeVerify every earlier session of the account is gone and the
-// product opens a new one for this browser: whoever confirmed owns the
-// address. After PurposeChangeEmail the account has the new address and the
-// product opens nothing.
+// Holding the link proves the address, not who registered it, so the password
+// given at registration is dropped, whether or not it is the same. The page
+// asks the person to choose a password, and does not say that it must match.
+//
+// Every earlier session of the account is gone, and the product opens a new
+// one for this browser.
+func (s *Service) ConfirmRegistration(ctx context.Context, tok, newPlain, ip string) (*Confirmed, error) {
+	if err := s.c.Limiter.IP(ctx, s.c.Limits.Verify, ip); err != nil {
+		return nil, err
+	}
+	// Checked before the link is used, so a weak password does not burn it.
+	if weak(newPlain) {
+		return nil, ErrWeakPassword
+	}
+	link, err := s.consume(ctx, tok, PurposeVerify)
+	if err != nil {
+		return nil, err
+	}
+	hash, err := s.hash(newPlain)
+	if err != nil {
+		return nil, err
+	}
+	var pending *Pending
+	if link.Pending != nil {
+		pending = &Pending{PasswordHash: hash, Name: link.Pending.Name}
+	}
+	ok, err := s.c.Store.ConfirmRegistration(ctx, link.UserID, link.Email, pending)
+	if err != nil {
+		return nil, err
+	}
+	if ok && pending == nil {
+		// A resent link has no name to apply, so the store cleared the
+		// password. If this second step fails the account has none, and a
+		// reset link sets one.
+		ok, err = s.c.Store.ResetPassword(ctx, link.UserID, link.Email, hash)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if !ok {
+		// Verified already, or moved to another address, since the link was sent.
+		return nil, ErrInvalidToken
+	}
+	return &Confirmed{Purpose: PurposeVerify, UserID: link.UserID, Email: link.Email}, nil
+}
+
+// ConfirmLink uses a verify link up with no password to set: it clears the
+// account's password, which may be a stranger's, and the person sets one by a
+// reset link. Use ConfirmRegistration, so they choose it on the spot.
+// Refusals: *RateLimited, ErrInvalidToken (also for a change-email link, which
+// stays usable and goes to ConfirmEmailChange).
+//
+// The emailed link opens a page of the product, and that page posts the token
+// here, so a mail scanner that opens the link does not use it up. Every
+// earlier session of the account is gone, and the product opens a new one for
+// this browser: whoever confirmed owns the address.
 func (s *Service) ConfirmLink(ctx context.Context, tok, ip string) (*Confirmed, error) {
 	if err := s.c.Limiter.IP(ctx, s.c.Limits.Verify, ip); err != nil {
 		return nil, err
 	}
-	link, err := s.consume(ctx, tok, PurposeVerify, PurposeChangeEmail)
+	link, err := s.consume(ctx, tok, PurposeVerify)
 	if err != nil {
 		return nil, err
 	}
-	if link.Purpose == PurposeVerify {
-		ok, err := s.c.Store.ConfirmRegistration(ctx, link.UserID, link.Email, link.Pending)
-		if err != nil {
-			return nil, err
-		}
-		if !ok {
-			// The account moved to another address since the link was sent.
-			return nil, ErrInvalidToken
-		}
-		return &Confirmed{Purpose: PurposeVerify, UserID: link.UserID, Email: link.Email}, nil
+	ok, err := s.c.Store.ConfirmRegistration(ctx, link.UserID, link.Email, nil)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		// Verified already, or moved to another address, since the link was sent.
+		return nil, ErrInvalidToken
+	}
+	return &Confirmed{Purpose: PurposeVerify, UserID: link.UserID, Email: link.Email}, nil
+}
+
+// ConfirmEmailChange uses a change-email link up and moves the account to the
+// new address. userID is the session's user, never a value from the request:
+// only the account that asked can finish the change. The product's route needs
+// a signed-in user; a person who opens the link signed out signs in, with the
+// current address, and comes back to it. Refusals: *RateLimited,
+// ErrInvalidToken, ErrWrongAccount (the link stays usable), ErrEmailTaken.
+//
+// It opens and ends no session.
+func (s *Service) ConfirmEmailChange(ctx context.Context, userID, tok, ip string) (*Confirmed, error) {
+	if err := s.c.Limiter.IP(ctx, s.c.Limits.Verify, ip); err != nil {
+		return nil, err
+	}
+	if !token.WellFormed(tok, s.c.LinkPrefix) {
+		return nil, ErrInvalidToken
+	}
+	// Compared before the link is used, so another account does not burn it.
+	// A link's user never changes, so the check holds for the consume below.
+	link, err := s.c.Store.PeekLink(ctx, token.Hash(tok), PurposeChangeEmail, s.c.Now())
+	if err != nil {
+		return nil, err
+	}
+	if link == nil {
+		return nil, ErrInvalidToken
+	}
+	if link.UserID != userID {
+		return nil, ErrWrongAccount
+	}
+	link, err = s.consume(ctx, tok, PurposeChangeEmail)
+	if err != nil {
+		return nil, err
 	}
 	res, err := s.c.Store.ConfirmEmailChange(ctx, link.UserID, link.Email)
 	if err != nil {
@@ -167,8 +255,7 @@ func (s *Service) ConfirmLink(ctx context.Context, tok, ip string) (*Confirmed, 
 // *RateLimited, per IP; a bad address, an address with no account, a
 // verified one and one over its own limit all return a Later with nothing
 // to send, and the product answers the same. A resent link carries no
-// registration: confirming it clears the account's password, and the person
-// sets one by a reset link.
+// registration, and is confirmed like any verify link.
 func (s *Service) ResendVerification(ctx context.Context, email, ip string) (Later, error) {
 	if err := s.c.Limiter.IP(ctx, s.c.Limits.Verify, ip); err != nil {
 		return nil, err
@@ -320,10 +407,10 @@ type EmailChangeRequest struct {
 }
 
 // ChangeEmail starts a signed-in user's change of address. Nothing changes
-// until the new address confirms its link (ConfirmLink). An account with a
-// password must give it; one without (it signs in with a provider) passes
-// current "". Refusals: *RateLimited, ErrInvalid, ErrNoAccount,
-// ErrWrongPassword, ErrSameEmail.
+// until this user confirms the link sent to the new address
+// (ConfirmEmailChange). An account with a password must give it; one without
+// (it signs in with a provider) passes current "". Refusals: *RateLimited,
+// ErrInvalid, ErrNoAccount, ErrWrongPassword, ErrSameEmail.
 func (s *Service) ChangeEmail(ctx context.Context, userID, newEmail, current string) (*EmailChangeRequest, error) {
 	if err := s.c.Limiter.User(ctx, s.c.Limits.ChangeEmail, userID); err != nil {
 		return nil, err

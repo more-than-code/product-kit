@@ -4,6 +4,19 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## v0.31.0 — 2026-12-22
+
+- Breaking: `account`: `ConfirmLink` refuses a change-of-email link with `ErrInvalidToken` and leaves it unused; it takes sign-up links only. Security fix. The signature is unchanged, so an upgrade without the step below is safe, but nobody can finish a change of email in the product until it is done.
+- `account`: new `Service.ConfirmEmailChange(ctx, userID, token, ip)` finishes a change of email for the signed-in user who asked for it, and new refusal `ErrWrongAccount` (`wrong_account`) when another account is signed in; the link stays usable. To move: link `MailChangeEmail` mails to a page that posts to a signed-in route calling it, with the session's user id. Signed out, the person signs in with the current address and comes back to the page.
+- `accounttest`: `Run` now also checks that `PeekLink` returns the link's user, purpose and address, as documented; `ConfirmEmailChange` reads them. The `Store` interface and the tables are unchanged. To go back, pin the previous version.
+
+## v0.30.0 — 2026-12-22
+
+- Breaking: `account`: `ConfirmLink` on a sign-up link no longer keeps the password given at registration. It confirms the address and leaves the account without a password. Security fix; every product that uses `account` should upgrade. The signature is unchanged, so an upgrade without the step below is safe, but a new user then has to set a password by a reset link.
+- `account`: new `Service.ConfirmRegistration(ctx, token, newPassword, ip)` confirms a sign-up link, first or resent, and sets the password the person chooses on the confirm page. A weak password leaves the link usable. To move: link sign-up mails (`MailVerify`) to a page with a password field and post the token and password to a route that calls it; keep `ConfirmLink` for change-of-email mails (`MailChangeEmail`).
+- `Store`, its contract tests and the tables are unchanged. To go back, pin the previous version.
+- `account`: `Register` hashes the password before it looks the address up, so it does the same hashing for every address.
+
 ## v0.29.0 — 2026-12-22
 
 - `signin/google`: a product can now accept Google sign-in from its own iPhone and Android apps. New `NewVerifier(VerifierConfig)` and `Verifier.Verify(ctx, rawIDToken)`: checks the ID token's signature, issuer, expiry, audience (`ClientID`, the web client the apps request it for) and authorized party (`AppClientIDs`, the apps' own client ids; a missing or unlisted one is refused), and returns the same `account.Identity` as `Callback`. `ErrToken` means the token is not valid, `ErrUnavailable` that Google's discovery document or keys could not be read. It needs no client secret, state key or cookie.

@@ -24,8 +24,13 @@
 //     before hashing. The page the link opens posts the token, so a mail
 //     scanner opening the link does not use it up.
 //   - Registering an unverified address again changes nothing on the account:
-//     the new password travels on its own link and applies only when that
-//     link is confirmed.
+//     the new name travels on its own link and applies only when that link
+//     is confirmed with ConfirmRegistration.
+//   - A password given at registration does not outlive the confirmation. The
+//     person who confirms chooses the password then (ConfirmRegistration), or
+//     the account has none until a reset link sets one (ConfirmLink).
+//   - A change of address needs both the link sent to the new address and the
+//     account's own signed-in user (ConfirmEmailChange).
 //   - A provider's proof of an address takes an unverified account over: its
 //     password, sessions and pending links go.
 //
@@ -67,6 +72,9 @@ const (
 	// purpose, or the account moved to another address or was verified
 	// since it was sent.
 	ErrInvalidToken Refusal = "invalid_token"
+	// ErrWrongAccount: the change-email link belongs to another account than
+	// the signed-in one.
+	ErrWrongAccount Refusal = "wrong_account"
 	// ErrNoPassword: the account has no password to check (it signs in with
 	// a provider); it sets one by a reset link.
 	ErrNoPassword Refusal = "no_password"
@@ -155,9 +163,11 @@ const (
 )
 
 // Pending is a registration that travels on its own verify link, so that
-// confirming the link sets that registration's password and name and no
-// other's.
+// confirming the link sets that registration's name and no other's.
 type Pending struct {
+	// PasswordHash, on a stored link, is the password given at registration;
+	// no flow applies it. Passed to Store.ConfirmRegistration, it is the
+	// password the confirmer just chose, which the store sets.
 	PasswordHash string
 	Name         string
 }
@@ -213,9 +223,9 @@ const (
 // Emails arrive normalised. Token hashes are SHA-256 (token.Hash); the store
 // never sees a link token or a password.
 //
-// ConfirmLink and Reset use a link up (ConsumeLink) and then run the step
-// (ConfirmRegistration, ConfirmEmailChange, ResetPassword) as a second
-// call: if that call fails, the link is spent and the person asks for a
+// ConfirmLink, ConfirmRegistration, ConfirmEmailChange and Reset use a link up
+// (ConsumeLink) and then run the step (Store.ConfirmRegistration,
+// ConfirmEmailChange, ResetPassword) as a second call: if that call fails, the link is spent and the person asks for a
 // new one. A store may run both in one transaction when its ConsumeLink
 // opens one that the step's method commits; the kit does not require it.
 type Store interface {
@@ -251,8 +261,8 @@ type Store interface {
 	// have voided it (it was issued a moment after), and must not set a
 	// stranger's password on, or clear the password of, an account its
 	// owner already proved. With pending
-	// it sets that password and name; without (a resent link) it clears the
-	// password, which may be a stranger's earlier registration. It marks
+	// it sets that password and name; without, it clears the password, which
+	// may be a stranger's earlier registration. It marks
 	// the account verified, deletes the user's unused verify links and
 	// every session of the user.
 	ConfirmRegistration(ctx context.Context, userID, email string, pending *Pending) (bool, error)
