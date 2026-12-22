@@ -979,6 +979,49 @@ The record's ⋯ menu stays in the app header where the product has one; a conso
 passes a `RowMenu` as the last action. Moving a record page from `PageHeader`: change the import
 and move `actions` into the toolbar.
 
+Approval (`web/v0.29.0`), entry `/approval`: the page where a person approves or declines a change an
+assistant asked for, and the switches that say which kinds wait. Every word is the product's, with
+English defaults for the buttons and the warning. Every string is shown as text, never as HTML or
+Markdown, because an assistant may have written it. Loading the change, posting the decision and
+wording the outcome stay in the product.
+
+| Export | What it is |
+|---|---|
+| `ApprovalCard` | `title` (required: who asks to do what), `headingId`, `level` (1 or 2, default 1), `meta` (one muted line), `status` (required: `pending`, `approved`, `declined`, `failed` or `expired`, set as `data-status`), `statusText` (required, a `role="status"` line), `unverified` (required: the "Unverified app" warning, `unverifiedTitle`, `unverifiedHint`), `children` (the change, shown while pending), `hint` (the line above the buttons), `after` (snippet shown once it is not pending), `error` (an error `Notice`), `busy` (disables both buttons), `approveLabel`, `declineLabel`, `onapprove`, `ondecline`, `class`. The buttons exist only while `status` is `pending`. After a decision, focus that the pressed button lost goes to the status line, or back to the button when the change still waits |
+| `ApprovalFields` | `fields` of `{ key, label, before?, after }`, `value` (snippet that draws one field, such as a word diff), `class`. Without `value` it shows `after` only, line breaks kept |
+| `ApprovalRecords` | `label`, `records` of `{ title, href? }`, `emptyText`, `class`: what a delete removes. A title is a link only when `href` is a path on this site or an absolute `https:` address |
+| `ApprovalSwitches` | `items` of `{ kind, label, hint? }`, `values` (kind to boolean; a missing kind shows on), `disabled`, `error`, `onchange(kind, checked)`, `class`. It shows `values` and never flips by itself: save, then pass the saved `values` back. It draws its own box, so it goes on a second page such as Connected apps, not inside a `SettingsGroup` |
+
+```svelte
+<script lang="ts">
+	import { ApprovalCard, ApprovalFields, ApprovalRecords } from '@more-than-code/product-kit-web/approval';
+</script>
+
+<ApprovalCard
+	title={t('approval.asks', change.clientName, change.title)}
+	meta={t('approval.asked', when(change.createdAt))}
+	status={change.status}
+	statusText={outcome(change)}
+	unverified={change.unverified}
+	hint={t('approval.hint')}
+	error={failure}
+	{busy}
+	onapprove={() => decide('approve')}
+	ondecline={() => decide('decline')}
+>
+	{#if change.kind === 'deletes'}
+		<ApprovalRecords label={t('approval.deletes')} records={change.records} emptyText={t('approval.gone')} />
+	{:else}
+		<ApprovalFields fields={change.fields} />
+	{/if}
+	{#snippet after()}{#if change.url}<a href={change.url}>{t('approval.open')}</a>{/if}{/snippet}
+</ApprovalCard>
+```
+
+The product's part, which the kit cannot check: approve, decline and the setting take the signed-in
+session only, never an agent token; the page is never framed or cached; the server reads the stored
+change and builds every link.
+
 Release notes (`web/v0.12.0`), entry `/release-notes`: the same changelog format and rules as
 `server/release` in TypeScript (`parseChangelog`, `parseChangelogSet`, `latestRelease`,
 `isUnseen`, `releaseTitle`, `releaseAnchor`, `inlineParts`), and `ReleaseList`, the What's new

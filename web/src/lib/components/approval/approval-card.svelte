@@ -1,0 +1,144 @@
+<script lang="ts" module>
+	/** The same words as `server/approval`'s `Status`. */
+	export type ApprovalStatus = "pending" | "approved" | "declined" | "failed" | "expired";
+</script>
+
+<script lang="ts">
+	import type { Snippet } from "svelte";
+	import TriangleAlert from "@lucide/svelte/icons/triangle-alert";
+	import * as Alert from "../alert/index.js";
+	import { Button } from "../button/index.js";
+	import * as Card from "../card/index.js";
+	import { Notice } from "../notice/index.js";
+	import { cn } from "../../utils.js";
+
+	/**
+	 * The card a product's approve page shows for one change an assistant asked for (Briefed's): who
+	 * asks for what, whether it is still waiting, the change itself, then Approve and Decline. Every
+	 * string is shown as text, never as HTML or Markdown, because an assistant may have written it.
+	 *
+	 * Loading the change, posting the decision and wording the outcome stay in the product: after a
+	 * decision it sets `status` and `statusText`, and the status line announces it.
+	 */
+	let {
+		title,
+		headingId,
+		level = 1,
+		meta,
+		status,
+		statusText,
+		unverified,
+		unverifiedTitle = "Unverified app",
+		unverifiedHint = "This app named itself and has not been checked. Approve only if you asked it for this change.",
+		children,
+		hint,
+		after,
+		error,
+		busy = $bindable(false),
+		approveLabel = "Approve",
+		declineLabel = "Decline",
+		onapprove,
+		ondecline,
+		class: className,
+	}: {
+		/** The product's sentence: who asks to do what. */
+		title: string;
+		headingId?: string;
+		level?: 1 | 2;
+		/** One muted line: when it was asked, how long it waits. */
+		meta?: string;
+		status: ApprovalStatus;
+		statusText: string;
+		/** Shows the warning. Required, so each product decides in code. */
+		unverified: boolean;
+		unverifiedTitle?: string;
+		unverifiedHint?: string;
+		/** The change itself, shown while it waits. */
+		children?: Snippet;
+		/** What approving does, above the buttons. */
+		hint?: string;
+		/** Shown once the change no longer waits, such as a link to the saved record. */
+		after?: Snippet;
+		/** A decision that could not be sent. */
+		error?: string;
+		busy?: boolean;
+		approveLabel?: string;
+		declineLabel?: string;
+		onapprove?: () => void;
+		ondecline?: () => void;
+		class?: string;
+	} = $props();
+
+	const uid = $props.id();
+	const pending = $derived(status === "pending");
+	let statusLine: HTMLElement;
+	let pressed: HTMLElement | null = null;
+
+	function decide(event: MouseEvent, run?: () => void) {
+		if (busy) return;
+		pressed = event.currentTarget as HTMLElement;
+		run?.();
+	}
+
+	// A disabled or removed button drops the focus to the page. Once the product has its answer, give
+	// it back: to the button when the change still waits, else to the status line. Focus the person
+	// moved elsewhere meanwhile is left alone.
+	$effect(() => {
+		const waits = pending;
+		if (busy || !pressed) return;
+		const active = document.activeElement;
+		if (!active || active === document.body) (waits ? pressed : statusLine).focus();
+		if (!waits) pressed = null;
+	});
+</script>
+
+<Card.Root data-slot="approval-card" data-status={status} class={cn("w-full", className)}>
+	<Card.Header>
+		<Card.Title>
+			<svelte:element
+				this={level === 2 ? "h2" : "h1"}
+				id={headingId ?? `${uid}-title`}
+				class={cn("min-w-0 wrap-anywhere", level === 2 ? "text-base font-semibold" : "text-2xl font-bold")}>{title}</svelte:element
+			>
+		</Card.Title>
+		{#if meta}<Card.Description data-slot="approval-meta">{meta}</Card.Description>{/if}
+	</Card.Header>
+	<Card.Content class="flex flex-col gap-4">
+		{#if unverified}
+			<Alert.Root data-slot="approval-unverified" class="border-warning/40">
+				<TriangleAlert class="text-warning" />
+				<Alert.Title>{unverifiedTitle}</Alert.Title>
+				<Alert.Description>{unverifiedHint}</Alert.Description>
+			</Alert.Root>
+		{/if}
+		<p bind:this={statusLine} data-slot="approval-status" role="status" tabindex="-1" class="text-sm wrap-anywhere outline-none">{statusText}</p>
+		{#if pending}
+			{@render children?.()}
+		{:else}
+			{@render after?.()}
+		{/if}
+		{#if error}<Notice tone="error" text={error} />{/if}
+		{#if pending}
+			<div class="flex flex-col gap-3">
+				{#if hint}<p id="{uid}-hint" data-slot="approval-hint" class="text-xs text-muted-foreground wrap-anywhere">{hint}</p>{/if}
+				<div class="flex flex-col gap-2 sm:flex-row">
+					<Button
+						data-approval="approve"
+						class="w-full sm:w-auto"
+						disabled={busy}
+						aria-busy={busy}
+						aria-describedby={hint ? `${uid}-hint` : undefined}
+						onclick={(event: MouseEvent) => decide(event, onapprove)}>{approveLabel}</Button
+					>
+					<Button
+						data-approval="decline"
+						variant="outline"
+						class="w-full sm:w-auto"
+						disabled={busy}
+						onclick={(event: MouseEvent) => decide(event, ondecline)}>{declineLabel}</Button
+					>
+				</div>
+			</div>
+		{/if}
+	</Card.Content>
+</Card.Root>

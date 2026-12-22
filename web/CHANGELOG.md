@@ -4,6 +4,11 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## Unreleased
+
+- New `approval` entry: the pieces of a page where a person approves or declines a change an assistant asked for. `ApprovalCard` (the request, a status line, the change, an "Unverified app" warning, Approve and Decline while it waits), `ApprovalFields` (what an edit sets, with a snippet for the product's own diff), `ApprovalRecords` (what a delete removes; only a path on the site or an `https:` address becomes a link) and `ApprovalSwitches` (which kinds of change wait; it shows the saved values and never flips by itself). Every string is shown as text. Lifted from Briefed's approve page and Connected apps switches; `server/approval` is the server side (Product Kit g2ic).
+- Not breaking: a new entry only.
+
 ## v0.27.0 — 2026-12-22
 
 - Breaking: `guard`: `checkKitGuard` has a third rule, on by default, `action-below-list`: a form with a field, a `FormDialog`, a component named `…Form`, or a dialog with its own button and a form fails when it sits after a table, `DataTable` or `{#each}` list in the same section, or after the page's own list. A product's guard test fails on this upgrade until each place it names is moved above its list or listed. To move: put the action in `PageHeader`'s `actions` or the card's `Card.Action` (README, "Page layout"); for a place that has to wait, add `'action-below-list:<file>': '<reason and item id>'` to `allow`, and remove it when the page is fixed (the guard reports an entry that matches nothing). A plain file path in `allow` still allows colours only. Plain buttons are not seen, and a comment, note or chat box under its thread passes: a form whose one field is a textarea, under a `<ul>` or `<ol>`. New export `findActionsBelowLists(source)`. The guard now reads files with `svelte/compiler`, from the product's own Svelte (Product Kit lhzh).
