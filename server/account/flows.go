@@ -69,6 +69,12 @@ func (s *Service) Register(ctx context.Context, email, plain, name, ip string) (
 	if weak(plain) {
 		return nil, ErrWeakPassword
 	}
+	// Hashed before the lookup, so a taken address costs the same scrypt as a
+	// free one.
+	hash, err := s.hash(plain)
+	if err != nil {
+		return nil, err
+	}
 	prior, err := s.c.Store.UserByEmail(ctx, email)
 	if err != nil {
 		return nil, err
@@ -76,10 +82,6 @@ func (s *Service) Register(ctx context.Context, email, plain, name, ip string) (
 	// Without verification there is no unproven state, so any match is taken.
 	if prior != nil && (prior.Verified || s.c.SkipVerification) {
 		return nil, ErrEmailTaken
-	}
-	hash, err := s.hash(plain)
-	if err != nil {
-		return nil, err
 	}
 	name = displayName(name, email)
 	var userID string

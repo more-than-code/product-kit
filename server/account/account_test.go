@@ -263,8 +263,12 @@ func TestRegisterRefusals(t *testing.T) {
 	}
 
 	e.verified("ada@example.com")
+	before := e.hashes
 	_, err = e.svc.Register(ctx, "ada@example.com", "another password", "", ip)
 	wantErr(t, err, account.ErrEmailTaken)
+	if n := e.hashes - before; n != 1 {
+		t.Errorf("a taken address ran scrypt %d times, want 1 as for a free one", n)
+	}
 
 	// The name defaults to the local part and is cut to 200 characters.
 	reg, err := e.svc.Register(ctx, "bob@example.com", goodPass, "", ip)

@@ -4,6 +4,10 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## Unreleased
+
+- `account`: `Register` hashes the password before it looks the address up, so it does the same hashing for every address.
+
 ## v0.29.0 — 2026-12-22
 
 - `signin/google`: a product can now accept Google sign-in from its own iPhone and Android apps. New `NewVerifier(VerifierConfig)` and `Verifier.Verify(ctx, rawIDToken)`: checks the ID token's signature, issuer, expiry, audience (`ClientID`, the web client the apps request it for) and authorized party (`AppClientIDs`, the apps' own client ids; a missing or unlisted one is refused), and returns the same `account.Identity` as `Callback`. `ErrToken` means the token is not valid, `ErrUnavailable` that Google's discovery document or keys could not be read. It needs no client secret, state key or cookie.
