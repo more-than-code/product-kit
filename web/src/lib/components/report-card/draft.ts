@@ -13,6 +13,8 @@ export const REPORT_PICTURES_MAX = 4;
 /** `server/feedback`'s limits, counted as JavaScript counts a string's length. */
 export const REPORT_TITLE_MAX = 120;
 export const REPORT_DETAILS_MAX = 4000;
+/** The note added to a sent report. */
+export const REPORT_NOTE_MAX = 4000;
 
 /** Trimmed and at most `max` long, without half an emoji at the end. */
 function cut(text: string, max: number): string {
@@ -30,4 +32,9 @@ export function cleanReport({ kind, title, details }: ReportDraft): ReportDraft 
 		title: cut(title.replace(/\s*[\r\n]+\s*/g, " "), REPORT_TITLE_MAX),
 		details: cut(details, REPORT_DETAILS_MAX),
 	};
+}
+
+/** A note as the server takes it: trimmed and within the limit. */
+export function cleanNote(note: string): string {
+	return cut(note, REPORT_NOTE_MAX);
 }

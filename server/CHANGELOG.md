@@ -4,6 +4,11 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## Unreleased
+
+- `feedback`: each report carries a code of its own, such as `7K4Q-M2XD`, which Defect Drainer can show beside the reporter's role (Product Kit adoz). Only the product can match it to a person, and two reports of one person cannot be linked. New `Reference(userID, reportID)` and `Row.Reference`: store it and index it (not unique) to look a report up by its code. The code is sent from this version on, so say near Send that your team can match a report to the person's account.
+- Not breaking: additions only. A store that ignores `Row.Reference` works as before. No new dependency.
+
 ## v0.37.0 — 2026-12-22
 
 - `feedback`: a report can carry up to 4 pictures (Product Kit aixe). `Sender.SendWithPictures` sends PNG, JPEG or WebP files with the report to Defect Drainer, under the same key, as one item. Place, time, device and file names are taken out; the pixels are not touched. New refusal `invalid_pictures` (400). `feedbacktest.DD` takes them too (`Post.Fields`, `Post.Pictures`).

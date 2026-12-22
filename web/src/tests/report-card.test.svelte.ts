@@ -1,7 +1,7 @@
 // The report card of the shared feedback channel (Product Kit 9wg9).
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanReport, REPORT_DETAILS_MAX, REPORT_TITLE_MAX, ReportCard, type ReportDraft } from "../lib/components/report-card/index.js";
+import { cleanReport, REPORT_DETAILS_MAX, REPORT_NOTE_MAX, REPORT_TITLE_MAX, ReportAdditionCard, ReportCard, type ReportDraft } from "../lib/components/report-card/index.js";
 
 let app: Record<string, unknown> | undefined;
 afterEach(() => {
@@ -256,11 +256,233 @@ describe("ReportCard", () => {
 		expect(document.querySelectorAll("img, button")).toHaveLength(0);
 	});
 
+	const joinButton = () => q<HTMLButtonElement>("[data-report=join]");
+	const matchWords = { text: "This may already be reported.", joinLabel: "Me too", sendLabel: "Send mine anyway" };
+
+	it("offers to join an earlier report, and still sends a new one", () => {
+		const onjoin = vi.fn();
+		const props = show({ match: { ...matchWords, summary: "Dark mode for drills", onjoin } });
+		expect(q("[data-slot=notice]")!.textContent).toContain(matchWords.text);
+		expect(q("[data-slot=report-match-summary]")!.textContent).toBe("Dark mode for drills");
+		expect([joinButton()!.textContent, send()!.textContent]).toEqual(["Me too", "Send mine anyway"]);
+		for (const button of [joinButton()!, send()!]) {
+			const about = button.getAttribute("aria-describedby")!.split(" ").map((id) => document.getElementById(id)!.textContent);
+			expect(about.join()).toContain(matchWords.text);
+			expect(about.join()).toContain(words.hint);
+		}
+		type(title(), " Mic stops ");
+		joinButton()!.click();
+		expect(onjoin).toHaveBeenCalledExactlyOnceWith({ ...draft, title: "Mic stops" });
+		expect(props.onsend).not.toHaveBeenCalled();
+		send()!.click();
+		expect(props.onsend).toHaveBeenCalledExactlyOnceWith({ ...draft, title: "Mic stops" });
+		expect(onjoin).toHaveBeenCalledTimes(1);
+	});
+
+	it.each([
+		["join", "Sending…", "Send mine anyway"],
+		["send", "Me too", "Sending…"],
+	])("after %s, only that button says it is sending, and it gets the focus back on a failure", (which, joinText, sendText) => {
+		const props = show({ match: { ...matchWords, onjoin: vi.fn() } });
+		const button = () => q<HTMLButtonElement>(`[data-report=${which}]`)!;
+		button().focus();
+		button().click();
+		props.status = "sending";
+		flushSync();
+		expect([joinButton()!.textContent, send()!.textContent]).toEqual([joinText, sendText]);
+		expect([joinButton()!.disabled, send()!.disabled]).toEqual([true, true]);
+		button().blur();
+		props.status = "failed";
+		flushSync();
+		expect(document.activeElement).toBe(button());
+	});
+
+	it("shows no match and no join button without one, and none once sent", () => {
+		show();
+		expect(q("[data-slot=notice]")).toBeNull();
+		expect(joinButton()).toBeNull();
+		unmount(app!);
+		show({ status: "sent", match: { ...matchWords, onjoin: vi.fn() } });
+		expect(document.querySelectorAll("button, [data-slot=notice]")).toHaveLength(0);
+	});
+
+	it("offers to add more only once sent", () => {
+		const addMore = { label: "Add more", onclick: vi.fn() };
+		const props = show({ addMore });
+		expect(q("[data-report=add-more]")).toBeNull();
+		props.status = "sent";
+		flushSync();
+		expect(statusLine().textContent).toBe(words.sentText);
+		q("[data-report=add-more]")!.click();
+		expect(addMore.onclick).toHaveBeenCalledTimes(1);
+	});
+
 	it("shows every string as text", () => {
 		const hostile = "<img src=x onerror=alert(1)> <script>alert(1)</script>";
 		const all = Object.fromEntries(Object.keys(words).map((k) => [k, hostile]));
 		for (const status of ["draft", "failed", "limited", "sent"]) {
-			show({ ...all, reporter: hostile, status, report: { kind: "defect", title: hostile, details: hostile } });
+			show({ ...all, reporter: hostile, status, report: { kind: "defect", title: hostile, details: hostile },
+				match: { text: hostile, summary: hostile, joinLabel: hostile, sendLabel: hostile, onjoin: vi.fn() }, addMore: { label: hostile, onclick: vi.fn() } });
+			expect(document.querySelectorAll("img, script")).toHaveLength(0);
+			expect(document.body.textContent).toContain(hostile);
+			unmount(app!);
+			app = undefined;
+		}
+	});
+});
+
+describe("ReportAdditionCard", () => {
+	const addition = {
+		title: "Add to your report",
+		subject: "The microphone stops",
+		noteLabel: "Note",
+		hint: "What a picture shows goes along.",
+		sendLabel: "Send",
+		sendingLabel: "Sending…",
+		cancelLabel: "Cancel",
+		sentText: "Added.",
+		failedText: "Couldn't add it.",
+		limitedText: "You've added 10 times today.",
+		closedText: "This report is closed.",
+		newReportLabel: "Send a new report",
+		picturesLabel: "Pictures",
+		removePictureLabel: (p: { label: string }) => `Remove ${p.label}`,
+		addPicturesLabel: "Add pictures",
+	};
+	const picture = (n: number) => ({ id: `p${n}`, src: `/media/${n}.png`, label: `Picture ${n}` });
+	const note = () => q<HTMLTextAreaElement>("[name=report-note]")!;
+	const addPictures = () => q<HTMLButtonElement>("[data-report=add-pictures]")!;
+
+	function showAddition(more: Record<string, unknown> = {}) {
+		const props = $state({
+			...addition,
+			status: "draft",
+			pictures: [] as ReturnType<typeof picture>[],
+			onremovepicture: vi.fn((id: string) => (props.pictures = props.pictures.filter((p) => p.id !== id))),
+			onaddpictures: vi.fn(),
+			onsend: vi.fn(),
+			onnewreport: vi.fn(),
+			oncancel: vi.fn(),
+			...more,
+		});
+		app = mount(ReportAdditionCard as never, { target: document.body, props } as never);
+		flushSync();
+		return props;
+	}
+
+	it("names its fields, says which report it goes to and takes no focus", () => {
+		showAddition();
+		const card = q("[data-slot=report-addition-card]")!;
+		expect(document.getElementById(card.getAttribute("aria-labelledby")!)!.textContent).toBe(addition.title);
+		expect(q("[data-slot=report-addition-subject]")!.textContent).toBe(addition.subject);
+		expect(q(`label[for="${note().id}"]`)!.textContent).toBe("Note");
+		expect(note().maxLength).toBe(REPORT_NOTE_MAX);
+		expect(document.activeElement).toBe(document.body);
+	});
+
+	it("sends a note, a picture or both, and nothing when empty", () => {
+		const props = showAddition();
+		expect(send()!.disabled).toBe(true);
+		type(note(), "  \n ");
+		expect(send()!.disabled).toBe(true);
+		type(note(), " Also on Android. ");
+		send()!.click();
+		expect(props.onsend).toHaveBeenLastCalledWith("Also on Android.");
+		type(note(), " ");
+		props.pictures = [picture(1)];
+		flushSync();
+		send()!.click();
+		expect(props.onsend).toHaveBeenLastCalledWith("");
+		cancel()!.click();
+		expect(props.oncancel).toHaveBeenCalledTimes(1);
+	});
+
+	it("gives the picked files that fit, and stops at four pictures", () => {
+		const props = showAddition({ pictures: [picture(1), picture(2)] });
+		const input = q<HTMLInputElement>("input[type=file]")!;
+		expect(input.accept).toBe("image/png,image/jpeg,image/webp");
+		const opened = vi.spyOn(input, "click").mockImplementation(() => {});
+		addPictures().click();
+		expect(opened).toHaveBeenCalledTimes(1);
+		const files = [1, 2, 3].map((n) => new File(["x"], `${n}.png`, { type: "image/png" }));
+		Object.defineProperty(input, "files", { value: files });
+		input.dispatchEvent(new Event("change", { bubbles: true }));
+		expect(props.onaddpictures).toHaveBeenCalledExactlyOnceWith(files.slice(0, 2));
+		props.pictures = [1, 2, 3, 4].map(picture);
+		flushSync();
+		expect(addPictures().disabled).toBe(true);
+	});
+
+	it("moves the focus on when a picture goes, to the heading when nothing is left to send", () => {
+		showAddition({ pictures: [picture(1), picture(2)] });
+		for (const next of ["Remove Picture 2", addition.title]) {
+			const button = q<HTMLButtonElement>("[data-report=remove-picture]")!;
+			button.focus();
+			button.click();
+			flushSync();
+			expect(document.activeElement!.getAttribute("aria-label") ?? document.activeElement!.textContent).toBe(next);
+		}
+	});
+
+	it("has no picture button where the product takes none", () => {
+		showAddition({ addPicturesLabel: undefined, onaddpictures: undefined });
+		expect(addPictures()).toBeNull();
+		expect(q("input[type=file]")).toBeNull();
+	});
+
+	it("locks everything while sending", () => {
+		const props = showAddition({ status: "sending", note: "x", pictures: [picture(1)] });
+		expect(send()!.textContent).toBe("Sending…");
+		expect([...document.querySelectorAll<HTMLButtonElement>("button, textarea")].every((el) => el.disabled)).toBe(true);
+		send()!.click();
+		expect(props.onsend).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		["failed", "error", addition.failedText],
+		["limited", "warning", addition.limitedText],
+		["closed", "warning", addition.closedText],
+	])("%s keeps the note, says why and gives the focus back", (status, tone, text) => {
+		const props = showAddition({ note: "Also on Android." });
+		const button = send()!;
+		button.focus();
+		button.click();
+		props.status = "sending";
+		flushSync();
+		button.blur();
+		props.status = status;
+		flushSync();
+		expect(q("[data-slot=notice]")!.dataset.tone).toBe(tone);
+		expect(q("[data-slot=notice]")!.textContent!.trim()).toBe(text);
+		expect(note().value).toBe("Also on Android.");
+		expect(document.activeElement).toBe(button);
+	});
+
+	it("once closed, takes the note to a new report instead of sending it", () => {
+		const props = showAddition({ status: "closed", note: "Also on Android." });
+		expect(send()).toBeNull();
+		const button = q("[data-report=new-report]")!;
+		expect(button.textContent).toBe(addition.newReportLabel);
+		button.click();
+		expect(props.onnewreport).toHaveBeenCalledExactlyOnceWith("Also on Android.");
+		expect(props.onsend).not.toHaveBeenCalled();
+	});
+
+	it("once sent, says so and focuses the heading", () => {
+		const props = showAddition({ note: "x" });
+		send()!.click();
+		props.status = "sent";
+		flushSync();
+		expect(statusLine().textContent).toBe(addition.sentText);
+		expect(document.querySelectorAll("button, input, textarea")).toHaveLength(0);
+		expect(document.activeElement).toBe(q("h3"));
+	});
+
+	it("shows every string as text", () => {
+		const hostile = "<img src=x onerror=alert(1)>";
+		const all = Object.fromEntries(Object.keys(addition).map((k) => [k, k === "removePictureLabel" ? () => hostile : hostile]));
+		for (const status of ["draft", "closed", "sent"]) {
+			showAddition({ ...all, note: hostile, status });
 			expect(document.querySelectorAll("img, script")).toHaveLength(0);
 			expect(document.body.textContent).toContain(hostile);
 			unmount(app!);

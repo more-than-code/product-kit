@@ -1,13 +1,26 @@
 <script lang="ts" module>
 	/** `limited`: the person reached the product's limit of reports for now. */
 	export type ReportStatus = "draft" | "sending" | "sent" | "failed" | "limited";
+
+	/** Something like it was reported before. The check can be wrong, so it never stops a report. */
+	export type ReportMatch = {
+		/** "This may already be reported." */
+		text: string;
+		/** The one line about it that the product's team approved, if there is one. */
+		summary?: string;
+		/** "Me too": adds this report to the earlier one. */
+		joinLabel: string;
+		/** Takes the place of `sendLabel`: "Send mine anyway". */
+		sendLabel: string;
+		/** The checked report, as `onsend` gets it. */
+		onjoin: (report: ReportDraft) => void;
+	};
 </script>
 
 <script lang="ts">
 	import { untrack } from "svelte";
 	import CircleCheck from "@lucide/svelte/icons/circle-check";
 	import MessageSquareWarning from "@lucide/svelte/icons/message-square-warning";
-	import X from "@lucide/svelte/icons/x";
 	import { Button } from "../button/index.js";
 	import * as Card from "../card/index.js";
 	import { Input } from "../input/index.js";
@@ -16,6 +29,7 @@
 	import { Textarea } from "../textarea/index.js";
 	import { cn } from "../../utils.js";
 	import { cleanReport, REPORT_DETAILS_MAX, REPORT_TITLE_MAX, type ReportDraft, type ReportKind, type ReportPicture } from "./draft.js";
+	import ReportPictures from "./report-pictures.svelte";
 
 	/**
 	 * The card on which a person checks, edits and sends a report about the product (Tutored's): a
@@ -50,6 +64,8 @@
 		picturesLabel,
 		removePictureLabel,
 		onremovepicture,
+		match,
+		addMore,
 		onsend,
 		oncancel,
 		class: className,
@@ -76,6 +92,10 @@
 		sentText: string;
 		failedText: string;
 		limitedText: string;
+		/** Shows that it may already be reported, with a button to join that report. */
+		match?: ReportMatch;
+		/** A button on the sent card, such as "Add more", that opens a `ReportAdditionCard`. */
+		addMore?: { label: string; onclick: () => void };
 		onsend: (report: ReportDraft) => void;
 		oncancel: () => void;
 		class?: string;
@@ -103,48 +123,33 @@
 	const sending = $derived(status === "sending");
 	const sent = $derived(status === "sent");
 	const problem = $derived(status === "failed" ? failedText : status === "limited" ? limitedText : "");
+	const describedBy = $derived([problem && `${uid}-problem`, match && `${uid}-match`, `${uid}-hint`].filter(Boolean).join(" "));
 	const canSend = $derived(!sending && clean.title !== "" && clean.details !== "");
 
 	let heading: HTMLElement;
 	let sendButton = $state<HTMLElement | null>(null);
+	let joinButton = $state<HTMLElement | null>(null);
 	let pressed = false;
-	let pictureList = $state<HTMLElement>();
-	/** Where the picture was that the person just removed. */
-	let removed = -1;
+	/** The last press was on the match's button. */
+	let joining = $state(false);
 
-	function send() {
+	function send(join: boolean) {
 		if (!canSend) return;
 		pressed = true;
-		onsend(clean);
+		joining = join;
+		if (join) match?.onjoin(clean);
+		else onsend(clean);
 	}
-
-	function removePicture(id: string, index: number) {
-		removed = index;
-		onremovepicture?.(id);
-	}
-
-	// The removed picture's button had the focus: give it to the next picture's, else to Send, or to
-	// the heading while Send is off.
-	$effect(() => {
-		void pictures.length; // a new list, or the same one with a picture less
-		if (removed < 0) return;
-		const index = removed;
-		removed = -1;
-		const active = document.activeElement;
-		if (active && active !== document.body) return;
-		const buttons = pictureList?.querySelectorAll<HTMLElement>("[data-report=remove-picture]") ?? [];
-		(buttons[Math.min(index, buttons.length - 1)] ?? (canSend ? sendButton : heading))?.focus();
-	});
 
 	// A disabled or removed button drops the focus to the page. Once the product has its answer, give
-	// it back: to Send when the report did not go, else to the heading. Focus the person moved
+	// it back: to the button when the report did not go, else to the heading. Focus the person moved
 	// elsewhere meanwhile is left alone.
 	$effect(() => {
 		const now = status;
 		if (now === "sending" || !pressed) return;
 		pressed = false;
 		const active = document.activeElement;
-		if (!active || active === document.body) (now === "sent" ? heading : sendButton)?.focus();
+		if (!active || active === document.body) (now === "sent" ? heading : ((joining && joinButton) || sendButton))?.focus();
 	});
 </script>
 
@@ -204,44 +209,54 @@
 					bind:value={details}
 				/>
 			</div>
-			{#if pictures.length}
-				<ul bind:this={pictureList} data-slot="report-pictures" aria-label={picturesLabel} class="flex flex-wrap gap-2">
-					{#each pictures as picture, index (picture.id)}
-						<!-- The button is small, so that it covers little of the picture; its press area is 44 px. -->
-						<li class="relative">
-							<img src={picture.src} alt={picture.label} class="h-36 w-28 rounded-lg border bg-muted object-contain text-xs text-muted-foreground" />
-							<Button
-								data-report="remove-picture"
-								variant="outline"
-								size="icon-sm"
-								class="absolute top-1 right-1 after:absolute after:-inset-[9px] max-sm:size-7 max-sm:min-h-0 max-sm:min-w-0 dark:bg-background dark:hover:bg-muted"
-								disabled={sending}
-								aria-label={removePictureLabel?.(picture)}
-								title={removePictureLabel?.(picture)}
-								onclick={() => removePicture(picture.id, index)}><X /></Button
-							>
-						</li>
-					{/each}
-				</ul>
-			{/if}
+			<ReportPictures
+				{pictures}
+				label={picturesLabel}
+				removeLabel={removePictureLabel}
+				disabled={sending}
+				onremove={onremovepicture}
+				onempty={() => (canSend ? sendButton : heading)?.focus()}
+			/>
 			<div class="flex flex-col gap-1 text-xs text-muted-foreground">
 				<p id="{uid}-hint" data-slot="report-hint" class="wrap-anywhere">{hint}</p>
 				{#if reporter}<p data-slot="report-reporter" class="wrap-anywhere">{reporter}</p>{/if}
 			</div>
+			{#if match}
+				<div id="{uid}-match">
+					<Notice>
+						<p>{match.text}</p>
+						{#if match.summary}<p data-slot="report-match-summary" class="font-medium wrap-anywhere">{match.summary}</p>{/if}
+					</Notice>
+				</div>
+			{/if}
 			{#if problem}<div id="{uid}-problem"><Notice tone={status === "limited" ? "warning" : "error"} text={problem} /></div>{/if}
 			<div class="flex flex-wrap gap-2">
+				{#if match}
+					<Button
+						bind:ref={joinButton}
+						data-report="join"
+						disabled={!canSend}
+						aria-busy={sending && joining}
+						aria-describedby={describedBy}
+						onclick={() => send(true)}>{sending && joining ? sendingLabel : match.joinLabel}</Button
+					>
+				{/if}
 				<Button
 					bind:ref={sendButton}
 					data-report="send"
+					variant={match ? "outline" : "default"}
 					disabled={!canSend}
-					aria-busy={sending}
-					aria-describedby={problem ? `${uid}-problem ${uid}-hint` : `${uid}-hint`}
-					onclick={send}>{sending ? sendingLabel : sendLabel}</Button
+					aria-busy={sending && !(match && joining)}
+					aria-describedby={describedBy}
+					onclick={() => send(false)}>{sending && !(match && joining) ? sendingLabel : match ? match.sendLabel : sendLabel}</Button
 				>
 				<Button data-report="cancel" variant="outline" disabled={sending} onclick={() => oncancel()}>{cancelLabel}</Button>
 			</div>
 		{/if}
 		<!-- Always there, so a screen reader hears the text arrive. -->
 		<p data-slot="report-status" role="status" class="text-sm text-muted-foreground wrap-anywhere empty:sr-only">{sent ? sentText : ""}</p>
+		{#if sent && addMore}
+			<div><Button data-report="add-more" variant="outline" size="sm" onclick={() => addMore.onclick()}>{addMore.label}</Button></div>
+		{/if}
 	</Card.Content>
 </Card.Root>

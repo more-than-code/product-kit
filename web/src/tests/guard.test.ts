@@ -163,10 +163,6 @@ describe("checkKitGuard", () => {
 
 	it("passes the kit itself: its components use tokens only", () => {
 		const root = new URL("../../", import.meta.url);
-		const allow = {
-			"action-below-list:src/lib/components/report-card/report-card.svelte":
-				"Send and Cancel finish the report the pictures belong to, as a form's Save does; the card is no <form>, so that Enter in the title does not send",
-		};
-		expect(formatViolations(checkKitGuard({ root, allow }))).toBe("");
+		expect(formatViolations(checkKitGuard({ root }))).toBe("");
 	});
 });

@@ -1,0 +1,192 @@
+<script lang="ts" module>
+	/**
+	 * `limited`: the person reached the product's limit of additions. `closed`: the report takes none
+	 * any more, so what was written can only go as a new report.
+	 */
+	export type ReportAdditionStatus = "draft" | "sending" | "sent" | "failed" | "limited" | "closed";
+</script>
+
+<script lang="ts">
+	import { untrack } from "svelte";
+	import CircleCheck from "@lucide/svelte/icons/circle-check";
+	import ImagePlus from "@lucide/svelte/icons/image-plus";
+	import MessageSquarePlus from "@lucide/svelte/icons/message-square-plus";
+	import { Button } from "../button/index.js";
+	import * as Card from "../card/index.js";
+	import { Notice } from "../notice/index.js";
+	import { Textarea } from "../textarea/index.js";
+	import { cn } from "../../utils.js";
+	import { cleanNote, REPORT_NOTE_MAX, REPORT_PICTURES_MAX, type ReportPicture } from "./draft.js";
+	import ReportPictures from "./report-pictures.svelte";
+
+	/**
+	 * The card on which a person adds a note, pictures or both to a report they sent. As on
+	 * `ReportCard`, nothing goes out before Send, every string is shown as text and every word is the
+	 * product's; the product posts the addition and sets `status`, and keeps the list of `pictures`.
+	 */
+	let {
+		title,
+		level = 3,
+		subject,
+		note = "",
+		status = "draft",
+		noteLabel,
+		hint,
+		sendLabel,
+		sendingLabel,
+		cancelLabel,
+		sentText,
+		failedText,
+		limitedText,
+		closedText,
+		newReportLabel,
+		pictures = [],
+		picturesLabel,
+		removePictureLabel,
+		onremovepicture,
+		addPicturesLabel,
+		onaddpictures,
+		onsend,
+		onnewreport,
+		oncancel,
+		class: className,
+	}: {
+		title: string;
+		level?: 2 | 3;
+		/** The title of the report it goes to. */
+		subject: string;
+		/** A draft, such as an assistant's. Read once: wrap the card in `{#key id}` when another can take its place. */
+		note?: string;
+		status?: ReportAdditionStatus;
+		noteLabel: string;
+		/** Above the buttons: no passwords, and what a picture shows goes along. */
+		hint: string;
+		sendLabel: string;
+		sendingLabel: string;
+		cancelLabel: string;
+		sentText: string;
+		failedText: string;
+		limitedText: string;
+		/** The report is closed: offer a new one. */
+		closedText: string;
+		/** Takes Send's place once closed. */
+		newReportLabel: string;
+		/** At most `REPORT_PICTURES_MAX`; the card shows them all. */
+		pictures?: ReportPicture[];
+		/** Names the row of pictures. */
+		picturesLabel: string;
+		/** The remove button's name: "Remove Picture 1". */
+		removePictureLabel: (picture: ReportPicture) => string;
+		/** Take it out of `pictures`. */
+		onremovepicture: (id: string) => void;
+		/** The cleaned note, "" when only pictures go. */
+		onsend: (note: string) => void;
+		/** Open a new report with this note and the pictures. */
+		onnewreport: (note: string) => void;
+		oncancel: () => void;
+		class?: string;
+	} & (
+		| {
+				/** The button that picks files. */
+				addPicturesLabel: string;
+				/** Put them in `pictures`. Never more than there is room for; their size and type are the server's to check. */
+				onaddpictures: (files: File[]) => void;
+		  }
+		| { addPicturesLabel?: undefined; onaddpictures?: undefined }
+	) = $props();
+
+	const uid = $props.id();
+	let text = $state(untrack(() => cleanNote(note)));
+
+	const clean = $derived(cleanNote(text));
+	const sending = $derived(status === "sending");
+	const sent = $derived(status === "sent");
+	const closed = $derived(status === "closed");
+	const problem = $derived(status === "failed" ? failedText : status === "limited" ? limitedText : closed ? closedText : "");
+	const canSend = $derived(!sending && (clean !== "" || pictures.length > 0));
+
+	let heading: HTMLElement;
+	let sendButton = $state<HTMLElement | null>(null);
+	let fileInput = $state<HTMLInputElement>();
+	let pressed = false;
+
+	function send() {
+		if (!canSend) return;
+		if (closed) return onnewreport(clean);
+		pressed = true;
+		onsend(clean);
+	}
+
+	function pick() {
+		const files = [...(fileInput?.files ?? [])].slice(0, REPORT_PICTURES_MAX - pictures.length);
+		if (fileInput) fileInput.value = ""; // the same file can be picked again
+		if (files.length) onaddpictures?.(files);
+	}
+
+	// As in ReportCard: the focus that Send lost comes back once the product has its answer.
+	$effect(() => {
+		const now = status;
+		if (now === "sending" || !pressed) return;
+		pressed = false;
+		const active = document.activeElement;
+		if (!active || active === document.body) (now === "sent" ? heading : sendButton)?.focus();
+	});
+</script>
+
+<Card.Root size="sm" data-slot="report-addition-card" data-status={status} role="group" aria-labelledby="{uid}-heading" class={cn("w-full", className)}>
+	<Card.Header>
+		<Card.Title class="flex min-w-0 items-center gap-2">
+			{#if sent}<CircleCheck class="size-4 shrink-0 text-success" aria-hidden="true" />{:else}<MessageSquarePlus
+					class="size-4 shrink-0 text-muted-foreground"
+					aria-hidden="true"
+				/>{/if}
+			<svelte:element this={level === 2 ? "h2" : "h3"} bind:this={heading} id="{uid}-heading" tabindex="-1" class="min-w-0 wrap-anywhere outline-none"
+				>{title}</svelte:element
+			>
+		</Card.Title>
+	</Card.Header>
+	<Card.Content class="flex flex-col gap-3">
+		<p data-slot="report-addition-subject" class="font-medium wrap-anywhere">{subject}</p>
+		{#if !sent}
+			<div class="flex flex-col gap-1">
+				<label for="{uid}-note" class="text-xs text-muted-foreground">{noteLabel}</label>
+				<Textarea id="{uid}-note" name="report-note" class="max-h-80" rows={3} maxlength={REPORT_NOTE_MAX} disabled={sending} bind:value={text} />
+			</div>
+			<ReportPictures
+				{pictures}
+				label={picturesLabel}
+				removeLabel={removePictureLabel}
+				disabled={sending}
+				onremove={onremovepicture}
+				onempty={() => (canSend ? sendButton : heading)?.focus()}
+			/>
+			{#if onaddpictures}
+				<div>
+					<input bind:this={fileInput} type="file" accept="image/png,image/jpeg,image/webp" multiple hidden onchange={pick} />
+					<Button
+						data-report="add-pictures"
+						variant="outline"
+						size="sm"
+						disabled={sending || pictures.length >= REPORT_PICTURES_MAX}
+						onclick={() => fileInput?.click()}><ImagePlus />{addPicturesLabel}</Button
+					>
+				</div>
+			{/if}
+			<p id="{uid}-hint" data-slot="report-hint" class="text-xs text-muted-foreground wrap-anywhere">{hint}</p>
+			{#if problem}<div id="{uid}-problem"><Notice tone={status === "failed" ? "error" : "warning"} text={problem} /></div>{/if}
+			<div class="flex flex-wrap gap-2">
+				<Button
+					bind:ref={sendButton}
+					data-report={closed ? "new-report" : "send"}
+					disabled={!canSend}
+					aria-busy={sending}
+					aria-describedby={problem ? `${uid}-problem ${uid}-hint` : `${uid}-hint`}
+					onclick={send}>{sending ? sendingLabel : closed ? newReportLabel : sendLabel}</Button
+				>
+				<Button data-report="cancel" variant="outline" disabled={sending} onclick={() => oncancel()}>{cancelLabel}</Button>
+			</div>
+		{/if}
+		<!-- Always there, so a screen reader hears the text arrive. -->
+		<p data-slot="report-status" role="status" class="text-sm text-muted-foreground wrap-anywhere empty:sr-only">{sent ? sentText : ""}</p>
+	</Card.Content>
+</Card.Root>

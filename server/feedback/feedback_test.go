@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -89,8 +90,8 @@ func sameJSON(t *testing.T, got []byte, want string) {
 }
 
 // The two bodies are Tutored's own recordings (ttd-backend dev 7b6a300,
-// contract/testdata/go/reports/dd_created.json and dd_idea.json), so adopting the package does not
-// change what Defect Drainer gets.
+// contract/testdata/go/reports/dd_created.json and dd_idea.json) plus the reference, so adopting the
+// package changes nothing else that Defect Drainer gets.
 func TestSendsWhatTutoredSends(t *testing.T) {
 	s := newSetup(t)
 	serverErrors := []any{}
@@ -119,11 +120,11 @@ func TestSendsWhatTutoredSends(t *testing.T) {
 		"comment":"The mic stops after one word\n\nIn chat, the mic stops listening after the first word.",
 		"context":{"app":{"platform":"web","version":"0.4.4"},"kind":"defect","server_errors":[
 			{"message":"failed for [redacted-email]","request_id":"req-contract-1","route":"POST /api/chat","status":500}]},
-		"kind":"defect","reporter":"learner","severity":"P3","source":"tutored-pip","surface":"/chat"}`)
+		"kind":"defect","reference":"`+feedback.Reference("7", reportID)+`","reporter":"learner","severity":"P3","source":"tutored-pip","surface":"/chat"}`)
 	sameJSON(t, posts[1].Body, `{"area":"learner-report","client":"ios",
 		"comment":"Dark mode for drills\n\nIn chat, the mic stops listening after the first word.",
 		"context":{"app":{"platform":"ios","version":null},"kind":"requirement","server_errors":[]},
-		"kind":"requirement","reporter":"tester","severity":"P3","source":"tutored-pip","surface":"chat"}`)
+		"kind":"requirement","reference":"`+feedback.Reference("8", reportID)+`","reporter":"tester","severity":"P3","source":"tutored-pip","surface":"chat"}`)
 	if p := posts[0]; p.ContentType != "application/json" || p.Authorization != "Bearer "+s.dd.Token || p.Key != feedback.Key("tutored", "7", reportID) {
 		t.Errorf("headers %+v", p)
 	}
@@ -171,6 +172,7 @@ func TestSendsPictures(t *testing.T) {
 	if want := (map[string]string{
 		"comment": "The mic stops after one word\n\nLine one.\r\n學 \"two\" [redacted-email]", "kind": "requirement", "severity": "P3",
 		"client": "web", "surface": "/chat", "area": "learner-report", "source": "tutored-pip", "reporter": "learner",
+		"reference": feedback.Reference("7", reportID),
 	}); !reflect.DeepEqual(p.Fields, want) {
 		t.Errorf("fields %v\nwant   %v", p.Fields, want)
 	}
@@ -512,5 +514,50 @@ func TestNew(t *testing.T) {
 		if _, err := feedback.New(s.config); (err == nil) != c.ok {
 			t.Errorf("%s: error %v", name, err)
 		}
+	}
+}
+
+// Each report has a code of its own that stays the same when it is sent again, is stored with the
+// report, and holds neither id.
+func TestReference(t *testing.T) {
+	form := regexp.MustCompile(`^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$`)
+	seen := map[string]bool{}
+	for user := range 40 {
+		for report := range 25 {
+			code := feedback.Reference(fmt.Sprint(user), fmt.Sprintf("4b0d2c6e-8f1a-4e3b-9c5d-%012x", report))
+			if !form.MatchString(code) {
+				t.Fatalf("reference %q", code)
+			}
+			seen[code] = true
+		}
+	}
+	if len(seen) != 1000 {
+		t.Errorf("%d codes for 1000 reports", len(seen))
+	}
+	// Fixed: a product looks up codes it stored long ago.
+	const want = "Q2TG-BMD8"
+	if got := feedback.Reference("7", reportID); got != want {
+		t.Errorf("Reference = %q, want %q", got, want)
+	}
+
+	s := newSetup(t)
+	s.dd.Answer(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusInternalServerError) })
+	if _, err := s.send(t, learner("7"), micReport()); !errors.Is(err, feedback.ErrNotSent) {
+		t.Fatal(err)
+	}
+	s.dd.Answer(nil)
+	again := micReport()
+	again.ID = strings.ToUpper(reportID)
+	if _, err := s.send(t, learner("7"), again); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range s.dd.Posts() {
+		var sent struct{ Reference string }
+		if err := json.Unmarshal(p.Body, &sent); err != nil || sent.Reference != want {
+			t.Errorf("sent reference %q, %v, want %q", sent.Reference, err, want)
+		}
+	}
+	if rows := s.store.Rows(); len(rows) != 1 || rows[0].Reference != want {
+		t.Errorf("stored %+v, want the reference %q", rows, want)
 	}
 }

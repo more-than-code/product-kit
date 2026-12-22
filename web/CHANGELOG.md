@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## Unreleased
+
+- `report-card`: new `ReportAdditionCard`, on which a person adds a note, up to 4 pictures or both to a report they sent; once the report is closed it offers a new one with the same note (Product Kit adoz). New `cleanNote`, `REPORT_NOTE_MAX` (4000) and `ReportAdditionStatus`.
+- `report-card`: `ReportCard` has two new optional props. `addMore` puts a button on the sent card. `match` says that the report may already be known and adds a "Me too" button beside Send; type `ReportMatch`.
+- Not breaking: additions only; a report card without the new props is as before.
+
 ## v0.41.0 — 2026-12-22
 
 - `report-card`: `ReportCard` shows the pictures that go with a report, each with a remove button (Product Kit aixe). New optional props `pictures`, `picturesLabel`, `removePictureLabel` and `onremovepicture`, the type `ReportPicture` and `REPORT_PICTURES_MAX` (4). The product keeps the list and sends the ones still in it, with `server/feedback`'s `SendWithPictures`.

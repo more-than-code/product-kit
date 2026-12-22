@@ -7,9 +7,10 @@
 //
 // Defect Drainer learns a role and never a person: the reporter is one of the role labels the
 // product declared, the idempotency key is hashed (Key), and no field here takes a name, an
-// email address, a user id or a code for one. Two reports of one person cannot be linked. The
-// product finds the person from its own row, by the item's id. A report's pictures lose their
-// metadata and file names; what they show is what the person chose to send.
+// email address or a user id. Each report carries a code of its own (Reference), so two reports of
+// one person cannot be linked. The product finds the person from its own row, by that code or by
+// the item's id. A report's pictures lose their metadata and file names; what they show is what the
+// person chose to send.
 //
 // The product owns its table (a Store, checked by feedbacktest.Run), the routes and who may call
 // them, the limits' numbers, the redaction, the extra context, the tools' descriptions and all
@@ -20,6 +21,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/base32"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -67,6 +69,9 @@ type Row struct {
 	UserID string
 	Report Report
 	Source string
+	// Reference is the code Defect Drainer shows with this report. Store it with an index, not a
+	// unique one: two reports can have the same code, however rarely.
+	Reference string
 	// ItemID is the Defect Drainer item (DEF-…).
 	ItemID    string
 	CreatedAt time.Time // whole microseconds, as Postgres keeps time
@@ -328,7 +333,9 @@ func (s *Sender[Tx]) SendWithPictures(ctx context.Context, from From, r Report, 
 			revoked = status == http.StatusUnauthorized
 			return err
 		}
-		saved, err = s.c.Store.Save(ctx, tx, Row{UserID: from.UserID, Report: r, Source: from.Source, ItemID: item, CreatedAt: now})
+		saved, err = s.c.Store.Save(ctx, tx, Row{
+			UserID: from.UserID, Report: r, Source: from.Source, Reference: Reference(from.UserID, r.ID), ItemID: item, CreatedAt: now,
+		})
 		return err
 	})
 	if revoked && s.c.Ended != nil {
@@ -358,6 +365,20 @@ func (s *Sender[Tx]) declared(reporter string) bool {
 func Key(product, userID, reportID string) string {
 	sum := sha256.Sum256([]byte(userID + "\x00" + reportID))
 	return product + ":" + hex.EncodeToString(sum[:])
+}
+
+// crockford is base32 without the letters that read as a digit or as each other.
+var crockford = base32.NewEncoding("0123456789ABCDEFGHJKMNPQRSTVWXYZ").WithPadding(base32.NoPadding)
+
+// Reference is the code of a user's report that Defect Drainer shows beside the role, such as
+// "7K4Q-M2XD": only the product can turn it back into a person. It is 40 bits of a hash over the
+// user id and the report id, so sending the report again gives the same code, and it says nothing
+// about either for the reason Key gives. The product can work it out for a report stored before the
+// table held references. It is a label to look up, never proof of who is asking.
+func Reference(userID, reportID string) string {
+	sum := sha256.Sum256([]byte("feedback.Reference\x00" + userID + "\x00" + reportID))
+	code := crockford.EncodeToString(sum[:5])
+	return code[:4] + "-" + code[4:]
 }
 
 // body is the request for r: JSON, or a form when it has pictures.
@@ -390,6 +411,7 @@ func (s *Sender[Tx]) body(ctx context.Context, tx Tx, from From, surface string,
 		"area", s.c.Area,
 		"source", from.Source,
 		"reporter", from.Reporter,
+		"reference", Reference(from.UserID, r.ID),
 		"context", detail,
 	)
 	if len(pictures) == 0 {
