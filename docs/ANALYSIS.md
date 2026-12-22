@@ -732,6 +732,10 @@ Changes from the sources:
   refuses) and a name cut at 200 UTF-16 units, a halved surrogate pair stored as U+FFFD as node-pg
   sent it. No product had used `account` yet, so no stored account reads differently; Briefed's own
   rules (a looser address pattern, an uncut name) stay its port's to choose.
+- `ConfirmRegistration` (DD e0ja) differs from both apps, which kept the password given at
+  registration when its link was confirmed. The confirmer chooses the password on the confirm page;
+  `ConfirmLink` on a sign-up link leaves the account without one. Tutored and Briefed both confirm
+  in `POST /api/verify-email` and have to add the field.
 - `ConfirmOwner` (DD f2b9, `server/v0.24.0`) is new, not lifted: the check before an account
   deletion. Tutored needs it first (its deletion job and cancel are in ttd-backend PR 181); Briefed
   deletes by email request today (`web/src/lib/legal/privacy.md`) and already runs `account`. The
