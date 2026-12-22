@@ -9,14 +9,13 @@
 <script lang="ts">
 	import { untrack } from "svelte";
 	import CircleCheck from "@lucide/svelte/icons/circle-check";
-	import ImagePlus from "@lucide/svelte/icons/image-plus";
 	import MessageSquarePlus from "@lucide/svelte/icons/message-square-plus";
 	import { Button } from "../button/index.js";
 	import * as Card from "../card/index.js";
 	import { Notice } from "../notice/index.js";
 	import { Textarea } from "../textarea/index.js";
 	import { cn } from "../../utils.js";
-	import { cleanNote, REPORT_NOTE_MAX, REPORT_PICTURES_MAX, type ReportPicture } from "./draft.js";
+	import { cleanNote, REPORT_NOTE_MAX, type ReportPicture } from "./draft.js";
 	import ReportPictures from "./report-pictures.svelte";
 
 	/**
@@ -103,11 +102,10 @@
 	const sent = $derived(status === "sent");
 	const closed = $derived(status === "closed");
 	const problem = $derived(status === "failed" ? failedText : status === "limited" ? limitedText : closed ? closedText : "");
-	const canSend = $derived(!sending && (clean !== "" || pictures.length > 0));
+	const canSend = $derived(!sending && (clean !== "" || pictures.length > 0) && !pictures.some((p) => p.upload));
 
 	let heading: HTMLElement;
 	let sendButton = $state<HTMLElement | null>(null);
-	let fileInput = $state<HTMLInputElement>();
 	let pressed = false;
 
 	function send() {
@@ -115,12 +113,6 @@
 		if (closed) return onnewreport(clean);
 		pressed = true;
 		onsend(clean);
-	}
-
-	function pick() {
-		const files = [...(fileInput?.files ?? [])].slice(0, REPORT_PICTURES_MAX - pictures.length);
-		if (fileInput) fileInput.value = ""; // the same file can be picked again
-		if (files.length) onaddpictures?.(files);
 	}
 
 	// As in ReportCard: the focus that Send lost comes back once the product has its answer.
@@ -159,19 +151,9 @@
 				disabled={sending}
 				onremove={onremovepicture}
 				onempty={() => (canSend ? sendButton : heading)?.focus()}
+				addLabel={addPicturesLabel}
+				onadd={onaddpictures}
 			/>
-			{#if onaddpictures}
-				<div>
-					<input bind:this={fileInput} type="file" accept="image/png,image/jpeg,image/webp" multiple hidden onchange={pick} />
-					<Button
-						data-report="add-pictures"
-						variant="outline"
-						size="sm"
-						disabled={sending || pictures.length >= REPORT_PICTURES_MAX}
-						onclick={() => fileInput?.click()}><ImagePlus />{addPicturesLabel}</Button
-					>
-				</div>
-			{/if}
 			<p id="{uid}-hint" data-slot="report-hint" class="text-xs text-muted-foreground wrap-anywhere">{hint}</p>
 			{#if problem}<div id="{uid}-problem"><Notice tone={status === "failed" ? "error" : "warning"} text={problem} /></div>{/if}
 			<div class="flex flex-wrap gap-2">

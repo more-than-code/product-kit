@@ -1463,8 +1463,23 @@ the limits is cut instead of leaving Send off without a reason, and focus comes 
 transcript helpers (`src/lib/report-card.ts`) stay: they know its message shape.
 
 `ReportAdditionCard` and `ReportCard`'s `addMore` and `match` (DD adoz, 2026-12-22) are new: no product has them. Tutored's
-approved design (DD t0of) is the first user, in its chat and on a "My reports" page; that page, its list and
-Delete stay in Tutored until a second product has one.
+approved design (DD t0of) is the first user, in its chat and in the list of `/report-panel` (below), whose
+`actions` snippet has room for them.
+
+### `web/`: report button, panel and list (`/report-panel`, DD ouhp)
+
+Read 2026-12-22. Joe chose to build this in the kit before a second product has it ("Build it, without the
+owner box"), because the button belongs to the shell that products share.
+
+- **Tutored** (ttd-webapp 7be9649): Settings → My reports (`src/routes/settings/my-reports/+page.svelte`) is
+  the list, lifted from there. Its side menu's footer (`AppSidebar.svelte`) has the place beside Settings.
+  Its owner box "Who sent this?" (PR 132) stays there until a second product needs one.
+- **Briefed** (bfd-backend): no report code yet; its plan (DD 1f24) needs the same form and list.
+- **Deploybot, SKF Cloud**: no report route today. **Defect Drainer** receives the reports.
+- **Tutored Ops**: a local tool without sign-in; stays out.
+
+New on the way in: the form outside a chat, pictures picked from the device with their upload shown, and
+the pictures of a sent report. Older reports that fail to load keep the button that loads them.
 
 ### `web/`: email account pages (`/sign-in`, DD 2ody)
 
