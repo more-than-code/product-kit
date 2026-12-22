@@ -75,7 +75,7 @@ describe("ApprovalCard", () => {
 		expect(ondecline).toHaveBeenCalledTimes(1);
 	});
 
-	it("updates the same status line after a decision and moves the lost focus to it", () => {
+	it("updates the same status line after a decision and moves the lost focus to the heading", () => {
 		const props = show(ApprovalFixture, { status: "pending", statusText: "Waiting.", busy: false });
 		const line = statusLine();
 		approve()!.focus();
@@ -89,7 +89,7 @@ describe("ApprovalCard", () => {
 		flushSync();
 		expect(statusLine()).toBe(line);
 		expect(line.textContent).toBe("Saved.");
-		expect(document.activeElement).toBe(line);
+		expect(document.activeElement).toBe(q("h1"));
 	});
 
 	it("gives the focus back to the button after a failed try, but not when it moved on", () => {

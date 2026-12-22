@@ -71,7 +71,7 @@
 
 	const uid = $props.id();
 	const pending = $derived(status === "pending");
-	let statusLine: HTMLElement;
+	let heading: HTMLElement;
 	let pressed: HTMLElement | null = null;
 
 	function decide(event: MouseEvent, run?: () => void) {
@@ -81,13 +81,13 @@
 	}
 
 	// A disabled or removed button drops the focus to the page. Once the product has its answer, give
-	// it back: to the button when the change still waits, else to the status line. Focus the person
-	// moved elsewhere meanwhile is left alone.
+	// it back: to the button when the change still waits, else to the heading (the status line announces
+	// itself; focused, it would be read twice). Focus the person moved elsewhere is left alone.
 	$effect(() => {
 		const waits = pending;
 		if (busy || !pressed) return;
 		const active = document.activeElement;
-		if (!active || active === document.body) (waits ? pressed : statusLine).focus();
+		if (!active || active === document.body) (waits ? pressed : heading).focus();
 		if (!waits) pressed = null;
 	});
 </script>
@@ -97,8 +97,10 @@
 		<Card.Title>
 			<svelte:element
 				this={level === 2 ? "h2" : "h1"}
+				bind:this={heading}
+				tabindex="-1"
 				id={headingId ?? `${uid}-title`}
-				class={cn("min-w-0 wrap-anywhere", level === 2 ? "text-base font-semibold" : "text-2xl font-bold")}>{title}</svelte:element
+				class={cn("min-w-0 wrap-anywhere outline-none", level === 2 ? "text-base font-semibold" : "text-2xl font-bold")}>{title}</svelte:element
 			>
 		</Card.Title>
 		{#if meta}<Card.Description data-slot="approval-meta">{meta}</Card.Description>{/if}
@@ -111,7 +113,7 @@
 				<Alert.Description>{unverifiedHint}</Alert.Description>
 			</Alert.Root>
 		{/if}
-		<p bind:this={statusLine} data-slot="approval-status" role="status" tabindex="-1" class="text-sm wrap-anywhere outline-none">{statusText}</p>
+		<p data-slot="approval-status" role="status" class="text-sm wrap-anywhere">{statusText}</p>
 		{#if pending}
 			{@render children?.()}
 		{:else}
