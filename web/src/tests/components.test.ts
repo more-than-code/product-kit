@@ -86,6 +86,7 @@ describe("package layout", () => {
 			[
 				"account-menu",
 				"alert",
+				"approval",
 				"app-shell",
 				"alert-dialog",
 				"badge",
@@ -104,6 +105,7 @@ describe("package layout", () => {
 				"record-header",
 				"row-action",
 				"row-menu",
+				"settings",
 				"sheet-resize",
 				"secret-once",
 				"state",

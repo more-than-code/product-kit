@@ -716,6 +716,12 @@ Changes from the sources:
   refuses) and a name cut at 200 UTF-16 units, a halved surrogate pair stored as U+FFFD as node-pg
   sent it. No product had used `account` yet, so no stored account reads differently; Briefed's own
   rules (a looser address pattern, an uncut name) stay its port's to choose.
+- `ConfirmOwner` (DD f2b9, `server/v0.24.0`) is new, not lifted: the check before an account
+  deletion. Tutored needs it first (its deletion job and cancel are in ttd-backend PR 181); Briefed
+  deletes by email request today (`web/src/lib/legal/privacy.md`) and already runs `account`. The
+  rule is `ChangeEmail`'s (an account with a password gives it, linked to Google or not) plus the
+  typed address for an account without one. The waiting period, the deletion job and the mails
+  stay in each product: they depend on its tables.
 
 ### `server/`: personal sign-in, `signin/google` (`server/v0.7.0`)
 
@@ -1045,6 +1051,25 @@ every product; the guard checks it, on by default. The rule is in the README, "P
   Tutored also keeps its own `PageHeader`.
 
 
+### `web/`: Settings pages (guard rule, `settings`)
+
+DD hjde (Joe, 2026-12-22): one rule for every product's Settings pages, checked by the guard, on by
+default. The rule is in the README, "Settings pages".
+
+- `settings`: Tutored (ttd-webapp 1d049c0) `src/routes/settings/+page.svelte` draws each group with its
+  `sectionLabel`, `card`, `row` and `chevron` classes; Briefed (bfd-backend 3655aa3)
+  `web/src/routes/settings/+page.svelte` draws section headings and `RecordCard` links. Same job, near
+  identical rows. `SettingsGroup` and `SettingsRow` take Tutored's layout, with an avatar slot, an unread
+  dot slot and a failure line both pages have. New on the way in: `kind`, and a press on a row's text
+  works its control.
+- `settings-page` on the products' `dev` heads reports one page in each of four: Briefed (3655aa3),
+  Tutored (1d049c0), DD (2d42e64, its project settings) and Tutored Ops (efef992, whose page lists each
+  job stage's settings with `{#each}`). Deploybot (63e3b3d) and SKF Cloud (ee2b44b) have no Settings page.
+- Briefed and Tutored have no guard test yet, so the rule reaches them only when they add one.
+- Left for items of their own: the signed-in devices list (Briefed, Tutored), the connected apps list
+  (five products) and the hand-made theme control (Briefed, Tutored; the kit has `ThemeSwitch`).
+
+
 ### Release notes, `server/release` (`server/v0.10.0`) and `web` `/release-notes`
 
 Phase 4 item 4 (DD l64h). All five products keep release notes for the same uses, in five forms,
@@ -1369,6 +1394,23 @@ in the toolbar). Survey of all six products' dev heads, 2026-12-19:
 
 `PageHeader` (about 50 files, mostly list pages) is unchanged; the two share the `before` slot.
 
+### `web/`: approval page pieces (`/approval`, DD g2ic)
+
+Design approved by Joe 2026-12-22 (project file `approval-g2ic/design.md`, section 5).
+
+- **Briefed** (bfd-backend 3655aa3): `web/src/routes/approvals/[id]/+page.svelte` is the card
+  (request, status line, fields against the record now, records a delete removes, Approve and
+  Decline), and `web/src/routes/settings/connected-apps/+page.svelte` has the three switches. Lifted
+  from there. Its word diff (`DiffText`) stays and goes in `ApprovalFields`' `value`.
+- **Tutored** (ttd-webapp, ttd-backend 7b6a300): needs the same page for edits and deletes by connected
+  apps (DD uffa, bhfi), with every string translated, so the kit carries only default labels.
+- **Deploybot**: its setup request page approves a whole project setup with its own form; not adopting.
+- **Defect Drainer, SKF Cloud, Tutored Ops**: no held changes.
+
+New on the way in: the unverified warning from `ConsentCard`, the check on a record's link, and focus
+that comes back after a decision. A "waiting for you" list stays in each product until two show the
+same one.
+
 ### `web/`: report card and connection panel (`/report-card`, `/connection`, DD 9wg9)
 
 The web half of the shared feedback channel (DD w69n), read 2026-12-22.
@@ -1397,6 +1439,28 @@ in the next server minor. Users of `server/console` at their dev heads on 2026-1
 `api/internal/httpapi/console.go` (242718b), Briefed `internal/web/web.go` (ca59d99), Tutored
 Ops `server/internal/app/console.go` (d7752a2); Tutored's `go/` does not use it yet.
 Earlier sections and the import lists above say `server/console` as it was when written.
+
+### `server/approval` and `server/toolparity`: writes that wait for the person (DD g2ic)
+
+Joe approved the design and build on 2026-12-22, once Tutored became the second product that needs it.
+Read at Briefed `dev` 3655aa3, Tutored `ttd-backend` `dev` 7b6a300 and Deploybot `dev`, 2026-12-22:
+
+| Product | Today | Where |
+|---|---|---|
+| Briefed | Held as a pending change; the person approves on a page. The status is written after the tool ran, in a statement of its own | `server/internal/mcpserver/approvals.go`, migration 077, `internal/routes/toolparity_test.go` (PRs 218, 219) |
+| Tutored | The assistant itself confirms a plan; its confirm already applies inside one transaction | `internal/routes/mcpconfirm.go` (DD uffa, bhfi, nt1g) |
+| Deploybot | The assistant proposes a setup, the person approves it on a console page | `api/internal/api/setup_requests.go`, migration 0046; keeps its own |
+| Defect Drainer, Skill Forge Cloud | MCP tools, no approval step | |
+| Tutored Ops | No MCP | |
+
+What moved: from Briefed the kinds and their defaults, the write check
+(`TestEveryWriteToolIsGated`), the retry rule, the seven days and the parity check
+(`TestToolParity`); from Tutored the apply inside the transaction. What changed against Briefed: the
+status and the change are one transaction, so there is no `running`; `expired` is computed, not
+stored; a write tool in neither list is held, not run; a person has at most 50 changes waiting. What
+stays in each product: its table and Store, the tools and lists, routes, the page and its words, and
+the rest of the answer an assistant gets. The error code and the tool name are the kit's constants, the
+same in every product (Joe, 2026-12-22).
 
 ## Tutored Ops, the sixth product
 

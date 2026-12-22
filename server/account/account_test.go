@@ -662,6 +662,165 @@ func TestCancelEmailChange(t *testing.T) {
 	wantErr(t, err, account.ErrInvalidToken)
 }
 
+func TestConfirmOwnerWithAPassword(t *testing.T) {
+	const own = "ada@example.com"
+	google := account.Identity{Provider: "google", Subject: "sub-1", Email: own, EmailVerified: true}
+	for _, tc := range []struct {
+		name           string
+		linked         bool // signs in with Google as well
+		current, typed string
+		want           error
+	}{
+		{"right password", false, goodPass, "", nil},
+		{"right password, typed address ignored", false, goodPass, "bob@example.com", nil},
+		{"wrong password", false, "not the password", "", account.ErrWrongPassword},
+		{"no password", false, "", "", account.ErrWrongPassword},
+		{"own address does not replace the password", false, "", own, account.ErrWrongPassword},
+		{"password too long", false, strings.Repeat("a", password.MaxLength+1), "", account.ErrInvalid},
+		{"with Google too, right password", true, goodPass, "", nil},
+		{"with Google too, address only", true, "", own, account.ErrWrongPassword},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := setup(t, nil)
+			id := e.verified(own)
+			e.verified("bob@example.com")
+			if tc.linked {
+				if in, err := e.svc.SignInWithIdentity(ctx, google, false); err != nil || in.UserID != id || !in.Linked {
+					t.Fatalf("SignInWithIdentity = %+v, %v", in, err)
+				}
+			}
+			e.confirmOwner(id, tc.current, tc.typed, own, tc.want)
+		})
+	}
+}
+
+func TestConfirmOwnerWithoutAPassword(t *testing.T) {
+	const own = "ada@example.com"
+	for _, tc := range []struct {
+		name           string
+		current, typed string
+		want           error
+	}{
+		{"own address", "", own, nil},
+		{"own address, other case and spaces", "", "  ADA@Example.com ", nil},
+		{"own address, password ignored", goodPass, own, nil},
+		{"another account's address", "", "bob@example.com", account.ErrInvalid},
+		{"not an address", "", "ada", account.ErrInvalid},
+		{"nothing typed", "", "", account.ErrInvalid},
+		{"a password does not replace the address", goodPass, "", account.ErrInvalid},
+		{"password too long", strings.Repeat("a", password.MaxLength+1), own, account.ErrInvalid},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := setup(t, nil)
+			e.verified("bob@example.com")
+			in, err := e.svc.SignInWithIdentity(ctx, account.Identity{Provider: "google", Subject: "sub-1", Email: own, EmailVerified: true}, true)
+			if err != nil || !in.Created {
+				t.Fatalf("SignInWithIdentity = %+v, %v", in, err)
+			}
+			e.confirmOwner(in.UserID, tc.current, tc.typed, own, tc.want)
+		})
+	}
+}
+
+// confirmOwner calls the flow and checks the outcome, and that whatever it is
+// the account, its session and its pending link are as they were.
+func (e *env) confirmOwner(id, current, typed, own string, want error) {
+	e.t.Helper()
+	sess := e.session(id)
+	reset := e.run(e.svc.Forgot(ctx, own, ip))
+	before := *e.user(own)
+
+	email, err := e.svc.ConfirmOwner(ctx, id, current, typed)
+	if !errors.Is(err, want) {
+		e.t.Fatalf("ConfirmOwner error = %v, want %v", err, want)
+	}
+	wantEmail := own
+	if want != nil {
+		wantEmail = ""
+	}
+	if email != wantEmail {
+		e.t.Errorf("ConfirmOwner email = %q, want %q", email, wantEmail)
+	}
+	if after := e.user(own); after == nil || *after != before {
+		e.t.Errorf("the account changed: %+v, was %+v", after, before)
+	}
+	if e.live(sess) == nil {
+		e.t.Error("the session ended")
+	}
+	if _, err := e.svc.InspectReset(ctx, reset.Token, ip); err != nil {
+		e.t.Errorf("the pending reset link: %v", err)
+	}
+}
+
+// A row from before a product's port can hold an address as it was typed.
+func TestConfirmOwnerStoredAddressNotNormal(t *testing.T) {
+	e := setup(t, nil)
+	id, _, err := e.store.CreateUser(ctx, account.NewUser{Email: "Ada@Example.com", Verified: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if email, err := e.svc.ConfirmOwner(ctx, id, "", "ada@example.com"); err != nil || email != "Ada@Example.com" {
+		t.Errorf("ConfirmOwner = %q, %v", email, err)
+	}
+	_, err = e.svc.ConfirmOwner(ctx, id, "", "bob@example.com")
+	wantErr(t, err, account.ErrInvalid)
+}
+
+func TestConfirmOwnerNoAccount(t *testing.T) {
+	e := setup(t, nil)
+	for _, id := range []string{"no-such-user", ""} {
+		email, err := e.svc.ConfirmOwner(ctx, id, goodPass, "ada@example.com")
+		wantErr(t, err, account.ErrNoAccount)
+		if email != "" {
+			t.Errorf("email = %q", email)
+		}
+	}
+}
+
+func TestConfirmOwnerLimit(t *testing.T) {
+	// Limits a product wrote before the flow existed: the rule is unset.
+	older := account.DefaultLimits()
+	older.ConfirmOwner = account.Rule{}
+	own := older
+	own.ConfirmOwner = account.Rule{Kind: "own", Window: time.Hour, Limit: 2}
+	for _, tc := range []struct {
+		name   string
+		limits account.Limits
+		slots  int
+	}{
+		{"default", account.Limits{}, 5},
+		{"unset in the product's limits", older, 5},
+		{"the product's own", own, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := setup(t, func(c *account.Config) { c.Limits = tc.limits })
+			id := e.verified("ada@example.com")
+			bob := e.verified("bob@example.com")
+			for range tc.slots {
+				_, err := e.svc.ConfirmOwner(ctx, id, "not the password", "")
+				wantErr(t, err, account.ErrWrongPassword)
+			}
+			// Over the limit the right password is refused too, unchecked.
+			hashes := e.hashes
+			_, err := e.svc.ConfirmOwner(ctx, id, goodPass, "")
+			if rl := wantLimited(t, err); rl.RetryAfter <= 0 || rl.RetryAfter > time.Hour {
+				t.Errorf("RetryAfter = %s", rl.RetryAfter)
+			}
+			if e.hashes != hashes {
+				t.Error("a limited call checked the password")
+			}
+			// Per user: another person is not held back.
+			if _, err := e.svc.ConfirmOwner(ctx, bob, goodPass, ""); err != nil {
+				t.Errorf("another user: %v", err)
+			}
+			e.now = e.now.Add(time.Hour)
+			if _, err := e.svc.ConfirmOwner(ctx, id, goodPass, ""); err != nil {
+				t.Errorf("the next hour: %v", err)
+			}
+		})
+	}
+}
+
 // Equal work: one scrypt on every sign-in path that reaches the lookup,
 // asserted by counting hash calls, and one refusal for the three ways a
 // credential can be wrong.
@@ -968,6 +1127,8 @@ func TestStoreFailuresAreErrorsNotRefusals(t *testing.T) {
 	check("ChangePassword", err)
 	_, err = e.svc.ChangeEmail(ctx, "1", "new@example.com", goodPass)
 	check("ChangeEmail", err)
+	_, err = e.svc.ConfirmOwner(ctx, "1", goodPass, "ada@example.com")
+	check("ConfirmOwner", err)
 	_, err = e.svc.SignInWithIdentity(ctx, account.Identity{Provider: "google", Subject: "s"}, true)
 	check("SignInWithIdentity", err)
 	later, err := e.svc.Forgot(ctx, "ada@example.com", ip)

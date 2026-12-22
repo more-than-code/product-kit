@@ -64,7 +64,10 @@
 		disconnectMessage: string;
 		disconnectConfirmLabel: string;
 		cancelLabel: string;
-		/** Runs after the person confirms. The dialog waits for it, then closes. */
+		/**
+		 * Runs after the person confirms. The dialog waits for it, then closes. It catches its own failure and
+		 * sets `error`: a rejection is not handled here.
+		 */
 		ondisconnect: () => void | Promise<unknown>;
 		class?: string;
 	} & (

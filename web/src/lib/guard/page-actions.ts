@@ -17,8 +17,8 @@
  */
 import { parse, type AST } from "svelte/compiler";
 
-type Node = { type: string; start: number; [key: string]: unknown };
-type Element = Node & { name: string; attributes: AST.BaseElement["attributes"]; fragment: AST.Fragment };
+export type Node = { type: string; start: number; [key: string]: unknown };
+export type Element = Node & { name: string; attributes: AST.BaseElement["attributes"]; fragment: AST.Fragment };
 
 /** Where the walk stands: the line of the list a form here would be under, if any. */
 type State = {
@@ -34,20 +34,20 @@ type State = {
 
 export type ActionBelowList = { line: number; match: string; listLine: number };
 
-const TABLES = new Set(["table", "Table.Root", "DataTable"]);
+export const TABLES = new Set(["table", "Table.Root", "DataTable"]);
 const SECTIONS = new Set(["section", "article", "aside", "Card.Root"]);
 const HEADINGS = new Set(["h2", "h3", "h4", "Card.Title"]);
 /** Content a person opens: a form in there is not in the page. */
-const OVERLAY = /(Dialog|Sheet|Drawer|Popover|Confirm|Modal|Menu|Tooltip)(\.Root)?$/;
+export const OVERLAY = /(Dialog|Sheet|Drawer|Popover|Confirm|Modal|Menu|Tooltip)(\.Root)?$/;
 const HEADERS = new Set(["PageHeader", "RecordHeader", "Card.Header", "Card.Action"]);
 const FIELD = /^(input|textarea|select)$|(Input|Textarea|Select|Checkbox|Switch|RadioGroup|Picker|Field|Label)(\.Root)?$/;
 /** Components that are a form, or a button that opens one: the kit's `FormDialog`, a local `InviteForm`. */
-const FORM = /Form(Dialog)?(\.Root)?$/;
+export const FORM = /Form(Dialog)?(\.Root)?$/;
 
-const isElement = (n: Node): n is Element => "attributes" in n && "fragment" in n && typeof n.name === "string";
+export const isElement = (n: Node): n is Element => "attributes" in n && "fragment" in n && typeof n.name === "string";
 
 /** Every node under `node`, in source order. */
-function* within(node: unknown): Generator<Node> {
+export function* within(node: unknown): Generator<Node> {
 	if (Array.isArray(node)) for (const n of node) yield* within(n);
 	else if (node && typeof node === "object") {
 		if (typeof (node as Node).type === "string") yield node as Node;
@@ -55,18 +55,18 @@ function* within(node: unknown): Generator<Node> {
 	}
 }
 
-const some = (node: unknown, test: (n: Node) => boolean): boolean => {
+export const some = (node: unknown, test: (n: Node) => boolean): boolean => {
 	for (const n of within(node)) if (test(n)) return true;
 	return false;
 };
 
-const attribute = (el: Element, name: string) =>
+export const attribute = (el: Element, name: string) =>
 	el.attributes.find((a): a is AST.Attribute => a.type === "Attribute" && a.name === name);
 
-const isHidden = (el: Element): boolean =>
+export const isHidden = (el: Element): boolean =>
 	some(attribute(el, "class"), (n) => (n.type === "Text" && /(^|\s)sr-only(\s|$)/.test(String(n.data))));
 
-const isList = (el: Element): boolean =>
+export const isList = (el: Element): boolean =>
 	TABLES.has(el.name) || ((el.name === "ul" || el.name === "ol") && some(el.fragment, (n) => n.type === "EachBlock"));
 
 const isLevel2 = (el: Element): boolean => some(attribute(el, "level"), (n) => n.type === "Literal" && n.value === 2);
@@ -74,7 +74,7 @@ const isLevel2 = (el: Element): boolean => some(attribute(el, "level"), (n) => n
 const hasType = (el: Element, type: string): boolean => some(attribute(el, "type"), (n) => n.type === "Text" && n.data === type);
 
 /** A form with nothing to fill in is a plain button. */
-const hasField = (form: Element): boolean => some(form.fragment, (n) => isElement(n) && FIELD.test(n.name) && !hasType(n, "hidden"));
+export const hasField = (form: Element): boolean => some(form.fragment, (n) => isElement(n) && FIELD.test(n.name) && !hasType(n, "hidden"));
 
 /** A comment, note or chat box: one textarea to write in, and at most a file to attach. */
 const isComposer = (el: Element): boolean => {
