@@ -32,11 +32,11 @@
 import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { findTableProblems, findUntranslated, type GuardI18n } from "./i18n.js";
+import { findKitTextProblems, findTableProblems, findUntranslated, type GuardI18n } from "./i18n.js";
 import { findActionsBelowLists, type ActionBelowList } from "./page-actions.js";
 import { findSettingsPageProblems } from "./settings-page.js";
 
-export { findTableProblems, findUntranslated, type GuardI18n, type TableProblem, type UntranslatedText } from "./i18n.js";
+export { findKitTextProblems, findTableProblems, findUntranslated, type GuardI18n, type TableProblem, type UntranslatedText } from "./i18n.js";
 export { findActionsBelowLists, type ActionBelowList } from "./page-actions.js";
 export { findSettingsPageProblems, type SettingsPageProblem } from "./settings-page.js";
 
@@ -202,9 +202,12 @@ export function checkKitGuard(options: GuardOptions): GuardViolation[] {
 	for (const page of settingsPages) {
 		if (!existsSync(join(root, page))) throw new Error(`kit guard: no ${page}, listed in settingsPages`);
 	}
-	const { base, locales, folders = [], words, values } = options.i18n ?? {};
+	const { base, locales, kit: kitText, folders = [], words, values } = options.i18n ?? {};
 	if (base && locales) {
 		for (const { locale, detail } of findTableProblems(base, locales, values)) out.push({ rule: "i18n", file: locale, detail });
+		if (kitText) {
+			for (const { locale, detail } of findKitTextProblems(Object.keys(locales), kitText)) out.push({ rule: "i18n", file: locale, detail });
+		}
 	}
 	for (const folder of folders) {
 		if (!existsSync(join(root, folder))) throw new Error(`kit guard: no ${folder}, listed in i18n.folders`);

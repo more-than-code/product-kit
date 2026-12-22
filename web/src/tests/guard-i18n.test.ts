@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import { checkKitGuard, findTableProblems, findUntranslated, type GuardI18n } from "../lib/guard/index.js";
+import { kitEnglish } from "../lib/components/i18n/index.js";
+import { checkKitGuard, findKitTextProblems, findTableProblems, findUntranslated, type GuardI18n } from "../lib/guard/index.js";
 
 const found = (source: string, words?: string[]) => findUntranslated(source, words).map((h) => h.match);
 
@@ -32,6 +33,21 @@ describe("findTableProblems", () => {
 			"a names {nom}, which the English text does not",
 		]);
 		expect(findTableProblems({ a: "A" }, { fr: { a: "{pip}" } }, ["pip"])).toEqual([]);
+	});
+});
+
+describe("findKitTextProblems", () => {
+	it("reports each kit text a language lacks, with its English, but not one the kit has itself", () => {
+		const { cancel: _, ...rest } = kitEnglish;
+		expect(findKitTextProblems(["zh-CN", "zh-TW"], { "zh-TW": rest })).toEqual([
+			{ locale: "zh-TW", key: "cancel", detail: 'kit text: no text for cancel ("Cancel")' },
+		]);
+		expect(findKitTextProblems(["ja"], {})).toHaveLength(Object.keys(kitEnglish).length);
+	});
+
+	it("reports an empty text and a value the kit does not fill in", () => {
+		const kit = { "zh-CN": { cancel: "", selected_count: "已选 {n} 项" } };
+		expect(findKitTextProblems(["zh-CN"], kit).map((p) => p.key)).toEqual(["cancel", "selected_count"]);
 	});
 });
 
@@ -94,6 +110,15 @@ describe("checkKitGuard with i18n", () => {
 			{ rule: "i18n", file: "src/routes/login/+page.svelte", line: 1, detail: '"Sign in" is typed in: give it a key and show it with t()' },
 			{ rule: "i18n", file: "zh-CN", detail: "no text for a" },
 		]);
+	});
+
+	it("checks the kit's texts only for a product that passes them, in every language it has", () => {
+		const locales = { "zh-CN": { a: "甲" }, "zh-TW": { a: "甲" } };
+		expect(check(files, { locales, folders: [] })).toEqual([]);
+		rmSync(root, { recursive: true, force: true });
+		expect(check(files, { locales, folders: [], kit: {} })).toHaveLength(Object.keys(kitEnglish).length);
+		rmSync(root, { recursive: true, force: true });
+		expect(check(files, { locales, folders: [], kit: { "zh-TW": kitEnglish } })).toEqual([]);
 	});
 
 	it("takes an exception with its reason, and reports one that matches nothing", () => {

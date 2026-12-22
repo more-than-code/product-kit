@@ -5,6 +5,8 @@
  * - a text a language does not have yet, or has empty. A counted text (`hosts_one`, `hosts_other`)
  *   needs `_other` in every language, and `_one` only where the language has a singular, so Chinese
  *   needs one form;
+ * - for a product that passes `kit`, the same for the kit's own text, so a kit release that adds one is
+ *   noticed. A text the kit has in that language itself is not missing;
  * - a translation that names a value (`{name}`) the English text does not, which would show as written;
  * - English typed into a `.svelte` file in the folders the product has translated: text between tags,
  *   and attributes and component props a person reads (`title`, `placeholder`, `emptyText`).
@@ -15,6 +17,8 @@
  * review holds that.
  */
 import { parse, type AST } from "svelte/compiler";
+import { en as kitEnglish, type KitMessages } from "../components/i18n/kit-en.js";
+import { kitMessages } from "../components/i18n/kit-tables.js";
 import { isPlural, type Messages } from "../components/i18n/messages.js";
 import { attribute, isElement, some, type Element, type Node } from "./page-actions.js";
 
@@ -23,6 +27,11 @@ export type GuardI18n = {
 	base: Messages;
 	/** The other languages' tables by id (`zh-CN`), imported, not as loaders. */
 	locales: Readonly<Record<string, Messages>>;
+	/**
+	 * The kit's own text by language, as passed to `createI18n`, imported, not as loaders. Turns on the check
+	 * of the kit's texts, in every language of `locales`; `{}` lists what each one still shows in English.
+	 */
+	kit?: Readonly<Record<string, KitMessages>>;
 	/** The folders (or single files) whose pages are translated, relative to `root`: `src/routes/login`. */
 	folders: readonly string[];
 	/** Names that stay as they are in every language: `Deploybot`, `GitHub`. */
@@ -61,6 +70,15 @@ export function findTableProblems(base: Messages, locales: Readonly<Record<strin
 		}
 	}
 	return found;
+}
+
+/** The kit's own texts each language still shows in English, or that name a value the kit does not fill in. */
+export function findKitTextProblems(locales: readonly string[], kit: Readonly<Record<string, KitMessages>>): TableProblem[] {
+	const tables = Object.fromEntries(locales.map((locale) => [locale, kitMessages(locale, kit[locale])]));
+	return findTableProblems(kitEnglish, tables as Record<string, Messages>).map((problem) => ({
+		...problem,
+		detail: `kit text: ${problem.detail} ("${kitEnglish[problem.key as keyof typeof kitEnglish]}")`,
+	}));
 }
 
 const NOT_PROSE = new Set(["code", "pre", "kbd", "samp", "script", "style"]);
