@@ -105,6 +105,7 @@ describe("package layout", () => {
 				"record-header",
 				"row-action",
 				"row-menu",
+				"settings",
 				"sheet-resize",
 				"secret-once",
 				"state",

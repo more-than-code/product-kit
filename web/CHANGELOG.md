@@ -4,10 +4,16 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
-## Unreleased
+## v0.29.0 — 2026-12-22
 
 - New `approval` entry: the pieces of a page where a person approves or declines a change an assistant asked for. `ApprovalCard` (the request, a status line, the change, an "Unverified app" warning, Approve and Decline while it waits), `ApprovalFields` (what an edit sets, with a snippet for the product's own diff), `ApprovalRecords` (what a delete removes; only a path on the site or an `https:` address becomes a link) and `ApprovalSwitches` (which kinds of change wait; it shows the saved values and never flips by itself). Every string is shown as text. Lifted from Briefed's approve page and Connected apps switches; `server/approval` is the server side (Product Kit g2ic).
 - Not breaking: a new entry only.
+
+## v0.28.0 — 2026-12-22
+
+- Breaking: `guard`: `checkKitGuard` has a fourth rule, on by default, `settings-page`: every `src/routes/**/settings/+page.svelte` must be a list of `SettingsGroup`s holding `SettingsRow`s, in the fixed order by `kind`, at most 7 groups and 6 rows in a group. Another component, a hand-made section, loose text, an `{#each}` list, a table or a form with a field on that page fails. A product's guard test fails on this upgrade until its Settings page is moved or listed. To move: rebuild the page from the new `settings` entry and give each list and form its own page (README, "Settings pages"); for a page that has to wait, add `'settings-page:<file>': '<reason and item id>'` to `allow`, and remove it when the page is fixed (the guard reports an entry that matches nothing). New option `settingsPages` names more pages to check, such as an organization's; new export `findSettingsPageProblems(source)` (Product Kit hjde).
+- New `settings` entry: `SettingsGroup`, a named group of rows in one card, and `SettingsRow`, one row that is a link with a chevron (`href`), a control that saves in place (`control`) or a line of information, with a second line, `leading`, `trailing` and `error`. Lifted from Tutored's and Briefed's Settings pages. Not breaking: a new entry.
+- README, "Settings pages": the rule for Settings pages in every product, twelve points and the groups' order.
 
 ## v0.27.0 — 2026-12-22
 

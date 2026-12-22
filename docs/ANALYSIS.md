@@ -1051,6 +1051,25 @@ every product; the guard checks it, on by default. The rule is in the README, "P
   Tutored also keeps its own `PageHeader`.
 
 
+### `web/`: Settings pages (guard rule, `settings`)
+
+DD hjde (Joe, 2026-12-22): one rule for every product's Settings pages, checked by the guard, on by
+default. The rule is in the README, "Settings pages".
+
+- `settings`: Tutored (ttd-webapp 1d049c0) `src/routes/settings/+page.svelte` draws each group with its
+  `sectionLabel`, `card`, `row` and `chevron` classes; Briefed (bfd-backend 3655aa3)
+  `web/src/routes/settings/+page.svelte` draws section headings and `RecordCard` links. Same job, near
+  identical rows. `SettingsGroup` and `SettingsRow` take Tutored's layout, with an avatar slot, an unread
+  dot slot and a failure line both pages have. New on the way in: `kind`, and a press on a row's text
+  works its control.
+- `settings-page` on the products' `dev` heads reports one page in each of four: Briefed (3655aa3),
+  Tutored (1d049c0), DD (2d42e64, its project settings) and Tutored Ops (efef992, whose page lists each
+  job stage's settings with `{#each}`). Deploybot (63e3b3d) and SKF Cloud (ee2b44b) have no Settings page.
+- Briefed and Tutored have no guard test yet, so the rule reaches them only when they add one.
+- Left for items of their own: the signed-in devices list (Briefed, Tutored), the connected apps list
+  (five products) and the hand-made theme control (Briefed, Tutored; the kit has `ThemeSwitch`).
+
+
 ### Release notes, `server/release` (`server/v0.10.0`) and `web` `/release-notes`
 
 Phase 4 item 4 (DD l64h). All five products keep release notes for the same uses, in five forms,
