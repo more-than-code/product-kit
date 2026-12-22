@@ -101,6 +101,14 @@ describe("MoveProject", () => {
 		expect(p.onmoved).not.toHaveBeenCalled();
 	});
 
+	it.each([{ error: "project_move_blocked" }, { error: "project_move_blocked", blockers: { jobs: 0 }, name_taken: false }])("says so when the refusal does not name what holds it: %j", async (refusal) => {
+		show({ move: vi.fn().mockRejectedValue(refusal) });
+		await choose();
+		button("Yes, move").click();
+		await settle();
+		expect(document.querySelector("[role=alert]")?.textContent).toBe("Something holds the project here, so it can't move yet.");
+	});
+
 	it("keeps the dialog open on another refusal, and on a preview that fails", async () => {
 		const preview = vi.fn().mockRejectedValueOnce(new Error("offline")).mockResolvedValue(free);
 		show({ preview, move: vi.fn().mockRejectedValue({ error: "project_changed" }) });

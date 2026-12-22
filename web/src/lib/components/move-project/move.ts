@@ -17,10 +17,11 @@ export type MoveResult = { warnings?: { code: string; message: string }[] | null
 
 export type MoveBlockers = Pick<MovePreview, "blockers" | "name_taken">;
 
-/** What holds the project, from a `project_move_blocked` refusal; `null` for any other. */
+/** What holds the project, from a `project_move_blocked` refusal; `null` for any other, and for one that names nothing. */
 export function moveBlockers(error: unknown): MoveBlockers | null {
 	if (readAnswer(error).code !== "project_move_blocked") return null;
 	const answer = error as Partial<MoveBlockers> & { payload?: Partial<MoveBlockers> | null };
 	const from = answer.payload ?? answer;
-	return { blockers: from.blockers ?? {}, name_taken: from.name_taken === true };
+	const held = { blockers: from.blockers ?? {}, name_taken: from.name_taken === true };
+	return held.name_taken || Object.values(held.blockers).some((count) => count > 0) ? held : null;
 }
