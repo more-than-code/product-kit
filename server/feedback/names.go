@@ -1,0 +1,29 @@
+package feedback
+
+// The tool names every product uses for reporting. They are only named here, so a rename is one
+// change; a product uses the constants, never its own strings.
+const (
+	ToolPropose = "propose_report" // the in-app chat's tool: shows an editable card, sends nothing
+	ToolSend    = "send_report"    // the MCP server's tool: files the report
+)
+
+// The error codes of a report route and of ToolSend. Status maps an error to its code.
+const (
+	CodeInvalidBody       = "invalid_body"
+	CodeInvalidReportID   = "invalid_report_id"
+	CodeInvalidKind       = "invalid_kind"
+	CodeInvalidTitle      = "invalid_title"
+	CodeInvalidDetails    = "invalid_details"
+	CodeInvalidClient     = "invalid_client"
+	CodeInvalidRoute      = "invalid_route"
+	CodeInvalidAppVersion = "invalid_app_version"
+	CodeRateLimited       = "rate_limited"
+	CodeNotSent           = "report_not_sent"
+	CodeUnavailable       = "reports_unavailable"
+)
+
+// What a Proposal's Error says is missing from the model's draft.
+const (
+	CodeMissingTitle   = "missing_title"
+	CodeMissingDetails = "missing_details"
+)

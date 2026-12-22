@@ -1381,6 +1381,32 @@ in the next server minor. Users of `server/console` at their dev heads on 2026-1
 Ops `server/internal/app/console.go` (d7752a2); Tutored's `go/` does not use it yet.
 Earlier sections and the import lists above say `server/console` as it was when written.
 
+### `server/feedback`: reports to Defect Drainer (DD pl45, part of w69n)
+
+Joe approved building the shared feedback channel on 2026-12-22 and chose that a report shows a role
+only. Read at Tutored `ttd-backend` `dev` 7b6a300, Briefed `bfd-backend` `dev` 3655aa3 and the other
+products' `dev`, 2026-12-22:
+
+| Product | Today | Where |
+|---|---|---|
+| Tutored | The chat's `propose_report`, a card, `POST /api/reports` and the push | `internal/routes/reports.go`, `reporttool.go`, `reporttool.json` |
+| Briefed | Nothing; its approved plan needs the same after Tutored's trial | DD 1f24 |
+| Deploybot, Skill Forge Cloud, Defect Drainer | No report route and no intake client | |
+| Tutored Ops | A local tool with no sign-in; stays out | |
+
+What moved from Tutored: the fields, limits and error codes, the order of the checks, the push and
+what counts as filed, the limit under a lock per user, storing one row per item, and the draft cutter.
+`TestSendsWhatTutoredSends` holds Tutored's two recorded bodies, so Defect Drainer gets the same.
+
+What changed against Tutored: the idempotency key hashes the user id, which it held in clear; the
+reporter and the source must be declared; a 401 is `reports_unavailable` and ends the connection
+(it was `report_not_sent`); a redirect is not followed; NUL and half surrogates are removed, because
+Postgres refuses them after the report was filed; the product has a daily cap (200 by default); and
+a report can come from an AI app (`send_report`, client `mcp`).
+
+What stays in each product: its table and Store, the routes and who may call them, the limits'
+numbers, the redaction, the extra context, the tools' descriptions, the prompt and all text.
+
 ## Tutored Ops, the sixth product
 
 Tutored Ops is Tutored's operator tool for authoring course packs: pack lists and previews, an
