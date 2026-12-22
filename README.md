@@ -1658,7 +1658,8 @@ What the kit cannot check, for each product's adoption:
   - Functions: Postgres lets everyone execute a new function, and the Data API calls those in an
     exposed schema. Revoke `execute` from `public`, `anon` and `authenticated` there.
   - Auth: sign-ups are off. With the key anyone could otherwise sign up and become `authenticated`.
-  - Storage: no public bucket, and no storage policy for `anon` or `authenticated`.
+  - Storage: no storage policy for `anon` or `authenticated`. (A public bucket is public with or
+    without the key.)
 - **Anyone with the key can use up the Realtime quota.** Connections and messages count against the
   organisation's plan whoever opens them, and what goes over is billed. Keep the organisation's spend
   cap on: when Realtime is limited, the pages run on their timers. Unguessable topics do not help.
