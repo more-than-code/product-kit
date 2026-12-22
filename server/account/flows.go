@@ -366,9 +366,8 @@ func (s *Service) CancelEmailChange(ctx context.Context, userID string) error {
 	return s.c.Store.VoidLinks(ctx, userID, PurposeChangeEmail)
 }
 
-// ConfirmOwner asks a signed-in user to confirm a step that cannot be undone,
-// such as scheduling the account's deletion, and returns the account's
-// address. It changes nothing and issues nothing: the product takes its step
+// ConfirmOwner asks a signed-in user to confirm a destructive step, such as
+// scheduling the account's deletion, and returns the account's address. It changes nothing and issues nothing: the product takes its step
 // only when err is nil, in the same request. Refusals: *RateLimited,
 // ErrInvalid, ErrNoAccount, ErrWrongPassword.
 //
@@ -376,11 +375,13 @@ func (s *Service) CancelEmailChange(ctx context.Context, userID string) error {
 // with a password must give it, also when it signs in with a provider as
 // well: typedEmail is then ignored, right or wrong. Only an account without a
 // password types its own address instead, compared as NormalEmail returns it;
-// any other address is ErrInvalid, and current is ignored.
+// any other address is ErrInvalid, and current is ignored (over
+// password.MaxLength it is ErrInvalid for every account).
 //
-// The typed address stops an accident, not a thief: whoever holds the session
-// can usually read it on the settings page. So the product keeps the step
-// reversible for a while and mails the returned address about it.
+// The typed address is no proof of ownership. It stops an accident, not a
+// thief: whoever holds the session can usually read it on the settings page.
+// So the product keeps the step reversible for a while and mails the returned
+// address about it.
 //
 // Every call takes a slot of Limits.ConfirmOwner, before anything is checked
 // and whatever the outcome.
@@ -404,7 +405,9 @@ func (s *Service) ConfirmOwner(ctx context.Context, userID, current, typedEmail 
 		}
 		return u.Email, nil
 	}
-	if typed, ok := NormalEmail(typedEmail); !ok || typed != u.Email {
+	// The stored address is normalised too: a row from before the product's
+	// port may not be, and its owner could never confirm.
+	if typed, ok := NormalEmail(typedEmail); !ok || typed != lowerTrim(u.Email) {
 		return "", ErrInvalid
 	}
 	return u.Email, nil

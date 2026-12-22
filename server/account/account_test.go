@@ -752,6 +752,20 @@ func (e *env) confirmOwner(id, current, typed, own string, want error) {
 	}
 }
 
+// A row from before a product's port can hold an address as it was typed.
+func TestConfirmOwnerStoredAddressNotNormal(t *testing.T) {
+	e := setup(t, nil)
+	id, _, err := e.store.CreateUser(ctx, account.NewUser{Email: "Ada@Example.com", Verified: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if email, err := e.svc.ConfirmOwner(ctx, id, "", "ada@example.com"); err != nil || email != "Ada@Example.com" {
+		t.Errorf("ConfirmOwner = %q, %v", email, err)
+	}
+	_, err = e.svc.ConfirmOwner(ctx, id, "", "bob@example.com")
+	wantErr(t, err, account.ErrInvalid)
+}
+
 func TestConfirmOwnerNoAccount(t *testing.T) {
 	e := setup(t, nil)
 	for _, id := range []string{"no-such-user", ""} {
