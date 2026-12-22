@@ -1015,8 +1015,8 @@ list, sits above that list, never under it.** Under a long list nobody finds it.
 - **A bulk action** ("Sign out other devices", "Mark all read") follows the same rule.
 
 These stay where they are: actions on one row, in the row; "Load more" and the pager, under the list;
-Save at the end of the form it saves, and a dialog's footer buttons; a chat composer; and the delete
-section of a settings page, which stays last.
+Save at the end of the form it saves, and a dialog's footer buttons; a chat, comment or note composer
+under its thread; and the delete section of a settings page, which stays last.
 
 ```svelte
 <PageHeader title="Members">
@@ -1040,6 +1040,9 @@ The guard's `action-below-list` rule holds the part a test can see: a form with 
 `FormDialog`, a component named `…Form`, or a dialog with its own button and a form, placed after a
 table, a `DataTable` or an `{#each}` list in the same section, or after the page's own list. It reads
 one file at a time and **does not see plain buttons**: check those by eye in review.
+
+It cannot tell a composer under its thread, or a "go to page" field under a table, from a misplaced
+form. Those are expected `allow` entries: `action-below-list:<file>`, with the reason.
 
 The guard (`web/v0.11.0`), entry `/guard`, is one test every product runs so the freeze rule
 holds the same way everywhere. `checkKitGuard` reports a local copy of a component the installed
