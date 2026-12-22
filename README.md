@@ -1568,7 +1568,7 @@ a group are checked by eye in review.**
 
 ### Email accounts: the sign-in pages
 
-Entry `/sign-in` (`web/v0.35.0`): one card for each page of a product whose accounts run on
+Entry `/sign-in` (`web/v0.36.0`): one card for each page of a product whose accounts run on
 `server/account`. A card is the page's content with its `h1`; the product keeps the routes, the calls and
 where to go next. The password is asked for once, on the page the mailed link opens.
 
