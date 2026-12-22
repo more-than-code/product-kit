@@ -1406,6 +1406,28 @@ in the next server minor. Users of `server/console` at their dev heads on 2026-1
 Ops `server/internal/app/console.go` (d7752a2); Tutored's `go/` does not use it yet.
 Earlier sections and the import lists above say `server/console` as it was when written.
 
+### `server/approval` and `server/toolparity`: writes that wait for the person (DD g2ic)
+
+Joe approved the design and build on 2026-12-22, once Tutored became the second product that needs it.
+Read at Briefed `dev` 3655aa3, Tutored `ttd-backend` `dev` 7b6a300 and Deploybot `dev`, 2026-12-22:
+
+| Product | Today | Where |
+|---|---|---|
+| Briefed | Held as a pending change; the person approves on a page. The status is written after the tool ran, in a statement of its own | `server/internal/mcpserver/approvals.go`, migration 077, `internal/routes/toolparity_test.go` (PRs 218, 219) |
+| Tutored | The assistant itself confirms a plan; its confirm already applies inside one transaction | `internal/routes/mcpconfirm.go` (DD uffa, bhfi, nt1g) |
+| Deploybot | The assistant proposes a setup, the person approves it on a console page | `api/internal/api/setup_requests.go`, migration 0046; keeps its own |
+| Defect Drainer, Skill Forge Cloud | MCP tools, no approval step | |
+| Tutored Ops | No MCP | |
+
+What moved: from Briefed the kinds and their defaults, the write check
+(`TestEveryWriteToolIsGated`), the retry rule, the seven days and the parity check
+(`TestToolParity`); from Tutored the apply inside the transaction. What changed against Briefed: the
+status and the change are one transaction, so there is no `running`; `expired` is computed, not
+stored; a write tool in neither list is held, not run; a person has at most 50 changes waiting. What
+stays in each product: its table and Store, the tools and lists, routes, the page and its words, and
+the rest of the answer an assistant gets. The error code and the tool name are the kit's constants, the
+same in every product (Joe, 2026-12-22).
+
 ## Tutored Ops, the sixth product
 
 Tutored Ops is Tutored's operator tool for authoring course packs: pack lists and previews, an

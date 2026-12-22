@@ -64,6 +64,8 @@ its own.
 | `server/jsjson` | JSON as Node's JavaScript holds and writes it, for a Go server that replaces a Node one and must answer byte for byte: `*Object` (keys in JS order: array indexes ascending, then first-set order; `NewObject(kv...)`, `Set`, `Get`, `Value`, `Has`, `Delete`, `Keys`, `Len`, `Clone`), `Parse` (JSON.parse), `ParseBody` (Fastify's parser: BOM dropped, `__proto__` and `constructor.prototype` refused with `ErrForbidden`), `Marshal`, `MustMarshal` and `MarshalIndent(v, indent)` (JSON.stringify, compact or indented), `Raw`, `Number` (Number#toString), `Quote`, deep `Clone`, and `String`, `Truthy`, `Trim`, `ToLower`, `IsSpace`, `Len16`. Lone UTF-16 surrogates are kept as WTF-8 and written as `\uXXXX` | `server/v0.14.0` |
 | `server/pgdb` | Postgres rules every product must get the same (pgx/v5): `Pooler(cc)` (exec mode `PoolerMode` and no statement caches, for Supabase's transaction pooler or PgBouncer) and `JSON(v)`, the json/jsonb argument that works in every exec mode (raw JSON bytes or text checked, anything else marshalled; never bind a `[]byte` to jsonb). `pgtest` for database tests: `Config(t, envVar, open)` builds the test pool with the product's own production config function (nil: `Pooler`), so tests run in production's exec mode; skips without the variable; `Schema(t, cfg)` is a fresh schema dropped after the test | `server/v0.21.0` |
 | `server/skillstore` | Versioned skill and system-prompt text in the product's own database, loaded live: `Version` (skill, version, source, content, extra files, SHA-256; `NewVersion`, `Digest`, `Verify`), the four-method `Store` (`Put`, never overwriting; `Pin`; `Pinned`; `Versions`), `Loader.Get` (the pinned version with its hash checked, kept per instance for a minute, else the product's embedded copy, logged with the reason) and `FromRegistry` (files fetched from the Skill Forge registry checked against its `registry-lock.json`); `skillstoretest` has an in-memory store and `Run`, the Store contract suite | `server/v0.22.0` |
+| `server/approval` | A write an assistant asks for waits until the signed-in person approves or declines it: `Gate` (a product's write tools by kind; `Decide` holds a call, also one of an unlisted write tool; `Check` is the write check for a test), `Settings` (which kinds wait), and `Service` over the product's own table (`Hold`, `Get`, `List`, `Approve`, `Decline`). Approving runs the product's code and writes the change's status in one transaction, once. The names every product gives assistants: `CodeApprovalRequired` (`approval_required`) and `ToolGetChange` (`get_change`); `approvaltest` has an in-memory store and `Run`, the Store contract suite | `server/v0.25.0` |
+| `server/toolparity` | `Check(rows, agent, mcp)`: every tool of a product's in-app agent and of its MCP server is matched to the other side in a `Row`, or has the reason it has no counterpart | `server/v0.25.0` |
 | `server/llm/anthropic` (module `server/llm`) | The `agent.Model` for Claude on the Messages API (official Go SDK): adaptive thinking with summarized reasoning, effort, cached system prompt and conversation, eager tool input, web search 20260318 with its code execution step, `tool_choice` none on the final step; the app shapes provider tool output with `ServerToolOutput`; since `server/llm/v0.2.0` each step reports the answering model and the 1-hour cache writes (for `server/usage`); `Call` runs one call with no tools (text, optional text-delta callback, answering model, usage; no cache mark for the conversation or `System` since `server/llm/v0.3.1`), `Fallbacks` sends the server-side refusal fallback, `RefusalText` ends a refused step with a text and `content-filter`, `SystemBlocks` sends the system prompt as blocks with or without a cache mark | `server/llm/v0.1.0` |
 
 ## Versions and tags
@@ -571,6 +573,127 @@ err = pgSkillStore.Pin(ctx, "cv-authoring", v.Version)
 ```
 
 A product's Store passes `skillstoretest.Run(t, newStore)` against its own Postgres.
+
+`approval` holds a write an assistant asked for until the person approves it in the product's web
+UI. The product lists its write tools once and holds what the person's settings say:
+
+```go
+import "github.com/more-than-code/product-kit/server/approval"
+
+var gate = approval.Gate{
+	Gated:    map[string]approval.Kind{"create_note": approval.Creates, "update_note": approval.Edits, "delete_note": approval.Deletes},
+	NotGated: map[string]string{"send_message": "Changes no record: what the agent proposes waits on its own card."},
+}
+
+changes := &approval.Service[pgx.Tx]{
+	Store: pgChanges, // the product's table
+	Apply: func(ctx context.Context, tx pgx.Tx, c approval.Change) (json.RawMessage, error) {
+		return runTool(ctx, tx, c) // the tool's own code and checks; *approval.Refusal when it refuses
+	},
+	Event: func(e approval.Event) {}, // audit: held, approved, declined, failed; no arguments or result
+}
+
+// In the MCP server, once the arguments are parsed:
+settings := approval.Merge(stored) // the person's saved choices over the defaults: edits and deletes wait
+if kind, held := gate.Decide(settings, tool, readOnly, args); held {
+	c, _, err := changes.Hold(ctx, approval.NewChange{UserID: user, Requester: who, Tool: tool, Kind: kind, Args: args})
+	// Answer an error result: approval.CodeApprovalRequired, c.ID, the approve link, c.ExpiresAt.
+}
+```
+
+Every product answers assistants with the same error code, `approval.CodeApprovalRequired`, and names
+the tool that reads the outcome `approval.ToolGetChange`; use the constants, never your own string. The
+rest of the answer's JSON is the product's.
+
+A change is `pending`, then `approved` (saved), `declined`, or `failed` (approved, but the product's
+code refused it, so nothing was saved). `Change.State(now)` also says `expired`, which is computed and
+never stored. `Approve` runs `Apply` inside the transaction that writes the status, so a crash leaves
+the change pending and unsaved, never half done. That holds only while `Apply` writes nothing except
+through its transaction: do file, mail and model work after `Approve` returns.
+
+`Store.Decide` with pgx, which works through a transaction pooler:
+
+```go
+func (s *store) Decide(ctx context.Context, userID, id string,
+	fn func(context.Context, pgx.Tx, approval.Change) (approval.Decision, error)) (approval.Change, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return approval.Change{}, err
+	}
+	defer tx.Rollback(ctx) // nothing after Commit; runs on a panic too
+	c, err := scan(tx.QueryRow(ctx, `SELECT `+columns+` FROM pending_changes WHERE id = $1 AND user_id = $2 FOR UPDATE`, id, userID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return approval.Change{}, approval.ErrNotFound
+	}
+	if err != nil {
+		return approval.Change{}, err
+	}
+	sp, err := tx.Begin(ctx) // a savepoint
+	if err != nil {
+		return approval.Change{}, err
+	}
+	d, err := fn(ctx, sp, c)
+	if err != nil {
+		return approval.Change{}, err
+	}
+	if d.Undo {
+		err = sp.Rollback(ctx)
+	} else {
+		err = sp.Commit(ctx)
+	}
+	if err != nil {
+		return approval.Change{}, err
+	}
+	c, err = scan(tx.QueryRow(ctx, `UPDATE pending_changes SET status = $3, result = $4, decided_at = $5
+		WHERE id = $1 AND user_id = $2 RETURNING `+columns, id, userID, string(d.Status), d.Result, d.At))
+	if err != nil {
+		return approval.Change{}, err
+	}
+	return c, tx.Commit(ctx)
+}
+```
+
+`Hold` needs a lock per user (the user's row `FOR UPDATE`, or an advisory transaction lock), so that
+calls at the same moment cannot store one call twice or pass the limit. The whole store and its table
+are in `server/approval/approvaltest/approvaltest_test.go`, which runs the suite on Postgres. A
+product's Store passes `approvaltest.Run(t, harness)` against its own database, and its write tools pass
+`for _, p := range gate.Check(tools) { t.Error(p) }`.
+
+What the kit cannot check, for each product's adoption:
+
+- Approve, decline, list, read and the settings' route take the signed-in session only, with
+  `writecheck` on the writes. An agent's token is refused on all of them, and no MCP tool changes the
+  settings.
+- The approve page is never framed and never cached.
+- The page shows what will run: the stored arguments against the record as it is now, read by the
+  server. Links are built by the server, never taken from the arguments.
+- `get_change` answers only the client that asked (`Requester.ClientID`) and never returns the
+  arguments.
+- `Apply` checks again: the record is still the person's, has not changed since the assistant read it
+  and is not locked.
+- `Gate.KindOf` reads arguments the assistant wrote, and creates run at once by default. The tool's own
+  code refuses a call that would do more than the kind it was given: a create refuses a record that
+  already exists. Test each lowered shape against an existing record.
+- The audit log leaves out `Event.Change.ArgsHash`: short arguments can be guessed from it.
+- A held write answers as an error result, so no client reads it as saved.
+- The page warns when the client named itself (`Requester.Unverified`).
+- An assistant that drives the person's own signed-in browser can open the page and press Approve. No
+  session rule stops that, so each product decides whether approving asks for a fresh confirmation.
+
+`toolparity` is a test for a product with both an in-app agent and MCP tools. Each action is a row with
+the tools of both sides, or a `Gap` that says why one side has none:
+
+```go
+import "github.com/more-than-code/product-kit/server/toolparity"
+
+rows := []toolparity.Row{
+	{Action: "Read a note", Agent: []string{"readNote"}, MCP: []string{"get_note"}},
+	{Action: "Ask the person a question", Agent: []string{"askUser"}, Gap: "An MCP client asks in its own chat."},
+}
+for _, p := range toolparity.Check(rows, agentToolNames, mcpToolNames) {
+	t.Error(p)
+}
+```
 
 `uistream`, `agent` and `turns` run an app's chat turn; the app keeps its request body, prompts,
 tools, model choice and stored format, and its own routes. The model adapter is a separate
