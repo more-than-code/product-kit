@@ -69,6 +69,7 @@ its own.
 | `server/approval` | A write an assistant asks for waits until the signed-in person approves or declines it: `Gate` (a product's write tools by kind; `Decide` holds a call, also one of an unlisted write tool; `Check` is the write check for a test), `Settings` (which kinds wait), and `Service` over the product's own table (`Hold`, `Get`, `List`, `Approve`, `Decline`). Approving runs the product's code and writes the change's status in one transaction, once. The names every product gives assistants: `CodeApprovalRequired` (`approval_required`) and `ToolGetChange` (`get_change`); `approvaltest` has an in-memory store and `Run`, the Store contract suite | `server/v0.25.0` |
 | `server/toolparity` | `Check(rows, agent, mcp)`: every tool of a product's in-app agent and of its MCP server is matched to the other side in a `Row`, or has the reason it has no counterpart | `server/v0.25.0` |
 | `server/feedback` | A signed-in person's report (a problem or an idea) filed in the product's Defect Drainer project through its intake push v1: `ReadReport` and `ReadDraft` (fields, limits, error codes), `New(Config)` and `Sender.Send` over the product's own table (a daily limit per user, a daily cap for the product, push, store once; sending again files nothing new), `Status` (error to HTTP status and code), `Key` and `DraftID`. The reporter is one of the product's declared role labels and no user id leaves the product. `ToolPropose` (`propose_report`) with `ProposeTool`, and `ToolSend` (`send_report`), are the names every product uses; `feedbacktest` has `Run`, the Store contract suite, an in-memory store and a stand-in for Defect Drainer | `server/v0.27.0` |
+| `server/handle` | Unique GitHub-style names for accounts and organizations, one set per product: `Clean` (the form of a name), `Reserved` (the shared reserved names and their look-alikes; a product adds its own), and `Service` over the product's own table (`Check` for a new organization, `Rename`, `Hold`). A name never passes to another organization, a GitHub account's name goes only to the person who proved that login, and an organization is renamed once in 30 days. `CheckRule` (10 names an hour per person), `Status` and the refusal codes are the same in every product; `handletest` has an in-memory store and `Run`, the Store contract suite | not released yet |
 | `server/llm/anthropic` (module `server/llm`) | The `agent.Model` for Claude on the Messages API (official Go SDK): adaptive thinking with summarized reasoning, effort, cached system prompt and conversation, eager tool input, web search 20260318 with its code execution step, `tool_choice` none on the final step; the app shapes provider tool output with `ServerToolOutput`; since `server/llm/v0.2.0` each step reports the answering model and the 1-hour cache writes (for `server/usage`); `Call` runs one call with no tools (text, optional text-delta callback, answering model, usage; no cache mark for the conversation or `System` since `server/llm/v0.3.1`), `Fallbacks` sends the server-side refusal fallback, `RefusalText` ends a refused step with a text and `content-filter`, `SystemBlocks` sends the system prompt as blocks with or without a cache mark | `server/llm/v0.1.0` |
 
 ## Versions and tags
@@ -844,6 +845,49 @@ for _, p := range toolparity.Check(rows, agentToolNames, mcpToolNames) {
 	t.Error(p)
 }
 ```
+
+`handle` decides who gets which name. An account is the organization a person gets at sign-up, so
+both share one set of names:
+
+```go
+import "github.com/more-than-code/product-kit/server/handle"
+
+names, err := handle.New(handle.Config{
+	Store:    pgNames,                 // the product's table
+	Reserved: []string{"our-feature"}, // beside the shared list
+	GitHub:   github.Account,          // func(ctx, name) (exists bool, err error); or SkipGitHub: true
+})
+
+// PATCH /org, signed-in owner. Take a slot first: a call may cost a read of GitHub's API.
+ok, wait, err := limiter.Allow(ctx, handle.CheckRule, user.ID) // !ok: 429 with Retry-After
+name, err := names.Rename(ctx, handle.Ask{
+	PersonID: user.ID, OrgID: org.ID, Name: in.Name,
+	GitHubLogin: user.GitHubLogin, // proved at sign-in, never from the request
+	Operator:    isOperator(user),
+})
+if status, code, ok := handle.Status(err); ok {
+	httpx.WriteError(w, status, code, nil) // else a 500; *handle.TooSoon carries After for the page
+}
+```
+
+For a new organization, call `Check` (no `OrgID`), then store the organization and its name in one
+transaction and answer `handle.ErrUnavailable` when the name was taken in between. At sign-up, ask for
+the person's login; after a refusal make the organization without a name and let the person pick one,
+which is not a rename.
+
+What the kit cannot check, for each product's adoption:
+
+- `GitHub` answers false only when GitHub said there is no such account (404). A rate limit, a timeout
+  or any other answer is an error, and the name is then refused.
+- A proved login is bound to GitHub's numeric user id: a login given up on GitHub can pass to someone
+  else.
+- A deleted organization's names stay in the table (`ON DELETE SET NULL`, not `CASCADE`).
+- To show the content of an old name, look the name up in the table: its row still points at the
+  organization.
+
+`handletest.Run` checks the product's Store and its own code that makes and deletes organizations,
+two people asking for one name at once included. A table and Store to start from are in
+`server/handle/handletest/handletest_test.go`, which runs the suite on Postgres.
 
 `feedback` files a signed-in person's report in the product's Defect Drainer project. The in-app
 chat shows an editable card first; a connected AI app files directly. Both share one daily limit:
