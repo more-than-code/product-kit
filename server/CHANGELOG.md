@@ -7,6 +7,7 @@ whether it breaks anything; a breaking change starts with `Breaking:` and says h
 ## Unreleased
 
 - New `live`: tells an open page that something it shows has changed, so it reads it again through the product's own API (README, "Live updates"). A signal is a topic and an optional stamp, never data. `Hub` holds the pages' streams in the server's own process (server-sent events on one GET route) and asks the product who may listen to each topic; it ends a stream after 10 minutes so that access is checked again, allows 20 streams a person, refuses a page of another site, and never lets a slow page hold up a write. `Supabase` sends each signal through Supabase Realtime for a product on short-lived functions; `Topics` makes the unguessable names it needs. Both are a `Publisher`. The web half is `/live` and `/live-supabase` in the web package.
+- `signin/google`: tests only. The key rotation and key outage tests no longer fail at random under load.
 - Not breaking: a new package only. No new dependency.
 
 ## v0.35.0 — 2026-12-22

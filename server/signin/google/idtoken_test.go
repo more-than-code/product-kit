@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/more-than-code/product-kit/server/account"
@@ -135,9 +136,36 @@ func (f *appIssuer) token(mut func(map[string]any)) string {
 
 func (f *appIssuer) verifier() *google.Verifier {
 	f.t.Helper()
+	return f.verifierWith(nil)
+}
+
+// inMemoryVerifier reaches the issuer without the network, which
+// synctest.Wait cannot wait for. A test that changes the issuer's keys runs
+// in a synctest bubble and calls synctest.Wait after a Verify that read them:
+// go-oidc hands out a fetch's result just before it ends the fetch, and a
+// Verify in between would get that same, older result.
+func (f *appIssuer) inMemoryVerifier() *google.Verifier {
+	f.t.Helper()
+	return f.verifierWith(&http.Client{Transport: handlerTransport{f.srv.Config.Handler}})
+}
+
+// handlerTransport answers requests from a handler, in the caller's goroutine.
+type handlerTransport struct{ h http.Handler }
+
+func (tr handlerTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	if err := r.Context().Err(); err != nil {
+		return nil, err
+	}
+	rec := httptest.NewRecorder()
+	tr.h.ServeHTTP(rec, r)
+	return rec.Result(), nil
+}
+
+func (f *appIssuer) verifierWith(client *http.Client) *google.Verifier {
+	f.t.Helper()
 	v, err := google.NewVerifier(google.VerifierConfig{
 		ClientID: clientID, AppClientIDs: []string{iosClient, androidClient},
-		Issuer: f.srv.URL, Now: func() time.Time { return f.now },
+		Issuer: f.srv.URL, HTTPClient: client, Now: func() time.Time { return f.now },
 	})
 	if err != nil {
 		f.t.Fatal(err)
@@ -260,19 +288,23 @@ func TestVerifyExpiresWithTheClock(t *testing.T) {
 
 func TestVerifyFollowsKeyRotation(t *testing.T) {
 	f := newAppIssuer(t)
-	v := f.verifier()
-	old := f.token(nil)
-	if _, err := v.Verify(ctx, old); err != nil {
-		t.Fatal(err)
-	}
-	next := signRS256(otherKey(), "k2", f.claims())
-	wantRefused(t, v, next, google.ErrToken) // not published yet
+	v := f.inMemoryVerifier()
+	synctest.Test(t, func(t *testing.T) {
+		old := f.token(nil)
+		if _, err := v.Verify(ctx, old); err != nil {
+			t.Fatal(err)
+		}
+		next := signRS256(otherKey(), "k2", f.claims())
+		wantRefused(t, v, next, google.ErrToken) // not published yet
 
-	f.set(func() { f.keys = map[string]*rsa.PrivateKey{"k2": otherKey()} })
-	if _, err := v.Verify(ctx, next); err != nil {
-		t.Fatalf("a token signed by the new key: %v", err)
-	}
-	wantRefused(t, v, old, google.ErrToken) // its key was withdrawn
+		synctest.Wait()
+		f.set(func() { f.keys = map[string]*rsa.PrivateKey{"k2": otherKey()} })
+		if _, err := v.Verify(ctx, next); err != nil {
+			t.Fatalf("a token signed by the new key: %v", err)
+		}
+		synctest.Wait()
+		wantRefused(t, v, old, google.ErrToken) // its key was withdrawn
+	})
 }
 
 func TestVerifyUnavailable(t *testing.T) {
@@ -288,20 +320,24 @@ func TestVerifyUnavailable(t *testing.T) {
 	})
 	t.Run("keys down, then back", func(t *testing.T) {
 		f := newAppIssuer(t)
-		v := f.verifier()
-		f.set(func() { f.keysDown = true })
-		wantRefused(t, v, f.token(nil), google.ErrUnavailable)
-		f.set(func() { f.keysDown = false })
-		if _, err := v.Verify(ctx, f.token(nil)); err != nil {
-			t.Errorf("after Google is back: %v", err)
-		}
-		// Known keys keep working while Google's key document is down; a
-		// token naming a key not seen yet can't be judged.
-		f.set(func() { f.keysDown = true })
-		if _, err := v.Verify(ctx, f.token(nil)); err != nil {
-			t.Errorf("a known key while the document is down: %v", err)
-		}
-		wantRefused(t, v, signRS256(otherKey(), "k2", f.claims()), google.ErrUnavailable)
+		v := f.inMemoryVerifier()
+		synctest.Test(t, func(t *testing.T) {
+			f.set(func() { f.keysDown = true })
+			wantRefused(t, v, f.token(nil), google.ErrUnavailable)
+			synctest.Wait()
+			f.set(func() { f.keysDown = false })
+			if _, err := v.Verify(ctx, f.token(nil)); err != nil {
+				t.Errorf("after Google is back: %v", err)
+			}
+			synctest.Wait()
+			// Known keys keep working while Google's key document is down; a
+			// token naming a key not seen yet can't be judged.
+			f.set(func() { f.keysDown = true })
+			if _, err := v.Verify(ctx, f.token(nil)); err != nil {
+				t.Errorf("a known key while the document is down: %v", err)
+			}
+			wantRefused(t, v, signRS256(otherKey(), "k2", f.claims()), google.ErrUnavailable)
+		})
 	})
 	t.Run("no keys address in the discovery document", func(t *testing.T) {
 		f := newAppIssuer(t)
@@ -310,22 +346,25 @@ func TestVerifyUnavailable(t *testing.T) {
 	})
 	t.Run("the first request is cancelled", func(t *testing.T) {
 		f := newAppIssuer(t)
-		v := f.verifier()
-		gone, cancel := context.WithCancel(ctx)
-		cancel()
-		if _, err := v.Verify(gone, f.token(nil)); !errors.Is(err, google.ErrUnavailable) {
-			t.Fatalf("Verify = %v", err)
-		}
-		// A request that ends must not end the kept keys with it.
-		first, cancel := context.WithCancel(ctx)
-		if _, err := v.Verify(first, f.token(nil)); err != nil {
-			t.Fatal(err)
-		}
-		cancel()
-		f.set(func() { f.keys["k2"] = otherKey() })
-		if _, err := v.Verify(ctx, signRS256(otherKey(), "k2", f.claims())); err != nil {
-			t.Errorf("after the first request ended: %v", err)
-		}
+		v := f.inMemoryVerifier()
+		synctest.Test(t, func(t *testing.T) {
+			gone, cancel := context.WithCancel(ctx)
+			cancel()
+			if _, err := v.Verify(gone, f.token(nil)); !errors.Is(err, google.ErrUnavailable) {
+				t.Fatalf("Verify = %v", err)
+			}
+			// A request that ends must not end the kept keys with it.
+			first, cancel := context.WithCancel(ctx)
+			if _, err := v.Verify(first, f.token(nil)); err != nil {
+				t.Fatal(err)
+			}
+			cancel()
+			synctest.Wait()
+			f.set(func() { f.keys["k2"] = otherKey() })
+			if _, err := v.Verify(ctx, signRS256(otherKey(), "k2", f.claims())); err != nil {
+				t.Errorf("after the first request ended: %v", err)
+			}
+		})
 	})
 }
 
