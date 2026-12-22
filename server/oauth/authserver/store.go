@@ -31,10 +31,11 @@ type Store[R any] interface {
 	// RedeemCode spends the code and stores its grant's first token pair (or
 	// with Config.SingleToken its only token, see NewPair), in one step. A
 	// code already spent is Reused, and every token of its grant is revoked
-	// in the same step, so of two concurrent redemptions exactly one is OK. A spent code is Reused even after its lifetime, until it is
-	// pruned: check used before expiry. An expired code is Expired; a user
-	// who lost access to everything the code reaches is Gone; an unknown code
-	// is Invalid. OK also marks the client as used, for RegisterClient's idle
+	// in the same step, so of two concurrent redemptions exactly one is OK.
+	// A spent code is Reused even after its lifetime, until it is pruned:
+	// check used before expiry. An expired code is Expired; a user who lost
+	// access to everything the code reaches is Gone; an unknown code is
+	// Invalid. OK also marks the client as used, for RegisterClient's idle
 	// pruning.
 	RedeemCode(ctx context.Context, codeHash []byte, p NewPair) (Result, error)
 	// Rotate spends a refresh token of clientID and stores the next pair of
