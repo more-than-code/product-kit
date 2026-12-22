@@ -15,7 +15,8 @@ type Gate struct {
 	NotGated map[string]string
 	// KindOf, when set, may give a different kind for one call of a tool in Gated (a save that only
 	// creates when it names no earlier version). A value that is not one of Kinds is ignored. args
-	// are the assistant's: read them, never trust them.
+	// are the assistant's, and Creates does not wait by default: the tool's own code must refuse a
+	// call that would do more than the kind given here (a create of a record that already exists).
 	KindOf func(tool string, args json.RawMessage) Kind
 }
 

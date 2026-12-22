@@ -662,6 +662,10 @@ What the kit cannot check, for each product's adoption:
   arguments.
 - `Apply` checks again: the record is still the person's, has not changed since the assistant read it
   and is not locked.
+- `Gate.KindOf` reads arguments the assistant wrote, and creates run at once by default. The tool's own
+  code refuses a call that would do more than the kind it was given: a create refuses a record that
+  already exists. Test each lowered shape against an existing record.
+- The audit log leaves out `Event.Change.ArgsHash`: short arguments can be guessed from it.
 - A held write answers as an error result, so no client reads it as saved.
 - The page warns when the client named itself (`Requester.Unverified`).
 
