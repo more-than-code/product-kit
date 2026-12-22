@@ -85,6 +85,7 @@ describe("package layout", () => {
 		expect(names.sort()).toEqual(
 			[
 				"account-menu",
+				"activity-list",
 				"alert",
 				"approval",
 				"app-shell",

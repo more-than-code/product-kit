@@ -52,6 +52,7 @@ export const en = {
 	select_page: "Select page",
 	select_row: "Select {row}",
 	selected_count: "{count} selected",
+	show_all: "Show all",
 	show_count: "Show {count}",
 	sign_out: "Sign out",
 	signed_in_as: "Signed in as",

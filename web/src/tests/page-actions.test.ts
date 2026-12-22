@@ -72,8 +72,6 @@ describe("findActionsBelowLists: left alone", () => {
 		["a form that holds the list", `<form onsubmit={save}><Input />${list}<Button type="submit">Save</Button></form>`],
 		["a dialog opened from elsewhere", `${table}<Dialog.Root bind:open><Dialog.Content>${form}</Dialog.Content></Dialog.Root>`],
 		["a confirm's details", `${table}<Confirm title="Delete?">{#snippet details()}<Input />${form}{/snippet}</Confirm>`],
-		["a plain button", `${table}<Button onclick={more}>Load more</Button>`],
-		["a form with nothing to fill in", `${table}<form method="POST"><Input type="hidden" name="id" value="1" /><Button type="submit">Check</Button></form>`],
 		["a list that is not data", `<ul><li>One</li></ul>${form}`],
 		["a nav's list", `<nav>${list}</nav>${form}`],
 		["another tab's form", `<Tabs.Root><Tabs.Content value="a">${table}</Tabs.Content><Tabs.Content value="b">${form}</Tabs.Content></Tabs.Root>`],
@@ -106,6 +104,64 @@ describe("findActionsBelowLists: left alone", () => {
 
 	it("reads TypeScript components", () => {
 		expect(lines(`<script lang="ts">\n\tlet n: number = $state(0);\n</script>\n${list}\n${form}`)).toEqual([5]);
+	});
+});
+
+describe("findActionsBelowLists: plain buttons", () => {
+	it.each([
+		["a button", "<Button onclick={go}>Sign out other devices</Button>"],
+		["a raw button", "<button onclick={go}>Add</button>"],
+		["a translated button", "<Button>{t('backlog_delete_all')}</Button>"],
+		["a button whose words the check cannot read", "<Button>{label}</Button>"],
+		["either of a button's words", "<Button>{busy ? 'Checking…' : 'Check'}</Button>"],
+		["a link that leaves the app", '<Button href={START} data-sveltekit-reload>Connect Gmail</Button>'],
+		...["Start deployment", "Send invite", "Reset all API keys", "Copy all to new project", "Approve all", "Dismiss all 3"].map((text) => [text, `<Button onclick={go}>${text}</Button>`]),
+		["a translated Send invite", "<Button>{t('members.send_invite')}</Button>"],
+		["a form with nothing to fill in", '<form method="POST"><Input type="hidden" name="id" value="1" /><Button type="submit">Check</Button></form>'],
+		["a connection row", '<ConnectionRow title="Gmail" />'],
+		["a connection panel", '<ConnectionPanel title="Gmail" />'],
+	])("reports %s", (_, button) => {
+		expect(lines(`${table}\n${button}`)).toEqual([2]);
+		expect(lines(card("Devices", list, button))).toEqual([5]);
+		expect(lines(`${button}\n${table}`)).toEqual([]);
+	});
+
+	it.each([
+		...["Load more", "Show all", "Older responses", "Save 1 change", "Approve", "Try again", "Cancel"].map((text) => [text, `<Button onclick={go}>${text}</Button>`]),
+		["a translated Load more", "<Button>{t('list.load_more')}</Button>"],
+		["a translated Load more in camel case", "<Button>{t('list.loadMore')}</Button>"],
+		["Show all with a count", "<Button>{`Show all ${n}`}</Button>"],
+		["an icon", '<Button aria-label="Attach"><Paperclip /></Button>'],
+		["a link in the app", '<Button href="/new">New chat</Button>'],
+		["a button of a form elsewhere", '<Button type="submit" form="deploy">Deploy</Button>'],
+		["a button in a dialog's footer", "<Sheet.Footer><Button>Deploy</Button></Sheet.Footer>"],
+		["a composer's button", '<form><Textarea bind:value={text} /><Button>Attach</Button></form>'],
+	])("leaves alone: %s", (_, button) => {
+		expect(lines(`${list}\n${button}`)).toEqual([]);
+	});
+
+	it("reports each button of a form it reports once, by the form", () => {
+		expect(lines(`${table}\n${form}`)).toEqual([2]);
+	});
+
+	it("leaves a row's buttons alone, and those in a definition list's own list", () => {
+		expect(lines(`<ul>{#each rows as r}<li><Button>Revoke</Button></li>{/each}</ul>`)).toEqual([]);
+		expect(lines(`<dl><dt>Networks</dt><dd>${list}</dd></dl>\n<Button>Snapshot</Button>`)).toEqual([]);
+	});
+
+	it("takes a titled page wrapper as the page: a section under its own list is under it", () => {
+		const gmail = '<section>\n<h2>Gmail</h2>\n<Button href={START} data-sveltekit-reload>Connect Gmail</Button></section>';
+		expect(lines(`<PageShell title="Connected apps">${list}\n${gmail}</PageShell>`)).toEqual([4]);
+		expect(lines(`<PageShell title="Connected apps">${gmail}\n${list}</PageShell>`)).toEqual([]);
+	});
+
+	it("reports anything under an activity list, in a section of its own too", () => {
+		const activity = '<SettingsGroup title="Recent activity"><ActivityList {entries} /></SettingsGroup>';
+		const gmail = '<SettingsGroup title="Mail"><ConnectionRow title="Gmail" /></SettingsGroup>';
+		expect(findActionsBelowLists(`${activity}\n${gmail}`)).toEqual([{ line: 2, match: "<ConnectionRow>", listLine: 1 }]);
+		expect(lines(`${activity}\n${card("Rename", form)}`)).toHaveLength(1);
+		expect(lines(`${activity}\n${card("Invites", form, list)}`)).toHaveLength(1);
+		expect(lines(`${gmail}\n${activity}`)).toEqual([]);
 	});
 });
 

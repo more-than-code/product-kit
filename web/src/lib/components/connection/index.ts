@@ -1,3 +1,5 @@
-import ConnectionPanel, { type ConnectionDetail, type ConnectionStatus } from "./connection-panel.svelte";
+import ConnectionPanel, { type ConnectionDetail } from "./connection-panel.svelte";
+import ConnectionRow from "./connection-row.svelte";
+import type { ConnectionStatus } from "./connection.js";
 
-export { ConnectionPanel, type ConnectionDetail, type ConnectionStatus };
+export { ConnectionPanel, ConnectionRow, type ConnectionDetail, type ConnectionStatus };

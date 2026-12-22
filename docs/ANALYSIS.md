@@ -1481,6 +1481,21 @@ follow the page's language. Deploybot (bot-control-plane e1cbcfa, `docs/spec-ema
 first. Left in the products: the age box of Tutored and Briefed, change of password and of address, and
 Google's logo (brand colours). Defect Drainer and SKF Cloud have no email accounts; Tutored Ops has no sign-in.
 
+### `web/`: connection rows and the short activity list (`ConnectionRow`, `/activity-list`, DD hz8n)
+
+Joe, 2026-12-22: the layout of a connections page comes from the kit. Briefed (bfd-backend 5102252)
+`web/src/routes/settings/connected-apps/+page.svelte` had Connect Gmail under up to 50 activity rows.
+
+- One product has the page today. Tutored's owner page for its Defect Drainer connection is the next
+  (it can use the panel or the row), so this is built ahead of the second user, on Joe's word.
+- Reused: `ConnectionPanel`'s words, states and confirm, `RowMenu`, `SettingsGroup` for the groups,
+  `Badge`, `Notice`, `Confirm`. New: only the row's layout and the list.
+- `action-below-list` with plain buttons, on the products' `dev` heads: Briefed (5102252) the two Gmail
+  buttons; Deploybot (b8b426a) "Check Docker usage" under the mounts table in `DiskUsageCard.svelte`; DD
+  (bff73fd), SKF Cloud (958b44a) and Tutored Ops (306d3e2) none. Tutored (bf992b4) has no guard test yet;
+  it would see 8 places in 5 files, most of them decision cards in the chat.
+- Left in Briefed: its list of connected AI apps, which five products have in their own form.
+
 ### `web/`: shared translation (`/i18n`, DD 134z)
 
 Joe asked for it on 2026-12-22 for every product, and approved the spec the same day. One product had
