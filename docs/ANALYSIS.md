@@ -1645,6 +1645,13 @@ from the table (Tutored needs a report id column), so it is not refused at the l
 loses its query and fragment; the product has a daily cap (200 by default); and
 a report can come from an AI app (`send_report`, client `mcp`).
 
+Pictures (DD aixe; Joe, 2026-12-22): no product sends one with a report yet. Tutored's approved plan
+(DD 491h) needs up to 4, and Briefed's report plan will use the same parts, so they are built here
+once: `SendWithPictures`, and the pictures of the web `ReportCard`. They use Defect Drainer's existing
+form route, `POST /api/intake`; a report without pictures goes to `/api/intake/json` as before. Metadata is
+removed here because no product removes it today (Tutored's Library stores the file as it came) and a
+photo's place would break the rule that Defect Drainer learns a role and never a person. Video waits.
+
 What stays in each product: its table and Store, the routes and who may call them, the limits'
 numbers, the redaction, the extra context, the tools' descriptions, the prompt and all text.
 

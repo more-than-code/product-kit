@@ -4,6 +4,11 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## Unreleased
+
+- `report-card`: `ReportCard` shows the pictures that go with a report, each with a remove button (Product Kit aixe). New optional props `pictures`, `picturesLabel`, `removePictureLabel` and `onremovepicture`, the type `ReportPicture` and `REPORT_PICTURES_MAX` (4). The product keeps the list and sends the ones still in it, with `server/feedback`'s `SendWithPictures`.
+- Not breaking: without `pictures` the card is as before.
+
 ## v0.39.0 — 2026-12-22
 
 - New `move-project` entry: `MoveProject`, the choice of an organization and the dialog that moves a project there, on `server/org`'s `Mover` (README, "Organizations"; Product Kit icb9). The dialog says how many people lose access and how many invitations and share links stop working before the person confirms, and shows what holds the project.

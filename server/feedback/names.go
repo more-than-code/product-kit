@@ -17,6 +17,7 @@ const (
 	CodeInvalidClient     = "invalid_client"
 	CodeInvalidRoute      = "invalid_route"
 	CodeInvalidAppVersion = "invalid_app_version"
+	CodeInvalidPictures   = "invalid_pictures" // too many, too large, or not a PNG, JPEG or WebP
 	CodeRateLimited       = "rate_limited"
 	CodeNotSent           = "report_not_sent"
 	CodeUnavailable       = "reports_unavailable"

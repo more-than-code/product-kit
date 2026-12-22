@@ -176,6 +176,74 @@ describe("ReportCard", () => {
 		expect(q("[data-slot=report-reporter]")).toBeNull();
 	});
 
+	const three = [1, 2, 3].map((n) => ({ id: `p${n}`, src: `/media/${n}.png`, label: `Picture ${n}` }));
+	const pictureWords = { picturesLabel: "Pictures", removePictureLabel: (p: { label: string }) => `Remove ${p.label}` };
+	const removers = () => [...document.querySelectorAll<HTMLButtonElement>("[data-report=remove-picture]")];
+	function showPictures(more: Record<string, unknown> = {}) {
+		const props = show({
+			pictures: three,
+			...pictureWords,
+			onremovepicture: vi.fn((id: string) => (props.pictures = (props.pictures as unknown as typeof three).filter((p) => p.id !== id) as never)),
+			...more,
+		}) as ReturnType<typeof show> & { pictures: unknown; onremovepicture: ReturnType<typeof vi.fn> };
+		return props;
+	}
+
+	it("shows each picture with its own remove button, and none without pictures", () => {
+		showPictures();
+		expect(q("[data-slot=report-pictures]")!.getAttribute("aria-label")).toBe("Pictures");
+		expect([...document.querySelectorAll("img")].map((i) => [i.getAttribute("src"), i.alt])).toEqual(three.map((p) => [p.src, p.label]));
+		expect(removers().map((b) => b.getAttribute("aria-label"))).toEqual(["Remove Picture 1", "Remove Picture 2", "Remove Picture 3"]);
+		unmount(app!);
+		for (const pictures of [undefined, []]) {
+			show({ pictures });
+			expect(q("[data-slot=report-pictures]")).toBeNull();
+			expect(document.querySelectorAll("img, button:not([role=radio])")).toHaveLength(2);
+			unmount(app!);
+		}
+		app = undefined;
+	});
+
+	it("removes the picture asked for, keeps what was typed and moves focus on", () => {
+		const props = showPictures();
+		type(details(), "Edited");
+		const remove = (index: number) => {
+			removers()[index].focus();
+			removers()[index].click();
+			flushSync();
+		};
+		remove(1);
+		expect(props.onremovepicture).toHaveBeenCalledExactlyOnceWith("p2");
+		expect(document.activeElement!.getAttribute("aria-label")).toBe("Remove Picture 3");
+		remove(1);
+		expect(document.activeElement!.getAttribute("aria-label")).toBe("Remove Picture 1");
+		remove(0);
+		expect(document.activeElement).toBe(send());
+		expect(q("[data-slot=report-pictures]")).toBeNull();
+		expect(details().value).toBe("Edited");
+		send()!.click();
+		expect(props.onsend).toHaveBeenCalledExactlyOnceWith({ ...draft, details: "Edited" });
+	});
+
+	it("gives focus to the heading when the last picture goes and Send is off", () => {
+		showPictures({ pictures: three.slice(0, 1), report: { ...draft, details: "" } });
+		removers()[0].focus();
+		removers()[0].click();
+		flushSync();
+		expect(document.activeElement).toBe(q("h3"));
+	});
+
+	it("keeps the pictures while sending and after a failure, and shows none once sent", () => {
+		const props = showPictures({ status: "sending" });
+		expect(removers().every((b) => b.disabled)).toBe(true);
+		props.status = "failed";
+		flushSync();
+		expect(removers().map((b) => b.disabled)).toEqual([false, false, false]);
+		props.status = "sent";
+		flushSync();
+		expect(document.querySelectorAll("img, button")).toHaveLength(0);
+	});
+
 	it("shows every string as text", () => {
 		const hostile = "<img src=x onerror=alert(1)> <script>alert(1)</script>";
 		const all = Object.fromEntries(Object.keys(words).map((k) => [k, hostile]));

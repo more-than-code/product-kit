@@ -6,6 +6,8 @@ whether it breaks anything; a breaking change starts with `Breaking:` and says h
 
 ## Unreleased
 
+- `feedback`: a report can carry up to 4 pictures (Product Kit aixe). `Sender.SendWithPictures` sends PNG, JPEG or WebP files with the report to Defect Drainer, under the same key, as one item. Place, time, device and file names are taken out; the pixels are not touched. New refusal `invalid_pictures` (400). `feedbacktest.DD` takes them too (`Post.Fields`, `Post.Pictures`).
+- Not breaking: `Send` and a report without pictures are as before.
 - `signin/google`: tests only. The key rotation and key outage tests no longer fail at random under load.
 
 ## v0.35.0 — 2026-12-22

@@ -8,7 +8,8 @@
 // Defect Drainer learns a role and never a person: the reporter is one of the role labels the
 // product declared, the idempotency key is hashed (Key), and no field here takes a name, an
 // email address, a user id or a code for one. Two reports of one person cannot be linked. The
-// product finds the person from its own row, by the item's id.
+// product finds the person from its own row, by the item's id. A report's pictures lose their
+// metadata and file names; what they show is what the person chose to send.
 //
 // The product owns its table (a Store, checked by feedbacktest.Run), the routes and who may call
 // them, the limits' numbers, the redaction, the extra context, the tools' descriptions and all
@@ -24,6 +25,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"mime/multipart"
 	"net"
 	"net/http"
 	"net/url"
@@ -133,9 +135,10 @@ type Config[Tx any] struct {
 	// ProductLimit is how many reports the whole product sends in 24 hours; default 200. Sends of
 	// different users at the same moment can pass it by a few.
 	ProductLimit int
-	Timeout      time.Duration    // of the push; default 10 s
-	Log          *slog.Logger     // default slog.Default(). Never told a report, a user or a token.
-	Now          func() time.Time // default time.Now
+	// Timeout is of the push; default 10 s. Give it more when reports carry large pictures.
+	Timeout time.Duration
+	Log     *slog.Logger     // default slog.Default(). Never told a report, a user or a token.
+	Now     func() time.Time // default time.Now
 }
 
 const (
@@ -156,7 +159,7 @@ var (
 // Sender sends reports. It is safe for concurrent use.
 type Sender[Tx any] struct {
 	c      Config[Tx]
-	intake string
+	intake string // takes a form with pictures; intake + "/json" takes a report without
 	client *http.Client
 }
 
@@ -198,7 +201,7 @@ func New[Tx any](c Config[Tx]) (*Sender[Tx], error) {
 	}
 	return &Sender[Tx]{
 		c:      c,
-		intake: u.Scheme + "://" + u.Host + "/api/intake/json",
+		intake: u.Scheme + "://" + u.Host + "/api/intake",
 		client: &http.Client{
 			Timeout: c.Timeout,
 			// A redirect would carry the report somewhere else: it is an answer, not followed.
@@ -235,6 +238,17 @@ type From struct {
 // The error is an *Invalid, ErrDailyLimit, ErrProductLimit, ErrNotSent, ErrUnavailable, or an
 // error of the store or of the product's functions.
 func (s *Sender[Tx]) Send(ctx context.Context, from From, r Report) (Saved, error) {
+	return s.SendWithPictures(ctx, from, r, nil)
+}
+
+// SendWithPictures is Send with up to MaxPictures PNG, JPEG or WebP files, in the order to show them.
+// With none it is Send. The product reads them from its own storage once it has checked that they
+// belong to this user. They are sent without their metadata (place, time, device) and without a file
+// name of the person's, and they are not in the Row: whether to keep them is the product's choice.
+//
+// They belong to the report's first push: sent again under the same r.ID, a report keeps the
+// pictures Defect Drainer took then.
+func (s *Sender[Tx]) SendWithPictures(ctx context.Context, from From, r Report, files [][]byte) (Saved, error) {
 	surface, known := s.c.Sources[from.Source]
 	switch {
 	case from.UserID == "":
@@ -245,6 +259,10 @@ func (s *Sender[Tx]) Send(ctx context.Context, from From, r Report) (Saved, erro
 		return Saved{}, errors.New("feedback: the source is not one of the declared ones")
 	}
 	r, err := r.checked()
+	if err != nil {
+		return Saved{}, err
+	}
+	pictures, err := readPictures(files)
 	if err != nil {
 		return Saved{}, err
 	}
@@ -296,7 +314,7 @@ func (s *Sender[Tx]) Send(ctx context.Context, from From, r Report) (Saved, erro
 			s.c.Log.Warn("feedback: the product's daily limit is reached", "limit", s.c.ProductLimit)
 			return ErrProductLimit
 		}
-		body, err := s.body(ctx, tx, from, surface, r)
+		path, contentType, body, err := s.body(ctx, tx, from, surface, r, pictures)
 		if err != nil {
 			return err
 		}
@@ -305,7 +323,7 @@ func (s *Sender[Tx]) Send(ctx context.Context, from From, r Report) (Saved, erro
 			s.c.Log.Warn("feedback: not pushed, the wait for the lock took too long")
 			return ErrNotSent
 		}
-		item, status, err := s.push(ctx, token, Key(s.c.Product, from.UserID, r.ID), body)
+		item, status, err := s.push(ctx, path, token, Key(s.c.Product, from.UserID, r.ID), contentType, body)
 		if err != nil {
 			revoked = status == http.StatusUnauthorized
 			return err
@@ -342,7 +360,8 @@ func Key(product, userID, reportID string) string {
 	return product + ":" + hex.EncodeToString(sum[:])
 }
 
-func (s *Sender[Tx]) body(ctx context.Context, tx Tx, from From, surface string, r Report) ([]byte, error) {
+// body is the request for r: JSON, or a form when it has pictures.
+func (s *Sender[Tx]) body(ctx context.Context, tx Tx, from From, surface string, r Report, pictures []picture) (path, contentType string, body []byte, err error) {
 	var version any // null when the client did not say
 	if r.AppVersion != "" {
 		version = r.AppVersion
@@ -351,18 +370,18 @@ func (s *Sender[Tx]) body(ctx context.Context, tx Tx, from From, surface string,
 	if s.c.Context != nil {
 		extra, err := s.c.Context(ctx, tx, from.UserID, r)
 		if err != nil {
-			return nil, err
+			return "", "", nil, err
 		}
 		if extra != nil {
 			for _, k := range extra.Keys() {
 				if strings.EqualFold(k, "app") || strings.EqualFold(k, "kind") || strings.EqualFold(k, "user") {
-					return nil, errors.New("feedback: Context must not set app, kind or user")
+					return "", "", nil, errors.New("feedback: Context must not set app, kind or user")
 				}
 				detail.Set(k, extra.Value(k))
 			}
 		}
 	}
-	return jsjson.Marshal(jsjson.NewObject(
+	fields := jsjson.NewObject(
 		"comment", r.Title+"\n\n"+r.Details,
 		"kind", r.Kind,
 		"severity", severity,
@@ -372,17 +391,47 @@ func (s *Sender[Tx]) body(ctx context.Context, tx Tx, from From, surface string,
 		"source", from.Source,
 		"reporter", from.Reporter,
 		"context", detail,
-	))
+	)
+	if len(pictures) == 0 {
+		body, err = jsjson.Marshal(fields)
+		return "/json", "application/json", body, err
+	}
+	var form bytes.Buffer
+	w := multipart.NewWriter(&form)
+	for _, k := range fields.Keys() {
+		text, isText := fields.Value(k).(string)
+		if !isText { // the context
+			b, err := jsjson.Marshal(fields.Value(k))
+			if err != nil {
+				return "", "", nil, err
+			}
+			text = string(b)
+		}
+		if err := w.WriteField(k, text); err != nil {
+			return "", "", nil, err
+		}
+	}
+	for _, p := range pictures {
+		part, err := w.CreateFormFile("files", p.name) // Defect Drainer goes by the name's extension
+		if err != nil {
+			return "", "", nil, err
+		}
+		if _, err := part.Write(p.data); err != nil {
+			return "", "", nil, err
+		}
+	}
+	err = w.Close()
+	return "", w.FormDataContentType(), form.Bytes(), err
 }
 
 // push posts the report and returns the item's id. It logs a status only: an answer may repeat the
 // report, and a network error the address.
-func (s *Sender[Tx]) push(ctx context.Context, token, key string, body []byte) (item string, status int, err error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.intake, bytes.NewReader(body))
+func (s *Sender[Tx]) push(ctx context.Context, path, token, key, contentType string, body []byte) (item string, status int, err error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.intake+path, bytes.NewReader(body))
 	if err != nil {
 		return "", 0, err
 	}
-	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Content-Type", contentType)
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Idempotency-Key", key)
 	res, err := s.client.Do(req)

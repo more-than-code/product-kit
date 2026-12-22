@@ -132,6 +132,76 @@ func TestSendsWhatTutoredSends(t *testing.T) {
 	}
 }
 
+// pngFile is the smallest picture that shows a note was taken out.
+const pngFile = "\x89PNG\r\n\x1a\n" + "\x00\x00\x00\x02IDATab1234" + "\x00\x00\x00\x00IEND\xaeB\x60\x82"
+
+func TestSendsPictures(t *testing.T) {
+	s := newSetup(t)
+	sender, err := feedback.New(s.config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := micReport()
+	r.Details = "Line one.\r\n學 \"two\" " + secretText
+	r.Kind = feedback.KindRequirement
+	noted := strings.Replace(pngFile, "\x00\x00\x00\x02IDAT", "\x00\x00\x00\x02tEXtme1234\x00\x00\x00\x02IDAT", 1)
+	files := [][]byte{[]byte(noted), []byte(pngFile), []byte(pngFile), []byte(pngFile)}
+	first, err := sender.SendWithPictures(t.Context(), learner("7"), r, files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again, err := sender.SendWithPictures(t.Context(), learner("7"), r, files); err != nil || again != first {
+		t.Errorf("again %+v, %v; want %+v", again, err, first)
+	}
+	other := micReport()
+	if _, err := s.send(t, learner("8"), other); err != nil {
+		t.Fatal(err)
+	}
+
+	posts := s.dd.Posts()
+	if len(posts) != 2 {
+		t.Fatalf("%d posts, want 2", len(posts))
+	}
+	p := posts[0]
+	if p.Key != feedback.Key("tutored", "7", reportID) || p.Authorization != "Bearer "+s.dd.Token {
+		t.Errorf("headers %q %q", p.Key, p.Authorization)
+	}
+	sameJSON(t, []byte(p.Fields["context"]), `{"app":{"platform":"web","version":"0.4.4"},"kind":"requirement"}`)
+	delete(p.Fields, "context")
+	if want := (map[string]string{
+		"comment": "The mic stops after one word\n\nLine one.\r\n學 \"two\" [redacted-email]", "kind": "requirement", "severity": "P3",
+		"client": "web", "surface": "/chat", "area": "learner-report", "source": "tutored-pip", "reporter": "learner",
+	}); !reflect.DeepEqual(p.Fields, want) {
+		t.Errorf("fields %v\nwant   %v", p.Fields, want)
+	}
+	if len(p.Pictures) != 4 {
+		t.Fatalf("%d pictures, want 4", len(p.Pictures))
+	}
+	for i, got := range p.Pictures {
+		if want := "picture-" + string(rune('1'+i)) + ".png"; got.Name != want || string(got.Data) != pngFile {
+			t.Errorf("picture %d: %q %q", i+1, got.Name, got.Data)
+		}
+	}
+	if posts[1].ContentType != "application/json" || posts[1].Pictures != nil {
+		t.Errorf("a report without pictures went as %s", posts[1].ContentType)
+	}
+}
+
+func TestRefusedPicturesFileNothing(t *testing.T) {
+	s := newSetup(t)
+	sender, err := feedback.New(s.config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = sender.SendWithPictures(t.Context(), learner("7"), micReport(), [][]byte{[]byte(pngFile), []byte("<svg/>")})
+	if status, code, ok := feedback.Status(err); !ok || status != 400 || code != feedback.CodeInvalidPictures {
+		t.Errorf("error %v", err)
+	}
+	if len(s.dd.Posts()) != 0 || len(s.store.Rows()) != 0 {
+		t.Error("something was filed")
+	}
+}
+
 func TestSentAgain(t *testing.T) {
 	s := newSetup(t)
 	first, err := s.send(t, learner("7"), micReport())

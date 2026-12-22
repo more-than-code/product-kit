@@ -68,7 +68,7 @@ its own.
 | `server/skillstore` | Versioned skill and system-prompt text in the product's own database, loaded live: `Version` (skill, version, source, content, extra files, SHA-256; `NewVersion`, `Digest`, `Verify`), the four-method `Store` (`Put`, never overwriting; `Pin`; `Pinned`; `Versions`), `Loader.Get` (the pinned version with its hash checked, kept per instance for a minute, else the product's embedded copy, logged with the reason) and `FromRegistry` (files fetched from the Skill Forge registry checked against its `registry-lock.json`); `skillstoretest` has an in-memory store and `Run`, the Store contract suite | `server/v0.22.0` |
 | `server/approval` | A write an assistant asks for waits until the signed-in person approves or declines it: `Gate` (a product's write tools by kind; `Decide` holds a call, also one of an unlisted write tool; `Check` is the write check for a test), `Settings` (which kinds wait), and `Service` over the product's own table (`Hold`, `Get`, `List`, `Approve`, `Decline`). Approving runs the product's code and writes the change's status in one transaction, once. The names every product gives assistants: `CodeApprovalRequired` (`approval_required`) and `ToolGetChange` (`get_change`); `approvaltest` has an in-memory store and `Run`, the Store contract suite | `server/v0.25.0` |
 | `server/toolparity` | `Check(rows, agent, mcp)`: every tool of a product's in-app agent and of its MCP server is matched to the other side in a `Row`, or has the reason it has no counterpart | `server/v0.25.0` |
-| `server/feedback` | A signed-in person's report (a problem or an idea) filed in the product's Defect Drainer project through its intake push v1: `ReadReport` and `ReadDraft` (fields, limits, error codes), `New(Config)` and `Sender.Send` over the product's own table (a daily limit per user, a daily cap for the product, push, store once; sending again files nothing new), `Status` (error to HTTP status and code), `Key` and `DraftID`. The reporter is one of the product's declared role labels and no user id leaves the product. `ToolPropose` (`propose_report`) with `ProposeTool`, and `ToolSend` (`send_report`), are the names every product uses; `feedbacktest` has `Run`, the Store contract suite, an in-memory store and a stand-in for Defect Drainer | `server/v0.27.0` |
+| `server/feedback` | A signed-in person's report (a problem or an idea) filed in the product's Defect Drainer project through its intake push v1: `ReadReport` and `ReadDraft` (fields, limits, error codes), `New(Config)` and `Sender.Send` over the product's own table (a daily limit per user, a daily cap for the product, push, store once; sending again files nothing new), `Sender.SendWithPictures` (the same with up to 4 PNG, JPEG or WebP pictures, sent without their metadata), `Status` (error to HTTP status and code), `Key` and `DraftID`. The reporter is one of the product's declared role labels and no user id leaves the product. `ToolPropose` (`propose_report`) with `ProposeTool`, and `ToolSend` (`send_report`), are the names every product uses; `feedbacktest` has `Run`, the Store contract suite, an in-memory store and a stand-in for Defect Drainer | `server/v0.27.0` |
 | `server/handle` | Unique GitHub-style names for accounts and organizations, one set per product: `Clean` (the form of a name), `Reserved` (the shared reserved names and their look-alikes; a product adds its own), and `Service` over the product's own table (`Check` for a new organization, `Rename`, `Hold`). A name never passes to another organization, a GitHub account's name goes only to the person who proved that login, and an organization is renamed once in 30 days. `CheckRule` (10 names an hour per person), `Status` and the refusal codes are the same in every product; `handletest` has an in-memory store and `Run`, the Store contract suite | `server/v0.33.0` |
 | `server/org` | Accounts, organizations and members. One kind of owner, the organization: `SignUp` gives each person one marked `personal` ("Your account"), `Create` makes more (20 owned at most), `SetRole` and `Remove` change members, and an organization always keeps an owner. Names come from `server/handle`; the rules for a member change are `Facts`, which the product's `Store` asks inside its transaction. Refusal codes (`Status`) and MCP tool names are the same in every product. `Mover` moves a project between two organizations one person owns, over the product's `MoveStore`. `orgtest` has an in-memory store and the contract suites `Run` and `RunMove`, races included | `server/v0.34.0`; `Mover` `server/v0.35.0` |
 | `server/llm/anthropic` (module `server/llm`) | The `agent.Model` for Claude on the Messages API (official Go SDK): adaptive thinking with summarized reasoning, effort, cached system prompt and conversation, eager tool input, web search 20260318 with its code execution step, `tool_choice` none on the final step; the app shapes provider tool output with `ServerToolOutput`; since `server/llm/v0.2.0` each step reports the answering model and the 1-hour cache writes (for `server/usage`); `Call` runs one call with no tools (text, optional text-delta callback, answering model, usage; no cache mark for the conversation or `System` since `server/llm/v0.3.1`), `Fallbacks` sends the server-side refusal fallback, `RefusalText` ends a refused step with a text and `content-filter`, `SystemBlocks` sends the system prompt as blocks with or without a cache mark | `server/llm/v0.1.0` |
@@ -986,6 +986,10 @@ if status, code, ok := feedback.Status(err); ok {
 	httpx.WriteError(w, status, code, nil) // else a 500
 }
 
+// With pictures: files [][]byte, read from the product's own storage after checking that each is this
+// user's. No files is the same as Send.
+saved, err = reports.SendWithPictures(ctx, from, r, files)
+
 // The MCP tool feedback.ToolSend, input schema feedback.DraftSchema():
 d, err := feedback.ReadDraft(args)
 r := feedback.Report{ID: feedback.DraftID(serverSecret, user, d, time.Now()), Draft: d, Client: feedback.ClientMCP}
@@ -993,10 +997,18 @@ r := feedback.Report{ID: feedback.DraftID(serverSecret, user, d, time.Now()), Dr
 
 | Error | Status and code |
 |---|---|
-| a refused field | 400 `invalid_body`, `invalid_report_id`, `invalid_kind`, `invalid_title`, `invalid_details`, `invalid_client`, `invalid_route`, `invalid_app_version` |
+| a refused field | 400 `invalid_body`, `invalid_report_id`, `invalid_kind`, `invalid_title`, `invalid_details`, `invalid_client`, `invalid_route`, `invalid_app_version`, `invalid_pictures` |
 | `ErrDailyLimit` | 429 `rate_limited` |
 | `ErrNotSent`: nothing is stored, and the same report can be sent again | 502 `report_not_sent` |
 | `ErrUnavailable` (not connected, or the token was revoked), `ErrProductLimit` | 503 `reports_unavailable` |
+
+Pictures go to Defect Drainer in the same request as the text, under the same key, so a report sent
+twice is still one item; it keeps the pictures of the first push. At most `MaxPictures` (4), of
+`MaxPictureBytes` (10 MiB) each and `MaxPicturesBytes` (30 MiB) together; the type is read from the bytes,
+and a GIF, HEIC or anything else is `invalid_pictures`. A photo's place, time, device and file name are
+taken out and the pixels are not touched. What the picture shows is not checked or redacted, so the card has
+to say that it goes along. Pictures are not in the stored `Row`. Raise `Config.Timeout` (10 s) when they are
+large.
 
 The chat's tool is `feedback.ProposeTool(description, tell)`: it writes nothing and returns the
 `Proposal` the card is drawn from. The product's Store (`Locked`, `Filed`, `Sent`, `Save`) passes
@@ -1008,6 +1020,8 @@ What the kit cannot check, for each product's adoption:
 
 - The report route takes the signed-in session only, with `writecheck`; `ToolSend` files as the user
   its token belongs to. Take `From.UserID` from there, never from the request.
+- A request names pictures by the product's own ids, or uploads them. Refuse an id that is not this
+  user's, with the same answer as one that does not exist, and cap an upload's size before reading it.
 - Offer `ToolPropose` and `ToolSend` only while the product is connected.
 - Defect Drainer gets the route and what `Context` returns as the product gives them, after `Redact`
   for the route. Neither may name or number a person, or hold a code or a token: send
@@ -1492,8 +1506,9 @@ shown as text. Posting the report, its id and storing the outcome stay in the pr
 
 | Export | What it is |
 |---|---|
-| `ReportCard` | `report` (`{ kind, title, details }`, read once: wrap the card in `{#key id}` when another draft can take its place), `status` (`draft`, `sending`, `sent`, `failed` or `limited`, set as `data-status`), `onsend(report)` (cleaned as below), `oncancel()`, `level` (2 or 3, default 3), `reporter` (one line, a role only: "Sent as: learner"; never a name, e-mail or id), `class`, and the words `title`, `kindLabel`, `defectLabel`, `requirementLabel`, `titleLabel`, `detailsLabel`, `hint`, `sendLabel`, `sendingLabel`, `cancelLabel`, `sentText`, `failedText`, `limitedText`. `failed` and `limited` keep what was typed and leave Send on. Focus that Send lost comes back to it, or goes to the heading once sent |
+| `ReportCard` | `report` (`{ kind, title, details }`, read once: wrap the card in `{#key id}` when another draft can take its place), `status` (`draft`, `sending`, `sent`, `failed` or `limited`, set as `data-status`), `onsend(report)` (cleaned as below), `oncancel()`, `level` (2 or 3, default 3), `reporter` (one line, a role only: "Sent as: learner"; never a name, e-mail or id), `class`, and the words `title`, `kindLabel`, `defectLabel`, `requirementLabel`, `titleLabel`, `detailsLabel`, `hint`, `sendLabel`, `sendingLabel`, `cancelLabel`, `sentText`, `failedText`, `limitedText`. `failed` and `limited` keep what was typed and leave Send on. Focus that Send lost comes back to it, or goes to the heading once sent. With pictures, also `pictures` (`ReportPicture[]`, at most `REPORT_PICTURES_MAX`, 4), `picturesLabel`, `removePictureLabel(picture)` and `onremovepicture(id)`: all four or none. The product keeps the list: take the picture out of it, and send the ones still in it |
 | `cleanReport(draft)`, `REPORT_TITLE_MAX` (120), `REPORT_DETAILS_MAX` (4000) | The title on one line, both texts trimmed and cut to the limits of `server/feedback` |
+| `ReportPicture` | `{ id, src, label }`: `src` is the product's own address or a blob address, `label` the alternative text ("Picture 1") |
 | `ReportDraft`, `ReportKind`, `ReportStatus` | `kind` is `defect` (a problem) or `requirement` (an idea), Defect Drainer's words |
 
 ```svelte
@@ -1514,6 +1529,15 @@ shown as text. Posting the report, its id and storing the outcome stay in the pr
 </script>
 
 <ReportCard {report} {status} onsend={send} oncancel={remove} title={t('report.title')} hint={t('report.hint')} … />
+```
+
+With pictures (in `send`, add their ids to the body; the hint says that they go along, because a screenshot
+can show more than the person thinks of):
+
+```svelte
+<ReportCard … {pictures} picturesLabel={t('report.pictures')}
+	removePictureLabel={(p) => t('report.removePicture', { name: p.label })}
+	onremovepicture={(id) => (pictures = pictures.filter((p) => p.id !== id))} />
 ```
 
 Connection panel (`web/v0.30.0`), entry `/connection`: one connection to another service, such as Defect
