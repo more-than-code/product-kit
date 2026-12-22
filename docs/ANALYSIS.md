@@ -1402,6 +1402,23 @@ in the toolbar). Survey of all six products' dev heads, 2026-12-19:
 
 `PageHeader` (about 50 files, mostly list pages) is unchanged; the two share the `before` slot.
 
+### `web/`: approval page pieces (`/approval`, DD g2ic)
+
+Design approved by Joe 2026-12-22 (project file `approval-g2ic/design.md`, section 5).
+
+- **Briefed** (bfd-backend 3655aa3): `web/src/routes/approvals/[id]/+page.svelte` is the card
+  (request, status line, fields against the record now, records a delete removes, Approve and
+  Decline), and `web/src/routes/settings/connected-apps/+page.svelte` has the three switches. Lifted
+  from there. Its word diff (`DiffText`) stays and goes in `ApprovalFields`' `value`.
+- **Tutored** (ttd-webapp, ttd-backend 7b6a300): needs the same page for edits and deletes by connected
+  apps (DD uffa, bhfi), with every string translated, so the kit carries only default labels.
+- **Deploybot**: its setup request page approves a whole project setup with its own form; not adopting.
+- **Defect Drainer, SKF Cloud, Tutored Ops**: no held changes.
+
+New on the way in: the unverified warning from `ConsentCard`, the check on a record's link, and focus
+that comes back after a decision. A "waiting for you" list stays in each product until two show the
+same one.
+
 ### `server/webui`: the handler's neutral name (`server/v0.23.0`, DD crdq)
 
 `server/console` served every product's built front end, consoles and end-user apps alike.
