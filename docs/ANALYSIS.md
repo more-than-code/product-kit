@@ -1025,6 +1025,26 @@ unnoticed (phase 4 item 1). SKF, Briefed and Tutored have no such test. The two 
   Tutored 362 colour literals in its own components.
 
 
+### `web/`: actions above the list (guard rule, `form-dialog`, `PageHeader` level)
+
+DD lhzh (Joe, 2026-12-22): a page's, a section's and a list's bulk actions sit above the list, in
+every product; the guard checks it, on by default. The rule is in the README, "Page layout".
+
+- `form-dialog`: Deploybot's `console/src/lib/components/FormDialog.svelte` (63e3b3d) with its open
+  rule (`dialog-open.ts` `nextFormDialog`) and focus return (`dialog-focus.ts`). One product had the
+  component; SKF Cloud needed the same and put its "Propose a skill" form in `Confirm`. Changed on the
+  way in: `bind:open`, `variant`, `icon`, `holdOutside` and `cancelLabel`, the phone sheet as classes
+  (shared with `Confirm`), and a failure that settles after the person closed the dialog opens it again.
+- Dry run of `action-below-list` on the products' `dev` heads: SKF Cloud (ee2b44b) 7 places in 6
+  files; Deploybot (63e3b3d) 8 in 5; DD (2d42e64) 2 in 1; Briefed (3655aa3) 1; Tutored (1d049c0) and
+  Tutored Ops (efef992) none. Every one was read. Two kinds may stay as
+  listed exceptions: Deploybot's two "add a pattern" fields on the host Policy tab (an editor of a
+  staged change) and its Transfer ownership card. Three plain buttons the rule cannot see are fixed by hand: DD "Add a GitHub account", and "sign out the other devices"
+  in Briefed and Tutored.
+- Briefed and Tutored have no guard test yet, so the rule reaches them only when they add one.
+  Tutored also keeps its own `PageHeader`.
+
+
 ### Release notes, `server/release` (`server/v0.10.0`) and `web` `/release-notes`
 
 Phase 4 item 4 (DD l64h). All five products keep release notes for the same uses, in five forms,
