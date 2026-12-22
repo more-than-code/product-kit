@@ -210,17 +210,21 @@ func (m *MemStore) ConfirmRegistration(ctx context.Context, userID, email string
 	return true, nil
 }
 
-func (m *MemStore) ConfirmEmailChange(_ context.Context, userID, newEmail string) (account.EmailChange, error) {
+func (m *MemStore) ConfirmEmailChange(ctx context.Context, userID, newEmail, keepSessionID string) (account.EmailChange, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	u := m.users[userID]
 	if u == nil {
 		return 0, errors.New("accounttest: no such user")
 	}
-	if holder := m.byEmail(newEmail); holder != nil && holder.ID != userID {
-		if holder.Verified {
-			return account.EmailTaken, nil
-		}
+	holder := m.byEmail(newEmail)
+	if holder != nil && holder.ID != userID && holder.Verified {
+		return account.EmailTaken, nil
+	}
+	if _, err := m.sessions.DeleteOthers(ctx, userID, keepSessionID); err != nil {
+		return 0, err
+	}
+	if holder != nil && holder.ID != userID {
 		delete(m.users, holder.ID)
 		m.void(holder.ID, nil)
 	}

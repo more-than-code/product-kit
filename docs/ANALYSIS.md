@@ -738,7 +738,8 @@ Changes from the sources:
   in `POST /api/verify-email` and have to add the field.
 - `ConfirmEmailChange` (DD k9ik) differs from both apps too: they finished a change of email for
   whoever posted the link, signed in or not. It needs the session's user; `ConfirmLink` no longer
-  takes such a link.
+  takes such a link. It also signs the other devices out and returns the old address for a second
+  mail (DD 6l4h); both apps kept every session and mailed the old address only when asked.
 - `ConfirmOwner` (DD f2b9, `server/v0.24.0`) is new, not lifted: the check before an account
   deletion. Tutored needs it first (its deletion job and cancel are in ttd-backend PR 181); Briefed
   deletes by email request today (`web/src/lib/legal/privacy.md`) and already runs `account`. The

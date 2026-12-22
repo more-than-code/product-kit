@@ -477,7 +477,8 @@ done, err := accounts.ConfirmRegistration(ctx, body.Token, body.Password, client
 if err == nil { err = sessions.Start(ctx, w, r, done.UserID, 30*24*time.Hour) }
 
 // POST /api/account/email/confirm, signed in: the user id comes from the session
-done, err = accounts.ConfirmEmailChange(ctx, current.UserID, body.Token, clientIP)
+done, err = accounts.ConfirmEmailChange(ctx, current.UserID, current.ID, body.Token, clientIP)
+if err == nil { /* mail done.NoticeTo, the old address, that the change is done */ }
 
 // POST /api/password/forgot: the same answer whatever the address, the work after it
 later, err := accounts.Forgot(ctx, body.Email, clientIP)
@@ -508,6 +509,10 @@ A change-of-email link (`MailChangeEmail`) goes to a page that posts to a signed
 `ConfirmEmailChange`. When nobody is signed in, send the person to sign in with their current address
 and back to the page, keeping the token out of logs and other sites' referrers. On `ErrWrongAccount`
 say that another account asked for the change, without naming its address; the link still works.
+The change signs the account's other devices out. The old address gets two mails: one when the change
+is asked for (`EmailChangeRequest.NoticeTo`) and one when it is done (`Confirmed.NoticeTo`), which says
+how to reach support, since a reset asked for with the old address no longer finds the account.
+Skip the mail when `NoticeTo` is empty: the account had no address before.
 
 The emailed link opens a page of the app, and the page posts the token to the route that calls
 `ConfirmRegistration`, `ConfirmLink`, `ConfirmEmailChange` or `Reset`, so a mail scanner that opens

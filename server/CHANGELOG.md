@@ -4,6 +4,13 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## v0.32.0 — 2026-12-22
+
+- Breaking: `account`: `Service.ConfirmEmailChange` takes the session to keep: `(ctx, userID, keepSessionID, token, ip)`. A finished change of email now signs out every other device of the account. To move: pass the id of the session making the request (`""` signs every device out).
+- Breaking: `account`: `Store.ConfirmEmailChange` takes `keepSessionID` last and deletes the user's other sessions in the same transaction as the change; a taken address deletes none. `accounttest.Run` checks it. No table changes. To move: add the parameter and the delete, as in `ChangePassword`.
+- `account`: new `Confirmed.NoticeTo`, the old address after a finished change of email. Mail it that the change is done and how to reach support, beside the mail sent when the change is asked for (`EmailChangeRequest.NoticeTo`).
+- Moving from v0.30.0 or earlier: take this version instead of v0.31.0 and adopt `ConfirmEmailChange` once. To go back, pin the previous version.
+
 ## v0.31.0 — 2026-12-22
 
 - Breaking: `account`: `ConfirmLink` refuses a change-of-email link with `ErrInvalidToken` and leaves it unused; it takes sign-up links only. Security fix. The signature is unchanged, so an upgrade without the step below is safe, but nobody can finish a change of email in the product until it is done.

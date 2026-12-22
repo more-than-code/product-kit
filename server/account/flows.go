@@ -126,6 +126,9 @@ type Confirmed struct {
 	UserID  string
 	// Email is the address now proven: the account's own, or its new one.
 	Email string
+	// NoticeTo is the account's old address after PurposeChangeEmail, which
+	// the product tells that the change is done; "" otherwise.
+	NoticeTo string
 }
 
 // ConfirmRegistration uses a verify link up, a registration's or a resent
@@ -217,8 +220,11 @@ func (s *Service) ConfirmLink(ctx context.Context, tok, ip string) (*Confirmed, 
 // current address, and comes back to it. Refusals: *RateLimited,
 // ErrInvalidToken, ErrWrongAccount (the link stays usable), ErrEmailTaken.
 //
-// It opens and ends no session.
-func (s *Service) ConfirmEmailChange(ctx context.Context, userID, tok, ip string) (*Confirmed, error) {
+// Every session of the account but keepSessionID (the one making the request;
+// "" keeps none) is signed out with the change. The product mails
+// Confirmed.NoticeTo that the change is done and how to reach support: a
+// reset link asked for with the old address no longer finds the account.
+func (s *Service) ConfirmEmailChange(ctx context.Context, userID, keepSessionID, tok, ip string) (*Confirmed, error) {
 	if err := s.c.Limiter.IP(ctx, s.c.Limits.Verify, ip); err != nil {
 		return nil, err
 	}
@@ -237,18 +243,25 @@ func (s *Service) ConfirmEmailChange(ctx context.Context, userID, tok, ip string
 	if link.UserID != userID {
 		return nil, ErrWrongAccount
 	}
+	u, err := s.c.Store.UserByID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	if u == nil {
+		return nil, ErrInvalidToken
+	}
 	link, err = s.consume(ctx, tok, PurposeChangeEmail)
 	if err != nil {
 		return nil, err
 	}
-	res, err := s.c.Store.ConfirmEmailChange(ctx, link.UserID, link.Email)
+	res, err := s.c.Store.ConfirmEmailChange(ctx, link.UserID, link.Email, keepSessionID)
 	if err != nil {
 		return nil, err
 	}
 	if res == EmailTaken {
 		return nil, ErrEmailTaken
 	}
-	return &Confirmed{Purpose: PurposeChangeEmail, UserID: link.UserID, Email: link.Email}, nil
+	return &Confirmed{Purpose: PurposeChangeEmail, UserID: link.UserID, Email: link.Email, NoticeTo: u.Email}, nil
 }
 
 // ResendVerification is "send the link again". The only refusal is
