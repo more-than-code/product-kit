@@ -71,6 +71,7 @@ its own.
 | `server/feedback` | A signed-in person's report (a problem or an idea) filed in the product's Defect Drainer project through its intake push v1: `ReadReport` and `ReadDraft` (fields, limits, error codes), `New(Config)` and `Sender.Send` over the product's own table (a daily limit per user, a daily cap for the product, push, store once; sending again files nothing new), `Sender.SendWithPictures` (the same with up to 4 PNG, JPEG or WebP pictures, sent without their metadata), `Status` (error to HTTP status and code), `Key` and `DraftID`. The reporter is one of the product's declared role labels and no user id leaves the product. `ToolPropose` (`propose_report`) with `ProposeTool`, and `ToolSend` (`send_report`), are the names every product uses; `feedbacktest` has `Run`, the Store contract suite, an in-memory store and a stand-in for Defect Drainer | `server/v0.27.0` |
 | `server/handle` | Unique GitHub-style names for accounts and organizations, one set per product: `Clean` (the form of a name), `Reserved` (the shared reserved names and their look-alikes; a product adds its own), and `Service` over the product's own table (`Check` for a new organization, `Rename`, `Hold`). A name never passes to another organization, a GitHub account's name goes only to the person who proved that login, and an organization is renamed once in 30 days. `CheckRule` (10 names an hour per person), `Status` and the refusal codes are the same in every product; `handletest` has an in-memory store and `Run`, the Store contract suite | `server/v0.33.0` |
 | `server/org` | Accounts, organizations and members. One kind of owner, the organization: `SignUp` gives each person one marked `personal` ("Your account"), `Create` makes more (20 owned at most), `SetRole` and `Remove` change members, and an organization always keeps an owner. Names come from `server/handle`; the rules for a member change are `Facts`, which the product's `Store` asks inside its transaction. Refusal codes (`Status`) and MCP tool names are the same in every product. `Mover` moves a project between two organizations one person owns, over the product's `MoveStore`. `orgtest` has an in-memory store and the contract suites `Run` and `RunMove`, races included | `server/v0.34.0`; `Mover` `server/v0.35.0` |
+| `server/live` | Tells an open page that something it shows has changed; the page then reads it through the product's own API. A signal carries a topic and a stamp, never data. `Publisher`, with two implementations: `Hub` (streams held in this process, for a product on a long-running server; checks each listener) and `Supabase` (one request per change through Supabase Realtime, for a product on short-lived functions). `Topics` makes unguessable topic names for the second. The web half is `/live` | `server/v0.36.0` |
 | `server/llm/anthropic` (module `server/llm`) | The `agent.Model` for Claude on the Messages API (official Go SDK): adaptive thinking with summarized reasoning, effort, cached system prompt and conversation, eager tool input, web search 20260318 with its code execution step, `tool_choice` none on the final step; the app shapes provider tool output with `ServerToolOutput`; since `server/llm/v0.2.0` each step reports the answering model and the 1-hour cache writes (for `server/usage`); `Call` runs one call with no tools (text, optional text-delta callback, answering model, usage; no cache mark for the conversation or `System` since `server/llm/v0.3.1`), `Fallbacks` sends the server-side refusal fallback, `RefusalText` ends a refused step with a text and `content-filter`, `SystemBlocks` sends the system prompt as blocks with or without a cache mark | `server/llm/v0.1.0` |
 
 ## Versions and tags
@@ -1622,6 +1623,117 @@ product's. The parser throws on a file that does not fit, so parse it in a test 
 
 Where a person's "seen" release is kept (this browser, the account) stays the product's;
 `isUnseen(seen, releases)` is the rule for the dot.
+
+### Live updates: an open page that follows its data
+
+When something a page shows changes elsewhere (another tab, an assistant over MCP, a job), the server
+sends a signal and the page reads the data again through the product's own API, with its own session
+and checks. The signal is a topic and an optional stamp. **No record text ever goes into it.**
+
+Which push a product uses depends on where its server runs:
+
+| | `Hub` with `sseTransport` | `Supabase` with `supabaseTransport` |
+|---|---|---|
+| For | One long-running server process | Short-lived functions, where an open stream is billed |
+| The page holds | An `EventSource` to the product's own server | A WebSocket to Supabase Realtime |
+| Who may listen | `Allow` is asked for each topic | Anyone who knows the name, so names come from `Topics` |
+| Topic names | Readable, such as `job:42` | `topics.Name("chat", userID, session)` |
+
+**On its own server:**
+
+```go
+hub, err := live.NewHub(live.HubConfig{
+	Person: func(r *http.Request) string { return userID(r) }, // "" answers 401
+	Allow:  func(r *http.Request, topic string) (bool, error) { return mayRead(r, topic) },
+})
+mux.Handle("GET /api/live", signedIn(hub))
+srv.RegisterOnShutdown(hub.Close) // or Shutdown waits for every open page
+
+// after the write is committed:
+if err := hub.Publish(ctx, "job:42", ""); err != nil {
+	log.Warn("live signal not sent", "err", err) // never fails the request
+}
+```
+
+```ts
+// $lib/live.ts, once for the whole app
+import { createLive, sseTransport } from '@more-than-code/product-kit-web/live';
+export const live = createLive({ transport: sseTransport('/api/live') });
+```
+
+**Through Supabase** (the page needs `@supabase/realtime-js` `^2.121.0`, an optional peer only
+`/live-supabase` imports):
+
+```go
+topics, err := live.NewTopics(secret) // 32 bytes or more, for this only
+push, err := live.NewSupabase(live.SupabaseConfig{URL: supabaseURL, Key: publishableKey})
+
+err = push.Publish(ctx, topics.Name("chat", userID, session), "") // after the commit, before the answer
+```
+
+```ts
+export const live = createLive({
+	// Runs on the first watch: the client library and the settings load only when a page needs them.
+	transport: async () => {
+		const { url, key } = await getLiveSettings(); // the product's signed-in route
+		if (!url) return null; // no push here (local development): pages use the timer
+		const { supabaseTransport } = await import('@more-than-code/product-kit-web/live-supabase');
+		return supabaseTransport({ url, key });
+	}
+});
+```
+
+**In a page**, the same for both:
+
+```svelte
+<script lang="ts">
+	import { live } from '$lib/live';
+	let { topic } = $props(); // the API's answer for this record names it
+	$effect(() => live.watch(topic, () => refresh()));
+</script>
+```
+
+When `onChange` runs:
+
+- on a signal, with its `stamp`. A burst is folded: at once, then once more with the last. Runs never
+  overlap (return the read's promise) and start at least 500 ms apart;
+- each time the page connects, so a change made while it was not listening is not missed;
+- every 60 s while there is no connection (`fallbackMs`), and every 5 minutes while there is one
+  (`safetyMs`), because a signal can be lost.
+
+A hidden tab hangs up and does nothing; shown again, it connects and reads once. A page still does its
+own first load.
+
+What the kit cannot check, for each product's adoption:
+
+- **Publish after the commit.** A page that reads before it gets the old data and hears nothing more.
+- **The publishable key becomes public** when a page gets it, also if the server alone used it before.
+  First make sure it opens nothing, in the **whole Supabase project**, not only the product's own
+  schema:
+  - Tables: the Data API is off, or every table in a schema it exposes has row-level security and no
+    policy for `anon` or `authenticated`. Supabase's security advisor lists tables without it.
+  - Functions: Postgres lets everyone execute a new function, and the Data API calls those in an
+    exposed schema. Revoke `execute` from `public`, `anon` and `authenticated` there.
+  - Auth: sign-ups are off. With the key anyone could otherwise sign up and become `authenticated`.
+  - Storage: no storage policy for `anon` or `authenticated`. (A public bucket is public with or
+    without the key.)
+- **Anyone with the key can use up the Realtime quota.** Connections and messages count against the
+  organisation's plan whoever opens them, and what goes over is billed. Keep the organisation's spend
+  cap on: when Realtime is limited, the pages run on their timers. Unguessable topics do not help.
+- With Supabase, "Allow public access" stays on in the project's Realtime settings, and a
+  `connect-src` policy allows `wss://<ref>.supabase.co`.
+- Give a page a topic name only in an answer it was allowed to read. A person who loses access keeps
+  the name they had: through Supabase they can still learn *when* something changes, never what. To
+  end that too, give `topics.Name` a part that changes when someone is removed, such as a counter.
+- **A signal means "read again" and nothing else.** Through Supabase, anyone who knows a topic's name
+  can send one. Never act on a stamp beyond skipping a read.
+- `Hub` allows 20 streams a person (`MaxStreams`) and has no limit in total: 20 times the people online
+  is the most connections it can hold. It refuses a page of another site.
+- `Hub` reaches only the pages connected to its own process. A signed-out person's stream ends within
+  `MaxAge` (10 minutes). Behind a proxy, turn response buffering off for the route if it ignores
+  `X-Accel-Buffering`.
+- Something that ends without a write (a turn that died) sends no signal. A page that shows
+  "running" also needs its own timer for that.
 
 ### Page layout: actions go above the list
 

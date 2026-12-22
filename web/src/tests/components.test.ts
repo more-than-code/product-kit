@@ -131,6 +131,8 @@ describe("package layout", () => {
 				"i18n",
 				"input",
 				"label",
+				"live",
+				"live-supabase",
 				"native-select",
 				"notifications-bell",
 				"popover",
