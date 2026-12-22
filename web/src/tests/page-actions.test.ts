@@ -87,6 +87,23 @@ describe("findActionsBelowLists: left alone", () => {
 		expect(findActionsBelowLists(source)).toEqual([]);
 	});
 
+	it.each([
+		["a textarea", "<textarea bind:value={text}></textarea>"],
+		["a kit Textarea with a label", '<Label for="note">Add a note</Label><Textarea id="note" bind:value={text} />'],
+		["an input group", "<InputGroup.Root><InputGroup.Textarea bind:value={text} /></InputGroup.Root>"],
+		["a file to attach and a hidden field", '<input type="hidden" name="id" /><input type="file" /><Textarea bind:value={text} />'],
+	])("leaves a composer under its thread alone: %s", (_, fields) => {
+		const composer = `<form onsubmit={send}>${fields}<Button type="submit">Send</Button></form>`;
+		expect(lines(`${list}\n${composer}`)).toEqual([]);
+		expect(lines(card("Notes", list, composer))).toEqual([]);
+	});
+
+	it("reports a textarea form under a table, or with another field", () => {
+		expect(lines(`${table}\n<form><Textarea bind:value={text} /></form>`)).toEqual([2]);
+		expect(lines(`${list}\n<form><Input bind:value={name} /><Textarea bind:value={text} /></form>`)).toEqual([2]);
+		expect(lines(`${list}\n<form><Textarea bind:value={a} /><Textarea bind:value={b} /></form>`)).toEqual([2]);
+	});
+
 	it("reads TypeScript components", () => {
 		expect(lines(`<script lang="ts">\n\tlet n: number = $state(0);\n</script>\n${list}\n${form}`)).toEqual([5]);
 	});

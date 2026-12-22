@@ -10,6 +10,8 @@
  * A list is a `<table>`, `Table.Root` or `DataTable`, or a `<ul>` or `<ol>` with an `{#each}`. Forms
  * in a list (row actions), in an `{#each}`, and in a dialog, sheet, popover or menu are left alone,
  * and so are a form that holds the list and anything in a header (`PageHeader`, `Card.Header`).
+ * A comment, note or chat box under its thread is left alone too: a form whose one field is a
+ * textarea, under a `<ul>` or `<ol>`. Under a table, or with another field, it is a form like any other.
  * Plain buttons are not seen, in a form with no field either: a static check cannot tell "Sign out
  * other devices" from "Load more" or "Save", so review holds those.
  */
@@ -69,9 +71,19 @@ const isList = (el: Element): boolean =>
 
 const isLevel2 = (el: Element): boolean => some(attribute(el, "level"), (n) => n.type === "Literal" && n.value === 2);
 
+const hasType = (el: Element, type: string): boolean => some(attribute(el, "type"), (n) => n.type === "Text" && n.data === type);
+
 /** A form with nothing to fill in is a plain button. */
-const hasField = (form: Element): boolean =>
-	some(form.fragment, (n) => isElement(n) && FIELD.test(n.name) && !some(attribute(n, "type"), (t) => t.type === "Text" && t.data === "hidden"));
+const hasField = (form: Element): boolean => some(form.fragment, (n) => isElement(n) && FIELD.test(n.name) && !hasType(n, "hidden"));
+
+/** A comment, note or chat box: one textarea to write in, and at most a file to attach. */
+const isComposer = (el: Element): boolean => {
+	if (el.name !== "form") return false;
+	const fields = [...within(el.fragment)].filter(
+		(n): n is Element => isElement(n) && FIELD.test(n.name) && !/label$/i.test(n.name) && !hasType(n, "hidden") && !hasType(n, "file"),
+	);
+	return fields.length === 1 && /textarea$/i.test(fields[0].name);
+};
 
 /** A dialog with its own button, holding a form: the button is an action in the page. */
 const opensForm = (el: Element): boolean =>
@@ -91,10 +103,12 @@ export function findActionsBelowLists(source: string): ActionBelowList[] {
 		}
 	}
 	const rendering = new Set<string>();
+	/** Where the tables start: a composer has a thread above it, not a table. */
+	const tables = new Set<number>();
 
 	const report = (el: Element, state: State) => {
 		const list = state.section ?? state.page;
-		if (list === null) return;
+		if (list === null || (isComposer(el) && !tables.has(list))) return;
 		found.set(el.start, { line: line(el.start), match: `<${el.name}>`, listLine: line(list) });
 		if (state.section === null) state.waiting.push(el.start);
 	};
@@ -115,6 +129,7 @@ export function findActionsBelowLists(source: string): ActionBelowList[] {
 
 	const element = (el: Element, state: State): State => {
 		if (isList(el)) {
+			if (TABLES.has(el.name)) tables.add(el.start);
 			if (!state.titled) return { ...state, page: el.start, section: el.start };
 			for (const form of state.waiting.splice(0)) found.delete(form);
 			return { ...state, section: el.start };

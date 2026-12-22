@@ -1041,8 +1041,11 @@ The guard's `action-below-list` rule holds the part a test can see: a form with 
 table, a `DataTable` or an `{#each}` list in the same section, or after the page's own list. It reads
 one file at a time and **does not see plain buttons**: check those by eye in review.
 
-It cannot tell a composer under its thread, or a "go to page" field under a table, from a misplaced
-form. Those are expected `allow` entries: `action-below-list:<file>`, with the reason.
+A comment, note or chat box under its thread passes (Joe, 2026-12-22): a form whose one field is a
+textarea, under a `<ul>` or `<ol>`; a label and a file to attach are fine. A composer the check cannot
+tell apart (with a second field, under a table, or in a component named `…Form`), and a "go to page"
+field under a table, are expected `allow` entries: `action-below-list:<file>`, with the reason. The
+other way round, a form with one textarea that is not a composer passes too: check it in review.
 
 The guard (`web/v0.11.0`), entry `/guard`, is one test every product runs so the freeze rule
 holds the same way everywhere. `checkKitGuard` reports a local copy of a component the installed
