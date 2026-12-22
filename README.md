@@ -1649,12 +1649,26 @@ What the kit cannot check, for each product's adoption:
 
 - **Publish after the commit.** A page that reads before it gets the old data and hears nothing more.
 - **The publishable key becomes public** when a page gets it, also if the server alone used it before.
-  First make sure it opens nothing: the project's Data API is off, or every table it exposes has
-  row-level security with no policy for `anon`. Supabase's security advisor lists tables without it.
+  First make sure it opens nothing, in the **whole Supabase project**, not only the product's own
+  schema:
+  - Tables: the Data API is off, or every table in a schema it exposes has row-level security and no
+    policy for `anon` or `authenticated`. Supabase's security advisor lists tables without it.
+  - Functions: Postgres lets everyone execute a new function, and the Data API calls those in an
+    exposed schema. Revoke `execute` from `public`, `anon` and `authenticated` there.
+  - Auth: sign-ups are off. With the key anyone could otherwise sign up and become `authenticated`.
+  - Storage: no public bucket, and no storage policy for `anon` or `authenticated`.
+- **Anyone with the key can use up the Realtime quota.** Connections and messages count against the
+  organisation's plan whoever opens them, and what goes over is billed. Keep the organisation's spend
+  cap on: when Realtime is limited, the pages run on their timers. Unguessable topics do not help.
 - With Supabase, "Allow public access" stays on in the project's Realtime settings, and a
   `connect-src` policy allows `wss://<ref>.supabase.co`.
 - Give a page a topic name only in an answer it was allowed to read. A person who loses access keeps
-  the name they had: they can still learn *when* something changes, never what.
+  the name they had: through Supabase they can still learn *when* something changes, never what. To
+  end that too, give `topics.Name` a part that changes when someone is removed, such as a counter.
+- **A signal means "read again" and nothing else.** Through Supabase, anyone who knows a topic's name
+  can send one. Never act on a stamp beyond skipping a read.
+- `Hub` allows 20 streams a person (`MaxStreams`) and has no limit in total: 20 times the people online
+  is the most connections it can hold. It refuses a page of another site.
 - `Hub` reaches only the pages connected to its own process. A signed-out person's stream ends within
   `MaxAge` (10 minutes). Behind a proxy, turn response buffering off for the route if it ignores
   `X-Accel-Buffering`.

@@ -239,7 +239,7 @@ describe("sseTransport", () => {
 		const listen = sseTransport("/api/live").connect(events);
 		listen(["a"]);
 		await pass(0);
-		for (const wait of [1_000, 2_000, 5_000, 10_000, 30_000, 30_000]) {
+		for (const wait of [1_000, 2_000, 5_000, 10_000, 30_000, 300_000, 300_000]) {
 			const count = FakeEventSource.all.length;
 			open()[0].onerror!();
 			expect(open()).toHaveLength(0);

@@ -2,7 +2,8 @@ import type { LiveTransport } from "./transport.js";
 
 /** The Hub sends something at least every 30 s; silence this long means the connection is dead. */
 const SILENT_MS = 60_000;
-const RETRY_MS = [1_000, 2_000, 5_000, 10_000, 30_000];
+/** The last one repeats: a page whose session ended would otherwise ask twice a minute for ever. */
+const RETRY_MS = [1_000, 2_000, 5_000, 10_000, 30_000, 300_000];
 /** A stream that lived this long was healthy: its end starts the retries over. */
 const HEALTHY_MS = 5_000;
 

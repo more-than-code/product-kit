@@ -177,6 +177,23 @@ func TestRefusals(t *testing.T) {
 	res.Body.Close()
 }
 
+// Another site's page must not spend the person's streams, also where the cookie would go with it.
+func TestAnotherSitesPageIsRefused(t *testing.T) {
+	h := newHub(t, nil)
+	for site, want := range map[string]int{"cross-site": 403, "same-site": 200, "same-origin": 200} {
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel() // an accepted stream ends at once
+		r := httptest.NewRequest("GET", "/?topic=ann:1", nil).WithContext(ctx)
+		r.Header.Set("X-Person", "ann")
+		r.Header.Set("Sec-Fetch-Site", site)
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != want {
+			t.Errorf("%s: %d, want %d", site, w.Code, want)
+		}
+	}
+}
+
 // A page keeps its other topics when one is refused, and is told which it has.
 func TestRefusedTopicIsLeftOut(t *testing.T) {
 	h := newHub(t, nil)

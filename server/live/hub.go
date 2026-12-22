@@ -118,6 +118,11 @@ func (h *Hub) isClosed() bool {
 
 // ServeHTTP answers one page's stream.
 func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	// Another site's page could not read the stream, but it would take one of the person's.
+	if r.Header.Get("Sec-Fetch-Site") == "cross-site" {
+		httpx.WriteError(w, http.StatusForbidden, "forbidden", nil)
+		return
+	}
 	person := h.c.Person(r)
 	if person == "" {
 		httpx.WriteError(w, http.StatusUnauthorized, "unauthorized", nil)
