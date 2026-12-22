@@ -32,6 +32,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode"
 
@@ -59,7 +60,7 @@ const (
 var (
 	// ErrState: no attempt matches this callback. It is unknown, over
 	// StartTTL old, already used, replaced by a newer Start, or another
-	// session's. Nothing changed; connect again.
+	// session's. The stored connection did not change; connect again.
 	ErrState = errors.New("connect: no matching connection attempt")
 	// ErrDenied: the person refused at the service.
 	ErrDenied = errors.New("connect: refused at the service")
@@ -100,8 +101,8 @@ type Config struct {
 	Box *seal.Box
 	// Store is the product's storage for this connection.
 	Store Store
-	// Logger gets a line when a token can't be revoked or opened
-	// (slog.Default when nil).
+	// Logger gets a line when a token can't be revoked, and one for each
+	// stored connection that does not open (slog.Default when nil).
 	Logger *slog.Logger
 }
 
@@ -150,6 +151,9 @@ type Service struct {
 	c    Config
 	http *http.Client
 	now  func() time.Time
+	// unopened is the id of the connection last logged as not opening, so a
+	// lost key is one line and not one for each Status and Token.
+	unopened atomic.Pointer[string]
 }
 
 var (
@@ -211,6 +215,10 @@ func secureOrLoopback(u *url.URL) bool {
 // Start replaces an unfinished one. A live connection keeps working until
 // Callback replaces it.
 //
+// Call it from a POST route behind the product's write check, as Disconnect:
+// SameSite=Lax cookies come with a GET link from another site, which could
+// then replace an unfinished attempt and register clients at the service.
+//
 // Each Start registers the product at the service again: a server may forget
 // a client that holds no live token, and an address built for a forgotten
 // client is an error page the owner can't get past.
@@ -251,8 +259,8 @@ func (s *Service) Start(ctx context.Context, session string) (string, error) {
 // Callback finishes what Start began, from the query the service sent the
 // browser back with. session is the same value Start got. On success the
 // token is stored sealed and an earlier connection's token is revoked at the
-// service. ErrState changes nothing; every other error uses the attempt up
-// and leaves an earlier connection as it was.
+// service. Every error leaves an earlier connection as it was, and after any
+// of them the owner starts again.
 //
 // Redirect the browser after it in every case, so the code does not stay in
 // the address bar, and keep this route's query out of the request log.
@@ -281,7 +289,7 @@ func (s *Service) Callback(ctx context.Context, session string, query url.Values
 		return Info{}, err
 	}
 	// RFC 9207: the answer comes from the service this attempt went to.
-	if iss, ok := single(query, "iss"); (ok || m.sendsIss) && iss != s.c.Issuer {
+	if iss, _ := single(query, "iss"); (query.Has("iss") || m.sendsIss) && iss != s.c.Issuer {
 		return Info{}, fmt.Errorf("%w: the callback names another issuer", ErrService)
 	}
 	if query.Has("error") {
@@ -593,7 +601,9 @@ func (s *Service) binding(kind, id string) string {
 func (s *Service) open(c *Connection) (string, error) {
 	plain, err := s.c.Box.Open(c.SealedToken, s.binding("token", c.ID))
 	if err != nil {
-		s.warn("stored token does not open", "stored", err)
+		if last := s.unopened.Swap(&c.ID); last == nil || *last != c.ID {
+			s.warn("stored token does not open", "stored", err)
+		}
 	}
 	return plain, err
 }

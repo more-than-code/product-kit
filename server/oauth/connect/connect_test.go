@@ -303,6 +303,9 @@ func TestStoredValuesAreTied(t *testing.T) {
 		if _, err := x.Token(ctx); !errors.Is(err, connect.ErrNotConnected) {
 			t.Errorf("%s: Token: %v", name, err)
 		}
+		if n := strings.Count(x.log.String(), "stored token does not open"); n != 1 {
+			t.Errorf("%s: logged %d times, want once", name, n)
+		}
 	}
 	reopen(svc.URL, func(c *connect.Config) { c.Box = box(t, "k2:"+keyB+",k1:"+keyA) }).want(t, connect.Connected)
 
@@ -435,6 +438,21 @@ func TestTokenAnswer(t *testing.T) {
 				e.want(t, connect.Disconnected)
 			}
 		})
+	}
+}
+
+func TestRepeatedIssuerIsRefusedEvenWhenNotPromised(t *testing.T) {
+	f := newFake(t) // its metadata does not promise iss
+	e := newEnv(t, f.URL)
+	for _, iss := range [][]string{{f.URL, "https://evil.example"}, {"https://evil.example"}, {""}} {
+		u, _ := url.Parse(e.start(t))
+		q := url.Values{"state": {u.Query().Get("state")}, "code": {"c"}, "iss": iss}
+		if _, err := e.Callback(ctx, sess, q); !errors.Is(err, connect.ErrService) {
+			t.Errorf("iss %q: %v, want ErrService", iss, err)
+		}
+	}
+	if len(f.swaps) != 0 {
+		t.Error("the code was sent")
 	}
 }
 

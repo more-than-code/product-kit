@@ -354,8 +354,8 @@ dd, err := connect.New(connect.Config{
 	Box:         box, Store: connectionStore,
 })
 
-// Every route below is owner-only. sessionID is the browser session's id or token hash.
-to, err := dd.Start(ctx, sessionID)                  // then redirect the browser to it
+// Every route below is owner-only; Start and Disconnect are POST, behind the write check. sessionID is the browser session's id or token hash.
+to, err := dd.Start(ctx, sessionID)                  // answer with it; the page then goes there
 _, err = dd.Callback(ctx, sessionID, r.URL.Query())  // then always redirect to the page: the code leaves the address bar
 in, err := dd.Status(ctx)                            // in.Status: disconnected, connected or ended; in.Fields
 revoked, err := dd.Disconnect(ctx)                   // false: an admin can still revoke it at the service
@@ -371,6 +371,8 @@ if res.StatusCode == http.StatusUnauthorized {
 - `Callback` answers `ErrState` (no such attempt: expired, used, replaced or another session's),
   `ErrDenied` or `ErrService`; each leaves an earlier connection as it was. A new connection replaces
   the earlier one and revokes its token. An attempt lasts 15 minutes.
+- `Start` and `Disconnect` are `POST` routes behind the product's write check (`writecheck`), so another
+  site can't trigger them. On the web `connection` panel that means `onconnect`, not `connectHref`.
 - The session cookie must reach the callback, which arrives from another site: `SameSite=Lax`, not
   `Strict`. Log route patterns only: the callback's query holds a one-time code.
 - `Disconnect` always deletes the stored copy, even when the service can't be reached.
