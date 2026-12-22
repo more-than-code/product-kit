@@ -7,7 +7,7 @@ whether it breaks anything; a breaking change starts with `Breaking:` and says h
 ## Unreleased
 
 - `oauth/authserver`: new `Config.ResourcePath`, the protected path (default `PathResource`, `/mcp`), used in the resource, its metadata and the 401 challenge. For a second server beside the MCP one.
-- `oauth/authserver`: new `Config.SingleToken`. A code issues one token under `AccessPrefix` that lasts until it is revoked: no `refresh_token` and no `expires_in` in the answer, the `refresh_token` grant is refused, and `Store.Rotate` is never called. `RedeemCode` gets a `NewPair` with a nil `RefreshHash` and lifetimes of 0, which means no expiry. `RefreshPrefix` must be empty.
+- `oauth/authserver`: new `Config.SingleToken`. A code issues one token under `AccessPrefix` that lasts until it is revoked: no `refresh_token` and no `expires_in` in the answer, the `refresh_token` grant is refused, and `Store.Rotate` is never called. `RedeemCode` gets a `NewPair` with a nil `RefreshHash` and lifetimes of 0, which means no expiry. `RefreshPrefix` must be empty and the store must be a `Revoker`; a code whose scopes are not this server's is refused.
 - `oauth/authserver`: new `Result.Extra`, more fields for the token answer from the store (such as the connected project's name). A standard field's name is left out, in any letter case.
 - `authservertest`: new `Fixture.SingleToken` runs the Store contract for such a server; `MemStore` keeps a single token without expiry and has an `Extra` hook.
 - Not breaking: additions only. Every new field's zero value answers as before, and `Store` keeps its six methods, so existing stores and contract tests need no edit.

@@ -149,9 +149,10 @@ type Config[R any] struct {
 	// SingleToken makes a code issue one token, under AccessPrefix, that
 	// lasts until it is revoked: the answer has no refresh_token and no
 	// expires_in, the refresh_token grant is refused and Store.Rotate is
-	// never called. Give the token the least it needs, and make the Store a
-	// Revoker, so that a client can end it. The Store must read a NewPair
-	// with no RefreshHash as a token with no expiry (see NewPair).
+	// never called. Give the token the least it needs. The Store must be a
+	// Revoker, so that a client can end the token (New refuses another), and
+	// must read a NewPair with no RefreshHash as a token with no expiry (see
+	// NewPair). A code whose scopes are not this server's is refused.
 	SingleToken bool
 }
 
@@ -227,6 +228,9 @@ func New[R any](c Config[R]) (*Server[R], error) {
 		return nil, errors.New("authserver: CodeTTL must be 0 (the default) or at most 10 minutes")
 	case c.ClientNameMax < 0 || c.ClientNameMax > maxClientNameLen:
 		return nil, errors.New("authserver: ClientNameMax must be 0 (the default) or 1 to 100")
+	}
+	if _, ok := c.Store.(Revoker); c.SingleToken && !ok {
+		return nil, errors.New("authserver: SingleToken needs a Store that is a Revoker: its token has no expiry")
 	}
 	if c.CodeTTL == 0 {
 		c.CodeTTL = CodeTTL
@@ -494,6 +498,15 @@ func (s *Server[R]) parseScopes(raw string) ([]string, bool) {
 	return out, true
 }
 
+// ownScopes reports whether scopes are ones Approve here could have granted.
+// It is a second line of defence for SingleToken: if a product's stores
+// overlap, a code another server issued must not become a token with no
+// expiry.
+func (s *Server[R]) ownScopes(scopes []string) bool {
+	return slices.Contains(scopes, s.c.BaseScope) &&
+		!slices.ContainsFunc(scopes, func(x string) bool { return !slices.Contains(s.allScopes, x) })
+}
+
 // ErrForgedScope is a consent decision naming a scope that is not one of the
 // consent page's boxes.
 var ErrForgedScope = errors.New("scope is not one of the consent page's choices")
@@ -649,7 +662,7 @@ func (s *Server[R]) exchangeCode(w http.ResponseWriter, r *http.Request, c *Clie
 	// touched, so a leaked code alone can neither spend it nor revoke what it
 	// issued.
 	switch {
-	case code == nil || code.ClientID != c.ID:
+	case code == nil || code.ClientID != c.ID || (s.c.SingleToken && !s.ownScopes(code.Scopes)):
 		oauthError(w, http.StatusBadRequest, "invalid_grant", descBadCode)
 		return
 	case f.Get("redirect_uri") != code.RedirectURI:

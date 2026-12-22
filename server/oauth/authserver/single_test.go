@@ -97,6 +97,11 @@ func TestNewChecksSingleTokenAndPath(t *testing.T) {
 			t.Errorf("%s: error %v, want ok %v", name, err, c.ok)
 		}
 	}
+	cfg := config(storeOnly{m}) // not a Revoker
+	single(&cfg)
+	if _, err := authserver.New(cfg); err == nil || !strings.Contains(err.Error(), "Revoker") {
+		t.Errorf("SingleToken with a Store that cannot revoke: error %v", err)
+	}
 	for path, ok := range map[string]bool{
 		"": true, "/mcp": true, "/api/intake": true, "/v1.0/a_b~c-d": true,
 		"/": false, "api": false, "/api/": false, "//api": false, "/api//x": false, "/api/../x": false, "/.": false,
@@ -229,6 +234,26 @@ func TestSingleTokenCodeReplay(t *testing.T) {
 	wantOAuthError(t, e.token(form), http.StatusBadRequest, "invalid_grant", "unknown or used code")
 	if e.live(t, access) {
 		t.Error("the token survived a replayed code")
+	}
+}
+
+// If stores overlap, a code with scopes this server does not grant is refused
+// as unknown, and is not spent.
+func TestSingleTokenForeignCode(t *testing.T) {
+	e, rec := newSingleEnv(t)
+	id := e.register(t)
+	for _, scopes := range [][]string{{"a:read"}, {"intake:write", "a:read"}, {}, nil} {
+		code := token.New("ex_mac_")
+		if err := e.m.IssueCode(context.Background(), authserver.NewCode{
+			Hash: token.Hash(code), ClientID: id, UserID: "usr_1", Scopes: scopes,
+			RedirectURI: cbURI, Challenge: challenge, TTL: time.Minute,
+		}, "org_1"); err != nil {
+			t.Fatal(err)
+		}
+		wantOAuthError(t, e.token(singleForm(id, code)), http.StatusBadRequest, "invalid_grant", "unknown or used code")
+	}
+	if len(rec.pairs) != 0 {
+		t.Errorf("RedeemCode was called %d times", len(rec.pairs))
 	}
 }
 

@@ -290,7 +290,7 @@ as, err := authserver.New(authserver.Config[Project]{
 	BaseScope:    "intake:write", // the one thing the token may do; no OptionalScopes
 	AccessPrefix: "ex_ing_",      // no RefreshPrefix
 	CodePrefix:   "ex_ingc_",
-	Store:        intakeStore,       // also a Revoker, so the client can disconnect
+	Store:        intakeStore,       // must be a Revoker, so the client can disconnect
 	Redirect:     redirect.AnyHTTPS, // the clients are web servers
 	ResourcePath: "/api/intake",     // default PathResource, "/mcp"
 	SingleToken:  true,
@@ -302,7 +302,8 @@ With `SingleToken` a code issues one token under `AccessPrefix` that lasts until
 answer has no `refresh_token` and no `expires_in`, the `refresh_token` grant is refused
 (`unsupported_grant_type`), and `Store.Rotate` is never called. A code used twice still revokes the
 token it issued. `RedeemCode` gets a `NewPair` with a nil `RefreshHash` and lifetimes of 0: store
-that token with no expiry, and never prune it or its client while it is live. Tell the two forms
+that token with no expiry and no refresh hash (NULL, not an empty value, which a unique index would
+refuse the second time), and never prune it or its client while it is live. Tell the two forms
 apart by `RefreshHash`; a pair with a lifetime of 0 has already expired.
 
 In either mode a store may set `Result.Extra`, more fields for the token answer such as the name of

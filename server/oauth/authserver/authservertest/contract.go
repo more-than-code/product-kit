@@ -37,9 +37,12 @@ type Fixture[R any] struct {
 	NoReach bool
 	// SingleToken says the store serves a Config.SingleToken server: the
 	// suite redeems codes for one token with no refresh hash and no lifetime,
-	// checks that it does not expire, and never calls Rotate.
+	// checks that it does not expire, and never calls Rotate. The Store must
+	// be an authserver.Revoker, or Run fails.
 	SingleToken bool
 }
+
+const needsRevoker = "authservertest: Fixture.SingleToken needs a Store that is an authserver.Revoker"
 
 // Run is the Store contract. newFixture is called once per subtest and must
 // return a fresh, isolated store, with every Fixture field set.
@@ -69,6 +72,9 @@ func Run[R any](t *testing.T, newFixture func(t *testing.T) Fixture[R]) {
 	// tests).
 	probe := newFixture(t)
 	_, isRevoker := probe.Store.(authserver.Revoker)
+	if probe.SingleToken && !isRevoker {
+		t.Fatal(needsRevoker)
+	}
 
 	t.Run("client", func(t *testing.T) {
 		f := newFixture(t)

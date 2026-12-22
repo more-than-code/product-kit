@@ -3,6 +3,9 @@ package authservertest
 import (
 	"context"
 	"errors"
+	"os"
+	"os/exec"
+	"strings"
 	"sync"
 	"testing"
 
@@ -62,4 +65,23 @@ func TestMemStoreContract(t *testing.T) {
 			return f
 		})
 	})
+}
+
+// Run fails, and does not only leave "revoke" out, for a single-token store
+// that cannot revoke. It runs in a child process, because Run ends its test.
+func TestSingleTokenNeedsRevoker(t *testing.T) {
+	const child = "AUTHSERVERTEST_NO_REVOKER"
+	if os.Getenv(child) != "" {
+		Run(t, func(t *testing.T) Fixture[string] {
+			f := memFixture(t, false)
+			f.SingleToken = true
+			return f
+		})
+		return
+	}
+	cmd := exec.Command(os.Args[0], "-test.run=^TestSingleTokenNeedsRevoker$")
+	cmd.Env = append(os.Environ(), child+"=1")
+	if out, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(out), needsRevoker) {
+		t.Fatalf("Run with no Revoker: %v\n%s", err, out)
+	}
 }

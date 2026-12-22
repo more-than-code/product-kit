@@ -50,6 +50,7 @@ type Store[R any] interface {
 
 // Revoker is an optional Store method. With it the server offers RFC 7009
 // revocation (Revoke, and revocation_endpoint in the metadata).
+// Config.SingleToken requires it.
 type Revoker interface {
 	// RevokeToken revokes the grant of a live or spent access or refresh
 	// token, by hash, when clientID is empty or is the token's client: every
@@ -91,7 +92,8 @@ type Code struct {
 // With Config.SingleToken it is one token: RefreshHash is nil, both
 // lifetimes are 0, and the access token has no expiry. Tell the two apart by
 // RefreshHash, never by the lifetime: with a RefreshHash, a lifetime of 0
-// means already expired.
+// means already expired. Store no refresh hash for it (NULL, not an empty
+// value, which a unique index would refuse the second time).
 type NewPair struct {
 	AccessHash, RefreshHash []byte
 	AccessTTL, RefreshTTL   time.Duration
