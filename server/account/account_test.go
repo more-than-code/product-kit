@@ -80,8 +80,8 @@ func (e *env) verified(email string) string {
 	if err != nil || reg.Mail == nil {
 		e.t.Fatalf("Register(%s) = %+v, %v", email, reg, err)
 	}
-	if _, err := e.svc.ConfirmLink(ctx, reg.Mail.Token, ip); err != nil {
-		e.t.Fatalf("ConfirmLink: %v", err)
+	if _, err := e.svc.ConfirmRegistration(ctx, reg.Mail.Token, goodPass, ip); err != nil {
+		e.t.Fatalf("ConfirmRegistration: %v", err)
 	}
 	e.tick()
 	return reg.UserID
@@ -229,7 +229,7 @@ func TestRegisterAndConfirm(t *testing.T) {
 	wantErr(t, err, account.ErrEmailUnverified)
 
 	old := e.session(reg.UserID)
-	done, err := e.svc.ConfirmLink(ctx, reg.Mail.Token, ip)
+	done, err := e.svc.ConfirmRegistration(ctx, reg.Mail.Token, goodPass, ip)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -243,6 +243,8 @@ func TestRegisterAndConfirm(t *testing.T) {
 		t.Error("a session from before the confirmation survived")
 	}
 	_, err = e.svc.ConfirmLink(ctx, reg.Mail.Token, ip)
+	wantErr(t, err, account.ErrInvalidToken)
+	_, err = e.svc.ConfirmRegistration(ctx, reg.Mail.Token, goodPass, ip)
 	wantErr(t, err, account.ErrInvalidToken)
 
 	if id, err := e.svc.SignIn(ctx, "ADA@example.com", goodPass, ip); err != nil || id != reg.UserID {
@@ -263,8 +265,12 @@ func TestRegisterRefusals(t *testing.T) {
 	}
 
 	e.verified("ada@example.com")
+	before := e.hashes
 	_, err = e.svc.Register(ctx, "ada@example.com", "another password", "", ip)
 	wantErr(t, err, account.ErrEmailTaken)
+	if n := e.hashes - before; n != 1 {
+		t.Errorf("a taken address ran scrypt %d times, want 1 as for a free one", n)
+	}
 
 	// The name defaults to the local part and is cut to 200 characters.
 	reg, err := e.svc.Register(ctx, "bob@example.com", goodPass, "", ip)
@@ -278,7 +284,7 @@ func TestRegisterRefusals(t *testing.T) {
 }
 
 // Registering an unverified address again changes nothing on the account;
-// each registration's password travels on its own link.
+// each registration's name travels on its own link.
 func TestReRegistrationChangesNothingUntilConfirmed(t *testing.T) {
 	e := setup(t, nil)
 	stranger, err := e.svc.Register(ctx, "ada@example.com", "the stranger's password", "Stranger", ip)
@@ -297,7 +303,7 @@ func TestReRegistrationChangesNothingUntilConfirmed(t *testing.T) {
 		t.Fatalf("the second registration changed the account: %+v", after)
 	}
 
-	if _, err := e.svc.ConfirmLink(ctx, owner.Mail.Token, ip); err != nil {
+	if _, err := e.svc.ConfirmRegistration(ctx, owner.Mail.Token, "the owner's password", ip); err != nil {
 		t.Fatal(err)
 	}
 	if e.store.Name(owner.UserID) != "Ada" {
@@ -311,6 +317,111 @@ func TestReRegistrationChangesNothingUntilConfirmed(t *testing.T) {
 	// The stranger's link died with the confirmation.
 	_, err = e.svc.ConfirmLink(ctx, stranger.Mail.Token, ip)
 	wantErr(t, err, account.ErrInvalidToken)
+}
+
+// No password from a registration signs in once a link is confirmed, whoever
+// registered and whichever call confirmed it.
+func TestConfirmingNeverKeepsARegisteredPassword(t *testing.T) {
+	const registered, chosen = "the registered password", "the confirmer's password"
+	links := map[string]func(e *env) string{
+		"the registration's own link": func(e *env) string {
+			reg, err := e.svc.Register(ctx, "ada@example.com", registered, "Ada", ip)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return reg.Mail.Token
+		},
+		"a resent link": func(e *env) string {
+			if _, err := e.svc.Register(ctx, "ada@example.com", registered, "Ada", ip); err != nil {
+				t.Fatal(err)
+			}
+			return e.run(e.svc.ResendVerification(ctx, "ada@example.com", ip)).Token
+		},
+	}
+	for name, link := range links {
+		t.Run(name+", with a password", func(t *testing.T) {
+			e := setup(t, nil)
+			tok := link(e)
+			old := e.session(e.user("ada@example.com").ID)
+
+			// A weak password does not use the link up.
+			_, err := e.svc.ConfirmRegistration(ctx, tok, "too short", ip)
+			wantErr(t, err, account.ErrWeakPassword)
+
+			done, err := e.svc.ConfirmRegistration(ctx, tok, chosen, ip)
+			if err != nil || done.Purpose != account.PurposeVerify || done.Email != "ada@example.com" {
+				t.Fatalf("ConfirmRegistration = %+v, %v", done, err)
+			}
+			if e.live(old) != nil {
+				t.Error("a session from before the confirmation survived")
+			}
+			if got := e.store.Name(done.UserID); got != "Ada" {
+				t.Errorf("name = %q", got)
+			}
+			_, err = e.svc.SignIn(ctx, "ada@example.com", registered, ip)
+			wantErr(t, err, account.ErrInvalidCredentials)
+			if id, err := e.svc.SignIn(ctx, "ada@example.com", chosen, ip); err != nil || id != done.UserID {
+				t.Errorf("the confirmer's password: %q, %v", id, err)
+			}
+		})
+		t.Run(name+", without one", func(t *testing.T) {
+			e := setup(t, nil)
+			if _, err := e.svc.ConfirmLink(ctx, link(e), ip); err != nil {
+				t.Fatal(err)
+			}
+			if u := e.user("ada@example.com"); !u.Verified || u.PasswordHash != "" {
+				t.Fatalf("after confirming: %+v", u)
+			}
+			_, err := e.svc.SignIn(ctx, "ada@example.com", registered, ip)
+			wantErr(t, err, account.ErrInvalidCredentials)
+			// The owner then sets a password by a reset link.
+			mail := e.run(e.svc.Forgot(ctx, "ada@example.com", ip))
+			if _, err := e.svc.Reset(ctx, mail.Token, chosen, ip); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := e.svc.SignIn(ctx, "ada@example.com", chosen, ip); err != nil {
+				t.Errorf("after the reset: %v", err)
+			}
+		})
+	}
+}
+
+// ConfirmRegistration takes verify links only, and leaves others usable.
+func TestConfirmRegistrationRefusesOtherLinks(t *testing.T) {
+	e := setup(t, nil)
+	id := e.verified("ada@example.com")
+	change, err := e.svc.ChangeEmail(ctx, id, "new@example.com", goodPass)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reset := e.run(e.svc.Forgot(ctx, "ada@example.com", ip))
+	for name, tok := range map[string]string{
+		"change of email": change.Mail.Token, "reset": reset.Token, "unknown": token.New("tte_"), "empty": "",
+	} {
+		_, err := e.svc.ConfirmRegistration(ctx, tok, "another password", ip)
+		if !errors.Is(err, account.ErrInvalidToken) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if u := e.user("ada@example.com"); u == nil || u.PasswordHash != fakeHash(goodPass) {
+		t.Fatalf("a refused link changed the account: %+v", u)
+	}
+	if _, err := e.svc.InspectReset(ctx, reset.Token, ip); err != nil {
+		t.Errorf("the reset link was used up: %v", err)
+	}
+	if done, err := e.svc.ConfirmLink(ctx, change.Mail.Token, ip); err != nil || done.Email != "new@example.com" {
+		t.Errorf("the change-of-email link was used up: %+v, %v", done, err)
+	}
+
+	// It shares ConfirmLink's per-IP limit.
+	e.tick()
+	for range account.DefaultLimits().Verify.Limit {
+		e.svc.ConfirmRegistration(ctx, "", goodPass, ip)
+	}
+	_, err = e.svc.ConfirmRegistration(ctx, "", goodPass, ip)
+	wantLimited(t, err)
+	_, err = e.svc.ConfirmLink(ctx, "", ip)
+	wantLimited(t, err)
 }
 
 func TestRegisterLimits(t *testing.T) {
@@ -1038,7 +1149,7 @@ func TestRealScrypt(t *testing.T) {
 	if !password.Verify(goodPass, u.PasswordHash) {
 		t.Fatal("the stored hash is not package password's")
 	}
-	if _, err := svc.ConfirmLink(ctx, reg.Mail.Token, ip); err != nil {
+	if _, err := svc.ConfirmRegistration(ctx, reg.Mail.Token, goodPass, ip); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := svc.SignIn(ctx, "ada@example.com", goodPass, ip); err != nil {
@@ -1119,6 +1230,8 @@ func TestStoreFailuresAreErrorsNotRefusals(t *testing.T) {
 	check("SignIn", err)
 	_, err = e.svc.ConfirmLink(ctx, tok, ip)
 	check("ConfirmLink", err)
+	_, err = e.svc.ConfirmRegistration(ctx, tok, goodPass, ip)
+	check("ConfirmRegistration", err)
 	_, err = e.svc.InspectReset(ctx, tok, ip)
 	check("InspectReset", err)
 	_, err = e.svc.Reset(ctx, tok, goodPass, ip)
@@ -1173,6 +1286,18 @@ func TestVerifyLinkIssuedAfterConfirmationDoesNothing(t *testing.T) {
 		_, err = e.svc.ConfirmLink(ctx, plain, ip)
 		if !errors.Is(err, account.ErrInvalidToken) {
 			t.Fatalf("%s: %v", name, err)
+		}
+		plain, hash = token.NewHashed("tte_")
+		err = e.store.IssueLink(ctx, account.NewLink{
+			UserID: id, Purpose: account.PurposeVerify, TokenHash: hash, Email: "ada@example.com",
+			Pending: pending, CreatedAt: e.now, ExpiresAt: e.now.Add(account.VerifyTTL),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = e.svc.ConfirmRegistration(ctx, plain, "another password", ip)
+		if !errors.Is(err, account.ErrInvalidToken) {
+			t.Fatalf("%s, with a password: %v", name, err)
 		}
 		if u := e.user("ada@example.com"); u.PasswordHash != fakeHash(goodPass) || !u.Verified || e.live(sess) == nil {
 			t.Fatalf("%s changed the verified account: %+v", name, u)
