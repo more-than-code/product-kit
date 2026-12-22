@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
-## Unreleased
+## v0.32.0 — 2026-12-22
 
 - Breaking: `account`: `Service.ConfirmEmailChange` takes the session to keep: `(ctx, userID, keepSessionID, token, ip)`. A finished change of email now signs out every other device of the account. To move: pass the id of the session making the request (`""` signs every device out).
 - Breaking: `account`: `Store.ConfirmEmailChange` takes `keepSessionID` last and deletes the user's other sessions in the same transaction as the change; a taken address deletes none. `accounttest.Run` checks it. No table changes. To move: add the parameter and the delete, as in `ChangePassword`.

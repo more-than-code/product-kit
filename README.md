@@ -512,6 +512,7 @@ say that another account asked for the change, without naming its address; the l
 The change signs the account's other devices out. The old address gets two mails: one when the change
 is asked for (`EmailChangeRequest.NoticeTo`) and one when it is done (`Confirmed.NoticeTo`), which says
 how to reach support, since a reset asked for with the old address no longer finds the account.
+Skip the mail when `NoticeTo` is empty: the account had no address before.
 
 The emailed link opens a page of the app, and the page posts the token to the route that calls
 `ConfirmRegistration`, `ConfirmLink`, `ConfirmEmailChange` or `Reset`, so a mail scanner that opens
