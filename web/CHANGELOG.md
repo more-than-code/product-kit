@@ -4,6 +4,11 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## Unreleased
+
+- New `agent-progress` entry: `AgentProgress`, what an agent is doing on one line whose words change in place, and `currentAction`, which picks the words from the parts of the reply that is streaming: the call that runs now, or the last one until the answer's text starts. The same action again changes nothing on the page. For a chat that adds a row per tool call (Product Kit xmbo).
+- Not breaking: a new entry only.
+
 ## v0.37.0 — 2026-12-22
 
 - New `org-switch` entry: `OrgSwitch`, the current organization and the switch to another, with the person's own account first as "Your account" (README, "Organizations"; Product Kit fuw8). It moves only when the product changes `value`, and shows nothing for fewer than two organizations.

@@ -1553,6 +1553,24 @@ Tutored Ops have none. It is in the kit on Joe's word (2026-12-22), not on the t
   bar's height is fixed.
 - Left in Tutored: which tip shows, the 10 seconds, the fade, the roll and the bar's background.
 
+### `web/`: agent progress (`/agent-progress`, DD xmbo)
+
+Joe asked for it on 2026-12-22 after a long run of email lookups in Briefed's chat. Two products show an
+agent's progress in a chat. DD's job chat (988e10f, `console/src/lib/jobs/chat/JobChat.svelte`) folds its
+log lines under one "Agent working" row and keeps that; Deploybot, SKF Cloud and Tutored Ops have no chat.
+
+| Product | Today | Where |
+|---|---|---|
+| Briefed (bfd-backend 80ce5d9) | A row per tool call in the reply, kept until the turn ends, and the running call again above the composer. A tool with no words reads "Working on it"; `searchJobMail` and `readJobMail` have none, so each email adds that row | `web/src/lib/chat-activity.ts`, `components/chat/ChatMessages.svelte`, `ChatWorkingHint.svelte` |
+| Tutored (ttd-webapp e3d88a8) | One line in place of the typing dots, for two of its tools | `src/lib/components/chat/ChatCanvas.svelte` (`typingActivity`), `ChatMessages.svelte` |
+
+- From Tutored: one line, replaced in place. From Briefed: the words for each tool, by name and input.
+- New: the line stays on the last call until the next one or the answer's text, so it does not switch
+  back and forth in a run of short calls. A tool with no words leaves the `idle` text.
+- `server/uistream` needs no change: it sends each call once, and the list was the page's own.
+- Left in the products: the words, where the line sits, and showing it only while a turn runs. Nothing
+  stays when the turn ends, as in both today.
+
 ### `server/webui`: the handler's neutral name (`server/v0.23.0`, DD crdq)
 
 `server/console` served every product's built front end, consoles and end-user apps alike.
