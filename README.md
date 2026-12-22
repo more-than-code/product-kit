@@ -66,6 +66,7 @@ its own.
 | `server/skillstore` | Versioned skill and system-prompt text in the product's own database, loaded live: `Version` (skill, version, source, content, extra files, SHA-256; `NewVersion`, `Digest`, `Verify`), the four-method `Store` (`Put`, never overwriting; `Pin`; `Pinned`; `Versions`), `Loader.Get` (the pinned version with its hash checked, kept per instance for a minute, else the product's embedded copy, logged with the reason) and `FromRegistry` (files fetched from the Skill Forge registry checked against its `registry-lock.json`); `skillstoretest` has an in-memory store and `Run`, the Store contract suite | `server/v0.22.0` |
 | `server/approval` | A write an assistant asks for waits until the signed-in person approves or declines it: `Gate` (a product's write tools by kind; `Decide` holds a call, also one of an unlisted write tool; `Check` is the write check for a test), `Settings` (which kinds wait), and `Service` over the product's own table (`Hold`, `Get`, `List`, `Approve`, `Decline`). Approving runs the product's code and writes the change's status in one transaction, once. The names every product gives assistants: `CodeApprovalRequired` (`approval_required`) and `ToolGetChange` (`get_change`); `approvaltest` has an in-memory store and `Run`, the Store contract suite | `server/v0.25.0` |
 | `server/toolparity` | `Check(rows, agent, mcp)`: every tool of a product's in-app agent and of its MCP server is matched to the other side in a `Row`, or has the reason it has no counterpart | `server/v0.25.0` |
+| `server/feedback` | A signed-in person's report (a problem or an idea) filed in the product's Defect Drainer project through its intake push v1: `ReadReport` and `ReadDraft` (fields, limits, error codes), `New(Config)` and `Sender.Send` over the product's own table (a daily limit per user, a daily cap for the product, push, store once; sending again files nothing new), `Status` (error to HTTP status and code), `Key` and `DraftID`. The reporter is one of the product's declared role labels and no user id leaves the product. `ToolPropose` (`propose_report`) with `ProposeTool`, and `ToolSend` (`send_report`), are the names every product uses; `feedbacktest` has `Run`, the Store contract suite, an in-memory store and a stand-in for Defect Drainer | `server/v0.27.0` |
 | `server/llm/anthropic` (module `server/llm`) | The `agent.Model` for Claude on the Messages API (official Go SDK): adaptive thinking with summarized reasoning, effort, cached system prompt and conversation, eager tool input, web search 20260318 with its code execution step, `tool_choice` none on the final step; the app shapes provider tool output with `ServerToolOutput`; since `server/llm/v0.2.0` each step reports the answering model and the 1-hour cache writes (for `server/usage`); `Call` runs one call with no tools (text, optional text-delta callback, answering model, usage; no cache mark for the conversation or `System` since `server/llm/v0.3.1`), `Fallbacks` sends the server-side refusal fallback, `RefusalText` ends a refused step with a text and `content-filter`, `SystemBlocks` sends the system prompt as blocks with or without a cache mark | `server/llm/v0.1.0` |
 
 ## Versions and tags
@@ -725,6 +726,68 @@ for _, p := range toolparity.Check(rows, agentToolNames, mcpToolNames) {
 	t.Error(p)
 }
 ```
+
+`feedback` files a signed-in person's report in the product's Defect Drainer project. The in-app
+chat shows an editable card first; a connected AI app files directly. Both share one daily limit:
+
+```go
+import "github.com/more-than-code/product-kit/server/feedback"
+
+reports, err := feedback.New(feedback.Config[pgx.Tx]{
+	Store:     pgReports, // the product's table
+	Product:   "tutored",
+	URL:       ddURL,                               // Defect Drainer's API address
+	Token:     intakeToken,                         // func(ctx) (secret, id string, err error); secret "" while not connected
+	Ended:     connectionEnded,                     // optional, func(ctx, id): Defect Drainer refused that token (401)
+	Reporters: []string{"learner", "tester"},       // roles, never a person
+	Sources:   map[string]string{"tutored-pip": "chat", "tutored-mcp": "mcp"}, // with the surface when there is no route
+	Area:      "learner-report",
+	Redact:    redactString,
+	Context:   recentErrors, // optional: technical detail the product already holds, redacted
+})
+
+// The card's Send, POST /api/reports (signed-in session only):
+r, err := feedback.ReadReport(body) // jsjson.ParseBody of the request
+if err == nil {
+	saved, err = reports.Send(ctx, feedback.From{UserID: user, Reporter: "learner", Source: "tutored-pip", DailyLimit: 10}, r)
+}
+if status, code, ok := feedback.Status(err); ok {
+	httpx.WriteError(w, status, code, nil) // else a 500
+}
+
+// The MCP tool feedback.ToolSend, input schema feedback.DraftSchema():
+d, err := feedback.ReadDraft(args)
+r := feedback.Report{ID: feedback.DraftID(serverSecret, user, d, time.Now()), Draft: d, Client: feedback.ClientMCP}
+```
+
+| Error | Status and code |
+|---|---|
+| a refused field | 400 `invalid_body`, `invalid_report_id`, `invalid_kind`, `invalid_title`, `invalid_details`, `invalid_client`, `invalid_route`, `invalid_app_version` |
+| `ErrDailyLimit` | 429 `rate_limited` |
+| `ErrNotSent`: nothing is stored, and the same report can be sent again | 502 `report_not_sent` |
+| `ErrUnavailable` (not connected, or the token was revoked), `ErrProductLimit` | 503 `reports_unavailable` |
+
+The chat's tool is `feedback.ProposeTool(description, tell)`: it writes nothing and returns the
+`Proposal` the card is drawn from. The product's Store (`Locked`, `Filed`, `Sent`, `Save`) passes
+`feedbacktest.Run(t, harness)` against its own database; a whole pgx store and its table are in
+`server/feedback/feedbacktest/feedbacktest_test.go`, which runs the suite on Postgres.
+`feedbacktest.NewDD(t)` stands in for Defect Drainer in a product's tests.
+
+What the kit cannot check, for each product's adoption:
+
+- The report route takes the signed-in session only, with `writecheck`; `ToolSend` files as the user
+  its token belongs to. Take `From.UserID` from there, never from the request.
+- Offer `ToolPropose` and `ToolSend` only while the product is connected.
+- Defect Drainer gets the route and what `Context` returns as the product gives them, after `Redact`
+  for the route. Neither may name or number a person, or hold a code or a token: send
+  `/chat`, not `/users/42` or `/invite/<code>`. The kit cuts the route's query and fragment only.
+- `Send` finishes after the person has gone, within three times `Timeout`. A host that stops the
+  handler at once needs that long to finish it.
+- An AI app's retry of `ToolSend` past midnight UTC gets a new `DraftID` and files a second item.
+- The push runs inside the Store's transaction, so a slow Defect Drainer holds one database connection
+  per waiting report for up to `Timeout`.
+- The push is work outside the database: when a report waits in `approval`, call `Send` after
+  `Approve` returns, not in `Apply`.
 
 `uistream`, `agent` and `turns` run an app's chat turn; the app keeps its request body, prompts,
 tools, model choice and stored format, and its own routes. The model adapter is a separate

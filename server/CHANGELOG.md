@@ -4,6 +4,11 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## v0.27.0 — 2026-12-22
+
+- New `feedback`: files a signed-in person's report (a problem or an idea) in the product's Defect Drainer project through its intake push v1. `ReadReport` and `ReadDraft` check the fields, `Sender.Send` applies a daily limit per user and a daily cap for the product (200 by default), pushes, and stores the report once in the product's own table; the same report sent again files nothing new. `Status` gives a route its answer (`invalid_…`, `rate_limited`, `report_not_sent`, `reports_unavailable`). The reporter must be one of the role labels the product declares, and the idempotency key is hashed, so what the kit adds to a report neither names a person nor links their reports; the route loses its query and fragment. A send finishes when the person closes the connection. `ProposeTool` (`propose_report`) drafts a report for the in-app chat's card; `ToolSend` (`send_report`), `DraftSchema` and `DraftID` are for the MCP server. The product implements `Store`; `feedbacktest` has `Run`, the Store contract suite, `MemStore`, and `NewDD`, a stand-in for Defect Drainer.
+- Not breaking: a new package only.
+
 ## v0.26.0 — 2026-12-22
 
 - `oauth/authserver`: new `Config.ResourcePath`, the protected path (default `PathResource`, `/mcp`), used in the resource, its metadata and the 401 challenge. For a second server beside the MCP one.
