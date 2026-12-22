@@ -1588,6 +1588,8 @@ does not call `createI18n` sees no change.
 3. Apply the saved choice before the first render: `await i18n.start()` in the root `+layout.ts`'s
    `load`. A prerendered page was built in English and must start in it, so there call `start()` in the
    root layout's `onMount`. A first visit is in English; `detect: true` starts in the browser's language.
+   The language is one per page load, held in the module: fine for a static build or `ssr = false`, but a
+   server that renders per request would share it between visitors.
 4. Show text with `t('hosts_title')` and `t('hosts_count', { count })`. In a script, read it where it
    follows the language: in the markup, a function or a `$derived`. A plain `const` and a prop's
    default keep the first language.

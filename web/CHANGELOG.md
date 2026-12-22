@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
-## Unreleased
+## v0.31.0 — 2026-12-22
 
 - New `i18n` entry, shared translation (README, "Translation"): `createI18n` holds a product's text by language, with English as the base and default, `{name}` values, `_one` and `_other` plurals, the saved choice, languages that load when chosen, dates, numbers, sizes and "2 days ago" in the language, and `errorText`, which turns an API's code into a sentence. `LanguageSwitch` is the control. Lifted from Tutored's web app (Product Kit 134z).
 - The kit's own text ("Cancel", "Filters", "Select page") is in English and Simplified Chinese and follows the product's language at once. A label a product passes still wins. Without `createI18n` every component reads exactly as before, and the Chinese text is not downloaded. Other languages show the kit's text in English for now.
