@@ -1262,7 +1262,7 @@ and project menus, the bell and start-up logic (who is signed in, which project)
 
 | Entry | What it is |
 |---|---|
-| `/app-shell` | `AppShell`: skip link, header (snippets `brand`, `context` for the org and project menus, `actions` for the bell, `account`), page navigation, `<main id="content">`, optional `footer`. Props `nav` (`NavItem[]`: `href`, `label`, `icon` (required: the phone bar shows it), `short?`, `group?`: consecutive items with the same group form a section, divided on the tabs and listed under its heading there and in the More sheet; the bottom bar ignores it), `pathname`, `isCurrent?`, `barMax` (5), `width` (`5xl`, `6xl`, `full`). Below 640 px the header is one sticky row. Also `AppNav` alone, `splitNav`, `groupNav`, `isCurrentPath` (a page and the paths below it; `/` only itself), `BAR_MAX`. |
+| `/app-shell` | `AppShell`: skip link, header (snippets `brand`, `context` for the org and project menus, `actions` for the bell, `account`), page navigation, `<main id="content">`, optional `footer`. Props `nav` (`NavItem[]`: `href`, `label`, `icon` (required: the phone bar shows it), `short?`, `group?`: consecutive items with the same group form a section, divided on the tabs and listed under its heading there and in the More sheet; the bottom bar ignores it), `pathname`, `isCurrent?`, `barMax` (5), `width` (`wide`, 1152 px, the default, or `full`; `6xl` is the older name of `wide`; see "Page width"). Below 640 px the header is one sticky row. Also `AppNav` alone, `splitNav`, `groupNav`, `isCurrentPath` (a page and the paths below it; `/` only itself), `BAR_MAX`. |
 | `/account-menu` | `AccountMenu`: `user` (`name`, `detail?`, `avatarUrl?`, https only, initial as fallback), `links` (`href`, `label`, `icon`, `meta?`), `extra` snippet (called with `"menu"` or `"sheet"`), `i18n` (shows a Language row, `web/v0.31.0`), `theme` (shows `ThemeSwitch`), `onsignout`. An avatar-and-name dropdown from 640 px, an avatar button and bottom sheet below. Also `avatarSrc`, `avatarInitial`. |
 
 `AppNav` is SKF's: a row of tabs under the header from 640 px; below, a bottom tab bar (icon over
@@ -1283,7 +1283,7 @@ renders nothing (Deploybot). `main` gets bottom padding for the bar on phones.
 {#snippet actions()}<NotificationsBell />{/snippet}
 {#snippet account()}<AccountMenu user={me} {links} {theme} onsignout={signOut} />{/snippet}
 
-<AppShell {brand} {context} {actions} {account} nav={pages} pathname={page.url.pathname} width="6xl">
+<AppShell {brand} {context} {actions} {account} nav={pages} pathname={page.url.pathname} width="wide">
 	{@render children()}
 </AppShell>
 ```
@@ -1351,6 +1351,7 @@ Page pieces (`web/v0.13.0`), each its own entry; every word is a prop with an En
 | `/row-menu` | `RowMenu` (`id`, `label`, `items`, `subject`, `drop`, `disabled`, `keepSlot`): a row's ⋯ menu, a dropdown from 640 px up and a bottom sheet on phones; an item is `{ key, label, icon, onselect, href, destructive, disabledReason, phoneOnly }` or `"separator"`; the action runs after the menu closes, `href` items are links, and a click never reaches the row |
 | `/row-action` | `RowAction` (`label`, `icon`, `tip`, `destructive`, `onclick`, `href`, `blockedReason`, `trigger`, `type`, `name`, `value`): an icon button with a tooltip; a blocked action stays focusable and says why; a click, on a `disabled` action too, never reaches the row |
 | `/page-header` | `PageHeader` (`title`, `headingId`, `level`, `subtitle`, `meta`; snippets `before` for breadcrumbs, `help` beside the title, `actions` on the right, `children` for a filter row under it). `level={2}` makes it one section's header: an `h2` in smaller type with the same slots. The page's actions go in `actions`: see "Page layout" below |
+| `/page-body` (`web/v0.44.0`) | `PageBody` (`width`, `class`, children; other attributes go on the element): a page's content column, with its width and the space around it. `page` (768 px, the default), `wide` (1152 px) or `narrow` (448 px). See "Page width" below |
 | `/form-dialog` | `FormDialog`: a button that opens a dialog holding one form, for "Add member" or "Create project" in a header's `actions`. `label`, `icon` (default a plus, `null` for none), `variant` and `id` for the button; `title`, `description`, `bind:open`, `failed`, `holdOutside`, `cancelLabel`, `onCloseComplete`. Its children snippet gets `settle(result)` and the `cancel` button: `"success"` or `"redirect"` closes it, `"failure"` or `"error"` keeps it open with what was typed. `Confirm` stays for yes-or-no questions |
 | `/settings` (`web/v0.28.0`) | `SettingsGroup` (`title`, `kind`, `description`, `id` for an anchor) and `SettingsRow` (`title`, `description`, `error`; snippets `leading`, `trailing`): the only two pieces a Settings page needs. A row with `href` is one link with a chevron; one with a `control` snippet holds a switch, select or toggle group; with neither it is a line of information. `control` gets the `id` and `aria-*` that name the control by the row's text and make a press on the text work it: spread them on a switch or select, and leave them off a button, which keeps its own name. See "Settings pages" below |
 | `/sheet-resize` | `SheetResize` (`bind:width`, `min`, `max`, `label`, `oncommit(width)`, and from `web/v0.16.0` `step` and `largeStep` (default 20 and 80 px) and `onreset()`, called on a double-click): the drag handle for a side sheet's `after` slot; pointer drag and arrow keys (Shift for `largeStep`; Home the narrowest, End the widest), hidden below 768 px; the product saves the width, and on reset sets its default and forgets the saved one. From `web/v0.16.1` it sets `aria-valuemax` (`max`, or the window less 48 px, following a window resize) and a lost pointer capture ends the drag and commits the width reached |
@@ -1801,6 +1802,45 @@ tell apart (with a second field, under a table, or in a component named `…Form
 field under a table, are expected `allow` entries: `action-below-list:<file>`, with the reason. The
 other way round, a form with one textarea that is not a composer passes too: check it in review.
 
+### Page width: the kit sets it
+
+The rule for every product (Joe, 2026-12-22): **pages of one product are the same width, and the kit
+sets it.** A page never writes its own greatest width.
+
+| Width | Greatest width | For |
+|---|---|---|
+| `page` | 768 px | Every page of an app with a sidebar (Tutored, Briefed): lists, settings, a record, the chat |
+| `wide` | 1152 px | A console (Deploybot, Skill Forge Cloud), and an app's page with side panels or a document |
+| `full` | none | A console whose tables need the room (Defect Drainer, Tutored Ops) |
+| `narrow` | 448 px | A page outside the app's frame with one short task: sign-in, consent |
+
+- **An app with a sidebar** puts each page's content in `PageBody`. It takes the whole room up to the
+  width, also when the page is nearly empty, with 16 px at the sides, 24 px above and 40 px below.
+- **A console** sets `AppShell`'s `width` once, `wide` or `full`, and its pages need nothing. A
+  `narrow` page there goes in a `PageBody` too, which leaves the space at the sides to `AppShell`.
+- **What is inside a page** may be narrower: keep a password field or a chat message short with a
+  width of its own, inside the `PageBody`.
+- **A bar that lines up with the page**, such as Save at the bottom of the screen, is a second
+  `PageBody` with its own space: `class="flex items-center gap-3 py-3"`.
+
+```svelte
+<script lang="ts">
+	import { PageBody } from '@more-than-code/product-kit-web/page-body';
+</script>
+
+<CanvasHeader title="Practice" />
+<div class="min-h-0 flex-1 overflow-y-auto">
+	<PageBody>…</PageBody>
+</div>
+```
+
+The guard's `page-width` rule reports, in every `.svelte` file, a centred column with a greatest width
+of its own from 448 px up (`mx-auto max-w-lg`), and `AppShell` with `width="5xl"`. It leaves alone
+what is inside a `PageBody`, dialogs and other overlays, and text and pictures. It cannot see a page
+that sets no width at all, a width set in CSS, or a column centred another way: those are for review.
+A page with a layout of its own, such as a public landing page, is an `allow` entry,
+`page-width:<file>`, with the reason.
+
 ### Settings pages: a short list of named groups
 
 The rule for every product (Joe, 2026-12-22), for each page whose job is to change how the product
@@ -2108,7 +2148,8 @@ kit ships (a folder or file `src/lib/components/ui/<name>`) and a colour literal
 file outside `src/lib/components/ui/` (hex, `rgb()`, `hsl()`, `oklch()` and the like, a
 `color-mix()` of anything but `var(--token)`s, Tailwind palette classes such as `bg-red-500`), and
 a form, or a button that starts something, under the list it acts on ("Page layout" above), and a
-Settings page that is not a short, ordered list of named groups ("Settings pages" above). For a
+Settings page that is not a short, ordered list of named groups ("Settings pages" above), and a page
+that sets its own width ("Page width" above). For a
 product that passes its translations it also reports a missing one ("Translation" above).
 Comments, `href`, `id` and `for` values, Svelte blocks and HTML entities are not colours. The list
 of kit components comes from the installed package, so taking a new kit tag needs no test edit.
@@ -2130,6 +2171,7 @@ test('no local copies of kit components, no colour literals, page and Settings l
 			// One rule each; the plain path above allows colours only.
 			'action-below-list:src/routes/members/+page.svelte': 'moves to the header (DD 12ab)',
 			'settings-page:src/routes/settings/+page.svelte': 'groups come with DD 34cd',
+			'page-width:src/lib/components/Landing.svelte': 'the public landing page has its own layout',
 		},
 	});
 	assert.deepEqual(violations, [], formatViolations(violations));

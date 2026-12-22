@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## Unreleased
+
+- Breaking: `guard`: `checkKitGuard` has a new rule, on by default, `page-width`: a centred column with a greatest width of its own from 448 px up (`mx-auto max-w-lg`), and `AppShell` with `width="5xl"`, are reported, so the pages of a product stay lined up (Product Kit 14ox). A product's guard test fails on this upgrade until each place it names is moved or listed. To move: put the page in `PageBody`, or set `AppShell`'s `width` to `wide` or `full` (README, "Page width"); for a page with a layout of its own, or one that has to wait, add `'page-width:<file>': '<reason and item id>'` to `allow`.
+- New `page-body` entry: `PageBody`, a page's content column with its width and the space around it: `page` (768 px, the default), `wide` (1152 px) or `narrow` (448 px).
+- `app-shell`: `width="wide"` (1152 px) is the new name of `6xl` and the default. `6xl` and `5xl` still work.
+
 ## v0.42.0 — 2026-12-22
 
 - `report-card`: new `ReportAdditionCard`, on which a person adds a note, up to 4 pictures or both to a report they sent; once the report is closed it offers a new one with the same note (Product Kit adoz). New `cleanNote`, `REPORT_NOTE_MAX` (4000) and `ReportAdditionStatus`.

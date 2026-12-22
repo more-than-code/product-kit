@@ -102,6 +102,7 @@ describe("package layout", () => {
 				"copy-button",
 				"empty",
 				"notice",
+				"page-body",
 				"page-header",
 				"handle-field",
 				"move-project",

@@ -31,6 +31,6 @@
 {#snippet account()}<AccountMenu {user} {links} {theme} {onsignout} />{/snippet}
 {#snippet footer()}<a href="/privacy">Privacy</a>{/snippet}
 
-<AppShell {brand} {context} {actions} {account} {nav} {pathname} width="5xl" footer={withFooter ? footer : undefined}>
+<AppShell {brand} {context} {actions} {account} {nav} {pathname} width="wide" footer={withFooter ? footer : undefined}>
 	<h1>Page</h1>
 </AppShell>
