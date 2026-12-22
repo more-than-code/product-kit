@@ -1406,7 +1406,7 @@ other secret belongs in a prop.
 | Export | What it is |
 |---|---|
 | `ConnectionPanel` | `title`, `status` (`disconnected`, `connected` or `ended`: the service no longer takes the stored token; set as `data-status`), `statusText` (the badge), `description`, `note` (more about the status; a warning while `ended`), `details` (`{ label, value }` rows), `error`, `busy`, `headingId`, `level` (2 or 3, default 2), `class`; `connectLabel` with either `connectHref` (the product's route that sends the browser on; a full page load) or `onconnect`; `disconnectLabel`, the confirm's `disconnectTitle`, `disconnectMessage`, `disconnectConfirmLabel` and `cancelLabel`, and `ondisconnect` (the dialog waits for its promise, then closes; set `status` or `error` before it settles, and catch your own failure: a rejection is not handled here). Connect shows unless connected, Disconnect unless disconnected, so an ended connection offers both |
-| `ConnectionRow` (`web/v0.34.0`) | The same connection as a row, for a page that lists them: `title`, `status`, `statusText`, `description`, `note` (the account and since when, or what stopped), `error`, `busy`, `headingId`, `class`, and the panel's connect and disconnect props, plus `menuLabel` (the ⋯ button's name, "More actions for Gmail"). Connect stays in plain sight unless connected; Disconnect is in the ⋯ menu and asks first |
+| `ConnectionRow` (`web/v0.35.0`) | The same connection as a row, for a page that lists them: `title`, `status`, `statusText`, `description`, `note` (the account and since when, or what stopped), `error`, `busy`, `headingId`, `class`, and the panel's connect and disconnect props, plus `menuLabel` (the ⋯ button's name, "More actions for Gmail"). Connect stays in plain sight unless connected; Disconnect is in the ⋯ menu and asks first |
 | `ConnectionDetail`, `ConnectionStatus` | The types |
 
 ```svelte
@@ -1429,7 +1429,7 @@ other secret belongs in a prop.
 />
 ```
 
-A page of connections (`web/v0.34.0`): the rows at the top, what happened lately at the bottom. Each part
+A page of connections (`web/v0.35.0`): the rows at the top, what happened lately at the bottom. Each part
 is a `SettingsGroup`, and `ActivityList` (entry `/activity-list`) shows the newest few `entries`
 (`{ text, outcome?, time }`, 5 or `limit`), then "Show all" (`showAllLabel`), which opens the rest of what
 you passed in place; `emptyText` is its line when there are none.
@@ -1522,10 +1522,11 @@ under its thread; and the delete section of a settings page, which stays last.
 The guard's `action-below-list` rule holds the part a test can see: a form with a field, a
 `FormDialog`, a component named `…Form`, or a dialog with its own button and a form, placed after a
 table, a `DataTable` or an `{#each}` list in the same section, or after the page's own list. From
-`web/v0.34.0` it also sees **plain buttons** and connections there, and any action after an
+`web/v0.35.0` it also sees **plain buttons** and connections there, and any action after an
 `ActivityList`. It judges a button by its text or translation key: one that finishes ("Save", "Approve",
 "Try again") or brings more ("Load more", "Show all") passes, as do an icon with no text, a link that
-stays in the app and a dialog's footer. A button whose words come from a variable is reported, because
+stays in the app and a dialog's footer. "Send invite", "Start deployment", "Reset" and "Copy" begin something,
+and "Approve all" is a bulk action, so those are reported. A button whose words come from a variable is reported, because
 the check cannot read them. It reads one file at a time, so an action inside a component of your own
 is still for review.
 

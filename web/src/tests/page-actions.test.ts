@@ -115,6 +115,8 @@ describe("findActionsBelowLists: plain buttons", () => {
 		["a button whose words the check cannot read", "<Button>{label}</Button>"],
 		["either of a button's words", "<Button>{busy ? 'Checking…' : 'Check'}</Button>"],
 		["a link that leaves the app", '<Button href={START} data-sveltekit-reload>Connect Gmail</Button>'],
+		...["Start deployment", "Send invite", "Reset all API keys", "Copy all to new project", "Approve all", "Dismiss all 3"].map((text) => [text, `<Button onclick={go}>${text}</Button>`]),
+		["a translated Send invite", "<Button>{t('members.send_invite')}</Button>"],
 		["a form with nothing to fill in", '<form method="POST"><Input type="hidden" name="id" value="1" /><Button type="submit">Check</Button></form>'],
 		["a connection row", '<ConnectionRow title="Gmail" />'],
 		["a connection panel", '<ConnectionPanel title="Gmail" />'],

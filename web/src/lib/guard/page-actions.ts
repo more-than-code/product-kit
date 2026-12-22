@@ -57,9 +57,12 @@ const BUTTONS = new Set(["button", "Button"]);
 /** A wrapper a product draws its whole page in, such as Briefed's `PageShell`. */
 const PAGE = /(Page|Shell|Layout)$/;
 const OVERLAY_FOOTER = /(Dialog|Sheet|Drawer|Popover)\.Footer$/;
+/** Words that finish what is above. Not start, send, reset or copy: "Send invite" begins something. */
 const FINISHES = words(
-	"save|saving|cancel|discard|approve|decline|allow|deny|send|submit|done|close|confirm|continue|start|finish|complete|back|next|previous|retry|try again|undo|dismiss|reset|copy",
+	"save|saving|cancel|discard|approve|decline|allow|deny|submit|done|close|confirm|continue|finish|complete|back|next|previous|retry|try again|undo|dismiss",
 );
+/** The same words on the whole list are a bulk action. */
+const BULK = words("(?:approve|decline|allow|deny|dismiss|retry) all");
 const BRINGS_MORE = words("(?:load|show|view|see) (?:more|less|fewer|all|older|newer)|older|newer");
 export const TABLES = new Set(["table", "Table.Root", "DataTable"]);
 const SECTIONS = new Set(["section", "article", "aside", "Card.Root"]);
@@ -138,7 +141,7 @@ function shownText(node: unknown): string {
 const startsSomething = (el: Element): boolean => {
 	if (attribute(el, "form") || (attribute(el, "href") && !attribute(el, "data-sveltekit-reload"))) return false;
 	const text = shownText(el.fragment).replace(/([a-z])([A-Z])/g, "$1 $2").trim();
-	return text !== "" && !FINISHES.test(text) && !BRINGS_MORE.test(text);
+	return text !== "" && (BULK.test(text) || (!FINISHES.test(text) && !BRINGS_MORE.test(text)));
 };
 
 /** The forms, buttons and connections that sit under a list. */
