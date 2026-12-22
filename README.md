@@ -70,6 +70,7 @@ its own.
 | `server/toolparity` | `Check(rows, agent, mcp)`: every tool of a product's in-app agent and of its MCP server is matched to the other side in a `Row`, or has the reason it has no counterpart | `server/v0.25.0` |
 | `server/feedback` | A signed-in person's report (a problem or an idea) filed in the product's Defect Drainer project through its intake push v1: `ReadReport` and `ReadDraft` (fields, limits, error codes), `New(Config)` and `Sender.Send` over the product's own table (a daily limit per user, a daily cap for the product, push, store once; sending again files nothing new), `Status` (error to HTTP status and code), `Key` and `DraftID`. The reporter is one of the product's declared role labels and no user id leaves the product. `ToolPropose` (`propose_report`) with `ProposeTool`, and `ToolSend` (`send_report`), are the names every product uses; `feedbacktest` has `Run`, the Store contract suite, an in-memory store and a stand-in for Defect Drainer | `server/v0.27.0` |
 | `server/handle` | Unique GitHub-style names for accounts and organizations, one set per product: `Clean` (the form of a name), `Reserved` (the shared reserved names and their look-alikes; a product adds its own), and `Service` over the product's own table (`Check` for a new organization, `Rename`, `Hold`). A name never passes to another organization, a GitHub account's name goes only to the person who proved that login, and an organization is renamed once in 30 days. `CheckRule` (10 names an hour per person), `Status` and the refusal codes are the same in every product; `handletest` has an in-memory store and `Run`, the Store contract suite | `server/v0.33.0` |
+| `server/org` | Accounts, organizations and members. One kind of owner, the organization: `SignUp` gives each person one marked `personal` ("Your account"), `Create` makes more (20 owned at most), `SetRole` and `Remove` change members, and an organization always keeps an owner. Names come from `server/handle`; the rules for a member change are `Facts`, which the product's `Store` asks inside its transaction. Refusal codes (`Status`) and MCP tool names are the same in every product; `orgtest` has an in-memory store and `Run`, the Store contract suite, races included | `server/v0.34.0` |
 | `server/llm/anthropic` (module `server/llm`) | The `agent.Model` for Claude on the Messages API (official Go SDK): adaptive thinking with summarized reasoning, effort, cached system prompt and conversation, eager tool input, web search 20260318 with its code execution step, `tool_choice` none on the final step; the app shapes provider tool output with `ServerToolOutput`; since `server/llm/v0.2.0` each step reports the answering model and the 1-hour cache writes (for `server/usage`); `Call` runs one call with no tools (text, optional text-delta callback, answering model, usage; no cache mark for the conversation or `System` since `server/llm/v0.3.1`), `Fallbacks` sends the server-side refusal fallback, `RefusalText` ends a refused step with a text and `content-filter`, `SystemBlocks` sends the system prompt as blocks with or without a cache mark | `server/llm/v0.1.0` |
 
 ## Versions and tags
@@ -888,6 +889,43 @@ What the kit cannot check, for each product's adoption:
 `handletest.Run` checks the product's Store and its own code that makes and deletes organizations,
 two people asking for one name at once included. A table and Store to start from are in
 `server/handle/handletest/handletest_test.go`, which runs the suite on Postgres.
+
+`org` makes organizations and changes their members. Everyone has an account, the organization made at
+sign-up; pages call it "Your account", and API answers list it with the others as `personal: true`:
+
+```go
+import "github.com/more-than-code/product-kit/server/org"
+
+orgs, err := org.New(pgOrgs, names) // the product's tables, and the handle.Service above
+
+// At every sign-in. The login GitHub proved names a new account; without one it has no name yet.
+accountID, err := orgs.SignUp(ctx, user.ID, user.GitHubLogin)
+
+// POST /orgs, after a slot of handle.CheckRule. Rename stays names.Rename.
+id, name, err := orgs.Create(ctx, handle.Ask{PersonID: user.ID, Name: in.Name, GitHubLogin: user.GitHubLogin})
+err = orgs.SetRole(ctx, user.ID, orgID, memberID, role.Admin)
+err = orgs.Remove(ctx, user.ID, orgID, memberID) // yourself: leaving
+if status, code, ok := org.Status(err); ok {     // handle's refusals too
+	httpx.WriteError(w, status, code, nil)
+}
+```
+
+Who may do what: owners change roles and remove anyone, admins remove everyone below an admin, and
+anyone leaves. The last owner stays (`last_owner`). An account keeps its person as its one owner
+(`personal_org`), and can have admins and members.
+
+Each `Store` method is one transaction. `SetRole` and `Remove` lock the organization's row, read an
+`org.Facts` and do what it answers; without the lock, two owners who demote each other at once leave
+nobody. `orgtest.Run` checks this, with a table and Store to start from in
+`server/org/orgtest/orgtest_test.go`.
+
+What the kit cannot check, for each product's adoption:
+
+- No route deletes an account by itself, or gives it to another person.
+- Being let in is the product's own: invitations must never make a second owner of an account.
+- A connection limited to some projects gets no person-level action (create, rename, members).
+- What a removed member reached through the organization goes in the same transaction: places in its
+  projects, share links, limited tokens.
 
 `feedback` files a signed-in person's report in the product's Defect Drainer project. The in-app
 chat shows an editable card first; a connected AI app files directly. Both share one daily limit:

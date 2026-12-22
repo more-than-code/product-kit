@@ -4,6 +4,11 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## v0.34.0 — 2026-12-22
+
+- New `org`: accounts, organizations and their members, over the product's own tables. `Service.SignUp` gives each person one account, an organization marked personal and named after the login GitHub proved, or without a name when they cannot have it. `Create` makes another organization with a name from `handle`, up to 20 owned (`org_limit`). `SetRole` is the owners'; `Remove` is an owner's for anyone, an admin's for everyone below an admin, and everyone's for themselves. The last owner stays (`last_owner`), and an account keeps its one owner (`personal_org`). `Status` gives each refusal, `handle`'s included, its HTTP status and code, and `ToolList`, `ToolCreate` and `ToolRename` name the MCP tools. The product implements `Store` and asks `Facts` inside its transaction; `orgtest` has `Run`, the Store contract suite, and `MemStore`.
+- Not breaking: a new package only.
+
 ## v0.33.0 — 2026-12-22
 
 - New `handle`: unique GitHub-style names for accounts and organizations, one set per product. `New(Config)` over the product's own table; `Check` says whether a person could take a name for a new organization, `Rename` gives an organization its first name, a new one or an old one of its own, and `Hold` keeps a name from everyone. A name never passes to another organization, also after a rename or a deletion. Reserved names (`Reserved`, plus the product's own in `Config.Reserved`) and held ones get one answer, `name_unavailable`; a name that is a GitHub account goes only to the person who proved that login, and is refused when GitHub cannot be asked. Renames are the owner's, one in 30 days. `CheckRule` is the limit of 10 names an hour per person, and `Status` gives each refusal its HTTP status and code. The product implements `Store`; `handletest` has `Run`, the Store contract suite, and `MemStore`.
