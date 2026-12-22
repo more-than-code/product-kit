@@ -1449,6 +1449,15 @@ a file in groups with different skips is refused, and a top-level `checks` list 
 skip. `actions/path-gates/v0.2.0` adds both, plus a local mode, so Deploybot can drop its copy
 (Product Kit ny91).
 
+2026-12-22 (Joe; Product Kit jumc): every product had written its own way to pick and run the gates
+before a merge into `dev`. SKF Cloud (ee2b44b) had a shell block with `curl` and `jq`; Tutored
+(ttd-webapp 1d049c0, ttd-backend 7eed80b) fetched the kit and read a table; Tutored Ops
+(ttd-ops-backend 6367671, ttd-ops-console efef992) asked about one check at a time; DD (2d42e64) and
+Briefed (3655aa3) matched files to groups by hand; Deploybot (63e3b3d) had `scripts/gates.sh
+--changed` over its Go classifier. `index.mjs run` replaces the picking and running. Each product
+keeps its map, now with each check's `commands`. Proofs that a check reads none of the files a group
+skips stay in the product, since they depend on its code.
+
 ## Open questions for Joe
 
 1. ~~**UI distribution.**~~ Decided (Joe, 2026-12-06, in the project's standing rules): products

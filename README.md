@@ -1059,13 +1059,14 @@ steps:
     uses: more-than-code/product-kit/actions/path-gates@<full commit SHA> # actions/path-gates/vX.Y.Z
     with:
       check: server        # this job's name in the map's skip lists
-      base: ${{ github.event_name == 'push' && github.ref == 'refs/heads/dev' && 'origin/main' || '' }}
   - run: go test ./...
     if: steps.gate.outputs.run == 'true'
 ```
 
 `base` empty on a pull request means its target branch; empty on any other event runs every check.
-A push to `dev` diffs `main`, so code merged and not yet released keeps running everything.
+Leave it empty on pull requests: `github.event.before` is set there too from the second push on, and
+would check only that push instead of the whole pull request. To gate a push, write
+`base: ${{ github.event_name == 'push' && github.event.before || '' }}`.
 A `pull_request_target` workflow must use the pinned action, never a copy from the PR's tree.
 
 The map, `.github/path-gates.json`, lists groups (this repository's own map is an example):
@@ -1095,7 +1096,46 @@ The map, `.github/path-gates.json`, lists groups (this repository's own map is a
   groups with different `skip` lists (from `actions/path-gates/v0.2.0`), or a glob matches no
   tracked file.
 - Locally, `node <path to the action>/index.mjs [base] [map]` (base `origin/dev`) prints which
-  checks the branch may skip, counting uncommitted and untracked files.
+  checks the branch may skip, counting uncommitted and untracked files. The map comes from the base.
+
+### Running the gates before a merge into `dev`
+
+Where CI runs only on release PRs, the same file runs the selected checks on a machine (from the
+release after `actions/path-gates/v0.2.0`). The map also says how to run each check:
+
+```json
+{
+  "checks": ["server", "web"],
+  "commands": {
+    "server": ["cd server && go vet ./...", "cd server && go test ./..."],
+    "web": "cd web && pnpm install --frozen-lockfile && pnpm check && pnpm test"
+  },
+  "groups": [ ... ]
+}
+```
+
+A product's AGENTS.md then needs only this, which takes the version its workflows pin:
+
+```bash
+git fetch origin dev && git merge origin/dev
+pin=$(grep -rhoE 'actions/path-gates@[0-9a-f]{40}' .github/workflows | head -n1 | cut -d@ -f2)
+gates=$(mktemp -d)/path-gates.mjs
+curl -fsSL "https://raw.githubusercontent.com/more-than-code/product-kit/$pin/actions/path-gates/index.mjs" -o "$gates"
+node "$gates" run          # exit 0 only if every selected check passed
+```
+
+- `run` refuses a branch without the latest `origin/dev`, checks the map's coverage, picks the
+  checks with the map from `origin/dev`, runs them in the order of `checks`, stops at the first
+  failure and prints a table for the PR.
+- Each command runs from the repository root in its own `bash -eo pipefail`, so `cd` does not carry
+  over to the next one. Put a long command in a script. Databases and other needs come from the
+  environment; a command must fail, not skip, without them.
+- With `commands`, the coverage check fails when a check has none. A check in no group's `skip`
+  always runs.
+- The commands come from the branch. When one differs from `origin/dev` (changed, added or removed),
+  `run` prints both versions, runs nothing and exits 1. Read the difference, then add
+  `--accept-commands`; the table marks each accepted command. A product's first map with `commands`
+  needs it once.
 
 ## Contributing
 
