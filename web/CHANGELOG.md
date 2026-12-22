@@ -4,6 +4,24 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## v0.30.0 — 2026-12-22
+
+- New `report-card` entry: `ReportCard`, the card on which a person checks, edits and sends a problem or an idea about the product, with sending, sent, failed and daily-limit states, and `cleanReport` with the limits of `server/feedback`. Every word is passed in and shown as text; the reporter shows as a role only. Lifted from Tutored's chat (Product Kit 9wg9).
+- New `connection` entry: `ConnectionPanel`, one connection to another service: its name, status, details, Connect, and Disconnect behind `Confirm`, with an `ended` state that offers to connect again (Product Kit 9wg9).
+- `confirm`: new optional `onCloseAutoFocus`, to send focus elsewhere when what opened the dialog is gone.
+- Not breaking: two new entries and an optional prop.
+
+## v0.29.0 — 2026-12-22
+
+- New `approval` entry: the pieces of a page where a person approves or declines a change an assistant asked for. `ApprovalCard` (the request, a status line, the change, an "Unverified app" warning, Approve and Decline while it waits), `ApprovalFields` (what an edit sets, with a snippet for the product's own diff), `ApprovalRecords` (what a delete removes; only a path on the site or an `https:` address becomes a link) and `ApprovalSwitches` (which kinds of change wait; it shows the saved values and never flips by itself). Every string is shown as text. Lifted from Briefed's approve page and Connected apps switches; `server/approval` is the server side (Product Kit g2ic).
+- Not breaking: a new entry only.
+
+## v0.28.0 — 2026-12-22
+
+- Breaking: `guard`: `checkKitGuard` has a fourth rule, on by default, `settings-page`: every `src/routes/**/settings/+page.svelte` must be a list of `SettingsGroup`s holding `SettingsRow`s, in the fixed order by `kind`, at most 7 groups and 6 rows in a group. Another component, a hand-made section, loose text, an `{#each}` list, a table or a form with a field on that page fails. A product's guard test fails on this upgrade until its Settings page is moved or listed. To move: rebuild the page from the new `settings` entry and give each list and form its own page (README, "Settings pages"); for a page that has to wait, add `'settings-page:<file>': '<reason and item id>'` to `allow`, and remove it when the page is fixed (the guard reports an entry that matches nothing). New option `settingsPages` names more pages to check, such as an organization's; new export `findSettingsPageProblems(source)` (Product Kit hjde).
+- New `settings` entry: `SettingsGroup`, a named group of rows in one card, and `SettingsRow`, one row that is a link with a chevron (`href`), a control that saves in place (`control`) or a line of information, with a second line, `leading`, `trailing` and `error`. Lifted from Tutored's and Briefed's Settings pages. Not breaking: a new entry.
+- README, "Settings pages": the rule for Settings pages in every product, twelve points and the groups' order.
+
 ## v0.27.0 — 2026-12-22
 
 - Breaking: `guard`: `checkKitGuard` has a third rule, on by default, `action-below-list`: a form with a field, a `FormDialog`, a component named `…Form`, or a dialog with its own button and a form fails when it sits after a table, `DataTable` or `{#each}` list in the same section, or after the page's own list. A product's guard test fails on this upgrade until each place it names is moved above its list or listed. To move: put the action in `PageHeader`'s `actions` or the card's `Card.Action` (README, "Page layout"); for a place that has to wait, add `'action-below-list:<file>': '<reason and item id>'` to `allow`, and remove it when the page is fixed (the guard reports an entry that matches nothing). A plain file path in `allow` still allows colours only. Plain buttons are not seen, and a comment, note or chat box under its thread passes: a form whose one field is a textarea, under a `<ul>` or `<ol>`. New export `findActionsBelowLists(source)`. The guard now reads files with `svelte/compiler`, from the product's own Svelte (Product Kit lhzh).

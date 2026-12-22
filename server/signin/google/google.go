@@ -15,8 +15,11 @@
 //
 // The state cookie is cleared by every callback and expires after ten
 // minutes, so a callback URL replayed later finds no state. Nothing here
-// stores Google's access token: it is read once for the ID token and
-// dropped.
+// stores Google's tokens. For sign-in they are read once for the ID token and
+// dropped. A product that also connects a Google API on the person's behalf
+// sets Config.Scopes and Config.Offline: Callback then returns the OAuth token
+// (Result.Token) for the product to keep as it sees fit, and Refresh and
+// Revoke use it later.
 package google
 
 import (
@@ -26,8 +29,10 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -75,6 +80,17 @@ const (
 	ErrToken Error = "token"
 	// ErrNonce: the ID token is not for this sign-in.
 	ErrNonce Error = "nonce"
+	// ErrScope: the person did not grant every scope in Config.Scopes
+	// (Google lets them untick some).
+	ErrScope Error = "scope"
+	// ErrRefresh: Google refused the refresh token (invalid_grant: revoked,
+	// expired or unknown). Only this error means the grant is gone; a passing
+	// failure (Google unreachable, a 5xx, a cancelled request) is
+	// ErrUnavailable.
+	ErrRefresh Error = "refresh"
+	// ErrRevoke: Revoke had no token, could not reach Google, or Google
+	// refused the request for another reason than an unknown token.
+	ErrRevoke Error = "revoke"
 )
 
 // Config is what a product sets.
@@ -100,6 +116,17 @@ type Config struct {
 	HTTPClient *http.Client
 	// Now is the clock for the state's expiry; nil means time.Now.
 	Now func() time.Time
+	// Scopes are asked for beside openid, email and profile, such as
+	// "https://www.googleapis.com/auth/gmail.readonly". With any set, Callback
+	// fails with ErrScope unless Google granted them all, and returns
+	// Result.Token. Empty for plain sign-in.
+	Scopes []string
+	// Offline asks for a refresh token (access_type=offline). Google returns
+	// one only when the person sees the consent screen, so Start also asks
+	// for prompt=consent. Callback returns Result.Token. Google can still
+	// leave Token.RefreshToken empty (a reused grant): the product checks it
+	// before it counts the connection as made.
+	Offline bool
 }
 
 // Handshake runs Start and Callback.
@@ -134,6 +161,12 @@ func New(c Config) (*Handshake, error) {
 		c.Now = time.Now
 	}
 	c.Key = append([]byte(nil), c.Key...)
+	for _, sc := range c.Scopes {
+		if sc == "" || strings.ContainsAny(sc, " \t\r\n") {
+			return nil, errors.New("google: each of Scopes must be one non-empty scope")
+		}
+	}
+	c.Scopes = append([]string(nil), c.Scopes...)
 	return &Handshake{c: c}, nil
 }
 
@@ -169,11 +202,16 @@ func (h *Handshake) Start(ctx context.Context, w http.ResponseWriter, o StartOpt
 		Exp:      h.c.Now().Add(StateTTL).Unix(),
 	}
 	signin.SetCookie(w, h.c.Cookie, h.encode(st), StateTTL)
-	return h.oauth(p).AuthCodeURL(st.State,
+	opts := []oauth2.AuthCodeOption{
 		oidc.Nonce(st.Nonce),
 		oauth2.S256ChallengeOption(st.Verifier),
 		oauth2.SetAuthURLParam("prompt", "select_account"),
-	), nil
+	}
+	if h.c.Offline {
+		opts[2] = oauth2.SetAuthURLParam("prompt", "consent select_account")
+		opts = append(opts, oauth2.AccessTypeOffline)
+	}
+	return h.oauth(p).AuthCodeURL(st.State, opts...), nil
 }
 
 // Result is a finished handshake.
@@ -184,6 +222,31 @@ type Result struct {
 	// Next and Data are what Start was given (Next already made safe).
 	Next string
 	Data string
+	// Token is Google's OAuth token, set only when Config.Scopes or
+	// Config.Offline is: the product keeps it (the refresh token encrypted)
+	// or drops it. Never log it.
+	Token *Token
+}
+
+// Token is an OAuth token from Google.
+type Token struct {
+	// AccessToken is short-lived; Expiry says until when.
+	AccessToken string
+	Expiry      time.Time
+	// RefreshToken is set on a Callback with Config.Offline. Refresh returns
+	// the one to keep: the same unless Google rotated it. Keep it encrypted
+	// at rest.
+	RefreshToken string
+	// Scopes are the scopes Google granted, as it reported them.
+	Scopes []string
+}
+
+func tokenFrom(t *oauth2.Token) *Token {
+	out := &Token{AccessToken: t.AccessToken, RefreshToken: t.RefreshToken, Expiry: t.Expiry}
+	if s, _ := t.Extra("scope").(string); s != "" {
+		out.Scopes = strings.Fields(s)
+	}
+	return out
 }
 
 // Callback finishes the sign-in on the redirect back from Google. It clears
@@ -238,7 +301,17 @@ func (h *Handshake) Callback(ctx context.Context, w http.ResponseWriter, r *http
 	if err := idt.Claims(&cl); err != nil {
 		return nil, ErrToken
 	}
+	var granted *Token
+	if len(h.c.Scopes) > 0 || h.c.Offline {
+		granted = tokenFrom(tok)
+		for _, want := range h.c.Scopes {
+			if !slices.Contains(granted.Scopes, want) {
+				return nil, ErrScope
+			}
+		}
+	}
 	return &Result{
+		Token: granted,
 		Identity: account.Identity{
 			// The constant, not idt.Issuer: go-oidc also accepts Google's
 			// scheme-less "accounts.google.com", and one person must not
@@ -253,6 +326,81 @@ func (h *Handshake) Callback(ctx context.Context, w http.ResponseWriter, r *http
 		Next: st.Next,
 		Data: st.Data,
 	}, nil
+}
+
+// Refresh trades a refresh token from Result.Token for a new access token.
+// It fails with ErrRefresh only when Google refuses the refresh token
+// (invalid_grant), and the product then treats the connection as gone. Any
+// other failure (Google unreachable, a 5xx, a cancelled context, another
+// error code) is ErrUnavailable: keep the connection and try again later.
+// The error never carries the token.
+func (h *Handshake) Refresh(ctx context.Context, refreshToken string) (*Token, error) {
+	if refreshToken == "" {
+		return nil, ErrRefresh
+	}
+	ctx = oidc.ClientContext(ctx, h.c.HTTPClient)
+	p, err := h.discover(ctx)
+	if err != nil {
+		return nil, ErrUnavailable
+	}
+	t, err := h.oauth(p).TokenSource(ctx, &oauth2.Token{RefreshToken: refreshToken}).Token()
+	if err != nil {
+		var re *oauth2.RetrieveError
+		if errors.As(err, &re) && re.ErrorCode == "invalid_grant" {
+			return nil, ErrRefresh
+		}
+		return nil, ErrUnavailable
+	}
+	if t.AccessToken == "" {
+		return nil, ErrUnavailable
+	}
+	return tokenFrom(t), nil
+}
+
+// Revoke asks Google to revoke a token (a refresh token revokes the whole
+// grant), at the discovery document's revocation_endpoint. A token Google no
+// longer knows (400 invalid_token) counts as revoked. Errors: ErrUnavailable
+// or ErrRevoke (an empty token included).
+func (h *Handshake) Revoke(ctx context.Context, tok string) error {
+	if tok == "" {
+		return ErrRevoke
+	}
+	ctx = oidc.ClientContext(ctx, h.c.HTTPClient)
+	p, err := h.discover(ctx)
+	if err != nil {
+		return ErrUnavailable
+	}
+	var meta struct {
+		Revocation string `json:"revocation_endpoint"`
+	}
+	if err := p.Claims(&meta); err != nil || meta.Revocation == "" {
+		return ErrUnavailable
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, meta.Revocation,
+		strings.NewReader(url.Values{"token": {tok}}.Encode()))
+	if err != nil {
+		return ErrRevoke
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	res, err := h.c.HTTPClient.Do(req)
+	if err != nil {
+		return ErrRevoke
+	}
+	defer res.Body.Close()
+	switch res.StatusCode {
+	case http.StatusOK:
+		return nil
+	case http.StatusBadRequest:
+		// Google answers 400 invalid_token for a token it no longer holds;
+		// any other 400 (invalid_request) is a refusal.
+		var body struct {
+			Error string `json:"error"`
+		}
+		if json.NewDecoder(io.LimitReader(res.Body, 4096)).Decode(&body) == nil && body.Error == "invalid_token" {
+			return nil
+		}
+	}
+	return ErrRevoke
 }
 
 func (h *Handshake) discover(ctx context.Context) (*oidc.Provider, error) {
@@ -275,7 +423,7 @@ func (h *Handshake) oauth(p *oidc.Provider) *oauth2.Config {
 		ClientSecret: h.c.ClientSecret,
 		Endpoint:     p.Endpoint(),
 		RedirectURL:  h.c.RedirectURL,
-		Scopes:       []string{oidc.ScopeOpenID, "email", "profile"},
+		Scopes:       append([]string{oidc.ScopeOpenID, "email", "profile"}, h.c.Scopes...),
 	}
 }
 

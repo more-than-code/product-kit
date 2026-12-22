@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -46,6 +47,20 @@ type fakeIssuer struct {
 	signWith    *rsa.PrivateKey
 	omitIDToken bool
 	exchanges   int
+	// wantPrompt and wantScope are what the authorize URL must ask for
+	// (empty: sign-in's); offline makes it also require access_type=offline
+	// and the token answer carry a refresh token. grantScope is the token
+	// answer's scope field (empty: none). revokeStatus answers /revoke
+	// (0: 200) with revokeError as its error code, and revoked lists the
+	// tokens sent there. refreshStatus, when set, answers every refresh grant
+	// with that status and no token.
+	wantPrompt, wantScope string
+	offline               bool
+	grantScope            string
+	revokeStatus          int
+	revokeError           string
+	revoked               []string
+	refreshStatus         int
 }
 
 type authReq struct{ challenge, nonce string }
@@ -70,6 +85,7 @@ func newFakeIssuer(t *testing.T, now func() time.Time) *fakeIssuer {
 			"authorization_endpoint":                f.srv.URL + "/authorize",
 			"token_endpoint":                        f.srv.URL + "/token",
 			"jwks_uri":                              f.srv.URL + "/jwks",
+			"revocation_endpoint":                   f.srv.URL + "/revoke",
 			"id_token_signing_alg_values_supported": []string{"RS256"},
 		})
 	})
@@ -84,11 +100,24 @@ func newFakeIssuer(t *testing.T, now func() time.Time) *fakeIssuer {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		f.exchanges++
+		w.Header().Set("Content-Type", "application/json")
+		if r.PostForm.Get("grant_type") == "refresh_token" {
+			if f.refreshStatus != 0 {
+				w.WriteHeader(f.refreshStatus)
+				return
+			}
+			if r.PostForm.Get("refresh_token") != "rt-1" {
+				w.WriteHeader(http.StatusBadRequest)
+				_, _ = w.Write([]byte(`{"error":"invalid_grant"}`))
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "at-2", "token_type": "Bearer", "expires_in": 3600, "scope": f.grantScope})
+			return
+		}
 		code := r.PostForm.Get("code")
 		req, ok := f.auth[code]
 		delete(f.auth, code) // codes are single use
 		sum := sha256.Sum256([]byte(r.PostForm.Get("code_verifier")))
-		w.Header().Set("Content-Type", "application/json")
 		if !ok || b64(sum[:]) != req.challenge || r.PostForm.Get("redirect_uri") != redirectURL {
 			w.WriteHeader(http.StatusBadRequest)
 			_, _ = w.Write([]byte(`{"error":"invalid_grant"}`))
@@ -104,10 +133,27 @@ func newFakeIssuer(t *testing.T, now func() time.Time) *fakeIssuer {
 			f.mutate(claims)
 		}
 		body := map[string]any{"access_token": "at", "token_type": "Bearer", "expires_in": 3600}
+		if f.offline {
+			body["refresh_token"] = "rt-1"
+		}
+		if f.grantScope != "" {
+			body["scope"] = f.grantScope
+		}
 		if !f.omitIDToken {
 			body["id_token"] = f.sign(claims)
 		}
 		_ = json.NewEncoder(w).Encode(body)
+	})
+	mux.HandleFunc("POST /revoke", func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.revoked = append(f.revoked, r.PostForm.Get("token"))
+		if f.revokeStatus != 0 {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(f.revokeStatus)
+			_ = json.NewEncoder(w).Encode(map[string]string{"error": f.revokeError})
+		}
 	})
 	return f
 }
@@ -145,8 +191,18 @@ func (f *fakeIssuer) authorize(t *testing.T, location string) (code, state strin
 	if q.Get("redirect_uri") != redirectURL || q.Get("client_id") != clientID || q.Get("response_type") != "code" {
 		t.Fatalf("redirect_uri %q client_id %q response_type %q", q.Get("redirect_uri"), q.Get("client_id"), q.Get("response_type"))
 	}
-	if q.Get("prompt") != "select_account" || q.Get("scope") != "openid email profile" {
+	wantPrompt, wantScope := "select_account", "openid email profile"
+	if f.wantPrompt != "" {
+		wantPrompt = f.wantPrompt
+	}
+	if f.wantScope != "" {
+		wantScope = f.wantScope
+	}
+	if q.Get("prompt") != wantPrompt || q.Get("scope") != wantScope {
 		t.Fatalf("prompt %q scope %q", q.Get("prompt"), q.Get("scope"))
+	}
+	if wantOffline := map[bool]string{true: "offline"}[f.offline]; q.Get("access_type") != wantOffline {
+		t.Fatalf("access_type %q", q.Get("access_type"))
 	}
 	if strings.Contains(location, "client-secret") {
 		t.Fatal("the client secret is in the redirect")
@@ -511,5 +567,119 @@ func TestIdentityFeedsAccount(t *testing.T) {
 	}
 	if email, ok := account.NormalEmail(res.Identity.Email); !ok || email != "ada@example.com" {
 		t.Errorf("the address does not normalise: %q", res.Identity.Email)
+	}
+}
+
+const gmailRead = "https://www.googleapis.com/auth/gmail.readonly"
+
+// connect is setup with a handshake that asks for Gmail read access offline.
+func connect(t *testing.T) *env {
+	t.Helper()
+	e := setup(t)
+	e.f.wantPrompt, e.f.wantScope, e.f.offline = "consent select_account", "openid email profile "+gmailRead, true
+	e.f.grantScope = "openid " + gmailRead + " https://www.googleapis.com/auth/userinfo.email"
+	e.h = e.handshake(func(c *google.Config) { c.Scopes, c.Offline = []string{gmailRead}, true })
+	return e
+}
+
+func TestNewChecksScopes(t *testing.T) {
+	for _, bad := range []string{"", "a b", "a\tb"} {
+		c := google.Config{ClientID: "id", ClientSecret: "secret", RedirectURL: redirectURL, Key: make([]byte, 32), Cookie: cookieName, Scopes: []string{bad}}
+		if _, err := google.New(c); err == nil {
+			t.Errorf("scope %q: New succeeded", bad)
+		}
+	}
+}
+
+func TestSignInReturnsNoToken(t *testing.T) {
+	e := setup(t)
+	res, err := e.callback(e.start(google.StartOptions{}))
+	if err != nil || res.Token != nil {
+		t.Fatalf("Callback = %+v, %v; want no token", res, err)
+	}
+}
+
+func TestOfflineScopesReturnTheToken(t *testing.T) {
+	e := connect(t)
+	res, err := e.callback(e.start(google.StartOptions{Next: "/settings"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Identity.Subject != "google-sub-1" || res.Next != "/settings" {
+		t.Errorf("identity %+v next %q", res.Identity, res.Next)
+	}
+	tok := res.Token
+	if tok == nil || tok.AccessToken != "at" || tok.RefreshToken != "rt-1" || !tok.Expiry.After(time.Now()) {
+		t.Fatalf("token = %+v", tok)
+	}
+	if !slices.Contains(tok.Scopes, gmailRead) || len(tok.Scopes) != 3 {
+		t.Errorf("scopes = %v", tok.Scopes)
+	}
+}
+
+func TestScopeNotGrantedIsRefused(t *testing.T) {
+	e := connect(t)
+	e.f.grantScope = "openid https://www.googleapis.com/auth/userinfo.email"
+	res, err := e.callback(e.start(google.StartOptions{}))
+	wantErr(t, res, err, google.ErrScope)
+	e.f.grantScope = ""
+	res, err = e.callback(e.start(google.StartOptions{}))
+	wantErr(t, res, err, google.ErrScope)
+}
+
+func TestRefresh(t *testing.T) {
+	e := connect(t)
+	tok, err := e.h.Refresh(ctx, "rt-1")
+	if err != nil || tok.AccessToken != "at-2" || tok.RefreshToken != "rt-1" || !slices.Contains(tok.Scopes, gmailRead) {
+		t.Fatalf("Refresh = %+v, %v", tok, err)
+	}
+	for _, bad := range []string{"", "rt-gone"} {
+		if tok, err := e.h.Refresh(ctx, bad); !errors.Is(err, google.ErrRefresh) || tok != nil {
+			t.Errorf("Refresh(%q) = %+v, %v", bad, tok, err)
+		}
+		if err != nil && strings.Contains(err.Error(), "rt-") {
+			t.Errorf("the error carries the token: %v", err)
+		}
+	}
+}
+
+// A passing failure must not read as a lost grant: the product would drop
+// a connection that still works.
+func TestRefreshPassingFailureIsUnavailable(t *testing.T) {
+	e := connect(t)
+	e.f.refreshStatus = http.StatusServiceUnavailable
+	if tok, err := e.h.Refresh(ctx, "rt-1"); !errors.Is(err, google.ErrUnavailable) || tok != nil {
+		t.Errorf("Refresh on a 503 = %+v, %v; want ErrUnavailable", tok, err)
+	}
+	e.f.refreshStatus = 0
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	if tok, err := e.h.Refresh(cancelled, "rt-1"); !errors.Is(err, google.ErrUnavailable) || tok != nil {
+		t.Errorf("Refresh with a cancelled context = %+v, %v; want ErrUnavailable", tok, err)
+	}
+}
+
+func TestRevoke(t *testing.T) {
+	e := connect(t)
+	for _, c := range []struct {
+		status int
+		code   string
+		want   error
+	}{
+		{0, "", nil},
+		{http.StatusBadRequest, "invalid_token", nil}, // Google no longer holds it
+		{http.StatusBadRequest, "invalid_request", google.ErrRevoke},
+		{http.StatusServiceUnavailable, "", google.ErrRevoke},
+	} {
+		e.f.revokeStatus, e.f.revokeError = c.status, c.code
+		if err := e.h.Revoke(ctx, "rt-1"); !errors.Is(err, c.want) {
+			t.Errorf("status %d %q: Revoke = %v, want %v", c.status, c.code, err, c.want)
+		}
+	}
+	if len(e.f.revoked) != 4 || e.f.revoked[0] != "rt-1" {
+		t.Errorf("revoked %v", e.f.revoked)
+	}
+	if err := e.h.Revoke(ctx, ""); !errors.Is(err, google.ErrRevoke) || len(e.f.revoked) != 4 {
+		t.Errorf("Revoke of an empty token = %v, sent %v", err, e.f.revoked)
 	}
 }
