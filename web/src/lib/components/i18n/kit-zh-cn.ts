@@ -54,6 +54,7 @@ export const zhCN: KitTable = {
 	select_page: "选择本页",
 	select_row: "选择 {row}",
 	selected_count: "已选 {count} 项",
+	show_all: "显示全部",
 	show_count: "显示 {count} 项",
 	sign_out: "退出登录",
 	signed_in_as: "当前登录账户",

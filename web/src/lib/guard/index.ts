@@ -7,7 +7,7 @@
  * - writes a colour literal in a `.svelte` file outside `src/lib/components/ui/` (`colour`: hex,
  *   `rgb()`/`hsl()`/`oklch()`/`oklab()`/`lab()`/`lch()`, a `color-mix()` of anything but tokens, or a
  *   Tailwind palette class such as `bg-red-500`). Colours are tokens in the product's `app.css`, or
- * - puts a form, or a button that opens one, under the list it acts on (`action-below-list`,
+ * - puts a form, a button that starts something or a connection under a list (`action-below-list`,
  *   `page-actions.ts`; README, "Page layout"), or
  * - has a Settings page that is not a short, ordered list of named groups (`settings-page`,
  *   `settings-page.ts`; README, "Settings pages"), or

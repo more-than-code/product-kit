@@ -4,6 +4,13 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## Unreleased
+
+- Breaking: `guard`: the `action-below-list` rule, on by default, now sees plain buttons: a `<button>` or `Button` that starts something ("Connect Gmail", "Delete all"), a button in a form with nothing to fill in, and a `ConnectionRow` or `ConnectionPanel`, placed after a list. It also reads a wrapper named `…Page`, `…Shell` or `…Layout` as the page itself, whatever its title, so a section under that page's own list is caught, forms included; and it reports any action after an `ActivityList`. Left alone: buttons that finish ("Save", "Approve", "Try again") or bring more ("Load more", "Show all"), by their text or translation key, icons with no text, links inside the app, and dialog footers. A list that is a value in a `<dl>` no longer counts as a list. A product's guard test fails on this upgrade until each place it names is moved or listed. To move: put the button in `PageHeader`'s `actions`, `Card.Action` or above the list (README, "Page layout"); for a place that has to wait, or a button whose words the check misreads, add `'action-below-list:<file>': '<reason and item id>'` to `allow` (Product Kit hz8n).
+- `connection`: new `ConnectionRow`, one connection as a row for a page that lists them: name, status, description, a Connect or Reconnect button in plain sight, and a ⋯ menu with Disconnect, which asks first. It takes `ConnectionPanel`'s words and states. Not breaking: a new component.
+- New `activity-list` entry: `ActivityList`, the newest few entries (5, or `limit`), then "Show all", which opens the rest in place. Not breaking: a new entry.
+- The kit's own text has a new key, `show_all`. A product that passes `kit` tables to the guard's `i18n` rule sees it reported until it translates it.
+
 ## v0.33.0 — 2026-12-22
 
 - `i18n`: `createI18n` takes `kit`, the kit's own text ("Cancel", "Clear filters") in any of the product's languages, as a table or a loader that runs with the language. A text left out shows the kit's own for that language if it has one, else English. `kitEnglish` is the list to translate, typed by `KitTextKey` and `KitMessages` (README, "Translation"; Product Kit tbzj).

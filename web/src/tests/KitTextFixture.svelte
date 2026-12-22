@@ -1,7 +1,7 @@
 <script lang="ts" module>
 	/** One entry for each kit component with text of its own. */
 	export const PARTS = [
-		"account", "shell", "approval", "bell", "bell-empty", "bell-loading", "breadcrumbs", "command", "confirm", "consent", "consent-unavailable",
+		"account", "activity", "shell", "approval", "bell", "bell-empty", "bell-loading", "breadcrumbs", "command", "confirm", "consent", "consent-unavailable",
 		"copy", "dialog", "filters", "form-dialog", "load-more", "markdown", "notice", "pager", "pager-empty", "release-list",
 		"release-list-empty", "resize", "secret", "sheet", "bottom-sheet", "sidebar", "states", "table", "toaster",
 	] as const;
@@ -13,6 +13,7 @@
 	// so any English on the page is the kit's.
 	import Bell from "@lucide/svelte/icons/bell";
 	import { AccountMenu } from "../lib/components/account-menu/index.js";
+	import { ActivityList } from "../lib/components/activity-list/index.js";
 	import { AppShell } from "../lib/components/app-shell/index.js";
 	import { ApprovalCard } from "../lib/components/approval/index.js";
 	import { BottomSheet } from "../lib/components/bottom-sheet/index.js";
@@ -56,6 +57,8 @@
 
 {#if part === "account"}
 	<AccountMenu user={{ name: "" }} {i18n} {theme} onsignout={nothing} />
+{:else if part === "activity"}
+	<ActivityList entries={[{ text: "甲", time: "今天" }, { text: "乙", time: "昨天" }]} limit={1} emptyText="无" />
 {:else if part === "shell"}
 	<AppShell brand={word} account={word} {nav} pathname="/1">字</AppShell>
 {:else if part === "approval"}
