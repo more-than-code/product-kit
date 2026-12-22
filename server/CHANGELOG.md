@@ -4,11 +4,43 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
-## Unreleased
+## v0.29.0 — 2026-12-22
+
+- `signin/google`: a product can now accept Google sign-in from its own iPhone and Android apps. New `NewVerifier(VerifierConfig)` and `Verifier.Verify(ctx, rawIDToken)`: checks the ID token's signature, issuer, expiry, audience (`ClientID`, the web client the apps request it for) and authorized party (`AppClientIDs`, the apps' own client ids; a missing or unlisted one is refused), and returns the same `account.Identity` as `Callback`. `ErrToken` means the token is not valid, `ErrUnavailable` that Google's discovery document or keys could not be read. It needs no client secret, state key or cookie.
+- Not breaking: additions only. `Handshake`, its errors and the redirect sign-in behave as before.
+
+## v0.28.0 — 2026-12-22
 
 - `signin/google`: a product can now connect a Google API on the person's behalf with the same handshake. New `Config.Scopes` (asked beside openid, email and profile; Callback fails with the new `ErrScope` unless Google granted them all) and `Config.Offline` (`access_type=offline` and `prompt=consent select_account`, so Google returns a refresh token). With either set, `Result.Token` carries the access token, its expiry, the refresh token and the granted scopes. New `Handshake.Refresh` (a new access token from a refresh token; `ErrRefresh` only when Google refuses the refresh token with `invalid_grant`, `ErrUnavailable` for a passing failure such as a 5xx or a cancelled request) and `Handshake.Revoke` (the discovery document's `revocation_endpoint`; a token Google no longer holds, 400 `invalid_token`, counts as revoked; any other refusal or an empty token is `ErrRevoke`). Nothing here stores a token: the product keeps the refresh token, encrypted.
-- `signin/google`: a product can now accept Google sign-in from its own iPhone and Android apps. New `NewVerifier(VerifierConfig)` and `Verifier.Verify(ctx, rawIDToken)`: checks the ID token's signature, issuer, expiry, audience (`ClientID`, the web client the apps request it for) and authorized party (`AppClientIDs`, the apps' own client ids; a missing or unlisted one is refused), and returns the same `account.Identity` as `Callback`. `ErrToken` means the token is not valid, `ErrUnavailable` that Google's discovery document or keys could not be read. It needs no client secret, state key or cookie.
 - Not breaking: additions only. A sign-in handshake that sets neither field asks for and returns exactly what it did, with `Result.Token` nil.
+
+## v0.27.0 — 2026-12-22
+
+- New `feedback`: files a signed-in person's report (a problem or an idea) in the product's Defect Drainer project through its intake push v1. `ReadReport` and `ReadDraft` check the fields, `Sender.Send` applies a daily limit per user and a daily cap for the product (200 by default), pushes, and stores the report once in the product's own table; the same report sent again files nothing new. `Status` gives a route its answer (`invalid_…`, `rate_limited`, `report_not_sent`, `reports_unavailable`). The reporter must be one of the role labels the product declares, and the idempotency key is hashed, so what the kit adds to a report neither names a person nor links their reports; the route loses its query and fragment. A send finishes when the person closes the connection. `ProposeTool` (`propose_report`) drafts a report for the in-app chat's card; `ToolSend` (`send_report`), `DraftSchema` and `DraftID` are for the MCP server. The product implements `Store`; `feedbacktest` has `Run`, the Store contract suite, `MemStore`, and `NewDD`, a stand-in for Defect Drainer.
+- New `seal`: a stored secret the product must read back, sealed with AES-256-GCM. `Parse` reads the keys from one setting (`<id>:<base64>`, the first seals, the rest only open), `Seal(secret, binding)` and `Open(sealed, binding)`; a value moved to another row does not open. Standard library only.
+- New `oauth/connect`: one connection from a product's server to a service that runs `oauth/authserver` with `SingleToken`. `Start`, `Callback`, `Status`, `Disconnect`, `Token` and `MarkEnded` over a six-method `Store`: metadata discovery, client registration, PKCE S256, state tied to the caller's session, the code swap, RFC 7009 revocation. The token is stored sealed, prints as `[redacted]` and is in no error or log line.
+- New `oauth/connect/connecttest`: `Run`, the Store contract and a whole connection against the kit's own server; `MemStore`; `NewService`, a stand-in service for route tests.
+- Not breaking: new packages only.
+
+## v0.26.0 — 2026-12-22
+
+- `oauth/authserver`: new `Config.ResourcePath`, the protected path (default `PathResource`, `/mcp`), used in the resource, its metadata and the 401 challenge. For a second server beside the MCP one.
+- `oauth/authserver`: new `Config.SingleToken`. A code issues one token under `AccessPrefix` that lasts until it is revoked: no `refresh_token` and no `expires_in` in the answer, the `refresh_token` grant is refused, and `Store.Rotate` is never called. `RedeemCode` gets a `NewPair` with a nil `RefreshHash` and lifetimes of 0, which means no expiry. `RefreshPrefix` must be empty and the store must be a `Revoker`; a code whose scopes are not this server's is refused.
+- `oauth/authserver`: new `Result.Extra`, more fields for the token answer from the store (such as the connected project's name). A standard field's name is left out, in any letter case.
+- `authservertest`: new `Fixture.SingleToken` runs the Store contract for such a server; `MemStore` keeps a single token without expiry and has an `Extra` hook.
+- Not breaking: additions only. Every new field's zero value answers as before, and `Store` keeps its six methods, so existing stores and contract tests need no edit.
+
+## v0.25.0 — 2026-12-22
+
+- New `approval`: a write an assistant asks for waits until the signed-in person approves or declines it. `Gate` lists a product's write tools by kind (`Edits`, `Deletes`, `Creates`): `Decide` says whether a call is held (a write tool in neither list always is) and `Check` is the write check for a test. `Settings` says which kinds wait (`Defaults`: edits and deletes). `Service` holds a call as a pending `Change` (7 days, at most 50 a user and 256 KiB of arguments by default; a retry finds the one waiting), and `Approve` runs the product's code and writes the status in one transaction, once; a refusal leaves the change `failed` with nothing saved. `CodeApprovalRequired` (`approval_required`) and `ToolGetChange` (`get_change`) are the names every product uses. The product implements `Store` on its own table; `approvaltest` has `MemStore` and `Run`, the Store contract suite. Nothing here checks who is calling: approve and decline only from a signed-in session (README has the checklist).
+- New `toolparity`: `Check` fails a test when a tool of a product's in-app agent or MCP server has neither a counterpart on the other side nor a reason.
+- Not breaking: new packages only.
+
+## v0.24.0 — 2026-12-22
+
+- `account`: new `Service.ConfirmOwner(ctx, userID, current, typedEmail)`, the check before a destructive step, such as scheduling an account's deletion. An account with a password must give it, also when it signs in with a provider as well; one without types its own address, which is no proof of ownership: keep the step reversible for a while and mail the address about it. It returns the account's address and changes nothing. New limit `Limits.ConfirmOwner`, 5 an hour per user, every call counted; a product that sets its own `Limits` gets this default until it sets the rule.
+- The deprecated `console` alias is still here; a later server minor removes it, not this one.
+- Not breaking: additions only. `Store` and its contract tests are unchanged.
 
 ## v0.23.0 — 2026-12-19
 
