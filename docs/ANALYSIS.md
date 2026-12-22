@@ -1536,6 +1536,18 @@ no switch.
   refusal, in English and Simplified Chinese.
 - Left in the products: the page and its forms, the calls, and Defect Drainer's menu links.
 
+### `web/`: move a project (`/move-project`, DD icb9)
+
+The web half of moving a project. Only Defect Drainer has it (`DangerZoneSection.svelte`, `dev`,
+2026-12-22); Skill Forge Cloud is next, on Joe's approval of the plan.
+
+- From Defect Drainer: only organizations the person owns are offered, the reason a project is held
+  shows inside the dialog, and warnings go to the page the person lands on.
+- New, from the approved plan: the dialog says how many people lose access and how many invitations and
+  links stop working, and waits for those numbers before it can be confirmed.
+- Left in the products: the section around it, the calls, the words for what holds a project and for
+  what follows it.
+
 ### `web/`: tip card (`/tip-card`, DD amus)
 
 One product has it today: Tutored (ttd-webapp bf992b4, `src/lib/components/chat/ChatTipBanner.svelte`,

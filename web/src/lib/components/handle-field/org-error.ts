@@ -42,6 +42,12 @@ export function orgErrorText(error: unknown): string {
 			return kitText("org_error_personal");
 		case "forbidden":
 			return kitText("org_error_forbidden");
+		case "project_same_org":
+			return kitText("move_error_same");
+		case "project_changed":
+			return kitText("move_error_changed");
+		case "project_move_blocked":
+			return kitText("move_error_blocked");
 		default:
 			return kitText("error_general");
 	}

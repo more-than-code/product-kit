@@ -1,18 +1,8 @@
-<script lang="ts" module>
-	/** An organization the person is in, as the product's list answers it (`server/org`). */
-	export type SwitchOrg = {
-		id: string;
-		/** Its name, or empty for one that has none yet. */
-		name?: string | null;
-		/** The person's own account: the organization made at their sign-up. */
-		personal?: boolean;
-	};
-</script>
-
 <script lang="ts">
 	import * as NativeSelect from "../native-select/index.js";
 	import { cn } from "../../utils.js";
 	import { kitText } from "../i18n/kit-text.svelte.js";
+	import { orgText, type SwitchOrg } from "./org-text.js";
 
 	/**
 	 * The organization the person works in, and the switch to another. Their account comes first, as
@@ -44,11 +34,6 @@
 
 	const sorted = $derived([...orgs.filter((o) => o.personal), ...orgs.filter((o) => !o.personal)]);
 
-	function text(org: SwitchOrg): string {
-		if (!org.personal) return org.name || kitText("org_unnamed");
-		return org.name ? kitText("org_account_named", { name: org.name }) : kitText("org_account");
-	}
-
 	let select = $state<HTMLSelectElement | null>(null);
 
 	function choose(id: string) {
@@ -64,7 +49,7 @@
 		<label for="{uid}-org" class={showLabel ? "text-muted-foreground text-sm" : "sr-only"}>{label ?? kitText("org_switch")}</label>
 		<NativeSelect.Root id="{uid}-org" bind:ref={select} class="w-full" {disabled} bind:value={() => value, choose}>
 			{#each sorted as org (org.id)}
-				<NativeSelect.Option value={org.id}>{text(org)}</NativeSelect.Option>
+				<NativeSelect.Option value={org.id}>{orgText(org)}</NativeSelect.Option>
 			{/each}
 		</NativeSelect.Root>
 	</div>
