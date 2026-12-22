@@ -2,7 +2,7 @@
 	/** One entry for each kit component with text of its own. */
 	export const PARTS = [
 		"account", "activity", "shell", "approval", "bell", "bell-empty", "bell-loading", "breadcrumbs", "command", "confirm", "consent", "consent-unavailable",
-		"copy", "dialog", "filters", "form-dialog", "load-more", "markdown", "notice", "pager", "pager-empty", "release-list",
+		"copy", "dialog", "filters", "form-dialog", "load-more", "markdown", "notice", "pager", "orgs", "pager-empty", "release-list",
 		"release-list-empty", "resize", "secret", "set-password", "sheet", "bottom-sheet", "sidebar", "sign-in", "sign-up", "forgot-password", "states", "table", "toaster",
 	] as const;
 	export type Part = (typeof PARTS)[number];
@@ -11,6 +11,8 @@
 <script lang="ts">
 	// Every kit component with none of its own labels passed, and the product's words in Chinese,
 	// so any English on the page is the kit's.
+	import { HandleField } from "../lib/components/handle-field/index.js";
+	import { OrgSwitch } from "../lib/components/org-switch/index.js";
 	import Bell from "@lucide/svelte/icons/bell";
 	import { AccountMenu } from "../lib/components/account-menu/index.js";
 	import { ActivityList } from "../lib/components/activity-list/index.js";
@@ -95,6 +97,9 @@
 	<Markdown source={"```\n字\n```"} copyCode />
 {:else if part === "notice"}
 	<Notice onclose={nothing}>字</Notice>
+{:else if part === "orgs"}
+	<OrgSwitch orgs={[{ id: "1", name: "甲", personal: true }, { id: "2", name: "乙" }]} value="2" onswitch={nothing} />
+	<HandleField value="" current="甲" gitHub />
 {:else if part === "pager"}
 	<Pager count={57} pageSize={10} pageSizes={[10, 20]} />
 {:else if part === "pager-empty"}

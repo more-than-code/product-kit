@@ -102,6 +102,8 @@ describe("package layout", () => {
 				"empty",
 				"notice",
 				"page-header",
+				"handle-field",
+				"org-switch",
 				"pager",
 				"record-header",
 				"row-action",
