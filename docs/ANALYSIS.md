@@ -1523,6 +1523,19 @@ language of the learner's content. The rule was run on both products' `dev`: Tut
 tutor names are listed in `values`; Deploybot has 1,253 pieces of typed-in English in
 `console/src/routes`.
 
+### `web/`: organization switch and name box (`/org-switch`, `/handle-field`, DD fuw8)
+
+The web half of `server/org` and `server/handle`, read 2026-12-22. Skill Forge Cloud has a native select
+in its header and in the account sheet, and two copies of a name box on its Organization page; Defect
+Drainer has a menu (`OrgMenu.svelte`) that also links to settings and "New organization"; Deploybot has
+no switch.
+
+- From Skill Forge Cloud: the select, which is the phone's own picker, and the name rule's text.
+- From Defect Drainer: the switch stays on the current organization until the product has moved.
+- New, from the approved plan: the account comes first as "Your account", and one sentence for each
+  refusal, in English and Simplified Chinese.
+- Left in the products: the page and its forms, the calls, and Defect Drainer's menu links.
+
 ### `web/`: tip card (`/tip-card`, DD amus)
 
 One product has it today: Tutored (ttd-webapp bf992b4, `src/lib/components/chat/ChatTipBanner.svelte`,
