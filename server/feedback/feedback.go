@@ -301,7 +301,9 @@ func (s *Sender[Tx]) Send(ctx context.Context, from From, r Report) (Saved, erro
 			return err
 		}
 		if time.Until(deadline) < 2*s.c.Timeout {
-			return ErrNotSent // too little time left to be sure of storing it
+			// Too little is left to be sure of storing it.
+			s.c.Log.Warn("feedback: not pushed, the wait for the lock took too long")
+			return ErrNotSent
 		}
 		item, status, err := s.push(ctx, token, Key(s.c.Product, from.UserID, r.ID), body)
 		if err != nil {
@@ -353,7 +355,7 @@ func (s *Sender[Tx]) body(ctx context.Context, tx Tx, from From, surface string,
 		}
 		if extra != nil {
 			for _, k := range extra.Keys() {
-				if k == "app" || k == "kind" || k == "user" {
+				if strings.EqualFold(k, "app") || strings.EqualFold(k, "kind") || strings.EqualFold(k, "user") {
 					return nil, errors.New("feedback: Context must not set app, kind or user")
 				}
 				detail.Set(k, extra.Value(k))

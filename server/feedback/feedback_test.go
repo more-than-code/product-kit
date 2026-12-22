@@ -212,6 +212,9 @@ func TestNotSentWithoutTimeToStoreIt(t *testing.T) {
 	if _, err := s.send(t, learner("7"), micReport()); !errors.Is(err, feedback.ErrNotSent) || len(s.dd.Posts()) != 0 {
 		t.Errorf("error %v, %d posts", err, len(s.dd.Posts()))
 	}
+	if !strings.Contains(s.log.String(), "not pushed") {
+		t.Errorf("log %q", s.log.String())
+	}
 }
 
 func TestRouteWithoutQuery(t *testing.T) {
@@ -273,7 +276,7 @@ func TestReporterIsADeclaredRole(t *testing.T) {
 			t.Errorf("%s: read as the person's mistake", name)
 		}
 	}
-	for _, key := range []string{"user", "app", "kind"} {
+	for _, key := range []string{"user", "app", "kind", "User"} {
 		s.config.Context = func(context.Context, memTx, string, feedback.Report) (*jsjson.Object, error) {
 			return jsjson.NewObject(key, "7f3a"), nil
 		}
