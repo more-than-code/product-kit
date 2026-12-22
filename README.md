@@ -53,7 +53,7 @@ its own.
 | `server/password` | Personal-account passwords in the apps' stored scrypt format (`saltHex:hashHex`, N=16384, r=8, p=1, 64-byte key): `Hash`, `Verify` (one scrypt whatever is stored, constant-time compare), `DummyHash`, `MinLength`, `MaxLength`, `Len` | `server/v0.7.0` |
 | `server/session` | Personal-account sessions behind a product `Store`: one opaque prefixed token for the web cookie and the mobile bearer, only its SHA-256 stored; `Manager` with `Issue`, `Start`, `End`, `Resolve`, `List` (the devices list), `Revoke`, `RevokeOthers`, `CrossSiteWrite`; `sessiontest` has an in-memory store and `Run`, the Store contract suite | `server/v0.7.0` |
 | `server/account` | Personal-account sign-in rules as flows over a product `Store`: `Register`, `ConfirmLink`, `ResendVerification`, `SignIn`, `Forgot`, `InspectReset`, `Reset`, `ChangePassword`, `ChangeEmail`, `CancelEmailChange`, `ConfirmOwner` (the check before an account deletion), `SignInWithIdentity` (the linking rule); typed `Refusal`s and `*RateLimited`; `Limiter` (fixed windows, HMAC keys) over a `LimitStore`; `NormalEmail`; `accounttest` has an in-memory store and `Run`, the Store contract suite | `server/v0.7.0` |
-| `server/signin/google` | The Google sign-in handshake (go-oidc, x/oauth2): `Handshake.Start` (state, nonce and PKCE S256 in a signed, ten-minute state cookie; `prompt=select_account`) and `Callback` (state, code exchange, ID token signature, issuer, audience, expiry and nonce checked), returning an `account.Identity`, `Next` and `Data`; typed `Error`s | `server/v0.7.0` |
+| `server/signin/google` | The Google sign-in handshake (go-oidc, x/oauth2): `Handshake.Start` (state, nonce and PKCE S256 in a signed, ten-minute state cookie; `prompt=select_account`) and `Callback` (state, code exchange, ID token signature, issuer, audience, expiry and nonce checked), returning an `account.Identity`, `Next` and `Data`; typed `Error`s. With `Scopes` or `Offline` set it also returns the OAuth token (`Result.Token`), with `Refresh` and `Revoke` (from `server/v0.28.0`) | `server/v0.7.0` |
 | `server/mail` | One account mail through a provider: `Message`, the one-method `Sender`, `NewResend(Config)` (Resend over net/http, 10 s timeout, `ErrNotConfigured` when the key or sender is missing, `*StatusError` with the status only, no retry, never logs); `mailtest.Recorder` for tests. The mail text stays in the product | `server/v0.8.0` |
 | `server/release` | Release notes from one Markdown changelog format (`## vX.Y.Z — YYYY-MM-DD` or `## name — YYYY-MM-DD`, `## Unreleased` first, `- ` changes): `Release`, `Parse`, `ParseSet` (one file per language, same releases), `Latest`, `Released`, `Highlights` (the MCP instructions line), `IsUnseen`, `Anchor` | `server/v0.10.0` |
 | `server/clientip` | The caller's address behind proxies: `Resolver{Trusted, Header}.Addr(r)` (the peer, or the nearest `X-Forwarded-For` hop that is not a trusted proxy; `Header` for a platform that sets the address itself, such as Vercel), `Key(addr)` (the address, or the /64 for IPv6) and `ParsePrefixes` | `server/v0.9.0` |
@@ -528,6 +528,26 @@ if err != nil { /* redirect to the sign-in page with the app's own code */ }
 in, err := accounts.SignInWithIdentity(ctx, res.Identity, res.Data == ageNote)
 // then sessions.Start(...) and a redirect to res.Next
 ```
+
+To connect a Google API on the person's behalf (a read-only Gmail connection, say), make a second
+handshake with its own callback and cookie, and set `Scopes` and `Offline`:
+
+```go
+connect, err := google.New(google.Config{ /* as above, with */
+	RedirectURL: origin + "/api/connections/gmail/callback", Cookie: "__Host-app_gmail",
+	Scopes: []string{"https://www.googleapis.com/auth/gmail.readonly"}, Offline: true,
+})
+res, err := connect.Callback(ctx, w, r) // also google.ErrScope when a scope was unticked
+// res.Token.RefreshToken: keep it encrypted; connect.Refresh(ctx, rt) for an access token,
+// connect.Revoke(ctx, rt) when the person disconnects.
+```
+
+The connect callback runs only for a signed-in person, on the product's own session: it attaches the
+token to that user (carry the user id in the signed `Data` and compare it in the callback),
+never to `res.Identity`, because the person may pick another Google account there, and it never passes
+`res.Identity` to `SignInWithIdentity`. Check that `res.Token.RefreshToken` is set before counting the
+connection as made. `Refresh` answers `ErrRefresh` only when Google refuses the refresh token (drop the
+connection); `ErrUnavailable` is a passing failure (keep it and try again).
 
 `Callback` does not refuse an unverified address: it reports `EmailVerified`, and
 `SignInWithIdentity` refuses to create or link on it. The state cookie is cleared by every

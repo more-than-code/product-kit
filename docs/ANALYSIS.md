@@ -759,6 +759,11 @@ its own cutover item.
   `error` parameter; a `Data` note for the app rides in the signed state (Briefed carried its age
   box in the OAuth state, Tutored in a cookie of its own); `prompt=select_account`, as both apps
   ask; the signature covers the cookie name; the picture is kept only as an https URL.
+- Connecting a Google API (`server/v0.28.0`, Product Kit DD h5ie): `Config.Scopes`, `Config.Offline`,
+  `Result.Token`, `Refresh` and `Revoke` extend the same handshake rather than add a second one.
+  First user: Briefed's read-only Gmail connection (Briefed DD db53, Joe chose kit-first for its
+  generic parts on 2026-12-22). No product has this code yet, so nothing was lifted; it is an
+  extension of a package every product already uses, and sign-in is unchanged.
 - The redirect URI stays `/api/auth/callback/google`, so nothing changes in Google Cloud, and
   existing users keep working: both apps store Google's `sub` per account
   (`auth_accounts.provider_id` and `account_id`), which is what `Store.UserByIdentity` looks up.
