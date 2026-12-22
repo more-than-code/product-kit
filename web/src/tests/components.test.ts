@@ -118,6 +118,7 @@ describe("package layout", () => {
 				"data-table",
 				"dropdown-menu",
 				"filter-bar",
+				"form-dialog",
 				"input",
 				"label",
 				"native-select",

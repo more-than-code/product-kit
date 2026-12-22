@@ -4,6 +4,13 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Pin the
 action by the tagged commit's full SHA, with the tag in a comment.
 
+## v0.3.0 — 2026-12-22
+
+- New `node index.mjs run [--accept-commands] [base] [map]` (base `origin/dev` by default): runs the gates a branch needs before it merges into `dev`, in place of each product's own recipe. It refuses a branch without the latest base merged in, fails on a coverage problem, picks the checks as CI does, runs each selected check's commands from the repository root, stops at the first failure and prints a result table. Exit 0 only when every selected check passed. When the branch changes, adds or removes a command, it prints both versions and runs nothing until it is called with `--accept-commands`, which the table then shows, so a branch cannot loosen its own gate unseen (Product Kit jumc).
+- New optional top-level `commands` in the map: each check's shell command, or a list of them. Each one runs in its own `bash -eo pipefail`. With `commands`, the coverage check also fails when a check has no command. A check in no group's `skip` always runs.
+- Fix: local mode (`node index.mjs [base] [map]`) now reads the map from the base, as CI does. It read the working tree's map, so a branch that changed the map could pick fewer checks than CI.
+- Not breaking: the action's inputs, outputs and decisions are unchanged, and maps without `commands` work as before.
+
 ## v0.2.0 — 2026-12-20
 
 - The coverage check now also fails when a tracked file is in two or more groups whose `skip` lists differ. Before, the file silently skipped what every one of those groups allowed. Name the one group it belongs to with `except`. This rule comes from Deploybot's own classifier (Product Kit ny91).

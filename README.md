@@ -883,7 +883,8 @@ Page pieces (`web/v0.13.0`), each its own entry; every word is a prop with an En
 | `/state` | `LoadingState` (`label`), `ErrorState` (`message`, `title`, `onretry`, `retryLabel`; from `web/v0.18.0` `details` behind a closed disclosure named by `detailsLabel`, and `variant="default"` for a calm card instead of the red one), `EmptyState` (`title`, `description`, `icon`, `action`, a dashed card) |
 | `/row-menu` | `RowMenu` (`id`, `label`, `items`, `subject`, `drop`, `disabled`, `keepSlot`): a row's ⋯ menu, a dropdown from 640 px up and a bottom sheet on phones; an item is `{ key, label, icon, onselect, href, destructive, disabledReason, phoneOnly }` or `"separator"`; the action runs after the menu closes, `href` items are links, and a click never reaches the row |
 | `/row-action` | `RowAction` (`label`, `icon`, `tip`, `destructive`, `onclick`, `href`, `blockedReason`, `trigger`, `type`, `name`, `value`): an icon button with a tooltip; a blocked action stays focusable and says why; a click, on a `disabled` action too, never reaches the row |
-| `/page-header` | `PageHeader` (`title`, `headingId`, `subtitle`, `meta`; snippets `before` for breadcrumbs, `help` beside the title, `actions` on the right, `children` for a filter row under it) |
+| `/page-header` | `PageHeader` (`title`, `headingId`, `level`, `subtitle`, `meta`; snippets `before` for breadcrumbs, `help` beside the title, `actions` on the right, `children` for a filter row under it). `level={2}` makes it one section's header: an `h2` in smaller type with the same slots. The page's actions go in `actions`: see "Page layout" below |
+| `/form-dialog` | `FormDialog`: a button that opens a dialog holding one form, for "Add member" or "Create project" in a header's `actions`. `label`, `icon` (default a plus, `null` for none), `variant` and `id` for the button; `title`, `description`, `bind:open`, `failed`, `holdOutside`, `cancelLabel`, `onCloseComplete`. Its children snippet gets `settle(result)` and the `cancel` button: `"success"` or `"redirect"` closes it, `"failure"` or `"error"` keeps it open with what was typed. `Confirm` stays for yes-or-no questions |
 | `/sheet-resize` | `SheetResize` (`bind:width`, `min`, `max`, `label`, `oncommit(width)`, and from `web/v0.16.0` `step` and `largeStep` (default 20 and 80 px) and `onreset()`, called on a double-click): the drag handle for a side sheet's `after` slot; pointer drag and arrow keys (Shift for `largeStep`; Home the narrowest, End the widest), hidden below 768 px; the product saves the width, and on reset sets its default and forgets the saved one. From `web/v0.16.1` it sets `aria-valuemax` (`max`, or the window less 48 px, following a window resize) and a lost pointer capture ends the drag and commits the width reached |
 | `/badge` tone (`web/v0.17.0`) | `Badge` takes `tone`: `neutral`, `info`, `success`, `warning` or `error` (the `Notice` names and theme colours). With `variant="outline"` it tints the border and text, with any other variant it is a soft fill; without `tone` nothing changes. `badgeToneClass` holds the classes; from `web/v0.17.1` a toned link badge hovers in its tone. The product keeps its own map from status word to tone |
 | `/dropdown-menu` highlight (`web/v0.19.0`) | Menu items (and so `RowMenu` from 640 px up) highlight with `--menu-highlight` and `--menu-highlight-foreground`, which fall back to `--accent` and `--accent-foreground`. A product whose `--accent` is a brand colour sets the two in its `app.css` (Briefed: `--menu-highlight: var(--muted); --menu-highlight-foreground: var(--foreground);`); without them nothing changes |
@@ -1019,11 +1020,59 @@ product's. The parser throws on a file that does not fit, so parse it in a test 
 Where a person's "seen" release is kept (this browser, the account) stays the product's;
 `isUnseen(seen, releases)` is the rule for the dot.
 
+### Page layout: actions go above the list
+
+The rule for every product (Joe, 2026-12-22): **an action that starts something, or acts on a whole
+list, sits above that list, never under it.** Under a long list nobody finds it.
+
+- **A page's actions** (create, add, invite, propose, import) go in the page header: `PageHeader`'s
+  `actions`, or `RecordHeader`'s toolbar on a record page.
+- **A section's actions** go in that section's header, beside its title: `Card.Action` in a card's
+  `Card.Header`, or `PageHeader` with `level={2}` where there is no card. A page with several lists
+  has one header per list.
+- **The form an action needs** opens from that button in a `FormDialog`, or in place between the
+  header and the list. It is never a card or a row of fields after the list.
+- **A bulk action** ("Sign out other devices", "Mark all read") follows the same rule.
+
+These stay where they are: actions on one row, in the row; "Load more" and the pager, under the list;
+Save at the end of the form it saves, and a dialog's footer buttons; a chat, comment or note composer
+under its thread; and the delete section of a settings page, which stays last.
+
+```svelte
+<PageHeader title="Members">
+	{#snippet actions()}
+		<FormDialog label="Invite someone" title="Invite someone" variant="default" holdOutside>
+			{#snippet children(settle, cancel)}
+				<form onsubmit={async (e) => { e.preventDefault(); settle((await invite()) ? 'success' : 'failure'); }}>
+					<Label for="login">GitHub login</Label>
+					<Input id="login" bind:value={login} required />
+					{@render cancel()}
+					<Button type="submit">Invite</Button>
+				</form>
+			{/snippet}
+		</FormDialog>
+	{/snippet}
+</PageHeader>
+<MembersTable {members} />
+```
+
+The guard's `action-below-list` rule holds the part a test can see: a form with a field, a
+`FormDialog`, a component named `…Form`, or a dialog with its own button and a form, placed after a
+table, a `DataTable` or an `{#each}` list in the same section, or after the page's own list. It reads
+one file at a time and **does not see plain buttons**: check those by eye in review.
+
+A comment, note or chat box under its thread passes (Joe, 2026-12-22): a form whose one field is a
+textarea, under a `<ul>` or `<ol>`; a label and a file to attach are fine. A composer the check cannot
+tell apart (with a second field, under a table, or in a component named `…Form`), and a "go to page"
+field under a table, are expected `allow` entries: `action-below-list:<file>`, with the reason. The
+other way round, a form with one textarea that is not a composer passes too: check it in review.
+
 The guard (`web/v0.11.0`), entry `/guard`, is one test every product runs so the freeze rule
 holds the same way everywhere. `checkKitGuard` reports a local copy of a component the installed
 kit ships (a folder or file `src/lib/components/ui/<name>`) and a colour literal in a `.svelte`
 file outside `src/lib/components/ui/` (hex, `rgb()`, `hsl()`, `oklch()` and the like, a
-`color-mix()` of anything but `var(--token)`s, Tailwind palette classes such as `bg-red-500`).
+`color-mix()` of anything but `var(--token)`s, Tailwind palette classes such as `bg-red-500`), and
+a form, or a button that opens one, under the list it acts on ("Page layout" above).
 Comments, `href`, `id` and `for` values, Svelte blocks and HTML entities are not colours. The list
 of kit components comes from the installed package, so taking a new kit tag needs no test edit.
 Each exception names its reason; one that matches nothing is reported, so it gets removed. It
@@ -1035,19 +1084,21 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { checkKitGuard, formatViolations } from '@more-than-code/product-kit-web/guard';
 
-test('no local copies of kit components, no colour literals', () => {
+test('no local copies of kit components, no colour literals, no actions under a list', () => {
 	const violations = checkKitGuard({
 		root: new URL('..', import.meta.url), // the folder that holds src/
 		allow: {
 			'ui/command': 'not in the kit yet',
 			'src/lib/components/GoogleLogo.svelte': "Google's brand colours",
+			// This rule only; the plain path above allows colours only.
+			'action-below-list:src/routes/members/+page.svelte': 'moves to the header (DD 12ab)',
 		},
 	});
 	assert.deepEqual(violations, [], formatViolations(violations));
 });
 ```
 
-A product keeps its own rules beyond these two (raw `<table>` or `<button>` in routes, runes only,
+A product keeps its own rules beyond these (raw `<table>` or `<button>` in routes, runes only,
 data through `$lib/api`) in its own test.
 
 The UI package lists Svelte and SvelteKit (and, as components arrive, Tailwind, bits-ui and the
@@ -1079,13 +1130,14 @@ steps:
     uses: more-than-code/product-kit/actions/path-gates@<full commit SHA> # actions/path-gates/vX.Y.Z
     with:
       check: server        # this job's name in the map's skip lists
-      base: ${{ github.event_name == 'push' && github.ref == 'refs/heads/dev' && 'origin/main' || '' }}
   - run: go test ./...
     if: steps.gate.outputs.run == 'true'
 ```
 
 `base` empty on a pull request means its target branch; empty on any other event runs every check.
-A push to `dev` diffs `main`, so code merged and not yet released keeps running everything.
+Leave it empty on pull requests: `github.event.before` is set there too from the second push on, and
+would check only that push instead of the whole pull request. To gate a push, write
+`base: ${{ github.event_name == 'push' && github.event.before || '' }}`.
 A `pull_request_target` workflow must use the pinned action, never a copy from the PR's tree.
 
 The map, `.github/path-gates.json`, lists groups (this repository's own map is an example):
@@ -1115,7 +1167,46 @@ The map, `.github/path-gates.json`, lists groups (this repository's own map is a
   groups with different `skip` lists (from `actions/path-gates/v0.2.0`), or a glob matches no
   tracked file.
 - Locally, `node <path to the action>/index.mjs [base] [map]` (base `origin/dev`) prints which
-  checks the branch may skip, counting uncommitted and untracked files.
+  checks the branch may skip, counting uncommitted and untracked files. The map comes from the base.
+
+### Running the gates before a merge into `dev`
+
+Where CI runs only on release PRs, the same file runs the selected checks on a machine (from the
+release after `actions/path-gates/v0.2.0`). The map also says how to run each check:
+
+```json
+{
+  "checks": ["server", "web"],
+  "commands": {
+    "server": ["cd server && go vet ./...", "cd server && go test ./..."],
+    "web": "cd web && pnpm install --frozen-lockfile && pnpm check && pnpm test"
+  },
+  "groups": [ ... ]
+}
+```
+
+A product's AGENTS.md then needs only this, which takes the version its workflows pin:
+
+```bash
+git fetch origin dev && git merge origin/dev
+pin=$(grep -rhoE 'actions/path-gates@[0-9a-f]{40}' .github/workflows | head -n1 | cut -d@ -f2)
+gates=$(mktemp -d)/path-gates.mjs
+curl -fsSL "https://raw.githubusercontent.com/more-than-code/product-kit/$pin/actions/path-gates/index.mjs" -o "$gates"
+node "$gates" run          # exit 0 only if every selected check passed
+```
+
+- `run` refuses a branch without the latest `origin/dev`, checks the map's coverage, picks the
+  checks with the map from `origin/dev`, runs them in the order of `checks`, stops at the first
+  failure and prints a table for the PR.
+- Each command runs from the repository root in its own `bash -eo pipefail`, so `cd` does not carry
+  over to the next one. Put a long command in a script. Databases and other needs come from the
+  environment; a command must fail, not skip, without them.
+- With `commands`, the coverage check fails when a check has none. A check in no group's `skip`
+  always runs.
+- The commands come from the branch. When one differs from `origin/dev` (changed, added or removed),
+  `run` prints both versions, runs nothing and exits 1. Read the difference, then add
+  `--accept-commands`; the table marks each accepted command. A product's first map with `commands`
+  needs it once.
 
 ## Contributing
 
