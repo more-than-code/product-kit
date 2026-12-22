@@ -9,13 +9,14 @@ import (
 	"github.com/more-than-code/product-kit/server/role"
 )
 
-// MemStore is an in-memory org.Store, for tests. The zero value is ready. Names is its handle.Store.
+// MemStore is an in-memory org.Store and org.MoveStore, for tests. The zero value is ready. Names is its handle.Store.
 type MemStore struct {
 	Names handletest.MemStore
 
 	mu       sync.Mutex
 	orgs     map[string]*memOrg
 	accounts map[string]string // person to their account
+	projects map[string]*memProject
 }
 
 type memOrg struct {

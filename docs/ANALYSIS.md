@@ -1661,6 +1661,24 @@ What stays in each product: its tables and Store, invitations and the members pa
 below a member (a person in one project only), deleting an organization, audit rows and all text.
 Open until Defect Drainer adopts: there an admin changes roles, here only an owner does.
 
+### `server/org`: moving a project (DD icb9)
+
+The third step. Only Defect Drainer moves projects today (`internal/store/project_move.go`,
+`internal/api/project_move.go`, `dev`, 2026-12-22); Skill Forge Cloud needs it next, so Joe approved it
+for the kit with one product's code to lift and one waiting.
+
+What moved from Defect Drainer: the order of the steps, the check that the project is still where the
+person saw it, the lock against a project of the same name made at the same moment, the refusal codes
+(`project_move_blocked`, `project_same_org`, `project_changed`), the tool name `move_project`,
+warnings that do not stop the move, and an audit entry in both organizations. New: a preview, so that
+the person sees who will not follow before confirming; one lock order for both organizations, so that
+two moves in opposite directions cannot deadlock; and the roles read under that lock.
+
+What stays in each product: which of its things block (Defect Drainer: a live intake token, a running
+job, an active claim, a pull request being made), every table it rewrites, its warnings, routes, rate
+limits and text. Open until Defect Drainer adopts: its answer has one field for each blocker, the
+kit's has them under `blockers`.
+
 ### `server/live`, `/live` and `/live-supabase`: open pages that follow their data (DD o366)
 
 Joe asked on 2026-12-22 for an open page, Briefed's chat first, to be updated by server push, built in
