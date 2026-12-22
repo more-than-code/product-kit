@@ -1668,14 +1668,16 @@ A product's AGENTS.md then needs only this, which takes the version its workflow
 ```bash
 git fetch origin dev && git merge origin/dev
 pin=$(grep -rhoE 'actions/path-gates@[0-9a-f]{40}' .github/workflows | head -n1 | cut -d@ -f2)
-gates=$(mktemp -d)/path-gates.mjs
+gates=$(cd "$(mktemp -d)" && pwd -P)/path-gates.mjs
 curl -fsSL "https://raw.githubusercontent.com/more-than-code/product-kit/$pin/actions/path-gates/index.mjs" -o "$gates"
 node "$gates" run          # exit 0 only if every selected check passed
 ```
 
 - `run` refuses a branch without the latest `origin/dev`, checks the map's coverage, picks the
   checks with the map from `origin/dev`, runs them in the order of `checks`, stops at the first
-  failure and prints a table for the PR.
+  failure and prints a table for the PR. No table means nothing ran, whatever the exit code: up to
+  `actions/path-gates/v0.3.0` it did nothing and exited 0 when its path went through a symlink, as
+  macOS's temp folder does, which is why the recipe has `pwd -P`.
 - Each command runs from the repository root in its own `bash -eo pipefail`, so `cd` does not carry
   over to the next one. Put a long command in a script. Databases and other needs come from the
   environment; a command must fail, not skip, without them.

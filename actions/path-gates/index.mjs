@@ -348,4 +348,20 @@ function main() {
   setOutput('skip', JSON.stringify(skip));
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
+// True when Node was started with this file, false when another module imports it. Both paths are
+// resolved: Node resolves symlinks in import.meta.url but not in argv[1] (macOS's temp folder is behind
+// one). Throws when a path does not resolve, as when the code comes from stdin.
+function startedDirectly() {
+  const self = fs.realpathSync(fileURLToPath(import.meta.url));
+  return process.argv[1] !== undefined && fs.realpathSync(process.argv[1]) === self;
+}
+
+// Never exit 0 in silence: whoever runs a gate reads that as a pass.
+let direct = false;
+try {
+  direct = startedDirectly();
+} catch (error) {
+  console.error(`path-gates: cannot tell how this file was started, so nothing ran (${error.message}). Save it to a file and run that file with node`);
+  process.exitCode = 1;
+}
+if (direct) main();
