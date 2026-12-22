@@ -34,7 +34,8 @@ type Fixture struct {
 // confirming a registration sets its own password, proves the address,
 // voids the other verify links and deletes every session, and changes
 // nothing once the account moved to another address or is already verified; an email change
-// deletes an unverified holder and stops at a verified one; a reset deletes
+// deletes an unverified holder, stops at a verified one, and signs every
+// device but the kept one out; a reset deletes
 // every session and link; a password change voids reset links and signs the
 // other devices out only when asked; linking an identity takes an
 // unverified account over, leaves a verified one alone, and refuses a
@@ -319,15 +320,22 @@ func Run(t *testing.T, newFixture func(t *testing.T) Fixture) {
 		verify := mkLink(t, f, id, account.PurposeVerify, "old@example.com", nil)
 		reset := mkLink(t, f, id, account.PurposeReset, "old@example.com", nil)
 
-		res, err := f.Store.ConfirmEmailChange(ctx, id, "taken@example.com")
+		keep, keepHash := mkSession(t, f, id)
+		_, otherDevice := mkSession(t, f, id)
+		_, otherUser := mkSession(t, f, verified)
+
+		res, err := f.Store.ConfirmEmailChange(ctx, id, "taken@example.com", keep)
 		if err != nil || res != account.EmailTaken {
 			t.Fatalf("change to a verified account's address = %v, %v", res, err)
 		}
 		if u := user(t, f, id); u.Email != "old@example.com" || u.Verified || user(t, f, verified) == nil || !liveLink(t, f, change) {
 			t.Fatal("the refused change changed something")
 		}
+		if !liveSession(t, f, keepHash) || !liveSession(t, f, otherDevice) {
+			t.Fatal("the refused change signed a device out")
+		}
 
-		res, err = f.Store.ConfirmEmailChange(ctx, id, "new@example.com")
+		res, err = f.Store.ConfirmEmailChange(ctx, id, "new@example.com", keep)
 		if err != nil || res != account.EmailChanged {
 			t.Fatalf("ConfirmEmailChange = %v, %v", res, err)
 		}
@@ -345,6 +353,17 @@ func Run(t *testing.T, newFixture func(t *testing.T) Fixture) {
 		}
 		if liveLink(t, f, change) || liveLink(t, f, verify) || !liveLink(t, f, reset) {
 			t.Error("change-email and verify links must go, the reset link stay")
+		}
+		if !liveSession(t, f, keepHash) || liveSession(t, f, otherDevice) || !liveSession(t, f, otherUser) {
+			t.Error("only the user's sessions other than the kept one must go")
+		}
+
+		res, err = f.Store.ConfirmEmailChange(ctx, id, "third@example.com", "")
+		if err != nil || res != account.EmailChanged {
+			t.Fatalf("ConfirmEmailChange keeping no session = %v, %v", res, err)
+		}
+		if liveSession(t, f, keepHash) || !liveSession(t, f, otherUser) {
+			t.Error("with no session to keep, every session of the user must go and no one else's")
 		}
 	})
 

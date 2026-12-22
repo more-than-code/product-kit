@@ -30,7 +30,9 @@
 //     person who confirms chooses the password then (ConfirmRegistration), or
 //     the account has none until a reset link sets one (ConfirmLink).
 //   - A change of address needs both the link sent to the new address and the
-//     account's own signed-in user (ConfirmEmailChange).
+//     account's own signed-in user (ConfirmEmailChange). It signs the other
+//     devices out, and the old address is told, when the change is asked for
+//     and when it is done.
 //   - A provider's proof of an address takes an unverified account over: its
 //     password, sessions and pending links go.
 //
@@ -269,8 +271,10 @@ type Store interface {
 	// ConfirmEmailChange moves userID to newEmail, verified, and deletes
 	// the user's unused change-email and verify links. An unverified
 	// account holding newEmail is deleted first: it never signed in. A
-	// verified one makes it EmailTaken, also when it appears mid-step.
-	ConfirmEmailChange(ctx context.Context, userID, newEmail string) (EmailChange, error)
+	// verified one makes it EmailTaken, also when it appears mid-step. With
+	// the change it deletes every session of the user except keepSessionID
+	// ("" keeps none); EmailTaken deletes nothing.
+	ConfirmEmailChange(ctx context.Context, userID, newEmail, keepSessionID string) (EmailChange, error)
 	// ResetPassword sets the password, if the account still has email;
 	// otherwise it changes nothing and returns false. It marks the account
 	// verified, deletes every session of the user and every unused link,
