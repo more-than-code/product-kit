@@ -3,7 +3,7 @@
 	export const PARTS = [
 		"account", "activity", "shell", "approval", "bell", "bell-empty", "bell-loading", "breadcrumbs", "command", "confirm", "consent", "consent-unavailable",
 		"copy", "dialog", "filters", "form-dialog", "load-more", "markdown", "notice", "pager", "orgs", "pager-empty", "release-list",
-		"release-list-empty", "resize", "secret", "section-nav", "set-password", "sheet", "bottom-sheet", "sidebar", "sign-in", "sign-up", "forgot-password", "states", "table", "toaster",
+		"release-list-empty", "resize", "secret", "section-nav", "set-password", "sheet", "bottom-sheet", "sidebar", "sign-in", "sign-up", "forgot-password", "delete-account", "deletion-wait", "states", "table", "toaster",
 	] as const;
 	export type Part = (typeof PARTS)[number];
 </script>
@@ -39,6 +39,7 @@
 	import { SecretOnce } from "../lib/components/secret-once/index.js";
 	import * as Sheet from "../lib/components/sheet/index.js";
 	import { SheetResize } from "../lib/components/sheet-resize/index.js";
+	import { AccountDeletionWait, DeleteAccount } from "../lib/components/account-deletion/index.js";
 	import { ForgotPasswordCard, SetPasswordCard, SignInCard, SignUpCard } from "../lib/components/sign-in/index.js";
 	import * as Sidebar from "../lib/components/sidebar/index.js";
 	import { Toaster } from "../lib/components/sonner/index.js";
@@ -125,7 +126,7 @@
 {:else if part === "sidebar"}
 	<Sidebar.Provider><Sidebar.Root menuLabel="菜单"><Sidebar.Rail /></Sidebar.Root><Sidebar.Trigger /></Sidebar.Provider>
 {:else if part === "sign-in"}
-	<SignInCard methods={{ email: true, google: true }} googleHref="/g" onsubmit={later} onresend={later} signUpHref="/u" forgotHref="/f" />
+	<SignInCard methods={{ email: true, google: true, github: true }} googleHref="/g" githubHref="/h" onsubmit={later} onresend={later} signUpHref="/u" forgotHref="/f" />
 {:else if part === "sign-up"}
 	<SignUpCard onsubmit={later} onresend={later} signInHref="/s" forgotHref="/f" />
 {:else if part === "forgot-password"}
@@ -133,6 +134,10 @@
 {:else if part === "set-password"}
 	<SetPasswordCard purpose="verify" oninspect={later as never} onsubmit={later} onresend={later} signInHref="/s" />
 	<SetPasswordCard purpose="reset" oninspect={later as never} onsubmit={later} forgotHref="/f" signInHref="/s" />
+{:else if part === "delete-account"}
+	<DeleteAccount days={7} what={["…"]} confirm="password" plan={async () => ({ goes: [{ id: "1", personal: true }], need_owner: [] })} ondelete={later as never} />
+{:else if part === "deletion-wait"}
+	<AccountDeletionWait deletionAt="2026-12-31T10:00:00Z" onkeep={later} onsignout={later} formatDate={() => "31"} />
 {:else if part === "states"}
 	<LoadingState /><ErrorState title="标题" message="字" details="1" onretry={later} /><StarToggle /><StarToggle pressed />
 {:else if part === "table"}

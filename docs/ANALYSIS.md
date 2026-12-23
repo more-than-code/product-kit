@@ -1911,6 +1911,11 @@ The kit fixes the order of the steps, as `org.Mover` does, and the product write
 account that is due is skipped while another run holds it; here the second run waits for the lock and
 finds nobody, which gives the same result without a second kind of lock in the contract.
 
+The web half is `/account-deletion` (step 5): `AccountDeletionWait` and `DeleteAccount` are lifted from
+Tutored (`ttd-webapp` 7b406f5, `AccountDeletionWait.svelte` and `routes/settings/delete-account`), with
+the organizations added. The GitHub button and the sign-up notices are in the `sign-in` entry. The
+operator's People page stays in Skill Forge Cloud until a second product needs one.
+
 What stays in each product: tables, routes, pages, mail, the schedule and the length of the wait (7 days
 in Skill Forge Cloud, 14 in Tutored).
 

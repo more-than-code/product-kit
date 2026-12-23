@@ -21,6 +21,10 @@ export function createAttempt() {
 		get error(): string {
 			return failure ? accountErrorText(failure.error) : "";
 		},
+		/** The refusal's code; undefined with no refusal, and for an answer without one. */
+		get code(): string | undefined {
+			return failure ? refusalCode(failure.error) : undefined;
+		},
 		clear(): void {
 			failure = null;
 		},

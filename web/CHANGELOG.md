@@ -4,6 +4,13 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## Unreleased
+
+- `sign-in`: `SignInCard` has a "Continue with GitHub" button (`methods.github` with `githubHref` or `ongithub`), and `refusal`, the code a sign-in was refused with: by invitation, closed, today's places taken, and blocked with your `contact` address (README, "Email accounts"; Product Kit sx0m). `accountErrorText` has the sentences of `server/signup` and `server/standing` too.
+- New `account-deletion` entry, the web half of `server/standing`: `DeleteAccount`, the page behind Settings' "Delete account" row (what goes, which organizations are in the way, a typed confirmation, the date), and `AccountDeletionWait`, the page with "Keep my account" (README, "Deleting an account").
+- The kit's own text has 28 new texts for this (`deletion_…`, `signin_github`, `signin_contact`, `signin_error_…`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.
+- Not breaking: a card without the new props is as before.
+
 ## v0.48.0 — 2026-12-23
 
 - `notice`: new `NoticeList`, for a page's standing notice with many lines (README, `/notice`; Product Kit ld6h). What needs action stays in view, each item with its own advice, the first 3 and then "Show 4 more". What is only information folds into one line with a "Show details" button. With nothing to act on it is quiet, not a warning, and with nothing at all it draws nothing.

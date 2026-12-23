@@ -65,7 +65,7 @@ export function refusalCode(error: unknown): string | undefined {
 	return readAnswer(error).code;
 }
 
-/** The sentence for a refusal of `server/account`, in the current language. The one place for these texts. */
+/** The sentence for a refusal of `server/account`, `server/signup` or `server/standing`, in the current language. The one place for these texts. */
 export function accountErrorText(error: unknown): string {
 	const { code, values } = readAnswer(error);
 	switch (code) {
@@ -86,6 +86,18 @@ export function accountErrorText(error: unknown): string {
 			const seconds = Number(values.retryAfter ?? values.retry_after);
 			return seconds > 0 ? kitText("signin_error_limited_minutes", { minutes: Math.ceil(seconds / 60) }) : kitText("signin_error_limited");
 		}
+		case "wrong_password":
+			return kitText("signin_error_wrong_password");
+		case "signup_invite_only":
+			return kitText("signin_error_invite_only");
+		case "signup_closed":
+			return kitText("signin_error_closed");
+		case "signup_full":
+			return kitText("signin_error_full");
+		case "account_blocked":
+			return kitText("signin_error_blocked");
+		case "deletion_started":
+			return kitText("deletion_started");
 		case "network":
 			return kitText("signin_error_network");
 		default:

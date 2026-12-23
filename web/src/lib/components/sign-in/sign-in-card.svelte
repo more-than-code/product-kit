@@ -1,6 +1,6 @@
 <script lang="ts" module>
 	/** The sign-in methods the server has on. */
-	export type SignInMethods = { email: boolean; google: boolean };
+	export type SignInMethods = { email: boolean; google: boolean; github?: boolean };
 </script>
 
 <script lang="ts">
@@ -8,6 +8,7 @@
 	import { Notice } from "../notice/index.js";
 	import { kitText } from "../i18n/kit-text.svelte.js";
 	import AccountCard from "./account-card.svelte";
+	import { accountErrorText } from "./answer.js";
 	import { createAttempt, looksLikeEmail } from "./attempt.svelte.js";
 	import CheckMail from "./check-mail.svelte";
 	import Field from "./field.svelte";
@@ -15,17 +16,21 @@
 	import TextLink from "./text-link.svelte";
 
 	/**
-	 * The sign-in page's card: Google, an email address and password, or both, as `methods` says. An
+	 * The sign-in page's card: GitHub, Google, an email address and password, or several, as `methods` says. An
 	 * account whose address is not confirmed yet gets "Confirm your email first" with a new link.
 	 *
 	 * Each callback makes the product's call and rejects with the refusal (`postAccount` does both).
-	 * After `onsubmit` or `ongoogle` the product goes to the next page; the card stays busy until then.
+	 * After `onsubmit`, `ongithub` or `ongoogle` the product goes to the next page; the card stays busy until then.
 	 */
 	let {
 		methods,
 		title,
 		lead,
 		error,
+		refusal,
+		contact,
+		githubHref,
+		ongithub,
 		googleHref,
 		ongoogle,
 		onsubmit,
@@ -40,6 +45,14 @@
 		lead?: string;
 		/** Why the last sign-in failed, when the page was opened with it (Google's refusal). Gone at the next try. */
 		error?: string;
+		/** Or the code it was refused with (`signup_invite_only`, `account_blocked`): the card has the sentence. */
+		refusal?: string;
+		/** The address a blocked person can write to. */
+		contact?: string;
+		/** The route that sends the browser to GitHub; a full page load. */
+		githubHref?: string;
+		/** Or the call that starts it. */
+		ongithub?: () => Promise<unknown> | void;
 		/** The route that sends the browser to Google; a full page load. */
 		googleHref?: string;
 		/** Or the call that starts it. */
@@ -65,7 +78,10 @@
 	let passwordField = $state<HTMLInputElement | null>(null);
 
 	const google = $derived(methods.google && !!(googleHref || ongoogle));
-	const problem = $derived(attempt.tried ? attempt.error : error);
+	const github = $derived(!!methods.github && !!(githubHref || ongithub));
+	const single = $derived([methods.email, google, github].filter(Boolean).length === 1);
+	const code = $derived(attempt.tried ? attempt.code : refusal);
+	const problem = $derived(attempt.tried ? attempt.error : refusal ? accountErrorText({ code: refusal }) : error);
 
 	async function submit(event: SubmitEvent) {
 		event.preventDefault();
@@ -91,13 +107,17 @@
 		(badEmail ? emailField : passwordField)?.focus();
 	}
 
-	function startGoogle() {
-		if (attempt.busy || !ongoogle) return;
-		void attempt.run(ongoogle, true);
+	function start(call?: () => Promise<unknown> | void) {
+		if (attempt.busy || !call) return;
+		void attempt.run(call, true);
 	}
 </script>
 
 <svelte:window onpageshow={(event) => event.persisted && attempt.release()} />
+
+{#snippet provider(label: string, href?: string, call?: () => Promise<unknown> | void)}
+	<SubmitButton type="button" variant={single ? "default" : "outline"} busy={attempt.busy} {href} onclick={href ? undefined : () => start(call)}>{label}</SubmitButton>
+{/snippet}
 
 <AccountCard
 	view={unverified ? "unverified" : "form"}
@@ -109,13 +129,15 @@
 	{#if unverified}
 		<CheckMail onresend={() => onresend!(email.trim())} onother={() => (unverified = false)} />
 	{:else}
-		{#if problem}<Notice tone="error" text={problem} />{/if}
-		{#if google}
-			<SubmitButton type="button" variant={methods.email ? "outline" : "default"} busy={attempt.busy} href={googleHref} onclick={googleHref ? undefined : startGoogle}
-				>{kitText("signin_google")}</SubmitButton
-			>
+		{#if problem}
+			<!-- A sign-up rule is not the person's mistake. One line: the notice keeps line breaks. -->
+			<Notice tone={code?.startsWith("signup_") ? "info" : "error"}>
+				{problem}{#if code === "account_blocked" && contact}{" "}{kitText("signin_contact")}{" "}<a href="mailto:{contact}" class="underline underline-offset-4 wrap-anywhere">{contact}</a>{/if}
+			</Notice>
 		{/if}
-		{#if google && methods.email}
+		{#if github}{@render provider(kitText("signin_github"), githubHref, ongithub)}{/if}
+		{#if google}{@render provider(kitText("signin_google"), googleHref, ongoogle)}{/if}
+		{#if (google || github) && methods.email}
 			<div class="flex items-center gap-3 text-xs text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">
 				{kitText("signin_or")}
 			</div>
