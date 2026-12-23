@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
-## Unreleased
+## v0.47.0 — 2026-12-23
 
 - `tip-card`: `TipCard` takes a `title` and `actions`, for a card that introduces a feature the first time: a heading beside the icon (`level` 2 or 3), the text under it, and one or two kit buttons that wrap when their labels are long (README, `/tip-card`; Product Kit 0szv). With a title the card is a region named by it, not a live message.
 - Not breaking: a tip without a `title` is as before. `title` was passed on as the HTML attribute until now, a tooltip; no product used it.

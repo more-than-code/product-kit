@@ -106,7 +106,7 @@
 		{/if}
 		{#if actions}
 			<!-- Side by side, on two lines when they do not fit; a label wider than the card wraps inside its button. -->
-			<div data-slot="tip-card-actions" class="mt-3 flex flex-wrap gap-2 *:h-auto *:max-w-full *:py-1 *:whitespace-normal sm:*:min-h-8">
+			<div data-slot="tip-card-actions" class="mt-3 flex flex-wrap gap-2 *:h-auto *:max-w-full *:py-1 *:wrap-anywhere *:whitespace-normal sm:*:min-h-8">
 				{@render actions()}
 			</div>
 		{/if}
