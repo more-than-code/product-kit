@@ -111,7 +111,11 @@ type Bucket struct {
 	client      *http.Client
 }
 
-var bucketName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
+var (
+	bucketName = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
+	notVisible = regexp.MustCompile(`[^!-~]`)
+	control    = regexp.MustCompile(`[\x00-\x1f\x7f]`)
+)
 
 // New checks c, so a mistake stops the server at start. Its errors name the field and never the
 // value. It sends nothing.
@@ -132,6 +136,10 @@ func New(c Config) (*Bucket, error) {
 	}
 	if c.Key == "" {
 		return nil, errors.New("storage: Key is required")
+	}
+	// net/http refuses these in a header, and that would look like a network failure.
+	if notVisible.MatchString(c.Token) || notVisible.MatchString(c.Key) {
+		return nil, errors.New("storage: Token and Key must hold visible ASCII characters only, without spaces or line breaks")
 	}
 	if secretKey(c.Key) && c.Role != "service_role" {
 		return nil, errors.New("storage: Key must be the publishable key, not a secret one")
@@ -187,6 +195,9 @@ func (b *Bucket) Put(ctx context.Context, key string, body io.Reader, size int64
 	}
 	if o.ContentType == "" {
 		return errors.New("storage: ContentType is required")
+	}
+	if control.MatchString(o.ContentType) || control.MatchString(o.CacheControl) {
+		return errors.New("storage: ContentType and CacheControl must hold no line breaks or other control characters")
 	}
 	if size < 0 {
 		return ErrSize
@@ -251,8 +262,11 @@ func (b *Bucket) Get(ctx context.Context, key string, limit int64) ([]byte, erro
 	if err != nil {
 		return nil, noAnswer("get", ctx)
 	}
-	if n, _ := io.ReadFull(res.Body, make([]byte, 1)); n > 0 {
+	switch n, err := io.ReadFull(res.Body, make([]byte, 1)); {
+	case n > 0:
 		return nil, ErrTooLarge
+	case err != io.EOF: // cut off after exactly limit bytes
+		return nil, noAnswer("get", ctx)
 	}
 	return data, nil
 }

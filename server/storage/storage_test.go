@@ -84,13 +84,18 @@ func TestPut(t *testing.T) {
 	}
 	got = nil
 	for name, err := range map[string]error{
-		"key":  b.Put(ctx, "../x", strings.NewReader("a"), 1, storage.PutOptions{ContentType: "text/plain"}),
-		"type": b.Put(ctx, "x", strings.NewReader("a"), 1, storage.PutOptions{}),
-		"size": b.Put(ctx, "x", strings.NewReader("a"), -1, storage.PutOptions{ContentType: "text/plain"}),
-		"zero": b.Put(ctx, "x", strings.NewReader("a"), 0, storage.PutOptions{ContentType: "text/plain"}),
+		"key":                     b.Put(ctx, "../x", strings.NewReader("a"), 1, storage.PutOptions{ContentType: "text/plain"}),
+		"type":                    b.Put(ctx, "x", strings.NewReader("a"), 1, storage.PutOptions{}),
+		"size":                    b.Put(ctx, "x", strings.NewReader("a"), -1, storage.PutOptions{ContentType: "text/plain"}),
+		"zero":                    b.Put(ctx, "x", strings.NewReader("a"), 0, storage.PutOptions{ContentType: "text/plain"}),
+		"type with a line break":  b.Put(ctx, "x", strings.NewReader("a"), 1, storage.PutOptions{ContentType: "text/plain\n"}),
+		"cache with a line break": b.Put(ctx, "x", strings.NewReader("a"), 1, storage.PutOptions{ContentType: "text/plain", CacheControl: "no-cache\n"}),
 	} {
 		if err == nil {
 			t.Errorf("%s was accepted", name)
+		}
+		if e := new(storage.Error); errors.As(err, &e) {
+			t.Errorf("%s blames Storage: %v", name, err)
 		}
 	}
 	if got != nil {
@@ -282,6 +287,27 @@ func TestGet(t *testing.T) {
 	}
 }
 
+// An answer without a length that breaks off is not a file, wherever it breaks.
+func TestGetCutOff(t *testing.T) {
+	b := open(t, func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, "film")
+		w.(http.Flusher).Flush()
+		panic(http.ErrAbortHandler)
+	})
+	for _, limit := range []int64{3, 4, 5} {
+		data, err := b.Get(context.Background(), "x", limit)
+		if limit == 3 {
+			if !errors.Is(err, storage.ErrTooLarge) {
+				t.Errorf("limit 3: %q %v", data, err)
+			}
+			continue
+		}
+		if e := new(storage.Error); !errors.As(err, &e) || e.Status != 0 || data != nil {
+			t.Errorf("limit %d: %q %v", limit, data, err)
+		}
+	}
+}
+
 func TestDelete(t *testing.T) {
 	var batches []int
 	b := open(t, func(w http.ResponseWriter, r *http.Request) {
@@ -399,6 +425,9 @@ func TestNewChecksItsConfig(t *testing.T) {
 		"secret key":         func(c *storage.Config) { c.Key = "sb_secret_x" },
 		"service key as key": func(c *storage.Config) { c.Key = jwt("service_role") },
 		"token as key":       func(c *storage.Config) { c.Key = c.Token },
+		"token, line break":  func(c *storage.Config) { c.Token += "\n" },
+		"token, space first": func(c *storage.Config) { c.Token = " " + c.Token },
+		"key, line break":    func(c *storage.Config) { c.Key += "\r\n" },
 	} {
 		c := config(url)
 		change(&c)
