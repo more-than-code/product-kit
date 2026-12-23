@@ -123,12 +123,13 @@ func (s *Service) SignedIn(ctx context.Context, personID string, id Identity) er
 }
 
 // Is reports whether the person is an operator now, for what a page shows. personID is the signed-in
-// person's, and "" is nobody.
+// person's, and "" is nobody. It is false beside any error.
 func (s *Service) Is(ctx context.Context, personID string) (bool, error) {
 	if personID == "" {
 		return false, nil
 	}
-	return s.store.Is(ctx, personID)
+	is, err := s.store.Is(ctx, personID)
+	return is && err == nil, err
 }
 
 // Check is nil for an operator and ErrNotOperator for anyone else. Call it before every operator

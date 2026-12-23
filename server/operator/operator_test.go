@@ -120,6 +120,9 @@ func TestStoreDown(t *testing.T) {
 	if err := ops.Check(t.Context(), "p"); !errors.Is(err, errDown) || errors.Is(err, operator.ErrNotOperator) {
 		t.Errorf("Check = %v", err)
 	}
+	if is, err := ops.Is(t.Context(), "p"); is || !errors.Is(err, errDown) {
+		t.Errorf("Is = %v, %v; want false beside the error", is, err)
+	}
 }
 
 func TestStatus(t *testing.T) {
