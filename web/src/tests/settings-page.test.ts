@@ -19,6 +19,7 @@ const page = `<script lang="ts">
 <!-- groups -->
 <div class="flex flex-col gap-6">
 	{#if error}<Notice tone="error" text={error} />{/if}
+	<NoticeList items={problems} />
 	{#if data.user}
 		<SettingsGroup title="Account" kind="account">
 			<SettingsRow title={data.user}>{#snippet control()}<Button onclick={signOut}>Sign out</Button>{/snippet}</SettingsRow>

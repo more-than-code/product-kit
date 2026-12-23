@@ -2,7 +2,7 @@
  * The guard's `settings-page` rule (README, "Settings pages"): the primary Settings page is a short
  * list of named groups. This reads one page's source and reports
  *
- * - anything but a header, `Notice`, a loading, error or empty state, `SettingsGroup` and
+ * - anything but a header, `Notice`, `NoticeList`, a loading, error or empty state, `SettingsGroup` and
  *   `SettingsRow`: another component, a heading, loose text, a hand-made row. Plain `<div>`s and
  *   `<main>`, a component that wraps the groups (the page's shell), and a dialog are left alone;
  * - an `{#each}` that draws groups or rows, or records in a row: a list has its own page. The choices
@@ -25,7 +25,7 @@ const MAX_ROWS = 6;
 const GROUP = new Set(["SettingsGroup", "Settings.Group"]);
 const ROW = new Set(["SettingsRow", "Settings.Row"]);
 /** What may stand beside groups and rows. A product's own header counts by its name (`CanvasHeader`). */
-const BESIDE = /^(\w*Header|header|h1|Breadcrumbs|Notice|LoadingState|ErrorState|EmptyState|script|style|svelte:(head|window|document|body|options))$/;
+const BESIDE = /^(\w*Header|header|h1|Breadcrumbs|Notice|NoticeList|LoadingState|ErrorState|EmptyState|script|style|svelte:(head|window|document|body|options))$/;
 const WRAPPER = new Set(["div", "main", "svelte:boundary"]);
 /** A question before an action: it may ask for a name to type. */
 const CONFIRM = /(Confirm\w*|AlertDialog(\.\w+)?)$/;

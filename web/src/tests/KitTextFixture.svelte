@@ -32,7 +32,7 @@
 	import { FormDialog } from "../lib/components/form-dialog/index.js";
 	import type { LanguageChoice } from "../lib/components/i18n/index.js";
 	import { Markdown } from "../lib/components/markdown/index.js";
-	import { Notice } from "../lib/components/notice/index.js";
+	import { Notice, NoticeList } from "../lib/components/notice/index.js";
 	import { NotificationsBell } from "../lib/components/notifications-bell/index.js";
 	import { LoadMore, Pager } from "../lib/components/pager/index.js";
 	import { ReleaseList, UNRELEASED } from "../lib/components/release-notes/index.js";
@@ -99,6 +99,7 @@
 	<Markdown source={"```\n字\n```"} copyCode />
 {:else if part === "notice"}
 	<Notice onclose={nothing}>字</Notice>
+	<NoticeList items={[{ text: "甲" }, { text: "乙" }]} info={{ summary: "丙", lines: ["丁"] }} limit={1} />
 {:else if part === "orgs"}
 	<OrgSwitch orgs={[{ id: "1", name: "甲", personal: true }, { id: "2", name: "乙" }]} value="2" onswitch={nothing} />
 	<HandleField value="" current="甲" gitHub />
