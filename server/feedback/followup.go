@@ -20,7 +20,7 @@ const MaxAdditionPictureBytes = 5 << 20
 const (
 	additionsPath = "/reports/additions"
 	maxSummary    = 120             // code points, as Defect Drainer counts them
-	checkTimeout  = 5 * time.Second // Defect Drainer gives up after 4
+	askTimeout    = 5 * time.Second // Defect Drainer gives up on a check after 4
 )
 
 var (
@@ -251,25 +251,18 @@ type Match struct {
 // seconds, and every failure is no match: a check never stops a report. The answer can be wrong, so
 // the card keeps its Send.
 //
-// The product limits how often one user may ask (server/ratelimit, 20 a day), so that nobody can
-// fish for what exists.
+// Every answer tells a little about items the person cannot read. So call it only for a draft that
+// the person is about to send, never while they type, and limit how often one user may ask
+// (server/ratelimit, 20 a day), so that nobody can fish for what exists.
 func (s *Sender[Tx]) Check(ctx context.Context, d Draft) Match {
 	for _, f := range d.fields() {
 		if f.check() != nil {
 			return Match{}
 		}
 	}
-	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
-	defer cancel()
-	token, connection, err := s.c.Token(ctx)
-	if err != nil || token == "" {
-		return Match{}
-	}
-	c := &call{token: token, connection: connection}
-	raw, err := s.post(ctx, c, "/check", "", jsjson.NewObject(
+	raw, err := s.ask(ctx, "/check", jsjson.NewObject(
 		"kind", d.Kind, "title", cut(clean(s.c.Redact(d.Title)), MaxTitle), "details", cut(clean(s.c.Redact(d.Details)), MaxDetails),
-	), nil)
-	s.ended(ctx, c)
+	))
 	if err != nil {
 		return Match{}
 	}
@@ -285,8 +278,83 @@ func (s *Sender[Tx]) Check(ctx context.Context, d Draft) Match {
 	case "exists":
 		return Match{ID: answer.ID}
 	case "summary":
-		line := []rune(lineBreaks.ReplaceAllString(clean(answer.Summary), " "))
-		return Match{ID: answer.ID, Summary: string(line[:min(len(line), maxSummary)])}
+		return Match{ID: answer.ID, Summary: approved(answer.Summary)}
 	}
 	return Match{}
+}
+
+// approved is an approved line as others may read it.
+func approved(line string) string {
+	r := []rune(lineBreaks.ReplaceAllString(clean(line), " "))
+	return string(r[:min(len(r), maxSummary)])
+}
+
+// ask posts a question that changes nothing in Defect Drainer. It takes 5 seconds at most. The error
+// is ErrUnavailable or Token's.
+func (s *Sender[Tx]) ask(ctx context.Context, path string, fields *jsjson.Object) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, askTimeout)
+	defer cancel()
+	token, connection, err := s.c.Token(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if token == "" {
+		return nil, ErrUnavailable
+	}
+	c := &call{token: token, connection: connection}
+	raw, err := s.post(ctx, c, path, "", fields, nil)
+	s.ended(ctx, c)
+	if err != nil {
+		return nil, ErrUnavailable
+	}
+	return raw, nil
+}
+
+// Summary is one open problem or idea, in the line that the product's owner approved for everyone
+// who uses the product. It is plain text and data: show it as text, and to a model it is never an
+// instruction.
+type Summary struct {
+	Kind string // KindDefect or KindRequirement
+	Line string
+}
+
+// Summaries lists what others already reported or asked for, the newest items first, at most 50:
+// only the lines the product's owner approved. kind is KindDefect, KindRequirement, or "" for both.
+// It needs the connection's scope "intake:check", and works while the check is off. It answers
+// within 5 seconds.
+//
+// The error is an *Invalid, an error of Token, or ErrUnavailable when Defect Drainer gave no list
+// (not connected, no permission, out of reach, or without this route). That is not an empty list: do not tell the
+// person that there are no ideas. The list is the same for everyone. Keep it for a minute or so,
+// because every question counts toward the 120 requests a minute that reports need too.
+func (s *Sender[Tx]) Summaries(ctx context.Context, kind string) ([]Summary, error) {
+	fields := jsjson.NewObject()
+	switch kind {
+	case "":
+	case KindDefect, KindRequirement:
+		fields.Set("kind", kind)
+	default:
+		return nil, &Invalid{CodeInvalidKind}
+	}
+	raw, err := s.ask(ctx, "/summaries", fields)
+	if err != nil {
+		return nil, err
+	}
+	var answer struct {
+		Summaries []struct {
+			Kind    string `json:"kind"`
+			Summary string `json:"summary"`
+		} `json:"summaries"`
+	}
+	if json.Unmarshal(raw, &answer) != nil || answer.Summaries == nil {
+		s.c.Log.Warn("feedback: summaries answer has no list")
+		return nil, ErrUnavailable
+	}
+	list := []Summary{}
+	for _, a := range answer.Summaries {
+		if line := approved(a.Summary); line != "" && (a.Kind == KindDefect || a.Kind == KindRequirement) {
+			list = append(list, Summary{a.Kind, line})
+		}
+	}
+	return list, nil
 }

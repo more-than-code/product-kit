@@ -4,6 +4,13 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## Unreleased
+
+- `feedback`: `Sender.Summaries` lists what others already reported or asked for: only the lines the product's owner approved in Defect Drainer, the newest items first, at most 50 (Product Kit adoz). It needs the scope `intake:check`. No answer is `ErrUnavailable`, never an empty list. `feedbacktest.DD.Approved` sets the lines.
+- `feedback`: the docs of `Sender.Check` say when a product may call it: only for a draft that is about to be sent, and with a limit for each user.
+- Defect Drainer has to have the route first. Until then `Summaries` is `ErrUnavailable`.
+- Not breaking: additions only.
+
 ## v0.39.1 — 2026-12-23
 
 - `feedback`: `Sender.Check` keeps the whole approved line (Product Kit adoz). A line with emoji or rare characters lost its end, because the limit of 120 counted some characters twice.
