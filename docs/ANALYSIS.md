@@ -1985,6 +1985,32 @@ Briefed (3655aa3) matched files to groups by hand; Deploybot (63e3b3d) had `scri
 keeps its map, now with each check's `commands`. Proofs that a check reads none of the files a group
 skips stay in the product, since they depend on its code.
 
+## Landing page check (site-check, 2026-12-23)
+
+The five landing page sites (deploybot-site 77670f7, defect-drainer-site b7afca7, skill-forge-site
+ee05019, briefed-site 0a91958, tutored-site dd33cca; Tutored Ops has none) share a stack, SvelteKit
+prerendered on Cloudflare Pages, but little code, so the framework, components and scaffold stay out of
+the kit. What they had each written was a test of the built pages (Product Kit 051e, Joe: "build it"):
+
+| Check | Deploybot | DD | Skill Forge | Briefed | Tutored |
+|---|---|---|---|---|---|
+| Only known scripts | yes | yes | yes | no | no |
+| Only known addresses | yes | yes | yes | attributes of pages | no |
+| Links resolve | `/docs#…` only | anchors | sitemap and catalog | list of paths | `<a>` paths |
+| Link-preview tags and picture | on the source | yes | yes | yes | in part |
+| robots, sitemap, llms.txt | yes | yes | yes | llms.txt | files exist |
+| Prune after the build | `postbuild.mjs` | the same | the same, keeps `search.js` | n/a | n/a |
+
+`site-check` does all of these on every site. It checks each link and anchor, reads addresses as a
+browser does, and refuses anything loaded from another site. Run on the five
+builds of that day it passed four and found one fault, in the Defect Drainer site: `404.html` names its
+styles as `./_app/…`, so a missing address one folder down shows a page without styles. Header,
+section order, wording, video and language tests differ by site and stay there.
+
+It is a package of its own, not part of `web`, because two of the sites use neither the kit nor
+Tailwind, and a tarball rather than a file fetched by `curl`, because Cloudflare Pages runs it inside the
+site's build.
+
 ## Open questions for Joe
 
 1. ~~**UI distribution.**~~ Decided (Joe, 2026-12-06, in the project's standing rules): products

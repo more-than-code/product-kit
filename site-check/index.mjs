@@ -1,0 +1,511 @@
+// The checks every landing page site runs on its built pages, before they go live. They read the build
+// folder as Cloudflare Pages serves it (/docs is docs.html) and never touch the network. What is
+// particular to one site (its header, sections, wording, video) stays in that site's own tests.
+import { createHash } from 'node:crypto';
+import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { join, relative, sep } from 'node:path';
+
+const SETTINGS = ['origin', 'javascript', 'scripts', 'urls', 'llms'];
+const TEXT = /(^|\/)(_redirects|[^/]+\.(html|css|js|mjs|json|webmanifest|svg|xml|txt|vtt|md))$/;
+/** Names in SVG and sitemap files, not addresses anything loads. */
+const NAMESPACES = [
+	'http://www.w3.org/2000/svg',
+	'http://www.w3.org/1999/xlink',
+	'http://www.w3.org/1999/xhtml',
+	'http://www.w3.org/1998/Math/MathML',
+	'http://www.w3.org/XML/1998/namespace',
+	'http://www.sitemaps.org/schemas/sitemap/0.9'
+];
+/** Text inside Svelte's and SvelteKit's bundle that names their sites. */
+const BUNDLE_URLS = ['https://svelte.dev', 'https://kit.svelte.dev'];
+
+/** Attributes that hold an address. The `srcset` ones hold a list and are split first. */
+const ADDRESS = new Set(['href', 'src', 'srcset', 'imagesrcset', 'poster', 'action', 'formaction', 'data', 'ping', 'xlink:href']);
+/** Of `<link>`, the kinds that only name an address and load nothing. */
+const LINK_NAMES = new Set(['canonical', 'alternate', 'author', 'license', 'me', 'next', 'prev', 'help', 'search']);
+
+export function checkSite(dir, settings) {
+	checkSettings(settings);
+	const files = listFiles(dir);
+	const site = readSite(dir, files, settings);
+	const problems = [
+		...site.html.flatMap((page) => page.unread.map((text) => `${page.file}: a tag this check cannot read: ${text}`)),
+		...scriptProblems(site),
+		...addressProblems(site),
+		...linkProblems(site),
+		...previewProblems(site),
+		...crawlerProblems(site)
+	];
+	return { problems: [...new Set(problems)], pages: site.pages.map((page) => page.file) };
+}
+
+export function pruneSite(dir, settings) {
+	checkSettings(settings);
+	if (settings.javascript === 'sveltekit') throw new Error('prune would delete the JavaScript this site runs (javascript: "sveltekit")');
+	// A project folder also has an index.html, and scripts nobody can build again.
+	if (existsSync(join(dir, 'package.json'))) throw new Error(`${dir} holds a package.json, so it is not a build folder`);
+	const keep = new Set(localScripts(settings));
+	const deleted = listFiles(dir).filter((file) => isBundleFile(file) && !keep.has(file));
+	for (const file of deleted) rmSync(join(dir, file));
+	removeEmptyFolders(dir);
+	return deleted;
+}
+
+// --- settings and files ---
+
+function checkSettings(settings) {
+	if (settings === null || typeof settings !== 'object') throw new Error('the settings file has no default export');
+	const fail = (message) => {
+		throw new Error(`settings: ${message}`);
+	};
+	for (const key of Object.keys(settings)) if (!SETTINGS.includes(key)) fail(`unknown "${key}" (known: ${SETTINGS.join(', ')})`);
+	const { origin, javascript = 'none', scripts = [], urls = [], llms = true } = settings;
+	if (typeof origin !== 'string' || !origin.startsWith('https://') || !URL.canParse(origin) || new URL(origin).origin !== origin) {
+		fail('"origin" must be https with no path, such as https://example.com');
+	}
+	if (javascript !== 'none' && javascript !== 'sveltekit') fail('"javascript" must be "none" or "sveltekit"');
+	if (typeof llms !== 'boolean') fail('"llms" must be true or false');
+	if (!Array.isArray(scripts) || !Array.isArray(urls)) fail('"scripts" and "urls" must be lists');
+	for (const script of scripts) {
+		for (const key of Object.keys(script)) if (!['tag', 'inline', 'pages'].includes(key)) fail(`unknown "${key}" in a script`);
+		if ((script.tag === undefined) === (script.inline === undefined)) fail('a script has either "tag" or "inline"');
+		if (script.tag !== undefined && !(/<\/script>$/i.test(script.tag) && parse(script.tag).scripts[0]?.source === script.tag)) {
+			fail(`not one whole <script> tag: ${script.tag}`);
+		}
+		if (script.inline !== undefined && !/^sha256-[A-Za-z0-9+/]{43}=$/.test(script.inline)) fail(`"inline" must be sha256-…, got ${script.inline}`);
+		if (script.pages !== undefined && !(Array.isArray(script.pages) && script.pages.length > 0)) fail('a script\'s "pages" must name files');
+	}
+	for (const url of urls) {
+		if (url instanceof RegExp) continue;
+		if (typeof url !== 'string' || !/^https?:\/\//.test(url) || !URL.canParse(url)) fail(`"urls" takes whole addresses, got ${url}`);
+	}
+}
+
+function listFiles(dir) {
+	if (!existsSync(join(dir, 'index.html'))) throw new Error(`no built site in ${dir} (index.html is missing): build it first`);
+	return readdirSync(dir, { recursive: true, withFileTypes: true })
+		.filter((entry) => !entry.isDirectory())
+		.map((entry) => relative(dir, join(entry.parentPath, entry.name)).split(sep).join('/'))
+		.sort();
+}
+
+function removeEmptyFolders(dir) {
+	for (const entry of readdirSync(dir, { withFileTypes: true })) {
+		if (!entry.isDirectory()) continue;
+		const folder = join(dir, entry.name);
+		removeEmptyFolders(folder);
+		if (readdirSync(folder).length === 0) rmSync(folder, { recursive: true });
+	}
+}
+
+function isBundleFile(file) {
+	return /\.m?js$/.test(file) || /(^|\/)(__data|version)\.json$/.test(file);
+}
+
+/** The files `scripts` loads from the site itself, such as `search.js` for `<script src="/search.js">`. */
+function localScripts({ origin, scripts = [] }) {
+	return scripts
+		.filter((script) => script.tag !== undefined)
+		.map((script) => parse(script.tag).scripts[0].attrs.src)
+		.filter((src) => src !== undefined && new URL(src, origin).origin === origin)
+		.map((src) => new URL(src, origin).pathname.slice(1));
+}
+
+function readSite(dir, files, settings) {
+	const texts = new Map(files.filter((file) => TEXT.test(file)).map((file) => [file, readFileSync(join(dir, file), 'utf8')]));
+	const html = files
+		.filter((file) => file.endsWith('.html'))
+		.map((file) => {
+			const doc = parse(texts.get(file));
+			const noindex = doc.tags.some((tag) => tag.name === 'meta' && /^robots$/i.test(tag.attrs.name ?? '') && /noindex|none/i.test(tag.attrs.content ?? ''));
+			return { file, url: settings.origin + pathOf(file), noindex, ...doc };
+		});
+	return {
+		dir,
+		files: new Set(files),
+		texts,
+		html,
+		pages: html.filter((page) => page.file !== '404.html' && !page.noindex),
+		redirects: readRedirects(texts.get('_redirects') ?? ''),
+		...settings
+	};
+}
+
+/** The path a built page is served at: index.html is /, docs.html is /docs, a/index.html is /a/. */
+function pathOf(file) {
+	return `/${file.replace(/(^|\/)index\.html$/, '$1').replace(/\.html$/, '')}`;
+}
+
+function readRedirects(text) {
+	return text
+		.split('\n')
+		.map((line) => line.trim())
+		.filter((line) => line && !line.startsWith('#'))
+		.map((line) => {
+			const [from, to] = line.split(/\s+/);
+			const pattern = from.split(/(\*|:[A-Za-z]\w*)/).map((part) => (part === '*' ? '.*' : /^:[A-Za-z]/.test(part) ? '[^/]+' : escapeRegExp(part)));
+			return { from, to: to ?? '', matches: new RegExp(`^${pattern.join('')}$`) };
+		});
+}
+
+// --- reading HTML ---
+
+/**
+ * The tags of a built page with their attributes decoded, its scripts, and its text outside comments.
+ * Built pages are the output of a compiler, so this needs no full HTML parser; a tag it cannot read
+ * (an odd quote) goes in `unread`, so nothing is skipped in silence.
+ */
+function parse(html) {
+	const tags = [];
+	const scripts = [];
+	const unread = [];
+	const token = /<!--[\s\S]*?(?:-->|$)|<([a-z][^\s/>]*)((?:"[^"]*"|'[^']*'|[^"'>])*)>|<[a-z]/gi;
+	for (let match; (match = token.exec(html)); ) {
+		if (match[1] === undefined) {
+			if (!match[0].startsWith('<!--')) unread.push(html.slice(match.index, match.index + 80));
+			continue;
+		}
+		const tag = { name: match[1].toLowerCase(), attrs: readAttributes(match[2]), source: match[0], body: '' };
+		tags.push(tag);
+		if (!['script', 'style', 'title', 'textarea'].includes(tag.name)) continue;
+		// These hold text, not tags, up to their own end tag.
+		const end = new RegExp(`</${tag.name}[^>]*>`, 'gi');
+		end.lastIndex = token.lastIndex;
+		const close = end.exec(html);
+		tag.body = html.slice(token.lastIndex, close?.index);
+		token.lastIndex = close ? end.lastIndex : html.length;
+		tag.source = html.slice(match.index, token.lastIndex);
+		if (tag.name === 'script') scripts.push(tag);
+	}
+	return { tags, scripts, unread };
+}
+
+function readAttributes(text) {
+	const attrs = Object.create(null);
+	for (const [, name, double, single, bare] of text.matchAll(/([^\s"'>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g)) {
+		// A browser keeps the first of two attributes with one name.
+		attrs[name.toLowerCase()] ??= decode(double ?? single ?? bare ?? '');
+	}
+	return attrs;
+}
+
+const ENTITIES = new Map(Object.entries({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", colon: ':', sol: '/', bsol: '\\', period: '.', Tab: '\t', NewLine: '\n' }));
+
+function decode(text) {
+	return text.replace(/&(?:#x([0-9a-f]+)|#(\d+)|(\w+));?/gi, (whole, hex, decimal, name) => {
+		const code = hex ? parseInt(hex, 16) : decimal ? Number(decimal) : undefined;
+		if (code !== undefined) return code <= 0x10ffff ? String.fromCodePoint(code) : '\ufffd';
+		return ENTITIES.get(name) ?? whole;
+	});
+}
+
+/** Every address in a page's attributes, with whether the browser loads it or only links to it. */
+function addressesOf(page) {
+	return page.tags.flatMap((tag) =>
+		Object.entries(tag.attrs)
+			.filter(([name]) => ADDRESS.has(name))
+			.flatMap(([name, value]) => {
+				const values = name.endsWith('srcset') ? value.split(/,\s+|\s+[\d.]+[wx]\s*,?\s*/).filter(Boolean) : [value];
+				return values.map((address) => ({ tag, name, value: address, loads: loads(tag, name) }));
+			})
+	);
+}
+
+function loads(tag, attribute) {
+	if (tag.name === 'link') return !(tag.attrs.rel ?? '').toLowerCase().split(/\s+/).every((rel) => LINK_NAMES.has(rel));
+	if (tag.name === 'a' || tag.name === 'area' || tag.name === 'base') return false;
+	return attribute !== 'action' && attribute !== 'formaction';
+}
+
+// --- 1. scripts ---
+
+function scriptProblems(site) {
+	const { html, texts, javascript = 'none', scripts = [] } = site;
+	const problems = [];
+	const everyPage = html.filter((page) => !page.noindex || page.file === '404.html').map((page) => page.file);
+	for (const page of html) {
+		const expected = scripts.filter((script) => (script.pages ?? everyPage).includes(page.file));
+		const found = page.scripts.map((script) => expected.find((want) => isScript(script, want)));
+		page.scripts.forEach((script, i) => {
+			if (found[i] || (javascript === 'sveltekit' && isSvelteKitStart(script))) return;
+			problems.push(`${page.file}: a script that is not in "scripts": ${describe(script)}`);
+		});
+		for (const want of expected) {
+			const count = found.filter((script) => script === want).length;
+			if (count !== 1) problems.push(`${page.file}: has ${want.tag ?? want.inline} ${count} times, not once`);
+		}
+		for (const tag of page.tags) {
+			for (const name of Object.keys(tag.attrs)) {
+				// Svelte writes onload and onerror="this.__e=event" on images and videos it will start in the browser.
+				const svelte = javascript === 'sveltekit' && tag.attrs[name] === 'this.__e=event';
+				if (/^on[a-z]+$/.test(name) && !svelte) problems.push(`${page.file}: a script in <${tag.name} ${name}>`);
+			}
+			if (tag.attrs.srcdoc !== undefined) problems.push(`${page.file}: <${tag.name} srcdoc>, a page this check cannot read`);
+		}
+		if (javascript === 'none' && page.tags.some((tag) => tag.name === 'link' && /modulepreload/i.test(tag.attrs.rel ?? ''))) {
+			problems.push(`${page.file}: preloads JavaScript (<link rel="modulepreload">)`);
+		}
+	}
+	for (const { tag, inline, pages = [] } of scripts) {
+		for (const file of pages) if (!html.some((page) => page.file === file)) problems.push(`"scripts" names ${file} for ${tag ?? inline}, which is not built`);
+	}
+	const own = localScripts(site);
+	for (const file of [...site.files].filter(isBundleFile)) {
+		if (own.includes(file) || (javascript === 'sveltekit' && file.startsWith('_app/'))) continue;
+		problems.push(`${file}: JavaScript or build data that no page should load${javascript === 'none' ? ' (run "site-check prune" after the build)' : ''}`);
+	}
+	for (const [file, text] of texts) {
+		if (/\.(svg|xml|txt|css|webmanifest)$/.test(file) && /<script/i.test(text)) problems.push(`${file}: holds a <script>`);
+	}
+	return problems;
+}
+
+function isScript(script, want) {
+	if (want.tag !== undefined) return script.source === want.tag;
+	return Object.keys(script.attrs).length === 0 && hashOf(script.body) === want.inline;
+}
+
+/** SvelteKit's inline start script: its global, then imports of its own two entry files. */
+function isSvelteKitStart({ attrs, body }) {
+	const imports = [...body.matchAll(/\bimport\s*\(\s*([^)]*)\)/g)].map((match) => match[1].trim());
+	return (
+		Object.keys(attrs).every((name) => name === 'nonce') &&
+		/^\s*\{\s*__sveltekit_\w+ = \{/.test(body) &&
+		imports.length > 0 &&
+		imports.every((path) => /^"[./]*\/_app\/immutable\/entry\/[\w.-]+\.js"$/.test(path))
+	);
+}
+
+function hashOf(text) {
+	return `sha256-${createHash('sha256').update(text).digest('base64')}`;
+}
+
+function describe(script) {
+	return script.attrs.src === undefined ? `inline ${hashOf(script.body)}` : script.source;
+}
+
+// --- 2. addresses ---
+
+function addressProblems(site) {
+	const { html, texts, origin, urls = [], scripts = [] } = site;
+	const problems = [];
+	const allowed = (url, extra = []) => {
+		// Read as a browser does, so https://a.com/x/../../y and https://a.com\@evil.com count as where they go.
+		const href = URL.canParse(url) ? new URL(url).href : url;
+		return [origin, ...urls, ...extra].some((entry) => isUnder(href, entry));
+	};
+	const listed = scripts.filter((script) => script.tag !== undefined).map((script) => script.tag);
+	const checked = new Map(html.map((page) => [page.file, new Set(addressesOf(page).map((address) => address.value))]));
+
+	for (const page of html) {
+		for (const { tag, name, value, loads } of addressesOf(page)) {
+			if (tag.name === 'script') continue; // scriptProblems allows only the listed ones
+			const url = resolveUrl(value, page.url);
+			const where = `${page.file}: <${tag.name} ${name}="${value}">`;
+			if (!url) problems.push(`${where} is not an address`);
+			else if (url.protocol === 'data:' && loads && tag.name !== 'iframe' && tag.name !== 'object' && tag.name !== 'embed') continue;
+			else if (url.protocol === 'mailto:' || url.protocol === 'tel:') continue;
+			else if (loads && url.origin !== origin) problems.push(`${where} loads from another site`);
+			else if (!allowed(url.href)) problems.push(`${where} is not in "urls"`);
+		}
+		for (const tag of page.tags) {
+			if (tag.name === 'meta' && /^refresh$/i.test(tag.attrs['http-equiv'] ?? '')) problems.push(`${page.file}: <meta http-equiv="refresh"> sends the visitor on; use _redirects`);
+			const css = tag.name === 'style' ? tag.body : tag.attrs.style;
+			if (css) problems.push(...cssProblems(page.file, css, page.url, site));
+		}
+	}
+
+	for (const [file, text] of texts) {
+		if (file.endsWith('.css')) {
+			problems.push(...cssProblems(file, text, `${origin}/${file}`, site));
+			continue;
+		}
+		// Anywhere else an address is only text, but text a visitor or an agent may follow.
+		const extra = [...NAMESPACES, ...(/^_app\/.*\.js$/.test(file) ? BUNDLE_URLS : [])];
+		const plain = listed.reduce((rest, tag) => rest.replaceAll(tag, ''), text);
+		for (const url of urlsIn(file.endsWith('.html') ? decode(plain) : plain)) {
+			if (!checked.get(file)?.has(url) && !allowed(url, extra)) problems.push(`${file}: ${url} is not in "urls"`);
+		}
+	}
+	return problems;
+}
+
+function cssProblems(file, css, base, { origin }) {
+	const problems = [];
+	const text = css.replace(/\/\*[\s\S]*?\*\//g, '');
+	for (const [, quoted, bare, imported] of text.matchAll(/url\(\s*(?:["']([^"']*)["']|([^"')]*))\s*\)|@import\s+["']([^"']*)["']/gi)) {
+		const value = (quoted ?? bare ?? imported).trim();
+		const url = resolveUrl(value, base);
+		if (!url || (url.protocol !== 'data:' && url.origin !== origin)) problems.push(`${file}: the style loads ${value} from another site`);
+	}
+	return problems;
+}
+
+/** The addresses written in a text, without the punctuation of the sentence around them. */
+function urlsIn(text) {
+	return (text.match(/https?:\/\/[^\s"'<>)`\\\u0080-\uffff]+/gi) ?? []).map((url) => url.replace(/[.,;:!?*\]}]+$/, ''));
+}
+
+/** Whether `href` is the entry itself or below it: https://a.com covers https://a.com/x, not https://a.com.evil.com. */
+function isUnder(href, entry) {
+	if (entry instanceof RegExp) return new RegExp(`^(?:${entry.source})$`, entry.flags.replace(/[gy]/g, '')).test(href);
+	return href === entry || href === `${entry}/` || (href.startsWith(entry) && (entry.endsWith('/') || '/?#'.includes(href[entry.length])));
+}
+
+function resolveUrl(value, base) {
+	return URL.canParse(value, base) ? new URL(value, base) : null;
+}
+
+// --- 3. links ---
+
+function linkProblems(site) {
+	const { html, texts, origin, redirects } = site;
+	const problems = [];
+	for (const page of html) {
+		for (const { tag, name, value } of addressesOf(page)) {
+			const url = resolveUrl(value, page.url);
+			if (url?.origin !== origin) continue;
+			const where = `${page.file}: ${name}="${value}"`;
+			// Pages answers any missing path with 404.html, where a relative address points somewhere else.
+			if (page.file === '404.html' && !/^(\/|#|https:)/.test(value)) problems.push(`${where} must start with / on the 404 page`);
+			else problems.push(...deadLink(url, site, where));
+			if (tag.name === 'base') problems.push(`${page.file}: <base> moves every link on the page`);
+		}
+	}
+	for (const { from, to } of redirects) {
+		const url = resolveUrl(to, `${origin}/`);
+		if (url?.origin === origin && !/[:*]/.test(url.pathname)) problems.push(...deadLink(url, site, `_redirects: ${from} to ${to}`));
+	}
+	// The site's own addresses in files that machines read.
+	for (const [file, text] of texts) {
+		if (!/\.txt$/.test(file)) continue;
+		// An address with a blank to fill in, such as /skills/<name>, is no page.
+		for (const address of urlsIn(text.replace(/https?:\/\/[^\s"'<{]*[<{]\S*/g, ''))) {
+			const url = resolveUrl(address);
+			if (url?.origin === origin) problems.push(...deadLink(url, site, `${file}: ${address}`));
+		}
+	}
+	return problems;
+}
+
+function deadLink(url, site, where) {
+	const file = fileAt(url.pathname, site.files);
+	if (!file) return site.redirects.some((redirect) => redirect.matches.test(url.pathname)) ? [] : [`${where}: nothing is built at ${url.pathname}`];
+	const id = decodeURIComponentSafe(url.hash.slice(1));
+	const target = site.html.find((page) => page.file === file);
+	if (!id || id === 'top' || !target) return [];
+	return target.tags.some((tag) => tag.attrs.id === id || (tag.name === 'a' && tag.attrs.name === id)) ? [] : [`${where}: ${file} has no id="${id}"`];
+}
+
+/** The built file Pages answers a path with, or undefined. */
+function fileAt(pathname, files) {
+	const path = decodeURIComponentSafe(pathname).slice(1);
+	const candidates = path === '' || path.endsWith('/') ? [`${path}index.html`, `${path.slice(0, -1)}.html`] : [path, `${path}.html`, `${path}/index.html`];
+	return candidates.find((file) => files.has(file));
+}
+
+function decodeURIComponentSafe(text) {
+	try {
+		return decodeURIComponent(text);
+	} catch {
+		return text;
+	}
+}
+
+// --- 4. link previews ---
+
+function previewProblems(site) {
+	const { pages, origin, dir, files } = site;
+	const problems = [];
+	for (const { file, url, tags } of pages) {
+		const fail = (message) => problems.push(`${file}: ${message}`);
+		const metas = (key) => tags.filter((tag) => tag.name === 'meta' && (tag.attrs.property ?? tag.attrs.name) === key).map((tag) => tag.attrs.content ?? '');
+		const one = (key) => {
+			const found = metas(key);
+			if (found.length !== 1 || !found[0].trim()) fail(`needs one ${key}, has ${found.length === 1 ? 'an empty one' : found.length}`);
+			return found[0] ?? '';
+		};
+		// SVG pictures have titles of their own.
+		const svg = new Set(svgTitles(tags));
+		const titles = tags.filter((tag) => tag.name === 'title' && !svg.has(tag));
+		if (titles.length !== 1 || !titles[0].body.trim()) fail(`needs one <title>, has ${titles.length}`);
+		const canonicals = tags.filter((tag) => tag.name === 'link' && tag.attrs.rel === 'canonical').map((tag) => tag.attrs.href ?? '');
+		if (canonicals.length !== 1 || !sameUrl(canonicals[0], url)) fail(`needs one canonical link, to ${url}, has ${canonicals.join(', ') || 'none'}`);
+
+		for (const key of ['description', 'og:title', 'og:description', 'og:image:alt', 'twitter:title', 'twitter:description']) one(key);
+		const ogUrl = one('og:url');
+		if (ogUrl && !sameUrl(ogUrl, url)) fail(`og:url is ${ogUrl}, not ${url}`);
+		if (one('twitter:card') !== 'summary_large_image') fail('twitter:card is not summary_large_image');
+		const image = one('og:image');
+		if (one('twitter:image') !== image) fail('twitter:image is not the og:image');
+		const built = image.startsWith(`${origin}/`) && fileAt(new URL(image).pathname, files);
+		if (!built) fail(`og:image must be a whole address of a picture on this site, got "${image}"`);
+		else if (!isPreviewSize(join(dir, built))) fail(`og:image ${built} is not a 1200x630 PNG`);
+	}
+	return problems;
+}
+
+/** The titles after an <svg> opens. The page's own title is in the head, before any picture. */
+function svgTitles(tags) {
+	const first = tags.findIndex((tag) => tag.name === 'svg');
+	return first === -1 ? [] : tags.slice(first).filter((tag) => tag.name === 'title');
+}
+
+function sameUrl(a, b) {
+	return URL.canParse(a) && new URL(a).href === new URL(b).href;
+}
+
+function isPreviewSize(path) {
+	const png = readFileSync(path);
+	return png.length > 24 && png.readUInt32BE(0) === 0x89504e47 && png.readUInt32BE(16) === 1200 && png.readUInt32BE(20) === 630;
+}
+
+// --- 5. crawler files ---
+
+function crawlerProblems(site) {
+	const { files, texts, pages, origin, llms = true } = site;
+	const problems = [];
+	const wanted = ['404.html', 'robots.txt', 'sitemap.xml', ...(llms ? ['llms.txt'] : [])];
+	for (const file of wanted) if (!files.has(file)) problems.push(`${file} is missing`);
+
+	const robots = (texts.get('robots.txt') ?? '').split('\n').map((line) => line.replace(/#.*/, '').trim());
+	if (files.has('robots.txt')) {
+		if (!robots.some((line) => /^sitemap:/i.test(line) && line.slice(8).trim() === `${origin}/sitemap.xml`)) problems.push(`robots.txt does not name ${origin}/sitemap.xml`);
+		if (closesSite(robots)) problems.push('robots.txt closes the whole site to every crawler (Disallow: /)');
+	}
+	if (files.has('sitemap.xml')) {
+		const listed = [...texts.get('sitemap.xml').replace(/<!--[\s\S]*?-->/g, '').matchAll(/<loc>([^<]*)<\/loc>/g)].map((match) => decode(match[1].trim()));
+		const urls = listed.map((loc) => (URL.canParse(loc) ? new URL(loc).href : loc));
+		const known = new Set(pages.map((page) => new URL(page.url).href));
+		listed.forEach((loc, i) => {
+			if (!known.has(urls[i])) problems.push(`sitemap.xml: ${loc} is not a page of this site that search may show`);
+		});
+		for (const url of known) {
+			const count = urls.filter((other) => other === url).length;
+			if (count !== 1) problems.push(`sitemap.xml lists ${url} ${count} times, not once`);
+		}
+	}
+	if (files.has('llms.txt') && !/^# \S/.test(texts.get('llms.txt'))) problems.push('llms.txt must start with "# " and the product\'s name');
+	return problems;
+}
+
+/** Whether the rules for every crawler (`User-agent: *`) hold `Disallow: /`. One crawler may be kept out. */
+function closesSite(lines) {
+	let agents = [];
+	let inRules = false;
+	for (const line of lines) {
+		const [, key, value] = line.match(/^([\w-]+)\s*:\s*(.*)$/) ?? [];
+		if (/^user-agent$/i.test(key ?? '')) {
+			agents = inRules ? [value] : [...agents, value];
+			inRules = false;
+		} else if (/^(dis)?allow$/i.test(key ?? '')) {
+			inRules = true;
+			if (/^disallow$/i.test(key) && value === '/' && agents.includes('*')) return true;
+		}
+	}
+	return false;
+}
+
+function escapeRegExp(text) {
+	return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}

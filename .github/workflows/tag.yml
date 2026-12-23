@@ -1,9 +1,10 @@
 name: tag
-# Creates a package release tag (server/vX.Y.Z, server/llm/vX.Y.Z, web/vX.Y.Z or actions/path-gates/vX.Y.Z) on a commit
+# Creates a package release tag (server/vX.Y.Z, server/llm/vX.Y.Z, web/vX.Y.Z, site-check/vX.Y.Z or actions/path-gates/vX.Y.Z) on a commit
 # of main. Run it from the Actions tab (or `gh workflow run tag.yml -f package=server -f version=0.2.0`),
 # with the workflow run on main. server/llm is tagged after the server version it requires, with
 # no replace in its go.mod (scripts/check-llm-release.sh). For web it also builds the package, packs it and creates a
-# GitHub release for the tag with the .tgz attached, which products install by URL. Every tag needs
+# GitHub release for the tag with the .tgz attached, which products install by URL; site-check, plain files
+# with no build, is packed and released the same way. Every tag needs
 # its release notes first: the "## vX.Y.Z — YYYY-MM-DD" entry in the package's CHANGELOG.md at that
 # commit (scripts/release-notes.sh), which becomes the GitHub release's text (one for server tags too).
 # notes.yml rewrites a release's text from the CHANGELOG.md on main.
@@ -14,7 +15,7 @@ on:
         description: Package to tag
         required: true
         type: choice
-        options: [server, server/llm, web, actions/path-gates]
+        options: [server, server/llm, web, site-check, actions/path-gates]
       version:
         description: Version without the v, such as 0.1.0
         required: true
@@ -56,7 +57,7 @@ jobs:
             exit 1
           fi
           major="${VERSION%%.*}"
-          if [[ "$PACKAGE" != web && "$major" -ge 2 ]]; then
+          if [[ "$PACKAGE" != web && "$PACKAGE" != site-check && "$major" -ge 2 ]]; then
             echo "::error::$PACKAGE/v$VERSION needs a /v$major module path first; tag it by hand once that change is in."
             exit 1
           fi
@@ -77,10 +78,10 @@ jobs:
             echo "::error::Tag $tag already exists."
             exit 1
           fi
-          if [[ "$PACKAGE" == web ]]; then
-            pkg_version="$(git show "$sha:web/package.json" | jq -r .version)"
+          if [[ "$PACKAGE" == web || "$PACKAGE" == site-check ]]; then
+            pkg_version="$(git show "$sha:$PACKAGE/package.json" | jq -r .version)"
             if [[ "$pkg_version" != "$VERSION" ]]; then
-              echo "::error::web/package.json at $sha has version $pkg_version, not $VERSION."
+              echo "::error::$PACKAGE/package.json at $sha has version $pkg_version, not $VERSION."
               exit 1
             fi
           fi
@@ -114,7 +115,7 @@ jobs:
           SHA: ${{ steps.check.outputs.sha }}
         run: scripts/check-llm-release.sh "$SHA"
       - name: Check out the commit to release
-        if: env.PACKAGE == 'web'
+        if: env.PACKAGE == 'web' || env.PACKAGE == 'site-check'
         env:
           SHA: ${{ steps.check.outputs.sha }}
         run: git checkout --detach "$SHA"
@@ -139,6 +140,20 @@ jobs:
           test -f "$tgz"
           ../scripts/check-web-tarball.sh "$tgz"
           echo "tgz=$tgz" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        if: env.PACKAGE == 'site-check'
+        with:
+          node-version: 22
+      - name: Pack site-check
+        if: env.PACKAGE == 'site-check'
+        id: pack-site-check
+        working-directory: site-check
+        run: |
+          set -euo pipefail
+          npm pack --pack-destination "$RUNNER_TEMP"
+          tgz="$RUNNER_TEMP/more-than-code-product-kit-site-check-$VERSION.tgz"
+          test -f "$tgz"
+          echo "tgz=$tgz" >> "$GITHUB_OUTPUT"
       - name: Create and push the tag
         env:
           TAG: ${{ steps.check.outputs.tag }}
@@ -160,6 +175,17 @@ jobs:
           url="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$(basename "$TGZ")"
           { cat "$RUNNER_TEMP/changes.md"; printf '\nInstall with:\n\n```\npnpm add %s\n```\n' "$url"; } > "$RUNNER_TEMP/notes.md"
           gh release create "$TAG" "$TGZ" --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
+          echo "Released $TAG with $url" >> "$GITHUB_STEP_SUMMARY"
+      - name: Create the release with the tarball (site-check)
+        if: env.PACKAGE == 'site-check'
+        env:
+          TAG: ${{ steps.check.outputs.tag }}
+          TGZ: ${{ steps.pack-site-check.outputs.tgz }}
+        run: |
+          set -euo pipefail
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$(basename "$TGZ")"
+          { cat "$RUNNER_TEMP/changes.md"; printf '\nInstall with:\n\n```\npnpm add -D %s\n```\n' "$url"; } > "$RUNNER_TEMP/notes.md"
+          gh release create "$TAG" "$TGZ" --verify-tag --title "$TAG" --notes-file "$RUNNER_TEMP/notes.md" --latest=false
           echo "Released $TAG with $url" >> "$GITHUB_STEP_SUMMARY"
       - name: Create the release (server packages)
         if: env.PACKAGE == 'server' || env.PACKAGE == 'server/llm'
