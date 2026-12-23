@@ -74,6 +74,7 @@ its own.
 | `server/handle` | Unique GitHub-style names for accounts and organizations, one set per product: `Clean` (the form of a name), `Reserved` (the shared reserved names and their look-alikes; a product adds its own), and `Service` over the product's own table (`Check` for a new organization, `Rename`, `Hold`). A name never passes to another organization, a GitHub account's name goes only to the person who proved that login, and an organization is renamed once in 30 days. `CheckRule` (10 names an hour per person), `Status` and the refusal codes are the same in every product; `handletest` has an in-memory store and `Run`, the Store contract suite | `server/v0.33.0` |
 | `server/org` | Accounts, organizations and members. One kind of owner, the organization: `SignUp` gives each person one marked `personal` ("Your account"), `Create` makes more (20 owned at most), `SetRole` and `Remove` change members, and an organization always keeps an owner. Names come from `server/handle`; the rules for a member change are `Facts`, which the product's `Store` asks inside its transaction. Refusal codes (`Status`) and MCP tool names are the same in every product. `Mover` moves a project between two organizations one person owns, over the product's `MoveStore`. `orgtest` has an in-memory store and the contract suites `Run` and `RunMove`, races included | `server/v0.34.0`; `Mover` `server/v0.35.0` |
 | `server/signup` | Who may make a new account: `Rule` (`Invited`, `Open` with an optional cap on new accounts a UTC day, `Closed`), kept in the product's database and changed with no restart; `Facts.Check` gives the answer inside the product's sign-in transaction, with `Status` and the refusal codes `signup_invite_only`, `signup_closed` and `signup_full`. People with an account always get in. Not tied to a provider. `signuptest` has `Run`, the contract suite for a product's sign-in, races included, and an in-memory product | `server/v0.44.0` |
+| `server/standing` | Whether a person may act: blocked by an operator, or leaving (they asked to delete the account and can still keep it). `State.Act`, `State.SignIn` and `OrgActs` are the one gate for sessions, agent connections, tokens and sign-in; `Service` over the product's tables has `Block`, `Unblock`, `Plan`, `Delete`, `DeleteFor`, `Keep` and `EraseDue`, the job that erases accounts once their date has passed, files before rows. Refusal codes (`Status`) are the same in every product. `standingtest` has `Run`, the contract suite for a product's Store and its doors, races included, and an in-memory product | `server/v0.45.0` |
 | `server/operator` | Who a product's operators are (its own staff, for actions across every organization): a flag on the person, never an organization role. `ParseIdentities` reads the setting that names the first ones, by provider and the provider's id and never by login or email; `Service` over the product's own column gives the flag at sign-in (`SignedIn`) and checks it (`Check`, `Is`). A flag taken away is not given back by the next sign-in. `Status` and the refusal code are the same in every product; `operatortest` has an in-memory store and `Run`, the Store contract suite | `server/v0.42.0` |
 | `server/live` | Tells an open page that something it shows has changed; the page then reads it through the product's own API. A signal carries a topic and a stamp, never data. `Publisher`, with two implementations: `Hub` (streams held in this process, for a product on a long-running server; checks each listener) and `Supabase` (one request per change through Supabase Realtime, for a product on short-lived functions). `Topics` makes unguessable topic names for the second. The web half is `/live` | `server/v0.36.0` |
 | `server/storage` | A product's files in one Supabase Storage bucket: `New(Config)`, then `Put` (streamed, with a size and a content type; a taken key is `ErrExists` unless `Overwrite`), `Get`, `List`, `Delete` and `SignDownload` (a download link that expires). It uses a token of the product's own Postgres role and refuses any other, so a pasted service key stops the server. An expired token is an error and never `ErrNotFound`. Errors name no key, bucket or credential | `server/v0.41.0` |
@@ -1016,6 +1017,75 @@ What the kit cannot check, for each product's adoption:
 
 `operatortest.Run` checks the product's Store. A column and Store to start from are in
 `server/operator/operatortest/operatortest_test.go`, which runs the suite on Postgres.
+
+`standing` answers one question wherever a product accepts a person: may they act? An operator can block
+someone, and anyone can delete their own account, with some days to change their mind:
+
+```go
+import "github.com/more-than-code/product-kit/server/standing"
+
+// Read the state with the session, in the same query: two columns of the person, never a cache.
+err := standing.State{Blocked: blockedAt != nil, Due: deletionDue}.Act()
+var leaving *standing.Leaving
+switch status, code, ok := standing.Status(err); {
+case errors.As(err, &leaving):
+	httpx.WriteError(w, status, code, leaving.Fields()) // the page shows the date and "Keep my account"
+case ok:
+	httpx.WriteError(w, status, code, nil)
+}
+```
+
+| Where | Ask | Blocked | Leaving |
+|---|---|---|---|
+| Sign-in | `State.SignIn` | `account_blocked` | gets in, to the page that offers to keep the account |
+| Session, agent connection, personal token | `State.Act` | `account_blocked` | `account_leaving` |
+| An organization's token, and joining one | `OrgActs` over its owners | `organization_paused` when no owner may act | the same |
+
+Three routes ask `SignIn` instead of `Act`, or a leaving person could not stay: who is signed in, keep my
+account, and sign out.
+
+```go
+svc, err := standing.New(standing.Config{
+	Store: pgStanding, Operators: ops, // the operator.Service above
+	Wait: 7 * 24 * time.Hour,
+	DeleteFiles: func(ctx context.Context, names []string) error { return bucket.Delete(ctx, names...) },
+})
+err = svc.Block(ctx, me.ID, personID, in.Reason) // operators only; never themselves or another operator
+err = svc.Unblock(ctx, me.ID, personID)
+
+plan, err := svc.Plan(ctx, me.ID)     // before they confirm: what goes, and what needs another owner first
+err = standing.ConfirmName(in.Typed, me.GitHubLogin) // or account.ConfirmOwner, for a password or an address
+due, err := svc.Delete(ctx, me.ID)    // every session ends, this one too: clear the cookie
+err = svc.Keep(ctx, me.ID)            // until due
+
+run, err := svc.EraseDue(ctx, 30*time.Second) // the product's own schedule, at least daily; run.Failed goes to the log
+```
+
+- Blocking and deleting end the person's sessions and agent connections in the same database step.
+  Tokens are refused, not revoked: an unblock or `Keep` brings them back.
+- The Store's transactions run at read committed: what is read after a lock must hold what the lock's
+  last holder did.
+- An account goes with the organizations nobody else is in. One that has other people and no other owner
+  who may act stops the deletion (`organizations_need_owner`, with their names).
+- The erase job takes each due account in one transaction: locks, files, then rows. A failure leaves that
+  account for the next run. `Failed` has the date the person was promised: log a late one as an error.
+- A block outlives the account: the provider's id and the date stay, and that id cannot sign up again. An
+  operator who lifts such a block deletes that row.
+
+What the kit cannot check, for each product's adoption:
+
+- Every way in asks the gate, background work for a person or an organization too. Data an agent sends
+  for a paused organization is refused, not kept for later.
+- `Facts.Owners` of `org` counts only owners who may act. Else the last one who may act can leave, and an
+  organization is left with owners who are blocked or gone.
+- `Erase` knows every table that names a person, and a new one joins it. The name of an organization that
+  goes stays taken: its row in the names table (`handle`) stays, with nothing that points to the person.
+- `Block`, `Unblock` and `DeleteFor` have no MCP tool, and neither does deleting one's own account. Their
+  pages have the product's write check.
+
+`standingtest.Run` goes through the product's own sign-in, session, agent and token code. Tables and a
+Store to start from are in `server/standing/standingtest/standingtest_test.go`, which runs the suite on
+Postgres.
 
 `org` makes organizations and changes their members. Everyone has an account, the organization made at
 sign-up; pages call it "Your account", and API answers list it with the others as `personal: true`:

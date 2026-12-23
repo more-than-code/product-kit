@@ -1891,6 +1891,28 @@ count, the answer and the new account share that transaction.
 `allowedLogin` is also asked on every session, so taking a login off the list ends that person's access.
 A sign-up rule does not do that: blocking a person (step 4) does.
 
+### `server/standing`: blocked and leaving people (DD sx0m, step 4)
+
+Two products each have half of it, and Skill Forge Cloud needs both before it opens sign-up:
+
+| Product | Has | Lacks |
+|---|---|---|
+| Deploybot (`bot-control-plane` 67dac52) | `users.disabled_at`, checked at sign-in, on sessions and on agent connections (`api/internal/db/users.go`, `accounts.go`, `oauth.go`) | Anything that sets it; tokens of the person's organizations |
+| Tutored (`ttd-backend` 1878ddc) | Deletion with 14 days to undo and an erase job (`internal/accounts/deletion.go`, `internal/routes/accountdeletion.go`) | Organizations, blocking |
+
+Lifted from Tutored as they are: asking again keeps the first date, everything is signed out in the same
+transaction, a sign-in during the wait leads only to the page with the undo, the undo ends at the date and
+not when the job runs, at most 50 accounts a run within a time budget, files before rows, a failed account
+waits for the next run. New: organizations, tokens, blocking, the block that outlives an account, and an
+operator who starts a deletion.
+
+The kit fixes the order of the steps, as `org.Mover` does, and the product writes the SQL. A Tutored
+account that is due is skipped while another run holds it; here the second run waits for the lock and
+finds nobody, which gives the same result without a second kind of lock in the contract.
+
+What stays in each product: tables, routes, pages, mail, the schedule and the length of the wait (7 days
+in Skill Forge Cloud, 14 in Tutored).
+
 ### `server/live`, `/live` and `/live-supabase`: open pages that follow their data (DD o366)
 
 Joe asked on 2026-12-22 for an open page, Briefed's chat first, to be updated by server push, built in
