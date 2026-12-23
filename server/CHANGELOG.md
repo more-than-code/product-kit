@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## v0.39.1 — 2026-12-23
+
+- `feedback`: `Sender.Check` keeps the whole approved line (Product Kit adoz). A line with emoji or rare characters lost its end, because the limit of 120 counted some characters twice.
+- `feedback`: the docs of `Delete` follow Defect Drainer's final answers. A report whose item a member deleted there is `Removed`, not `ErrGone`. The README lists what a delete cannot reach. `feedbacktest.DD` answers an addition to a deleted report, and a `match_id` without a key, as Defect Drainer does.
+- Not breaking.
+
 ## v0.39.0 — 2026-12-22
 
 - `feedback`: a person can add to a report they sent, and delete it (Product Kit adoz). `Sender.Add` sends a note, up to 4 pictures or both, cleaned as a report is, with 5 additions a report and 10 a day (`Config.AdditionsPerReport`, `AdditionsPerDay`). `Sender.Delete` deletes the report in Defect Drainer and then in the product. `ReadAddition` reads the route's body. New errors `ErrNotFound`, `ErrClosed`, `ErrFull` and `ErrGone`, with their codes in `Status`.

@@ -19,7 +19,7 @@ const MaxAdditionPictureBytes = 5 << 20
 
 const (
 	additionsPath = "/reports/additions"
-	maxSummary    = 120
+	maxSummary    = 120             // code points, as Defect Drainer counts them
 	checkTimeout  = 5 * time.Second // Defect Drainer gives up after 4
 )
 
@@ -183,7 +183,7 @@ func (s *Sender[Tx]) open(ctx context.Context, tx Tx, userID, reportID string) e
 type Deletion string
 
 const (
-	// Removed: nobody had started on it, and the whole item is gone.
+	// Removed: the whole item is gone, because nobody had started on it or a member had deleted it.
 	Removed Deletion = "removed"
 	// Erased: the item stays without the person's words and pictures, marked as removed by its
 	// reporter. The item's number, a fix that was already made and backups can still hold some.
@@ -196,8 +196,8 @@ const (
 // The error is ErrNotFound, ErrNotSent, ErrUnavailable, ErrGone, or an error of the store or of
 // Token, and the stored report has not changed. After ErrNotSent and ErrUnavailable the product
 // says that it is deleting and tries again later. ErrGone will not pass: Defect Drainer has no such
-// report of this product, mostly because a member there deleted the item, or because the product is
-// now connected to another project. The product's copy is still there: to erase it as well, call
+// report of this product, mostly because the product is now connected to another project. (An item
+// that a member there deleted is Removed.) The product's copy is still there: to erase it as well, call
 // the Store's Erase inside its Locked.
 func (s *Sender[Tx]) Delete(ctx context.Context, userID, reportID string) (Deletion, error) {
 	if s.more == nil {
@@ -285,7 +285,8 @@ func (s *Sender[Tx]) Check(ctx context.Context, d Draft) Match {
 	case "exists":
 		return Match{ID: answer.ID}
 	case "summary":
-		return Match{ID: answer.ID, Summary: cut(lineBreaks.ReplaceAllString(clean(answer.Summary), " "), maxSummary)}
+		line := []rune(lineBreaks.ReplaceAllString(clean(answer.Summary), " "))
+		return Match{ID: answer.ID, Summary: string(line[:min(len(line), maxSummary)])}
 	}
 	return Match{}
 }

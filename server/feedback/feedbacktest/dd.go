@@ -168,10 +168,8 @@ func (d *DD) take(p Post) (int, map[string]any) {
 		return http.StatusOK, map[string]any{"result": "removed"}
 	case "/api/intake/reports/additions":
 		switch {
-		case !known:
+		case !known || d.gone[report]:
 			return refuse(http.StatusConflict, "report_unknown")
-		case d.gone[report]:
-			return refuse(http.StatusGone, "report_deleted")
 		case p.Key == "":
 			return refuse(http.StatusBadRequest, "invalid_idempotency_key")
 		case field("note") == "" && len(p.Pictures) == 0:
@@ -192,7 +190,10 @@ func (d *DD) take(p Post) (int, map[string]any) {
 	if !seen {
 		item = ItemID(p.Key)
 		if id := field("match_id"); id != "" {
-			if id != d.match[0] {
+			switch {
+			case p.Key == "":
+				return refuse(http.StatusBadRequest, "invalid_idempotency_key")
+			case id != d.match[0]:
 				return refuse(http.StatusConflict, "match_gone")
 			}
 			item = ""
