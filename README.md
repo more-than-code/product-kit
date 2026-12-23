@@ -1037,12 +1037,14 @@ if !limited {
 | a refused field | 400 `invalid_addition_id`, `invalid_note`, `invalid_pictures` | |
 | `ErrNotFound`: another user's report, or none | 404 `report_not_found` | |
 | `ErrClosed`, `ErrFull` | 409 `report_closed`, `report_full` | offers a new report (`ReportAdditionCard`'s `closed`) |
-| `ErrGone`: deleted, or not known to Defect Drainer | 410 `report_gone` | the same for an addition. A delete gets it mostly when a member deleted the item in Defect Drainer, and it will not succeed later. The product's own copy is still there: erase it with the Store's `Erase` inside its `Locked`, or keep it, as the privacy text says |
+| `ErrGone`: deleted, or not known to Defect Drainer | 410 `report_gone` | the same for an addition. A delete gets it mostly when the product is now connected to another project, and it will not succeed later (an item that a member deleted in Defect Drainer is `Removed`). The product's own copy is still there: erase it with the Store's `Erase` inside its `Locked`, or keep it, as the privacy text says |
 | `ErrNotSent`, `ErrUnavailable` | as above | keeps the text for another try. For a delete, says "Deleting" and tries again from a job |
 
 - `Delete` erases the product's copy only after Defect Drainer did. The row stays without its words, so
   the report is not filed again and still counts toward the day. What a delete cannot reach: a few title words in the
-  item's number, the logs of a fix that already ran, pull requests, and backups until they age out.
+  item's number, what members and agents wrote themselves (notes, a fix's notes and log, commits, pull requests),
+  and for a time backups and a picture's copy in storage. Do not promise the person more; the full list is in
+  Defect Drainer's intake contract, section 18.
 - `Send` answers a report the person deleted with `Saved.Deleted` and no error, and files nothing: the
   route answers `report_gone`, not that it was sent.
 - A report that joined another item has no `ItemID`: store it as NULL. Its code (`Row.Reference`) still finds the person.

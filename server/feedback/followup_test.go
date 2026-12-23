@@ -282,6 +282,7 @@ func TestCheck(t *testing.T) {
 		"exists":        {`{"match":"exists","match_id":"m1","summary":"not for others"}`, feedback.Match{ID: "m1"}},
 		"summary":       {`{"match":"summary","match_id":"m1","summary":" Dark\nmode "}`, feedback.Match{ID: "m1", Summary: "Dark mode"}},
 		"long summary":  {`{"match":"summary","match_id":"m1","summary":"` + strings.Repeat("x", 200) + `"}`, feedback.Match{ID: "m1", Summary: strings.Repeat("x", 120)}},
+		"emoji":         {`{"match":"summary","match_id":"m1","summary":"` + strings.Repeat("🌙", 120) + `"}`, feedback.Match{ID: "m1", Summary: strings.Repeat("🌙", 120)}},
 		"no code":       {`{"match":"exists"}`, feedback.Match{}},
 		"a broken code": {`{"match":"exists","match_id":"a b"}`, feedback.Match{}},
 		"another word":  {`{"match":"maybe","match_id":"m1"}`, feedback.Match{}},
