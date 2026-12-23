@@ -71,6 +71,7 @@ its own.
 | `server/feedback` | A signed-in person's report (a problem or an idea) filed in the product's Defect Drainer project through its intake push v1: `ReadReport` and `ReadDraft` (fields, limits, error codes), `New(Config)` and `Sender.Send` over the product's own table (a daily limit per user, a daily cap for the product, push, store once; sending again files nothing new), `Sender.SendWithPictures` (the same with up to 4 PNG, JPEG or WebP pictures, sent without their metadata), `Sender.Add` and `Sender.Delete` for a report the person sent, `Sender.Check` ("may already be reported") with `Report.MatchID` ("Me too"), `Sender.Summaries` (the approved lines of what others reported), `Status` (error to HTTP status and code), `Key` and `DraftID`. The reporter is one of the product's declared role labels and no user id leaves the product; `Row.Reference` keeps the code Defect Drainer makes for each report, which only the product can match to a person. `ToolPropose` (`propose_report`) with `ProposeTool`, and `ToolSend` (`send_report`), are the names every product uses; `feedbacktest` has `Run`, the Store contract suite, an in-memory store and a stand-in for Defect Drainer | `server/v0.27.0` |
 | `server/handle` | Unique GitHub-style names for accounts and organizations, one set per product: `Clean` (the form of a name), `Reserved` (the shared reserved names and their look-alikes; a product adds its own), and `Service` over the product's own table (`Check` for a new organization, `Rename`, `Hold`). A name never passes to another organization, a GitHub account's name goes only to the person who proved that login, and an organization is renamed once in 30 days. `CheckRule` (10 names an hour per person), `Status` and the refusal codes are the same in every product; `handletest` has an in-memory store and `Run`, the Store contract suite | `server/v0.33.0` |
 | `server/org` | Accounts, organizations and members. One kind of owner, the organization: `SignUp` gives each person one marked `personal` ("Your account"), `Create` makes more (20 owned at most), `SetRole` and `Remove` change members, and an organization always keeps an owner. Names come from `server/handle`; the rules for a member change are `Facts`, which the product's `Store` asks inside its transaction. Refusal codes (`Status`) and MCP tool names are the same in every product. `Mover` moves a project between two organizations one person owns, over the product's `MoveStore`. `orgtest` has an in-memory store and the contract suites `Run` and `RunMove`, races included | `server/v0.34.0`; `Mover` `server/v0.35.0` |
+| `server/operator` | Who a product's operators are (its own staff, for actions across every organization): a flag on the person, never an organization role. `ParseIdentities` reads the setting that names the first ones, by provider and the provider's id and never by login or email; `Service` over the product's own column gives the flag at sign-in (`SignedIn`) and checks it (`Check`, `Is`). A flag taken away is not given back by the next sign-in. `Status` and the refusal code are the same in every product; `operatortest` has an in-memory store and `Run`, the Store contract suite | `server/v0.42.0` |
 | `server/live` | Tells an open page that something it shows has changed; the page then reads it through the product's own API. A signal carries a topic and a stamp, never data. `Publisher`, with two implementations: `Hub` (streams held in this process, for a product on a long-running server; checks each listener) and `Supabase` (one request per change through Supabase Realtime, for a product on short-lived functions). `Topics` makes unguessable topic names for the second. The web half is `/live` | `server/v0.36.0` |
 | `server/storage` | A product's files in one Supabase Storage bucket: `New(Config)`, then `Put` (streamed, with a size and a content type; a taken key is `ErrExists` unless `Overwrite`), `Get`, `List`, `Delete` and `SignDownload` (a download link that expires). It uses a token of the product's own Postgres role and refuses any other, so a pasted service key stops the server. An expired token is an error and never `ErrNotFound`. Errors name no key, bucket or credential | `server/v0.41.0` |
 | `server/llm/anthropic` (module `server/llm`) | The `agent.Model` for Claude on the Messages API (official Go SDK): adaptive thinking with summarized reasoning, effort, cached system prompt and conversation, eager tool input, web search 20260318 with its code execution step, `tool_choice` none on the final step; the app shapes provider tool output with `ServerToolOutput`; since `server/llm/v0.2.0` each step reports the answering model and the 1-hour cache writes (for `server/usage`); `Call` runs one call with no tools (text, optional text-delta callback, answering model, usage; no cache mark for the conversation or `System` since `server/llm/v0.3.1`), `Fallbacks` sends the server-side refusal fallback, `RefusalText` ends a refused step with a text and `content-filter`, `SystemBlocks` sends the system prompt as blocks with or without a cache mark | `server/llm/v0.1.0` |
@@ -895,6 +896,52 @@ What the kit cannot check, for each product's adoption:
 `handletest.Run` checks the product's Store and its own code that makes and deletes organizations,
 two people asking for one name at once included. A table and Store to start from are in
 `server/handle/handletest/handletest_test.go`, which runs the suite on Postgres.
+
+`operator` says who the product's own staff are, for what no organization role allows: reviewing a
+catalog every organization shares, blocking a person. The first ones are named in a setting, by the id
+the provider gives them:
+
+```go
+import "github.com/more-than-code/product-kit/server/operator"
+
+named, err := operator.ParseIdentities(os.Getenv("OPERATORS")) // "github:1234567,google:104857600123456789012"
+if err != nil {
+	return err // stop the start: a login or an email address is refused here
+}
+ops, err := operator.New(pgOperators, named) // the product's column
+
+// At every sign-in, once the person is stored. The identity is the handshake's answer.
+err = ops.SignedIn(ctx, user.ID, operator.Identity{Provider: "github", Subject: strconv.FormatInt(gh.ID, 10)})
+
+// An operator's route: a signed-in person, the product's write check, then
+if err := ops.Check(ctx, user.ID); err != nil {
+	if status, code, ok := operator.Status(err); ok {
+		httpx.WriteError(w, status, code, nil) // 403 forbidden
+		return
+	}
+	// else a 500
+}
+```
+
+The column has three values: unset (nobody decided), true, and false (taken away). Signing in with a
+named identity turns unset into true and nothing else, so it reaches a person who had an account before
+the setting named them, and never undoes a removal. To take the flag away, set it to false (not to
+unset) and take the identity out of the setting. Taking it out of the setting alone changes nothing for
+someone who has the flag. The answer about the signed-in person (`/me`) carries `operator: true`, and
+pages show an operator's actions by it; the server checks every action all the same.
+
+A GitHub account's number is `id` in `https://api.github.com/users/<login>`. For Google, sign in once
+and read the `sub` the product stored; then name it and sign in again.
+
+What the kit cannot check, for each product's adoption:
+
+- No route or MCP tool sets the flag, unless a signed-in operator asks for it in the product's own pages.
+- A deleted account that signs up again is a new person, with the flag unset: take the identity of
+  someone who left out of the setting.
+- Each operator action is in the product's audit log.
+
+`operatortest.Run` checks the product's Store. A column and Store to start from are in
+`server/operator/operatortest/operatortest_test.go`, which runs the suite on Postgres.
 
 `org` makes organizations and changes their members. Everyone has an account, the organization made at
 sign-up; pages call it "Your account", and API answers list it with the others as `personal: true`:
