@@ -4,6 +4,11 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## Unreleased
+
+- New `signin/github`: sign-in with GitHub (Product Kit sx0m; README, "How products use it"). `Start` and `Callback` as in `signin/google`, with a signed state cookie and PKCE; the answer is the person's GitHub id and login, and GitHub's token is dropped. `githubtest` has a fake GitHub.
+- Not breaking: additions only. No new dependency.
+
 ## v0.42.0 — 2026-12-23
 
 - New `operator`: who a product's own operators are, a flag on the person and never an organization role (Product Kit njvq; README, "How products use it"). `ParseIdentities` reads the setting that names the first ones by provider and id, and refuses a login or an email address. `Service.SignedIn` gives the flag at sign-in, `Check` refuses everyone else with 403 `forbidden`, and a flag taken away stays away. The product keeps the column; `operatortest.Run` checks its Store.
