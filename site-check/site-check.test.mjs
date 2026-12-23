@@ -172,6 +172,105 @@ describe('addresses', () => {
 
 	test('a tag that cannot be read is a problem, not a gap', () => {
 		assert.match(problems(home('<a title=it\'s href="https://evil.example">x')).join('\n'), /a tag this check cannot read: <a title=it's/);
+		for (const odd of [
+			'<svg><title><script>1</script></title></svg>',
+			'<svg><style><script>1</script></style></svg>',
+			'<svg><title><img src=x: onerror="1"></title></svg>',
+			'<textarea><!-- </textarea>',
+			'<svg><![CDATA[<b>]]></svg>',
+			'<? <b ?>',
+			'</ <b>',
+			'<iframe src="/docs"><!-- </iframe>',
+			'<noscript><!-- </noscript><script>1</script>-->',
+			'<xmp><!--</xmp><script>1</script>-->',
+			'<noembed></noembed>',
+			'<noframes></noframes>',
+			'<a "><script>1</script>">x</a>',
+			'<b title=x"><script>1</script>">x</b>',
+			'<p </p>',
+			'<style>a {}',
+			'<style>a {}</style x="</style>">',
+			'<plaintext>',
+			'<!-- never closed'
+		]) {
+			assert.match(problems(home(odd)).join('\n'), /index\.html: a tag this check cannot read/, odd);
+		}
+	});
+
+	test('a comment ends where a browser ends it', () => {
+		for (const comment of ['<!--><script>1</script>-->', '<!---><script>1</script>-->', '<!-- x --!><script>1</script><!-- -->']) {
+			assertOnly(problems(home(comment)), /a script that is not in "scripts"/);
+		}
+		assert.deepEqual(problems(home('<!--[--><!--]--><!----><!-- <script> --></><b a=1 b c=\'>\' / d="<i>">x</b>')), []);
+	});
+
+	test('a text element ends at its own end tag only', () => {
+		assertOnly(problems(home('<svg><title>a</titles></title><img src="/gone.png"></svg>')), /cannot read/, /nothing is built at \/gone\.png/);
+		assertOnly(problems(home('<title>a</TITLE ><img src="/gone.png">')), /nothing is built/);
+		assert.deepEqual(problems(home('<noscript><a href="/docs">Docs</a></noscript><iframe src="/docs" title="Docs"></iframe>')), []);
+		assertOnly(problems(home('<noscript><a href="/gone">x</a></noscript>')), /nothing is built/);
+	});
+
+	test('a script whose end a browser puts elsewhere is refused, listed or not', () => {
+		const body = '<!--<script>';
+		const inline = `sha256-${createHash('sha256').update(body).digest('base64')}`;
+		assertOnly(problems(home(`<script>${body}</script>`), { scripts: [...SETTINGS.scripts, { inline, pages: ['index.html'] }] }), /cannot read/);
+	});
+
+	test('an old attribute that loads a picture counts', () => {
+		assertOnly(problems(home('<table background="//evil.example/a.png"></table>')), /loads from another site/);
+	});
+
+	test('an animation may not write a link', () => {
+		assertOnly(problems(home('<svg><a><set attributeName="href" to="javascript:alert(1)"/></a></svg>')), /<set> changes an address/);
+		assert.deepEqual(problems(home('<svg><animate attributeName="opacity" to="1"/></svg>')), []);
+	});
+
+	const style = (css) => problems({ '_app/a.css': css });
+
+	test('every way a style loads a file counts', () => {
+		for (const css of [
+			'body{background:image-set("https://evil.example/a.png" 1x)}',
+			'body{background:-webkit-image-set( \'//evil.example/a.png\' 1x)}',
+			'body{background:url("https://evil.example/it\'s.png")}',
+			'a::before{content:"/*"} b{background:url(https://evil.example/a.png)} a::after{content:"*/"}',
+			'body{background:u\\72l(https://evil.example/a.png)}',
+			'body{background:url("https\\3a //evil.example/a.png")}',
+			'body{background:url( https\\:\\/\\/evil.example/a.png )}',
+			'@IMPORT /* x */ "//evil.example/a.css" screen;',
+			'body{background:src("//evil.example/a.png")}',
+			'body{background:image-set((1) "//evil.example/a.png" 1x)}'
+		]) {
+			assert.match(style(css).join('\n'), /a\.css: the style loads .*evil\.example/, css);
+		}
+		assertOnly(problems(home('<svg><rect fill="url(//evil.example/a.svg#x)"/></svg>')), /the style loads/);
+		assertOnly(problems(home('<style>b{background:image-set("//evil.example/a.png" 1x)}</style>')), /the style loads/);
+	});
+
+	test('a style that cannot be read is a problem', () => {
+		for (const css of ['a{background:url(a b)}', 'a{background:url(/pic.webp', 'a{content:"x\n"}', 'a{background:image-set(var(--x) 1x)}', 'a{background:url(var(--x))}']) {
+			assert.match(style(css).join('\n'), /a\.css: a style this check cannot read/, css);
+		}
+	});
+
+	test('a style names only approved addresses and files that are built', () => {
+		assertOnly(style('a{--x:"https://evil.example/a"}'), /a\.css: https:\/\/evil\.example\/a is not in "urls"/);
+		assertOnly(style('a{background:url(/gone.webp)}'), /the style's \/gone\.webp: nothing is built/);
+		assert.deepEqual(
+			style('/* https://evil.example "it\'s */ @import "a.css"; @media (width>=40rem){.sm\\:a\\[\\"x\\"\\],.\\32xl{color:var(--c);background:image-set("../pic.webp" type("image/webp") 1x),url(\'data:image/svg+xml,%3Csvg/%3E\');mask:url(#m);content:"\\"("}}'),
+			[]
+		);
+	});
+
+	test('a picture or text file holds no script', () => {
+		assertOnly(problems({ 'notes.txt': '<script>1</script>' }), /notes\.txt: holds a <script>/);
+		const svg = (inner, attrs = '') => problems({ 'mark.svg': `<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg"${attrs}>${inner}</svg>` });
+		assertOnly(svg('', ' onload="alert(1)"'), /mark\.svg: a script in <svg onload>/);
+		assertOnly(svg('<a href="javascript:alert(1)"/>'), /mark\.svg: a script in <a href>/);
+		assertOnly(svg('<x:script href="/x"/>'), /mark\.svg: holds a <script>/);
+		assertOnly(svg('<a><animate attributeName="xlink:href" values="javascript:1"/></a>'), /mark\.svg: <animate> changes an address/);
+		assertOnly(svg('<title><b>x</b></title>'), /mark\.svg: a tag this check cannot read/);
+		assert.deepEqual(svg('<title>Mark</title><style><![CDATA[a > b {} /* <b> */]]></style><!-- <![CDATA[ --><path d="M0"/>'), []);
 	});
 });
 

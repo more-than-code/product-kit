@@ -20,7 +20,7 @@ const NAMESPACES = [
 const BUNDLE_URLS = ['https://svelte.dev', 'https://kit.svelte.dev'];
 
 /** Attributes that hold an address. The `srcset` ones hold a list and are split first. */
-const ADDRESS = new Set(['href', 'src', 'srcset', 'imagesrcset', 'poster', 'action', 'formaction', 'data', 'ping', 'xlink:href']);
+const ADDRESS = new Set(['background', 'href', 'src', 'srcset', 'imagesrcset', 'poster', 'action', 'formaction', 'data', 'ping', 'xlink:href']);
 /** Of `<link>`, the kinds that only name an address and load nothing. */
 const LINK_NAMES = new Set(['canonical', 'alternate', 'author', 'license', 'me', 'next', 'prev', 'help', 'search']);
 
@@ -150,43 +150,86 @@ function readRedirects(text) {
 
 // --- reading HTML ---
 
+// What HTML and CSS call whitespace; JavaScript's \s holds more, such as the no-break space.
+const WS = '\\t\\n\\f\\r ';
+const START = new RegExp(`(<!--(?:-?>|[^]*?--!?>)|<!doctype[^>]*>|</>)|<(/?)([a-z][^${WS}/>]*)|<[!?/]`, 'gi');
+const ATTRIBUTE = new RegExp(`[${WS}/]*(?:(>)|([^${WS}"'<>/=]+)(?:[${WS}]*=[${WS}]*(?:"([^"]*)"|'([^']*)'|([^${WS}"'<>]+)))?)`, 'y');
+/** Elements that hold text, not tags, up to their own end tag. */
+const TEXT_ELEMENTS = ['script', 'style', 'title', 'textarea', 'iframe', 'noscript'];
+/** Old elements whose content a browser reads in ways this check does not. */
+const UNREAD_ELEMENTS = ['xmp', 'noembed', 'noframes', 'plaintext'];
+
 /**
- * The tags of a built page with their attributes decoded, its scripts, and its text outside comments.
- * Built pages are the output of a compiler, so this needs no full HTML parser; a tag it cannot read
- * (an odd quote) goes in `unread`, so nothing is skipped in silence.
+ * The tags of a built page with their attributes decoded, and its scripts. Comments, quotes and text
+ * elements end where the HTML standard ends them. Markup it cannot read for certain, or that a browser
+ * reads differently inside an <svg>, goes in `unread`, so nothing is skipped in silence.
  */
 function parse(html) {
 	const tags = [];
 	const scripts = [];
 	const unread = [];
-	const token = /<!--[\s\S]*?(?:-->|$)|<([a-z][^\s/>]*)((?:"[^"]*"|'[^']*'|[^"'>])*)>|<[a-z]/gi;
-	for (let match; (match = token.exec(html)); ) {
-		if (match[1] === undefined) {
-			if (!match[0].startsWith('<!--')) unread.push(html.slice(match.index, match.index + 80));
+	const giveUp = (index) => unread.push(html.slice(index, index + 80));
+	const start = new RegExp(START);
+	for (let match; (match = start.exec(html)); ) {
+		const [, noTag, slash, word] = match;
+		if (noTag) continue; // a whole comment, the doctype or a stray </>
+		if (!word) {
+			giveUp(match.index); // any other <!…>, <?…> or </…>, or a comment with no end
 			continue;
 		}
-		const tag = { name: match[1].toLowerCase(), attrs: readAttributes(match[2]), source: match[0], body: '' };
+		const name = word.toLowerCase();
+		const read = readAttributes(html, start.lastIndex);
+		if (!read) {
+			giveUp(match.index);
+			continue;
+		}
+		start.lastIndex = read.end;
+		if (slash) continue;
+		const tag = { name, attrs: read.attrs, source: html.slice(match.index, read.end), body: '' };
 		tags.push(tag);
-		if (!['script', 'style', 'title', 'textarea'].includes(tag.name)) continue;
-		// These hold text, not tags, up to their own end tag.
-		const end = new RegExp(`</${tag.name}[^>]*>`, 'gi');
-		end.lastIndex = token.lastIndex;
-		const close = end.exec(html);
-		tag.body = html.slice(token.lastIndex, close?.index);
-		token.lastIndex = close ? end.lastIndex : html.length;
-		tag.source = html.slice(match.index, token.lastIndex);
-		if (tag.name === 'script') scripts.push(tag);
+		if (UNREAD_ELEMENTS.includes(name)) giveUp(match.index);
+		if (!TEXT_ELEMENTS.includes(name)) continue;
+
+		const close = new RegExp(`</${name}(?=[${WS}/>])[${WS}]*(>?)`, 'gi');
+		close.lastIndex = read.end;
+		const end = close.exec(html);
+		if (!end?.[1]) {
+			giveUp(match.index);
+			continue;
+		}
+		tag.body = html.slice(read.end, end.index);
+		tag.source = html.slice(match.index, close.lastIndex);
+		start.lastIndex = close.lastIndex;
+		if (name === 'script') {
+			scripts.push(tag);
+			// After "<!--" and "<script" a browser no longer ends a script at the next end tag.
+			if (/<!--/.test(tag.body) && /<script/i.test(tag.body)) giveUp(match.index);
+		} else if (name === 'noscript') {
+			// Text with JavaScript on, tags with it off.
+			const inner = parse(tag.body);
+			tags.push(...inner.tags);
+			scripts.push(...inner.scripts);
+			unread.push(...inner.unread);
+		} else if (name === 'iframe' ? tag.body.trim() : MARKUP.test(tag.body)) {
+			giveUp(match.index);
+		}
 	}
 	return { tags, scripts, unread };
 }
 
-function readAttributes(text) {
+const MARKUP = /<[a-z!?/]/i;
+
+/** The attributes from `at` to the end of the tag, or null when a browser may read them another way. */
+function readAttributes(html, at) {
 	const attrs = Object.create(null);
-	for (const [, name, double, single, bare] of text.matchAll(/([^\s"'>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g)) {
+	ATTRIBUTE.lastIndex = at;
+	for (let match; (match = ATTRIBUTE.exec(html)); ) {
+		const [, end, name, double, single, bare] = match;
+		if (end) return { attrs, end: ATTRIBUTE.lastIndex };
 		// A browser keeps the first of two attributes with one name.
 		attrs[name.toLowerCase()] ??= decode(double ?? single ?? bare ?? '');
 	}
-	return attrs;
+	return null;
 }
 
 const ENTITIES = new Map(Object.entries({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", colon: ':', sol: '/', bsol: '\\', period: '.', Tab: '\t', NewLine: '\n' }));
@@ -240,6 +283,7 @@ function scriptProblems(site) {
 				const svelte = javascript === 'sveltekit' && tag.attrs[name] === 'this.__e=event';
 				if (/^on[a-z]+$/.test(name) && !svelte) problems.push(`${page.file}: a script in <${tag.name} ${name}>`);
 			}
+			if (setsAddress(tag)) problems.push(`${page.file}: <${tag.name}> changes an address or a script while the page is open`);
 			if (tag.attrs.srcdoc !== undefined) problems.push(`${page.file}: <${tag.name} srcdoc>, a page this check cannot read`);
 		}
 		if (javascript === 'none' && page.tags.some((tag) => tag.name === 'link' && /modulepreload/i.test(tag.attrs.rel ?? ''))) {
@@ -255,7 +299,30 @@ function scriptProblems(site) {
 		problems.push(`${file}: JavaScript or build data that no page should load${javascript === 'none' ? ' (run "site-check prune" after the build)' : ''}`);
 	}
 	for (const [file, text] of texts) {
-		if (/\.(svg|xml|txt|css|webmanifest)$/.test(file) && /<script/i.test(text)) problems.push(`${file}: holds a <script>`);
+		if (file.endsWith('.svg')) problems.push(...svgProblems(file, text, site));
+		else if (/\.(xml|txt|css|webmanifest)$/.test(file) && /<script/i.test(text)) problems.push(`${file}: holds a <script>`);
+	}
+	return problems;
+}
+
+/** An SVG animation that writes a link, which could be a script. */
+function setsAddress({ name, attrs }) {
+	return /^(.*:)?(set|animate\w*)$/.test(name) && /(^|:)href$|^on/i.test((attrs.attributename ?? '').trim());
+}
+
+/** A picture file runs scripts too when it is opened on its own. */
+function svgProblems(file, text, { origin }) {
+	// XML's CDATA is text: keep it, without what would look like tags. The <?xml …?> line is no tag.
+	const plain = text.replace(/<!--[^]*?-->|<!\[CDATA\[([^]*?)\]\]>/g, (whole, data) => data?.replaceAll('<', ' ') ?? whole);
+	const { tags, unread } = parse(plain.replace(/^\s*<\?xml\s[^>]*>/, ''));
+	const problems = unread.map((part) => `${file}: a tag this check cannot read: ${part}`);
+	for (const tag of tags) {
+		if (/^(.*:)?script$/.test(tag.name)) problems.push(`${file}: holds a <script>`);
+		if (setsAddress(tag)) problems.push(`${file}: <${tag.name}> changes an address or a script while the picture is open`);
+		for (const name of Object.keys(tag.attrs)) if (/^on[a-z]+$/.test(name)) problems.push(`${file}: a script in <${tag.name} ${name}>`);
+	}
+	for (const { tag, name, value } of addressesOf({ tags })) {
+		if (resolveUrl(value, `${origin}/${file}`)?.protocol === 'javascript:') problems.push(`${file}: a script in <${tag.name} ${name}>`);
 	}
 	return problems;
 }
@@ -271,6 +338,7 @@ function isSvelteKitStart({ attrs, body }) {
 	return (
 		Object.keys(attrs).every((name) => name === 'nonce') &&
 		/^\s*\{\s*__sveltekit_\w+ = \{/.test(body) &&
+		!MARKUP.test(body) &&
 		imports.length > 0 &&
 		imports.every((path) => /^"[./]*\/_app\/immutable\/entry\/[\w.-]+\.js"$/.test(path))
 	);
@@ -310,35 +378,105 @@ function addressProblems(site) {
 		}
 		for (const tag of page.tags) {
 			if (tag.name === 'meta' && /^refresh$/i.test(tag.attrs['http-equiv'] ?? '')) problems.push(`${page.file}: <meta http-equiv="refresh"> sends the visitor on; use _redirects`);
-			const css = tag.name === 'style' ? tag.body : tag.attrs.style;
-			if (css) problems.push(...cssProblems(page.file, css, page.url, site));
+			const styles = Object.entries(tag.attrs).filter(([name]) => STYLE_ATTRIBUTE.test(name)).map(([, value]) => value);
+			if (tag.name === 'style') styles.push(tag.body);
+			for (const css of styles) problems.push(...cssProblems(page.file, readCss(css), page.url, site));
 		}
 	}
 
 	for (const [file, text] of texts) {
-		if (file.endsWith('.css')) {
-			problems.push(...cssProblems(file, text, `${origin}/${file}`, site));
-			continue;
-		}
+		const css = file.endsWith('.css') ? readCss(text) : undefined;
+		if (css) problems.push(...cssProblems(file, css, `${origin}/${file}`, site));
 		// Anywhere else an address is only text, but text a visitor or an agent may follow.
 		const extra = [...NAMESPACES, ...(/^_app\/.*\.js$/.test(file) ? BUNDLE_URLS : [])];
-		const plain = listed.reduce((rest, tag) => rest.replaceAll(tag, ''), text);
+		const plain = css ? css.text : listed.reduce((rest, tag) => rest.replaceAll(tag, ''), text);
 		for (const url of urlsIn(file.endsWith('.html') ? decode(plain) : plain)) {
-			if (!checked.get(file)?.has(url) && !allowed(url, extra)) problems.push(`${file}: ${url} is not in "urls"`);
+			if (!checked.get(file)?.has(url) && !css?.addresses.includes(url) && !allowed(url, extra)) problems.push(`${file}: ${url} is not in "urls"`);
 		}
 	}
 	return problems;
 }
 
-function cssProblems(file, css, base, { origin }) {
-	const problems = [];
-	const text = css.replace(/\/\*[\s\S]*?\*\//g, '');
-	for (const [, quoted, bare, imported] of text.matchAll(/url\(\s*(?:["']([^"']*)["']|([^"')]*))\s*\)|@import\s+["']([^"']*)["']/gi)) {
-		const value = (quoted ?? bare ?? imported).trim();
+function cssProblems(file, { addresses, unread }, base, site) {
+	const problems = unread.map((part) => `${file}: a style this check cannot read: ${part}`);
+	for (const value of addresses) {
+		if (value === '' || value.startsWith('#')) continue;
 		const url = resolveUrl(value, base);
-		if (!url || (url.protocol !== 'data:' && url.origin !== origin)) problems.push(`${file}: the style loads ${value} from another site`);
+		if (url?.protocol === 'data:') continue;
+		if (url?.origin !== site.origin) problems.push(`${file}: the style loads ${value} from another site`);
+		else problems.push(...deadLink(url, site, `${file}: the style's ${value}`));
 	}
 	return problems;
+}
+
+/** `style`, and the SVG attributes that take a url(). */
+const STYLE_ATTRIBUTE = /^(style|fill|stroke|filter|mask|clip-path|cursor|marker(-\w+)?)$/;
+const CSS_ESCAPE = `\\\\(?:[0-9a-f]{1,6}[${WS}]?|[^0-9a-f\\n])`;
+const CSS_TOKEN = new RegExp(
+	[
+		'/\\*[^]*?(?:\\*/|$)',
+		`"((?:[^"\\\\\\n]|\\\\\\n|${CSS_ESCAPE})*)"`,
+		`'((?:[^'\\\\\\n]|\\\\\\n|${CSS_ESCAPE})*)'`,
+		`(@?(?:[-\\w\\u0080-\\uffff]|${CSS_ESCAPE})+)(\\(?)`,
+		'[^]'
+	].join('|'),
+	'gi'
+);
+const CSS_URL = new RegExp(`[${WS}]*(?:(?=["'])|((?:[^"'()\\\\${WS}]|${CSS_ESCAPE})*)[${WS}]*\\))`, 'iy');
+/** Functions whose strings are addresses. */
+const CSS_LOADS = ['url', 'src', 'image', 'image-set', '-webkit-image-set'];
+
+/** The addresses a style loads, what could not be read, and its text without comments. */
+function readCss(css) {
+	const addresses = [];
+	const unread = [];
+	let text = '';
+	let importing = false;
+	const open = []; // the functions and brackets around the token
+	const token = new RegExp(CSS_TOKEN);
+	for (let match; (match = token.exec(css)); ) {
+		const [whole, double, single, word, paren] = match;
+		if (whole.startsWith('/*')) {
+			text += ' ';
+			continue;
+		}
+		text += whole;
+		const string = double ?? single;
+		const giveUp = () => unread.push(css.slice(match.index, match.index + 80));
+		if (string !== undefined) {
+			if (importing || CSS_LOADS.includes(open.at(-1))) addresses.push(cssText(string));
+		} else if (word) {
+			const name = cssText(word).toLowerCase();
+			if (name === '@import') importing = true;
+			if (!paren) continue;
+			// A value from elsewhere, such as image-set(var(--picture)).
+			if (['var', 'env', 'attr', 'if'].includes(name) && open.some((outer) => CSS_LOADS.includes(outer))) giveUp();
+			if (name === 'url') {
+				CSS_URL.lastIndex = token.lastIndex;
+				const url = CSS_URL.exec(css);
+				if (!url) giveUp();
+				else if (url[1] !== undefined) {
+					addresses.push(cssText(url[1]));
+					text += url[0];
+					token.lastIndex = CSS_URL.lastIndex;
+					continue;
+				}
+			}
+			open.push(name);
+		} else if (whole === '"' || whole === "'") giveUp();
+		else if (whole === '(') open.push('');
+		else if (whole === ')') open.pop();
+		else if (whole === ';' || whole === '{' || whole === '}') importing = false;
+	}
+	return { addresses, unread, text };
+}
+
+/** A CSS string or name with its escapes read. */
+function cssText(text) {
+	return text.replace(new RegExp(`\\\\(?:([0-9a-f]{1,6})[${WS}]?|(\\n)|([^]))`, 'gi'), (whole, hex, newline, char) => {
+		if (hex) return parseInt(hex, 16) <= 0x10ffff ? String.fromCodePoint(parseInt(hex, 16)) : '\ufffd';
+		return newline ? '' : char;
+	});
 }
 
 /** The addresses written in a text, without the punctuation of the sentence around them. */

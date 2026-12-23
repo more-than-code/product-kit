@@ -2437,12 +2437,15 @@ serves it (`/docs` is `docs.html`, `_redirects` count) and never opens the netwo
 It fails when:
 
 - **Scripts**: a page carries a script the settings do not list, in a tag, an `on…` attribute or a
-  `javascript:` link, a listed one is changed, missing or there twice, or a JavaScript file is built that
-  no page should load.
+  `javascript:` link, a listed one is changed, missing or there twice, a built `.svg` carries one, or a
+  JavaScript file is built that no page should load.
 - **Addresses**: a page or file names an address outside the site that is not in `urls`, or a page loads
   anything (picture, style, font, frame, video) from another site. An approved address may be linked
-  to, never loaded from; the only thing from outside a page can load is a listed script.
-- **Links**: a link, picture or `#section` on a page, a redirect, or one of the site's own addresses in a
+  to, never loaded from; the only thing from outside a page can load is a listed script. An address in a
+  stylesheet's comment does not count.
+- **Unread**: a tag or a style it cannot read for certain, such as an odd quote, a comment with no end or a
+  tag inside a `<title>`. Write it the plain way.
+- **Links**: a link, picture or `#section` on a page, a file a style loads, a redirect, or one of the site's own addresses in a
   `.txt` file leads to nothing that is built. The 404 page's addresses must start with `/`, because it
   answers at any depth.
 - **Link previews**: a page lacks one title, description, canonical link to itself, or its Open Graph and
