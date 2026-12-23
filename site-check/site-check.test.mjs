@@ -132,6 +132,15 @@ describe('scripts', () => {
 });
 
 describe('addresses', () => {
+	test('a page may not move its links or its visitor elsewhere', () => {
+		assertOnly(problems(home('<base href="/">')), /<base> moves every link/);
+		assertOnly(problems(home('<meta http-equiv="Refresh" content="0; url=/docs">')), /http-equiv="refresh"/);
+	});
+
+	test('what is not an address fails', () => {
+		assertOnly(problems(home('<a href="https://">x</a>')), /href="https:\/\/"> is not an address/);
+	});
+
 	test('a link needs an approved address, compared as a browser reads it', () => {
 		for (const href of ['https://app.example.com.evil.example/', 'https://app.example.com@evil.example/', 'http://app.example.com/', '//evil.example/x', '/\\evil.example', 'https://github.com/acme/../evil', 'https://github.com/acme-evil', 'https&#58;//evil.example/']) {
 			assertOnly(problems(home(`<a href="${href}">x</a>`)), /is not in "urls"/);
@@ -245,6 +254,8 @@ describe('settings', () => {
 			[{ origin: 'https://example.com/' }, /"origin"/],
 			[{ origin: 'http://example.com' }, /"origin"/],
 			[{ ...SETTINGS, url: [] }, /unknown "url"/],
+			[{ ...SETTINGS, urls: 'https://a.example' }, /"scripts" and "urls" must be lists/],
+			[{ ...SETTINGS, scripts: [{ tag: COUNT, page: ['docs.html'] }] }, /unknown "page" in a script/],
 			[{ ...SETTINGS, javascript: 'yes' }, /"javascript"/],
 			[{ ...SETTINGS, llms: 'no' }, /"llms"/],
 			[{ ...SETTINGS, urls: ['example.org'] }, /whole addresses/],
