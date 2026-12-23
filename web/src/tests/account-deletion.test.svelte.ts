@@ -117,21 +117,14 @@ describe("DeleteAccount", () => {
 		expect(document.activeElement!.textContent).toBe(`Your account will be deleted on <${DUE}>`);
 	});
 
-	it("has no form while an organization needs an owner, and checks again", async () => {
-		const plan = vi
-			.fn()
-			.mockResolvedValueOnce({ goes: [], need_owner: [acme, personal] })
-			.mockResolvedValueOnce({ goes: [personal], need_owner: [] });
-		await show(DeleteAccount, props({ plan, orgHref: (o: { id: string }) => `/orgs/${o.id}` }));
+	it("has no form while an organization needs an owner, only what to do about each", async () => {
+		await show(DeleteAccount, props({ plan: async () => ({ goes: [], need_owner: [acme, personal] }), orgHref: (o: { id: string }) => `/orgs/${o.id}` }));
 		expect(q("form")).toBeNull();
 		const lines = [...document.querySelectorAll("[data-slot=deletion-blocked] a")];
 		expect(lines.map((a) => [a.getAttribute("href"), a.textContent])).toEqual([
 			["/orgs/2", "acme: make someone else an owner, or delete it"],
 			["/orgs/1", "Your account (octocat): remove the other people in it"],
 		]);
-		press("Check again")!.click();
-		await settle();
-		expect(q("form")).not.toBeNull();
 	});
 
 	it("shows who joined since the page opened", async () => {
@@ -146,11 +139,14 @@ describe("DeleteAccount", () => {
 		expect(text()).toContain("acme: make someone else an owner");
 	});
 
-	it("has no form when it could not check", async () => {
-		await show(DeleteAccount, props({ plan: () => Promise.reject(refuse("network", 0)) }));
+	it("has no form until it could check, and checks again", async () => {
+		const plan = vi.fn().mockRejectedValueOnce(refuse("network", 0)).mockResolvedValueOnce({ goes: [personal], need_owner: [] });
+		await show(DeleteAccount, props({ plan }));
 		expect(q("form")).toBeNull();
 		expect(q("[role=alert]")).not.toBeNull();
-		expect(press("Check again")).toBeDefined();
+		press("Check again")!.click();
+		await settle();
+		expect(q("form")).not.toBeNull();
 	});
 
 	it("takes a password, without a plan for a product with no organizations", async () => {

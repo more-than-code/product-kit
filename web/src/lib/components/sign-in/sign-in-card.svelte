@@ -130,9 +130,9 @@
 		<CheckMail onresend={() => onresend!(email.trim())} onother={() => (unverified = false)} />
 	{:else}
 		{#if problem}
-			<!-- A sign-up rule is not the person's mistake. One line: the notice keeps line breaks. -->
+			<!-- A sign-up rule is not the person's mistake. One line, since the notice keeps line breaks, and a <p>, since a product makes a link outside one 44 px high. -->
 			<Notice tone={code?.startsWith("signup_") ? "info" : "error"}>
-				{problem}{#if code === "account_blocked" && contact}{" "}{kitText("signin_contact")}{" "}<a href="mailto:{contact}" class="underline underline-offset-4 wrap-anywhere">{contact}</a>{/if}
+				<p>{problem}{#if code === "account_blocked" && contact}{" "}{kitText("signin_contact")}{" "}<a href="mailto:{contact}" class="underline underline-offset-4 wrap-anywhere">{contact}</a>{/if}</p>
 			</Notice>
 		{/if}
 		{#if github}{@render provider(kitText("signin_github"), githubHref, ongithub)}{/if}

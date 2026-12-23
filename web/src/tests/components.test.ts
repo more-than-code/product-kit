@@ -84,6 +84,7 @@ describe("package layout", () => {
 	it("ships the agreed primitives", () => {
 		expect(names.sort()).toEqual(
 			[
+				"account-deletion",
 				"account-menu",
 				"activity-list",
 				"agent-progress",

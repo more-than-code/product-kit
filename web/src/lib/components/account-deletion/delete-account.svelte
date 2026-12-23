@@ -96,7 +96,7 @@
 			<p class="text-muted-foreground">{kitText("deletion_scheduled_lead")}</p>
 		</div>
 	{:else}
-		<p>{kitText(days === 1 ? "deletion_lead_one" : "deletion_lead_other", { count: days })}</p>
+		<p>{days === 1 ? kitText("deletion_lead_day") : kitText("deletion_lead", { days })}</p>
 		<section class="flex flex-col gap-2">
 			<h2 class="font-medium">{kitText("deletion_what")}</h2>
 			{@render list(what)}
@@ -125,6 +125,7 @@
 		{:else}
 			{#if checking.error}
 				<Notice tone="error" text={checking.error} />
+				<Button variant="outline" class="self-start aria-disabled:opacity-50" aria-disabled={checking.busy || undefined} onclick={check}>{kitText("deletion_check")}</Button>
 			{:else if blocking.length}
 				<Notice tone="warning">
 					{kitText("deletion_need_owner")}
@@ -137,9 +138,6 @@
 				</Notice>
 			{:else}
 				<p role="status" class="text-muted-foreground">{kitText("deletion_checking")}</p>
-			{/if}
-			{#if checking.error || blocking.length}
-				<Button variant="outline" class="self-start aria-disabled:opacity-50" aria-disabled={checking.busy || undefined} onclick={check}>{kitText("deletion_check")}</Button>
 			{/if}
 		{/if}
 	{/if}
