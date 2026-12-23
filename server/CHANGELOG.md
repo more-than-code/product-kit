@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
-## Unreleased
+## v0.39.1 — 2026-12-23
 
 - `feedback`: `Sender.Check` keeps the whole approved line (Product Kit adoz). A line with emoji or rare characters lost its end, because the limit of 120 counted some characters twice.
 - `feedback`: the docs of `Delete` follow Defect Drainer's final answers. A report whose item a member deleted there is `Removed`, not `ErrGone`. The README lists what a delete cannot reach. `feedbacktest.DD` answers an addition to a deleted report, and a `match_id` without a key, as Defect Drainer does.
