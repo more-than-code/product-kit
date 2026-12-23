@@ -1,0 +1,30 @@
+{
+	"name": "@more-than-code/product-kit-site-check",
+	"version": "0.1.0",
+	"description": "One check for the built pages of the more-than-code landing page sites",
+	"license": "Apache-2.0",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/more-than-code/product-kit.git",
+		"directory": "site-check"
+	},
+	"type": "module",
+	"engines": {
+		"node": ">=22"
+	},
+	"bin": {
+		"site-check": "cli.mjs"
+	},
+	"exports": {
+		".": {
+			"types": "./index.d.ts",
+			"default": "./index.mjs"
+		}
+	},
+	"files": [
+		"index.mjs",
+		"index.d.ts",
+		"cli.mjs",
+		"CHANGELOG.md"
+	]
+}

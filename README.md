@@ -24,10 +24,11 @@ Code moves here only when it is identical or near-identical in at least two prod
 ## Layout
 
 ```
-server/   Go module github.com/more-than-code/product-kit/server
-web/      Svelte 5 / SvelteKit package @more-than-code/product-kit-web
-actions/  GitHub Actions for the products' CI (actions/path-gates)
-docs/     analysis and design notes
+server/      Go module github.com/more-than-code/product-kit/server
+web/         Svelte 5 / SvelteKit package @more-than-code/product-kit-web
+site-check/  the check the landing page sites run on their built pages
+actions/     GitHub Actions for the products' CI (actions/path-gates)
+docs/        analysis and design notes
 ```
 
 Packages are named by platform; a `mobile/` package can join them later. Each is versioned on
@@ -86,6 +87,8 @@ Each package has its own semver tags, prefixed with its folder:
   `server` version it needs, with no `replace` in its `go.mod`.
 - `web/v0.2.0`, ... for the UI package. From `web/v0.2.1` each tag has a GitHub release with
   the built package attached as `more-than-code-product-kit-web-X.Y.Z.tgz`.
+- `site-check/v0.1.0`, ... for the landing page check. Each tag has a GitHub release with
+  `more-than-code-product-kit-site-check-X.Y.Z.tgz` attached.
 - `actions/path-gates/v0.1.0`, ... for the CI path gate. Its release text gives the `uses:` line
   pinned to the tagged commit's SHA.
 
@@ -96,12 +99,12 @@ same contents under the new names, so moving is an import path or package name c
 
 Below 1.0 a minor bump may break callers; each tag's release notes say how to move. The notes
 live in each package's changelog (`web/CHANGELOG.md`, `server/CHANGELOG.md`,
-`server/llm/CHANGELOG.md`), in the same changelog format the products use (`server/release`): a
+`server/llm/CHANGELOG.md`, `site-check/CHANGELOG.md`), in the same changelog format the products use (`server/release`): a
 breaking change starts with `Breaking:`. Read every entry between your version and the new one
 before moving. Tags are cut from `main` by the `tag` workflow (Actions tab, or
 `gh workflow run tag.yml --ref main -f package=server -f version=0.2.0`). It tags the head of `main`,
 or the full SHA given as `commit`, after checking that the commit is on `main`, the tag is new,
-`web/package.json` has that version (for `web`), the package's `CHANGELOG.md` has an entry for that
+the `package.json` has that version (for `web` and `site-check`), the package's `CHANGELOG.md` has an entry for that
 version, and the package's CI job passed on that commit. That entry becomes the text of the tag's
 GitHub release (one for every package). The `notes` workflow rewrites the text of existing releases
 from the changelogs on `main` (`gh workflow run notes.yml --ref main -f tags="web/v0.19.0"`, or
@@ -111,7 +114,7 @@ For `server/llm` it also runs `scripts/check-llm-release.sh`: the module's `go.m
 is: tag `server`, merge a PR that drops the `replace` and requires that tag, then tag
 `server/llm` (`-f package=server/llm`).
 For `web` it then builds and packs the package at that commit and creates the tag's GitHub
-release with the tarball attached.
+release with the tarball attached; `site-check` is packed and released the same way, with no build.
 
 ## How products use it
 
@@ -2424,6 +2427,80 @@ Tailwind must also scan the package's components; add this to the product's `app
 ```
 
 Each product moves to a shared piece in its own repository, in its own PR, after the tag exists.
+
+## Landing page check (`site-check`)
+
+One test for the built pages of a landing page site, run in the site's own repository after its build
+and with its other gates, before anything goes live. It reads the build folder the way Cloudflare Pages
+serves it (`/docs` is `docs.html`, `_redirects` count) and never opens the network or the live site.
+
+It fails when:
+
+- **Scripts**: a page carries a script the settings do not list, in a tag, an `on…` attribute or a
+  `javascript:` link, a listed one is changed, missing or there twice, a built `.svg` carries one, or a
+  JavaScript file is built that no page should load.
+- **Addresses**: a page or file names an address outside the site that is not in `urls`, or a page loads
+  anything (picture, style, font, frame, video) from another site. An approved address may be linked
+  to, never loaded from; the only thing from outside a page can load is a listed script. An address in a
+  stylesheet's comment does not count.
+- **Unread**: a tag or a style it cannot read for certain, such as an odd quote, a comment with no end or a
+  tag inside a `<title>`. Write it the plain way.
+- **Links**: a link, picture or `#section` on a page, a file a style loads, a redirect, or one of the site's own addresses in a
+  `.txt` file leads to nothing that is built. The 404 page's addresses must start with `/`, because it
+  answers at any depth.
+- **Link previews**: a page lacks one title, description, canonical link to itself, or its Open Graph and
+  X tags, or the preview picture is not a 1200x630 PNG on the site.
+- **Crawler files**: `404.html`, `robots.txt`, `sitemap.xml` or `llms.txt` is missing, `robots.txt` does
+  not name the sitemap or closes the site, or the sitemap and the built pages differ. A page with a
+  `noindex` robots tag is not a page here: it needs no preview and stays out of the sitemap.
+
+Install the release's tarball (its hash lands in the site's lockfile), so the build needs no download of
+its own:
+
+```bash
+pnpm add -D https://github.com/more-than-code/product-kit/releases/download/site-check/v0.1.0/more-than-code-product-kit-site-check-0.1.0.tgz
+```
+
+The settings are `site-check.config.mjs` at the site's root:
+
+```js
+/** @type {import('@more-than-code/product-kit-site-check').Settings} */
+export default {
+	origin: 'https://example.com',
+	scripts: [
+		// The whole tag, as built. On every page unless `pages` names files.
+		{ tag: '<script async src="https://count.example.net/count.js" integrity="sha384-…" crossorigin="anonymous"></script>' },
+		{ tag: '<script src="/search.js" defer=""></script>', pages: ['skills.html'] }
+	],
+	// Each allows the address and everything below it. A RegExp must match the whole address.
+	urls: ['https://app.example.com', 'https://github.com/more-than-code']
+};
+```
+
+- `javascript: 'sveltekit'` for a site whose pages start SvelteKit in the browser (Briefed, Tutored). The
+  default, `'none'`, is for pages that ship no JavaScript but `scripts`.
+- An inline script is listed by its hash: `{ inline: 'sha256-…' }`. The failure prints the hash to copy;
+  read the script before you do.
+- `llms: false` when the site has no `llms.txt`.
+
+```json
+"scripts": {
+	"build": "vite build && site-check prune",
+	"guard": "site-check && node --test tests/guard.build.mjs"
+}
+```
+
+- `site-check prune` deletes what SvelteKit builds for the browser and a site with no JavaScript never
+  loads (`.js` files that `scripts` does not name, `__data.json`, `version.json`). It refuses a site with
+  `javascript: 'sveltekit'`.
+- `--dir` (default `build`) and `--config` (default `site-check.config.mjs`) pick another folder or
+  settings file, such as a build with a flag on.
+- `checkSite(dir, settings)` from the package returns `{ problems, pages }`, for a site that checks
+  several builds in its own test.
+- It exits 0 only after it checked a built site and found nothing. Settings are part of the gate: review a
+  new `urls` or `scripts` entry as you would code.
+- What one site promises (its header, sections, wording, video, languages, `_headers`) stays in that
+  site's own tests.
 
 ## CI path gates (`actions/path-gates`)
 

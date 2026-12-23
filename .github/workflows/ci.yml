@@ -154,6 +154,24 @@ jobs:
         run: |
           pnpm pack --pack-destination "$RUNNER_TEMP"
           ../scripts/check-web-tarball.sh "$RUNNER_TEMP"/more-than-code-product-kit-web-*.tgz
+  site-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: path-gates
+        id: gate
+        uses: ./actions/path-gates
+        with:
+          check: site-check
+      - uses: actions/setup-node@v4
+        if: steps.gate.outputs.run == 'true'
+        with:
+          node-version: 22
+      - name: test (packs and installs the package too)
+        if: steps.gate.outputs.run == 'true'
+        run: node --test site-check/site-check.test.mjs
   path-gates:
     # The tag workflow looks for this check by the package's name.
     name: actions/path-gates
