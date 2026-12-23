@@ -1836,6 +1836,29 @@ job, an active claim, a pull request being made), every table it rewrites, its w
 limits and text. Open until Defect Drainer adopts: its answer has one field for each blocker, the
 kit's has them under `blockers`.
 
+### `server/operator`: who the product's operators are (DD njvq, step 1 of sx0m)
+
+Four products already keep someone apart from every organization role, each in its own way. Read at each
+`dev`, 2026-12-23:
+
+| Product | Who | Kept in | Named by |
+|---|---|---|---|
+| Defect Drainer (cdbb8df) | Platform admin | `users.is_platform_admin`, `internal/auth/store.go` `UpsertUser` | `DEFECT_DRAINER_BOOTSTRAP_ADMIN_EMAIL`, one email, at a sign-in while there is no platform admin |
+| Skill Forge Cloud (4ed3020) | Operator, a stand-in for this item | Nothing stored; `httpapi/catalog.go` `Server.operator` | `SKFCLOUD_OPERATOR_LOGINS`, GitHub logins |
+| Tutored (`ttd-backend` 1878ddc) | Owner | `users.is_owner`, migration `20261223090000` | SQL by hand; no route grants it |
+| Briefed (`bfd-backend` 59468f0) | Owner of the Defect Drainer connection | Nothing stored; `internal/config` | `DEFECT_DRAINER_OWNERS`, Briefed's own user ids |
+
+Deploybot and Tutored Ops have none.
+
+The base is Defect Drainer's: a flag on the person, set by one atomic statement at sign-in from a
+setting. Two changes. The setting names provider and id, because an email address or a GitHub login can
+pass to someone else. And "while there is no platform admin" became a third value of the column, unset,
+because several people can be named and one whose flag was taken away must not get it back at the next
+sign-in.
+
+What stays in each product: the column and its name, the pages and what an operator may do there, and
+giving or taking the flag later, for which no product has a page yet.
+
 ### `server/live`, `/live` and `/live-supabase`: open pages that follow their data (DD o366)
 
 Joe asked on 2026-12-22 for an open page, Briefed's chat first, to be updated by server push, built in
