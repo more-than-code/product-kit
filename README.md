@@ -1249,7 +1249,7 @@ List pages and confirms (`web/v0.4.0`), each its own entry point, styled with to
 | `/data-table` | `DataTable`: columns (`key`, `label`, `value`, `sortable`, `compare`, `firstDir`, `numeric`, `srLabel`, `phoneTitle`, `class`, `searchable`, `searchValue`, `interactive`), `rows` (already filtered by the page), `rowKey`, `label`, `cell` snippet, bindable `sort` with `defaultSort`, `empty` (text or snippet)/`emptyFiltered`/`total`. Header buttons with `aria-sort`; below 640 px rows stack and a Sort button opens a bottom sheet (`stack={false}` keeps the table). From `web/v0.5.0`, all optional: paging (`pageSize`, `pageSizes` for "Rows per page", bindable `page` from 1, back to 1 when the sort, the page size or `resetOn` (the page's search and filter values) changes; a refresh of the rows keeps the page, shown clamped into range), selection (`selectable`, bindable `selected` set of row keys; the header checkbox covers the page) and row click (`onrowclick`, `rowLabel`, `activeKey`; Enter and Space too). From `web/v0.9.0`: detail rows under a row (`detail` snippet, bindable `expanded` set of row keys, or `ontoggle` to keep the open rows yourself; `expandable`, `expandLabel`): a leading arrow with `aria-expanded`/`aria-controls` toggles it, and so does a click on the row background when there is no `onrowclick`; the closed detail row stays in the page, `hidden`; the pager counts rows, not details. Column `hideBelowSm` hides a column below 640 px (for `stack={false}`); the detail then spans the columns on view. From `web/v0.14.0`: `stack={false}` keeps the phone Sort button, listing the hidden columns too; `rowOpenLabel` names a clickable row apart from `rowLabel` (which still names its checkbox, "Select …", and arrow); stacked rows keep an `interactive` field whose value is blank, give links in the title and fields a 44 px tap height (from `web/v0.21.1` not a Badge link, which keeps its pill height), and let `truncate` text wrap. Also `sortRows`, `nextSort`, `ariaSort`, `stackKinds`, `searchRows` (every word must match), `pageRows`, `rangeLabel`, `toggleKey`, `setPage`, `pageState`, `rowClickToggles`, `detailSpans`. From `web/v0.23.0`: `phoneMore` puts `LoadMore` in place of the pager below 640 px (the list grows by a page a tap, back to one page whenever `page` would go back to 1), with `moreLabel` and `moreText(shown, count)`. |
 | `/filter-bar` | `FilterBar`: bindable `query`, `searchLabel`, `toggles` and `fields` snippets, `changed`, `count`/`total` (a live "N of M"), `active` + `onclear`. Below 640 px the fields move into a "Filters (n)" bottom sheet. |
 | `/star-toggle` | `StarToggle`: bindable `pressed`, `onchange`, `labelOff`/`labelOn`; filled star when on. The product stores the star. |
-| `/url-filters` | `urlFilters(defaults, { prefix?, debounce? })`: filter values kept in the URL (defaults left out, other params kept, written with `goto` replaceState, keepFocus, noScroll, debounced 250 ms). Also `readParams`, `writeParams`, `parseSort`, `formatSort`. The only entry that imports `$app/*`. |
+| `/url-filters` | `urlFilters(defaults, { prefix?, debounce? })`: filter values kept in the URL (defaults left out, other params kept, written with `goto` replaceState, keepFocus, noScroll, debounced 250 ms). Also `readParams`, `writeParams`, `parseSort`, `formatSort`. Imports `$app/*`, as `/section-nav` does. |
 
 The root entry also exports `phone` (`phone.current` is true below 640 px), `tapToOpen`,
 `forcePhone` (tests), `watchKeyboard` (keeps `--keyboard-inset` so `Confirm` sits above a phone
@@ -1952,6 +1952,50 @@ variable or a formula (`max-w-(--w)`, `max-w-[min(100%,48rem)]`), or a column ce
 are for review.
 A page with a layout of its own, such as a public landing page, is an `allow` entry,
 `page-width:<file>`, with the reason.
+
+### Long pages: a list of the sections
+
+The rule for every product (Joe, 2026-12-23): **a page with five or more sections lists them.** The
+`/section-nav` entry (`web/v0.46.0`) does it: where the page's column is 880 px or wider, a sidebar at the
+left that stays in view; below that, and so on every `page`-wide page, one "Jump to" menu that sticks to
+the top. A shorter page gets neither: there the action above the list is enough. The sidebar holds
+links only, so a section keeps its action in its own header ("Page layout" above). A Settings page
+stays short enough not to need one ("Settings pages" below).
+
+| Export | What it is |
+|---|---|
+| `SectionNav` | Goes around the sections, under the page's title and breadcrumbs. `sections`: `{ id, label }` items in the page's order, only those the signed-in person can see, or groups of them (`{ heading, items }`); an item with `href` in place of `id` is another page of the product. `class` is for the content's own layout. `label` renames "On this page". `stickyTop` is the height of a header of your own that sticks to the top (`3rem`); leave it out in `AppShell` |
+| `SECTION_NAV_MIN` | 5. With fewer items, links to other pages counted, only the content is drawn, at full width |
+
+```svelte
+<script lang="ts">
+	import { SectionNav } from '@more-than-code/product-kit-web/section-nav';
+
+	const sections = $derived([
+		{ id: 'usage', label: 'Usage' },
+		{ id: 'skills', label: 'Skills' },
+		{ id: 'repositories', label: 'Repositories' },
+		{ id: 'environments', label: 'Environments' },
+		...(isAdmin ? [{ id: 'people', label: 'People' }] : []),
+	]);
+</script>
+
+<PageHeader title={project.name} />
+<SectionNav {sections} class="flex flex-col gap-6">
+	<Card.Root id="usage">…</Card.Root>
+	…
+</SectionNav>
+```
+
+- **Each `id` is on its section's element**, and is its link: `/projects/abc#repositories`. Keep it the
+  same when the label changes. The address follows the section in view without adding steps to Back, and
+  a link or a reload lands on its section, also when the sections are drawn after data loads.
+- **Write no scroll code.** The component finds the sections, scrolls the page or the element the page
+  scrolls in, and leaves room for what sticks to the top, so a section needs no `scroll-mt-*`.
+- The menu runs to the edges over 16 px of space at the sides, which `AppShell` and `PageBody` have.
+- Its content sits in a size container. Some browsers place an element with `position: fixed` in there by
+  the container, not the screen: put it outside, or in a dialog, as the kit's are.
+- It needs a SvelteKit product (`$app/navigation`, `$app/state`), as `/url-filters` does.
 
 ### Settings pages: a short list of named groups
 

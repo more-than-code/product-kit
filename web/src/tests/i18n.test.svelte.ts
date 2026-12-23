@@ -37,6 +37,11 @@ const browserLanguage = (...tags: string[]) => vi.spyOn(navigator, "languages", 
 let app: Record<string, unknown> | undefined;
 beforeEach(() => {
 	localStorage.clear();
+	window.ResizeObserver ??= class {
+		observe() {}
+		unobserve() {}
+		disconnect() {}
+	};
 	window.matchMedia ??= ((media: string) => ({
 		matches: false,
 		media,

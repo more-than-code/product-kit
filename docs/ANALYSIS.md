@@ -1642,6 +1642,29 @@ Asked for by Tutored's Progress page (layout A, approved by Joe). Scan of all si
 - Left in the products: the title, the card, the order and all words. Usage meters (Briefed, Tutored) and
   progress bars are one value against a limit, another shape, and stay.
 
+### `web/`: section navigation (`/section-nav`, DD jh1e)
+
+Joe asked for Defect Drainer's settings sidebar in every product on 2026-12-23, and approved the design
+that day. Scan of all six products' dev heads, 2026-12-23:
+
+| Product | Today | Where |
+|---|---|---|
+| Defect Drainer (e0dc014) | A sticky sidebar with the section in view marked, a "Jump to" menu below 768 px, the hash following the scroll; 8 sections on Project settings | `console/src/lib/components/settings/SettingsShell.svelte`, `routes/(app)/settings/+page.svelte`, `activeSection` in `projectSections.ts` |
+| Briefed (bfd-backend cb2bfe3) | A document's headings, nested, with the one in view marked: a rail, or a fold-out list on a phone | `web/src/lib/components/TableOfContents.svelte`, `scroll-spy.svelte.ts` |
+| SKF Cloud (1433fcf) | None; its project page has 10 sections for an owner, 7 for a member. Adopts first (its item gi6o) | `console/src/routes/projects/[id]/+page.svelte` |
+| Deploybot (3b4f755), Tutored (ttd-webapp 761415f), Tutored Ops (61460d3) | None found | |
+
+- From DD, as it was: the sidebar, `activeSection`, a jump that holds until the person moves, landing
+  after data loads, no smooth scroll with reduced motion, `replaceState` for the hash.
+- Changed: plain groups of items in place of DD's stores and its Project and Org lists; `native-select`
+  for the menu; the switch at 880 px of the page's column, not 768 px of the window; focus moves to the
+  section after a click, as with a plain link; a page that scrolls in an element of its own works too
+  (Briefed, Tutored).
+- New: nothing under five items (Joe). While a linked section is held, content that loads above it no
+  longer pushes it away: SKF's project page loads three sections on their own.
+- Left in the products: which sections a person sees, and DD's leave guard. Briefed's
+  `TableOfContents` stays: it lists a document's nested headings, not a page's sections.
+
 ### `server/webui`: the handler's neutral name (`server/v0.23.0`, DD crdq)
 
 `server/console` served every product's built front end, consoles and end-user apps alike.

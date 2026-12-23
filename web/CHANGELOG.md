@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## v0.46.0 — 2026-12-23
+
+- New `section-nav` entry: `SectionNav`, the list of a long page's sections (README, "Long pages"; Product Kit jh1e). Where the page's column is 880 px or wider it is a sidebar that stays in view; below that, one "Jump to" menu that sticks to the top. It marks the section in view, gives each section a link of its own (`#repositories`) and lands on it, and draws nothing for fewer than five sections.
+- The kit's own text has 2 new texts for this (`jump_to`, `on_this_page`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.
+- Not breaking: a new entry only.
+
 ## v0.45.0 — 2026-12-22
 
 - New `bar-list` entry: `BarList`, a few values to compare in the order given, each with a name, its value as text and a thin bar on the scale you set with `max` (README, "Bar list"; Product Kit 1q5v). A row can have a muted `note`, a short `tag` and a `tone` that marks it; a row without an `amount` shows a dashed outline and your words instead of a bar. A `tone` needs its colour in your `app.css`, as the `Badge` tones do.
