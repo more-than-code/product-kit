@@ -1953,6 +1953,50 @@ are for review.
 A page with a layout of its own, such as a public landing page, is an `allow` entry,
 `page-width:<file>`, with the reason.
 
+### Long pages: a list of the sections
+
+The rule for every product (Joe, 2026-12-23): **a page with five or more sections lists them.** The
+`/section-nav` entry (unreleased) does it: where the page's column is 880 px or wider, a sidebar at the
+left that stays in view; below that, and so on every `page`-wide page, one "Jump to" menu that sticks to
+the top. A shorter page gets neither: there the action above the list is enough. The sidebar holds
+links only, so a section keeps its action in its own header ("Page layout" above). A Settings page
+stays short enough not to need one ("Settings pages" below).
+
+| Export | What it is |
+|---|---|
+| `SectionNav` | Goes around the sections, under the page's title and breadcrumbs. `sections`: `{ id, label }` items in the page's order, only those the signed-in person can see, or groups of them (`{ heading, items }`); an item with `href` in place of `id` is another page of the product. `class` is for the content's own layout. `label` renames "On this page". `stickyTop` is the height of a header of your own that sticks to the top (`3rem`); leave it out in `AppShell` |
+| `SECTION_NAV_MIN` | 5. With fewer items, links to other pages counted, only the content is drawn, at full width |
+
+```svelte
+<script lang="ts">
+	import { SectionNav } from '@more-than-code/product-kit-web/section-nav';
+
+	const sections = $derived([
+		{ id: 'usage', label: 'Usage' },
+		{ id: 'skills', label: 'Skills' },
+		{ id: 'repositories', label: 'Repositories' },
+		{ id: 'environments', label: 'Environments' },
+		...(isAdmin ? [{ id: 'people', label: 'People' }] : []),
+	]);
+</script>
+
+<PageHeader title={project.name} />
+<SectionNav {sections} class="flex flex-col gap-6">
+	<Card.Root id="usage">…</Card.Root>
+	…
+</SectionNav>
+```
+
+- **Each `id` is on its section's element**, and is its link: `/projects/abc#repositories`. Keep it the
+  same when the label changes. The address follows the section in view without adding steps to Back, and
+  a link or a reload lands on its section, also when the sections are drawn after data loads.
+- **Write no scroll code.** The component finds the sections, scrolls the page or the element the page
+  scrolls in, and leaves room for what sticks to the top, so a section needs no `scroll-mt-*`.
+- The menu runs to the edges over 16 px of space at the sides, which `AppShell` and `PageBody` have.
+- Its content is a size container. In browsers before 2025 an element with `position: fixed` in there is
+  placed by the content, not the screen: put it outside, or in a dialog, as the kit's are.
+- It needs a SvelteKit product (`$app/navigation`, `$app/state`), as `/url-filters` does.
+
 ### Settings pages: a short list of named groups
 
 The rule for every product (Joe, 2026-12-22), for each page whose job is to change how the product

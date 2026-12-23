@@ -8,7 +8,7 @@ export default defineConfig({
 		? {
 				conditions: ["browser"],
 				alias: {
-					// SvelteKit's runtime modules; only url-filters imports them.
+					// SvelteKit's runtime modules; only url-filters and section-nav import them.
 					"$app/navigation": fileURLToPath(new URL("./src/tests/stubs/app-navigation.ts", import.meta.url)),
 					"$app/state": fileURLToPath(new URL("./src/tests/stubs/app-state.svelte.ts", import.meta.url)),
 				},

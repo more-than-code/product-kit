@@ -3,7 +3,7 @@
 	export const PARTS = [
 		"account", "activity", "shell", "approval", "bell", "bell-empty", "bell-loading", "breadcrumbs", "command", "confirm", "consent", "consent-unavailable",
 		"copy", "dialog", "filters", "form-dialog", "load-more", "markdown", "notice", "pager", "orgs", "pager-empty", "release-list",
-		"release-list-empty", "resize", "secret", "set-password", "sheet", "bottom-sheet", "sidebar", "sign-in", "sign-up", "forgot-password", "states", "table", "toaster",
+		"release-list-empty", "resize", "secret", "section-nav", "set-password", "sheet", "bottom-sheet", "sidebar", "sign-in", "sign-up", "forgot-password", "states", "table", "toaster",
 	] as const;
 	export type Part = (typeof PARTS)[number];
 </script>
@@ -13,6 +13,7 @@
 	// so any English on the page is the kit's.
 	import { HandleField } from "../lib/components/handle-field/index.js";
 	import { MoveProject } from "../lib/components/move-project/index.js";
+	import { SectionNav } from "../lib/components/section-nav/index.js";
 	import { OrgSwitch } from "../lib/components/org-switch/index.js";
 	import Bell from "@lucide/svelte/icons/bell";
 	import { AccountMenu } from "../lib/components/account-menu/index.js";
@@ -114,6 +115,8 @@
 	<SheetResize width={400} />
 {:else if part === "secret"}
 	<SecretOnce id="s" label="标题" note="字" value="1" ondismiss={nothing} />
+{:else if part === "section-nav"}
+	<SectionNav sections={["甲", "乙", "丙", "丁", "戊"].map((label, i) => ({ id: `s${i}`, label }))}>字</SectionNav>
 {:else if part === "sheet"}
 	<Sheet.Root {open}><Sheet.Content><Sheet.Title>标题</Sheet.Title></Sheet.Content></Sheet.Root>
 {:else if part === "bottom-sheet"}
