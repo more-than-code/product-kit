@@ -1,0 +1,432 @@
+// The site check against small built sites written to a temporary folder: a good one passes, and each
+// single fault in it is named.
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { after, describe, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { checkSite, pruneSite } from './index.mjs';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const tmp = mkdtempSync(join(tmpdir(), 'site-check-'));
+after(() => rmSync(tmp, { recursive: true }));
+
+const ORIGIN = 'https://example.com';
+const COUNT = '<script async src="https://count.example.net/count.js" integrity="sha384-abc"></script>';
+const SETTINGS = { origin: ORIGIN, scripts: [{ tag: COUNT }], urls: ['https://app.example.com', 'https://github.com/acme'] };
+
+function png(width, height) {
+	const bytes = Buffer.alloc(32);
+	bytes.writeUInt32BE(0x89504e47, 0);
+	bytes.writeUInt32BE(width, 16);
+	bytes.writeUInt32BE(height, 20);
+	return bytes;
+}
+
+function head(path, extra = '') {
+	return `<title>A page</title><meta name="description" content="About it"/><link rel="canonical" href="${ORIGIN}${path}"/>
+<meta property="og:title" content="A page"/><meta property="og:description" content="About it"/><meta property="og:url" content="${ORIGIN}${path}"/>
+<meta property="og:image" content="${ORIGIN}/og.png"/><meta property="og:image:alt" content="The logo"/>
+<meta name="twitter:card" content="summary_large_image"/><meta name="twitter:title" content="A page"/>
+<meta name="twitter:description" content="About it"/><meta name="twitter:image" content="${ORIGIN}/og.png"/>
+<link rel="stylesheet" href="/_app/a.css"/>${COUNT}${extra}`;
+}
+
+const page = (path, body, extra) => `<!doctype html><html lang="en"><head>${head(path, extra)}</head><body>${body}</body></html>`;
+
+const GOOD = {
+	'index.html': page('/', '<h1 id="top-title">Hi</h1><a href="/docs#start">Docs</a> <a href="https://app.example.com/signin?a=1&amp;b=2">Sign in</a> <a href="/old">Old</a> <a href="mailto:hi@example.com">Mail</a><svg><title>Mark</title></svg>'),
+	'docs.html': page('/docs', '<h2 id="start">Start</h2><a href="./">Home</a><a href="#start">Up</a><img src="/pic.webp" srcset="/pic.webp 1x, /pic2.webp 2x" alt="">'),
+	'404.html': `<!doctype html><html lang="en"><head><title>Not found</title>${COUNT}</head><body><a href="/">Home</a></body></html>`,
+	'player/index.html': '<!doctype html><title>Player</title><meta name="robots" content="noindex"><video src="/film.mp4"></video>',
+	'_app/a.css': '/* https://css.example.org licence */ body { background: url("/pic.webp") }',
+	'_redirects': '# moved\n/old /docs#start 301\n/signin/* https://app.example.com/signin/:splat 301\n',
+	'robots.txt': `User-agent: *\nAllow: /\n\nSitemap: ${ORIGIN}/sitemap.xml\n`,
+	'sitemap.xml': `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>${ORIGIN}/</loc></url><url><loc>${ORIGIN}/docs</loc></url></urlset>`,
+	'llms.txt': `# Example\n\nRead ${ORIGIN}/docs#start. A guide: ${ORIGIN}/guides/<name>/llms.txt\n`,
+	'pic.webp': 'x',
+	'pic2.webp': 'x',
+	'film.mp4': 'x',
+	'og.png': png(1200, 630)
+};
+
+let count = 0;
+/** Writes GOOD with some files replaced; null leaves a file out. */
+function build(changes = {}) {
+	const dir = join(tmp, `site-${count++}`);
+	for (const [file, content] of Object.entries({ ...GOOD, ...changes })) {
+		if (content === null) continue;
+		mkdirSync(dirname(join(dir, file)), { recursive: true });
+		writeFileSync(join(dir, file), content);
+	}
+	return dir;
+}
+
+const problems = (changes, settings = {}) => checkSite(build(changes), { ...SETTINGS, ...settings }).problems;
+/** The home page with `body` added. */
+const home = (body) => ({ 'index.html': GOOD['index.html'].replace('</body>', `${body}</body>`) });
+const replaced = (file, from, to) => {
+	assert.ok(GOOD[file].includes(from), `${file} has ${from}`);
+	return { [file]: GOOD[file].replace(from, to) };
+};
+
+function assertOnly(list, ...patterns) {
+	assert.equal(list.length, patterns.length, list.join('\n'));
+	patterns.forEach((pattern, i) => assert.match(list[i], pattern));
+}
+
+test('a good site passes, and its noindex and 404 files are not pages', () => {
+	assert.deepEqual(checkSite(build(), SETTINGS), { problems: [], pages: ['docs.html', 'index.html'] });
+});
+
+describe('scripts', () => {
+	test('a script the settings do not list fails, in whatever form', () => {
+		assertOnly(problems(home('<script>alert(1)</script>')), /index\.html: a script that is not in "scripts": inline sha256-/);
+		assertOnly(problems(home('<SCRIPT src="/x.js"></SCRIPT>')), /not in "scripts"/, /nothing is built at \/x\.js/);
+		assertOnly(problems(home('<img src="/pic.webp" alt="" onerror="alert(1)">')), /a script in <img onerror>/);
+		assertOnly(problems(home('<a href="javascript:alert(1)">x</a>')), /javascript:alert.*not in "urls"/);
+		assertOnly(problems(home('<a href="java&#115;cript:alert(1)">x</a>')), /not in "urls"/);
+		assertOnly(problems(home('<iframe srcdoc="&lt;script>"></iframe>')), /srcdoc/);
+		assertOnly(problems({ 'mark.svg': '<svg><script>1</script></svg>' }), /mark\.svg: holds a <script>/);
+		assertOnly(problems({ 'player/index.html': `${GOOD['player/index.html']}<script>1</script>` }), /player\/index\.html: a script/);
+	});
+
+	test('a listed script must be whole and on each of its pages once', () => {
+		assertOnly(problems(replaced('docs.html', COUNT, '')), /docs\.html: has <script async.* 0 times/);
+		assertOnly(problems(home(COUNT)), /index\.html: has .* 2 times/);
+		const changed = problems(replaced('docs.html', ' integrity="sha384-abc"', ''));
+		assert.match(changed[0], /docs\.html: a script that is not in "scripts"/);
+		assert.match(changed[1], /0 times/);
+	});
+
+	test('a script for one page is refused on the others, and its own file may ship', () => {
+		const tag = '<script src="/search.js" defer=""></script>';
+		const settings = { scripts: [...SETTINGS.scripts, { tag, pages: ['docs.html'] }] };
+		const docs = { 'docs.html': GOOD['docs.html'].replace('</body>', `${tag}</body>`), 'search.js': '1' };
+		assert.deepEqual(problems(docs, settings), []);
+		assertOnly(problems({ ...docs, ...home(tag) }, settings), /index\.html: a script/);
+		assertOnly(problems({}, { scripts: [...SETTINGS.scripts, { tag, pages: ['gone.html'] }] }), /names gone\.html/);
+	});
+
+	test('an inline script is known by its hash', () => {
+		const inline = `sha256-${createHash('sha256').update('theme()').digest('base64')}`;
+		const settings = { scripts: [...SETTINGS.scripts, { inline, pages: ['index.html'] }] };
+		assert.deepEqual(problems(home('<script>theme()</script>'), settings), []);
+		assertOnly(problems(home('<script>theme() </script>'), settings), /not in "scripts"/, /0 times/);
+	});
+
+	test('JavaScript files, build data and preloads fail unless the site runs SvelteKit', () => {
+		const start = '<link rel="modulepreload" href="/_app/immutable/entry/start.a1.js"><script>\n{\n__sveltekit_1a = {\nbase: "" };\nPromise.all([import("./_app/immutable/entry/start.a1.js"), import("./_app/immutable/entry/app.b2.js")])}</script>';
+		const files = { ...home(start), '_app/immutable/entry/start.a1.js': 'see("https://svelte.dev/e/x")', '_app/immutable/entry/app.b2.js': '1' };
+		assert.deepEqual(problems(files, { javascript: 'sveltekit' }), []);
+		const none = problems(files);
+		assert.ok(none.some((line) => /preloads JavaScript/.test(line)) && none.some((line) => /start\.a1\.js: JavaScript or build data/.test(line)), none.join('\n'));
+		assertOnly(problems({ 'version.json': '{}' }), /version\.json: JavaScript or build data/);
+		assertOnly(problems({ ...files, 'extra.js': '1' }, { javascript: 'sveltekit' }), /extra\.js/);
+		const foreign = { ...files, ...home(start.replace('./_app/immutable/entry/app.b2.js', 'https://evil.example/entry/app.js')) };
+		assert.match(problems(foreign, { javascript: 'sveltekit' }).join('\n'), /index\.html: a script that is not in "scripts"/);
+	});
+});
+
+describe('addresses', () => {
+	test('a page may not move its links or its visitor elsewhere', () => {
+		assertOnly(problems(home('<base href="/">')), /<base> moves every link/);
+		assertOnly(problems(home('<meta http-equiv="Refresh" content="0; url=/docs">')), /http-equiv="refresh"/);
+	});
+
+	test('what is not an address fails', () => {
+		assertOnly(problems(home('<a href="https://">x</a>')), /href="https:\/\/"> is not an address/);
+	});
+
+	test('a link needs an approved address, compared as a browser reads it', () => {
+		for (const href of ['https://app.example.com.evil.example/', 'https://app.example.com@evil.example/', 'http://app.example.com/', '//evil.example/x', '/\\evil.example', 'https://github.com/acme/../evil', 'https://github.com/acme-evil', 'https&#58;//evil.example/']) {
+			assertOnly(problems(home(`<a href="${href}">x</a>`)), /is not in "urls"/);
+		}
+		assert.deepEqual(problems(home('<a href="https://github.com/acme/repo#readme">x</a>')), []);
+	});
+
+	test('nothing is loaded from another site, not even from an approved address', () => {
+		assertOnly(problems(home('<img src="https://app.example.com/a.png" alt="">')), /loads from another site/);
+		assertOnly(problems(home('<img src="/pic.webp" srcset="/pic.webp 1x, https://app.example.com/a.png 2x" alt="">')), /loads from another site/);
+		assertOnly(problems(home('<link rel="preconnect" href="https://app.example.com">')), /loads from another site/);
+		assertOnly(problems(home('<iframe src="data:text/html,x"></iframe>')), /loads from another site/);
+		assertOnly(problems(home('<p style="background:url(https://app.example.com/a.png)">x</p>')), /the style loads/);
+		assertOnly(problems({ '_app/a.css': '@import "https://fonts.example.org/a.css";' }), /a\.css: the style loads/);
+		assert.deepEqual(problems(home('<img src="data:image/png;base64,AA" alt="">')), []);
+	});
+
+	test('an address written as text counts too, in pages and in other files', () => {
+		assertOnly(problems(home('<p>See https://evil.example/x.</p>')), /index\.html: https:\/\/evil\.example\/x is not in "urls"/);
+		assertOnly(problems({ 'llms.txt': '# Example\nhttps://evil.example' }), /llms\.txt: https:\/\/evil\.example is not/);
+		assertOnly(problems({ _redirects: '/old https://evil.example 301' }), /_redirects: https:\/\/evil\.example is not/);
+	});
+
+	test('a RegExp must match the whole address', () => {
+		const urls = [...SETTINGS.urls, /https:\/\/docs\.example\.org\/(a|b)/];
+		assert.deepEqual(problems(home('<a href="https://docs.example.org/a">x</a>'), { urls }), []);
+		assertOnly(problems(home('<a href="https://docs.example.org/a/c">x</a>'), { urls }), /is not in "urls"/);
+	});
+
+	test('a tag that cannot be read is a problem, not a gap', () => {
+		assert.match(problems(home('<a title=it\'s href="https://evil.example">x')).join('\n'), /a tag this check cannot read: <a title=it's/);
+		for (const odd of [
+			'<svg><title><script>1</script></title></svg>',
+			'<svg><style><script>1</script></style></svg>',
+			'<svg><title><img src=x: onerror="1"></title></svg>',
+			'<textarea><!-- </textarea>',
+			'<svg><![CDATA[<b>]]></svg>',
+			'<? <b ?>',
+			'</ <b>',
+			'<iframe src="/docs"><!-- </iframe>',
+			'<noscript><!-- </noscript><script>1</script>-->',
+			'<xmp><!--</xmp><script>1</script>-->',
+			'<noembed></noembed>',
+			'<noframes></noframes>',
+			'<a "><script>1</script>">x</a>',
+			'<b title=x"><script>1</script>">x</b>',
+			'<p </p>',
+			'<style>a {}',
+			'<style>a {}</style x="</style>">',
+			'<plaintext>',
+			'<!-- never closed'
+		]) {
+			assert.match(problems(home(odd)).join('\n'), /index\.html: a tag this check cannot read/, odd);
+		}
+	});
+
+	test('a comment ends where a browser ends it', () => {
+		for (const comment of ['<!--><script>1</script>-->', '<!---><script>1</script>-->', '<!-- x --!><script>1</script><!-- -->']) {
+			assertOnly(problems(home(comment)), /a script that is not in "scripts"/);
+		}
+		assert.deepEqual(problems(home('<!--[--><!--]--><!----><!-- <script> --></><b a=1 b c=\'>\' / d="<i>">x</b>')), []);
+	});
+
+	test('a text element ends at its own end tag only', () => {
+		assertOnly(problems(home('<svg><title>a</titles></title><img src="/gone.png"></svg>')), /cannot read/, /nothing is built at \/gone\.png/);
+		assertOnly(problems(home('<title>a</TITLE ><img src="/gone.png">')), /nothing is built/);
+		assert.deepEqual(problems(home('<noscript><a href="/docs">Docs</a></noscript><iframe src="/docs" title="Docs"></iframe>')), []);
+		assertOnly(problems(home('<noscript><a href="/gone">x</a></noscript>')), /nothing is built/);
+	});
+
+	test('a script whose end a browser puts elsewhere is refused, listed or not', () => {
+		const body = '<!--<script>';
+		const inline = `sha256-${createHash('sha256').update(body).digest('base64')}`;
+		assertOnly(problems(home(`<script>${body}</script>`), { scripts: [...SETTINGS.scripts, { inline, pages: ['index.html'] }] }), /cannot read/);
+	});
+
+	test('an old attribute that loads a picture counts', () => {
+		assertOnly(problems(home('<table background="//evil.example/a.png"></table>')), /loads from another site/);
+	});
+
+	test('an animation may not write a link', () => {
+		assertOnly(problems(home('<svg><a><set attributeName="href" to="javascript:alert(1)"/></a></svg>')), /<set> changes an address/);
+		assert.deepEqual(problems(home('<svg><animate attributeName="opacity" to="1"/></svg>')), []);
+	});
+
+	const style = (css) => problems({ '_app/a.css': css });
+
+	test('every way a style loads a file counts', () => {
+		for (const css of [
+			'body{background:image-set("https://evil.example/a.png" 1x)}',
+			'body{background:-webkit-image-set( \'//evil.example/a.png\' 1x)}',
+			'body{background:url("https://evil.example/it\'s.png")}',
+			'a::before{content:"/*"} b{background:url(https://evil.example/a.png)} a::after{content:"*/"}',
+			'body{background:u\\72l(https://evil.example/a.png)}',
+			'body{background:url("https\\3a //evil.example/a.png")}',
+			'body{background:url( https\\:\\/\\/evil.example/a.png )}',
+			'@IMPORT /* x */ "//evil.example/a.css" screen;',
+			'body{background:src("//evil.example/a.png")}',
+			'body{background:image-set((1) "//evil.example/a.png" 1x)}'
+		]) {
+			assert.match(style(css).join('\n'), /a\.css: the style loads .*evil\.example/, css);
+		}
+		assertOnly(problems(home('<svg><rect fill="url(//evil.example/a.svg#x)"/></svg>')), /the style loads/);
+		assertOnly(problems(home('<style>b{background:image-set("//evil.example/a.png" 1x)}</style>')), /the style loads/);
+	});
+
+	test('a style that cannot be read is a problem', () => {
+		for (const css of ['a{background:url(a b)}', 'a{background:url(/pic.webp', 'a{content:"x\n"}', 'a{background:image-set(var(--x) 1x)}', 'a{background:url(var(--x))}']) {
+			assert.match(style(css).join('\n'), /a\.css: a style this check cannot read/, css);
+		}
+	});
+
+	test('a style names only approved addresses and files that are built', () => {
+		assertOnly(style('a{--x:"https://evil.example/a"}'), /a\.css: https:\/\/evil\.example\/a is not in "urls"/);
+		assertOnly(style('a{background:url(/gone.webp)}'), /the style's \/gone\.webp: nothing is built/);
+		assert.deepEqual(
+			style('/* https://evil.example "it\'s */ @import "a.css"; @media (width>=40rem){.sm\\:a\\[\\"x\\"\\],.\\32xl{color:var(--c);background:image-set("../pic.webp" type("image/webp") 1x),url(\'data:image/svg+xml,%3Csvg/%3E\');mask:url(#m);content:"\\"("}}'),
+			[]
+		);
+	});
+
+	test('a picture or text file holds no script', () => {
+		assertOnly(problems({ 'notes.txt': '<script>1</script>' }), /notes\.txt: holds a <script>/);
+		const svg = (inner, attrs = '') => problems({ 'mark.svg': `<?xml version="1.0"?>\n<svg xmlns="http://www.w3.org/2000/svg"${attrs}>${inner}</svg>` });
+		assertOnly(svg('', ' onload="alert(1)"'), /mark\.svg: a script in <svg onload>/);
+		assertOnly(svg('<a href="javascript:alert(1)"/>'), /mark\.svg: a script in <a href>/);
+		assertOnly(svg('<x:script href="/x"/>'), /mark\.svg: holds a <script>/);
+		assertOnly(svg('<a><animate attributeName="xlink:href" values="javascript:1"/></a>'), /mark\.svg: <animate> changes an address/);
+		assertOnly(svg('<title><b>x</b></title>'), /mark\.svg: a tag this check cannot read/);
+		assert.deepEqual(svg('<title>Mark</title><style><![CDATA[a > b {} /* <b> */]]></style><!-- <![CDATA[ --><path d="M0"/>'), []);
+	});
+});
+
+describe('links', () => {
+	test('a link to a page or section that is not built fails', () => {
+		assertOnly(problems(home('<a href="/gone">x</a>')), /href="\/gone": nothing is built at \/gone/);
+		assertOnly(problems(home('<a href="/docs#gone">x</a>')), /docs\.html has no id="gone"/);
+		assertOnly(problems(home('<a href="#gone">x</a>')), /index\.html has no id="gone"/);
+		assertOnly(problems(home(`<a href="${ORIGIN}/gone">x</a>`)), /nothing is built/);
+		assertOnly(problems(home('<img src="/gone.png" alt="">')), /nothing is built at \/gone\.png/);
+		assertOnly(problems({ 'llms.txt': `# Example\n${ORIGIN}/gone` }), /llms\.txt: .*nothing is built/);
+		assertOnly(problems({ _redirects: '/old /gone 301' }), /_redirects: \/old to \/gone: nothing is built/);
+	});
+
+	test('paths resolve as Cloudflare Pages serves them', () => {
+		assert.deepEqual(problems(home('<a href="/player/">a</a><a href="/player">b</a><a href="/docs/">c</a><a href="/signin/x/y">d</a><a href="#top">e</a><a href="docs?x=1#start">f</a>')), []);
+	});
+
+	test('the 404 page answers at any depth, so its addresses start with /', () => {
+		assertOnly(problems(replaced('404.html', 'href="/"', 'href="./"')), /404\.html: href="\.\/" must start with \//);
+	});
+
+	test('a comment is no link', () => {
+		assert.deepEqual(problems(home('<!-- <a href="/gone"> -->')), []);
+	});
+});
+
+describe('link previews', () => {
+	for (const [name, from, to, want] of [
+		['title', '<title>A page</title>', '', /needs one <title>, has 0/],
+		['description', '<meta name="description" content="About it"/>', '', /needs one description, has 0/],
+		['empty og:title', 'og:title" content="A page"', 'og:title" content=" "', /needs one og:title, has an empty one/],
+		['canonical', `rel="canonical" href="${ORIGIN}/docs"`, `rel="canonical" href="${ORIGIN}/"`, /needs one canonical link, to https:\/\/example\.com\/docs/],
+		['og:url', `og:url" content="${ORIGIN}/docs"`, `og:url" content="${ORIGIN}/"`, /og:url is https:\/\/example\.com\/, not/],
+		['card', 'summary_large_image', 'summary', /twitter:card is not/],
+		['twitter image', `twitter:image" content="${ORIGIN}/og.png"`, `twitter:image" content="${ORIGIN}/pic.webp"`, /twitter:image is not the og:image/],
+		['relative picture', new RegExp(`content="${ORIGIN}/og.png"`, 'g'), 'content="/og.png"', /og:image must be a whole address/]
+	]) {
+		test(`a page without its ${name} fails`, () => {
+			assertOnly(problems({ 'docs.html': GOOD['docs.html'].replace(from, to) }), want);
+		});
+	}
+
+	test('the picture is a 1200x630 PNG', () => {
+		assertOnly(problems({ 'og.png': png(1200, 600) }), /docs\.html: og:image og\.png is not a 1200x630 PNG/, /index\.html/);
+		assertOnly(problems({ 'og.png': 'not a picture' }), /docs\.html/, /index\.html/);
+	});
+});
+
+describe('crawler files', () => {
+	test('each must be there, llms.txt unless the settings say the site has none', () => {
+		for (const file of ['404.html', 'robots.txt', 'sitemap.xml', 'llms.txt']) assert.ok(problems({ [file]: null }).includes(`${file} is missing`), file);
+		assert.deepEqual(problems({ 'llms.txt': null }, { llms: false }), []);
+	});
+
+	test('robots.txt names the sitemap and does not close the site', () => {
+		assertOnly(problems({ 'robots.txt': 'User-agent: *\nAllow: /\n' }), /does not name https:\/\/example\.com\/sitemap\.xml/);
+		assertOnly(problems({ 'robots.txt': `User-agent: a\nUser-agent: *\nDisallow: / # all\nSitemap: ${ORIGIN}/sitemap.xml` }), /closes the whole site/);
+		assert.deepEqual(problems({ 'robots.txt': `User-agent: a\nDisallow: /\n\nUser-agent: *\nDisallow:\nSitemap: ${ORIGIN}/sitemap.xml` }), []);
+	});
+
+	test('sitemap.xml lists every page once, and nothing else', () => {
+		const loc = (path) => `<url><loc>${ORIGIN}${path}</loc></url>`;
+		assertOnly(problems({ 'sitemap.xml': loc('/') }), /lists https:\/\/example\.com\/docs 0 times/);
+		assertOnly(problems({ 'sitemap.xml': loc('/') + loc('/docs') + loc('/docs') }), /docs 2 times/);
+		assertOnly(problems({ 'sitemap.xml': loc('/') + loc('/docs') + loc('/player/') }), /player\/ is not a page/);
+	});
+
+	test('llms.txt starts with the name', () => {
+		assertOnly(problems({ 'llms.txt': 'Example' }), /llms\.txt must start with/);
+	});
+});
+
+describe('settings', () => {
+	test('wrong settings stop the check', () => {
+		const dir = build();
+		for (const [settings, want] of [
+			[undefined, /no default export/],
+			[{}, /"origin"/],
+			[{ origin: 'https://example.com/' }, /"origin"/],
+			[{ origin: 'http://example.com' }, /"origin"/],
+			[{ ...SETTINGS, url: [] }, /unknown "url"/],
+			[{ ...SETTINGS, urls: 'https://a.example' }, /"scripts" and "urls" must be lists/],
+			[{ ...SETTINGS, scripts: [{ tag: COUNT, page: ['docs.html'] }] }, /unknown "page" in a script/],
+			[{ ...SETTINGS, javascript: 'yes' }, /"javascript"/],
+			[{ ...SETTINGS, llms: 'no' }, /"llms"/],
+			[{ ...SETTINGS, urls: ['example.org'] }, /whole addresses/],
+			[{ ...SETTINGS, scripts: [{}] }, /either "tag" or "inline"/],
+			[{ ...SETTINGS, scripts: [{ tag: '<script src="/a.js">' }] }, /not one whole/],
+			[{ ...SETTINGS, scripts: [{ inline: 'theme()' }] }, /sha256/],
+			[{ ...SETTINGS, scripts: [{ tag: COUNT, pages: [] }] }, /"pages"/]
+		]) {
+			assert.throws(() => checkSite(dir, settings), want);
+		}
+	});
+
+	test('a folder with no built site is refused', () => {
+		assert.throws(() => checkSite(join(tmp, 'nowhere'), SETTINGS), /no built site/);
+	});
+});
+
+describe('prune', () => {
+	const extra = { '_app/immutable/x.js': '1', '_app/version.json': '{}', 'docs/__data.json': '{}', 'search.js': '1', 'index.json': '{}' };
+	const settings = { ...SETTINGS, scripts: [{ tag: '<script src="/search.js"></script>' }] };
+
+	test('deletes browser code and empty folders, and keeps listed scripts and everything else', () => {
+		const dir = build(extra);
+		assert.deepEqual(pruneSite(dir, settings), ['_app/immutable/x.js', '_app/version.json', 'docs/__data.json']);
+		assert.equal(existsSync(join(dir, 'docs')), false);
+		assert.deepEqual(readdirSync(dir, { recursive: true }).sort(), [...Object.keys(GOOD), '_app', 'player', 'search.js', 'index.json'].sort());
+	});
+
+	test('refuses a site that runs SvelteKit, and a project folder', () => {
+		const dir = build(extra);
+		assert.throws(() => pruneSite(dir, { ...settings, javascript: 'sveltekit' }), /would delete the JavaScript/);
+		writeFileSync(join(dir, 'package.json'), '{}');
+		assert.throws(() => pruneSite(dir, settings), /not a build folder/);
+		assert.ok(existsSync(join(dir, '_app/immutable/x.js')));
+	});
+});
+
+// Installed as a site installs it: packed, unpacked into node_modules, started through its bin.
+describe('the packed command', () => {
+	const site = join(tmp, 'installed');
+	mkdirSync(site);
+	writeFileSync(join(site, 'package.json'), '{"private":true,"type":"module"}');
+	const [{ filename }] = JSON.parse(execFileSync('npm', ['pack', '--json', '--pack-destination', site], { cwd: here, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }));
+	execFileSync('npm', ['install', '--offline', '--no-audit', '--no-fund', `./${filename}`], { cwd: site, stdio: 'pipe' });
+	const run = (...args) => spawnSync(join(site, 'node_modules/.bin/site-check'), args, { cwd: site, encoding: 'utf8' });
+	const config = (settings) => writeFileSync(join(site, 'site-check.config.mjs'), `export default ${JSON.stringify(settings)};`);
+
+	test('says what passed and exits 0; names each problem and exits 1', () => {
+		config(SETTINGS);
+		const good = run('--dir', build());
+		assert.equal(good.status, 0, good.stderr);
+		assert.match(good.stdout, /2 pages in .* pass/);
+		const bad = run('--dir', build(home('<a href="/gone">x</a>')));
+		assert.equal(bad.status, 1);
+		assert.match(bad.stderr, /nothing is built at \/gone[\s\S]*1 problem\(s\)/);
+	});
+
+	test('prunes', () => {
+		config(SETTINGS);
+		const dir = build({ 'a.js': '1' });
+		const { status, stdout } = run('prune', '--dir', dir);
+		assert.equal(status, 0);
+		assert.match(stdout, /deleted 1 files/);
+		assert.equal(existsSync(join(dir, 'a.js')), false);
+	});
+
+	test('exits 1 when it could not check: no build, no settings, an unknown word', () => {
+		config(SETTINGS);
+		assert.match(run().stderr, /no built site in build/);
+		assert.equal(run().status, 1);
+		assert.equal(run('--config', 'none.mjs').status, 1);
+		assert.match(run('prone').stderr, /usage/);
+		assert.equal(run('prone').status, 1);
+	});
+});

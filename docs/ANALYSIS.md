@@ -1836,6 +1836,29 @@ job, an active claim, a pull request being made), every table it rewrites, its w
 limits and text. Open until Defect Drainer adopts: its answer has one field for each blocker, the
 kit's has them under `blockers`.
 
+### `server/operator`: who the product's operators are (DD njvq, step 1 of sx0m)
+
+Four products already keep someone apart from every organization role, each in its own way. Read at each
+`dev`, 2026-12-23:
+
+| Product | Who | Kept in | Named by |
+|---|---|---|---|
+| Defect Drainer (cdbb8df) | Platform admin | `users.is_platform_admin`, `internal/auth/store.go` `UpsertUser` | `DEFECT_DRAINER_BOOTSTRAP_ADMIN_EMAIL`, one email, at a sign-in while there is no platform admin |
+| Skill Forge Cloud (4ed3020) | Operator, a stand-in for this item | Nothing stored; `httpapi/catalog.go` `Server.operator` | `SKFCLOUD_OPERATOR_LOGINS`, GitHub logins |
+| Tutored (`ttd-backend` 1878ddc) | Owner | `users.is_owner`, migration `20261223090000` | SQL by hand; no route grants it |
+| Briefed (`bfd-backend` 59468f0) | Owner of the Defect Drainer connection | Nothing stored; `internal/config` | `DEFECT_DRAINER_OWNERS`, Briefed's own user ids |
+
+Deploybot and Tutored Ops have none.
+
+The base is Defect Drainer's: a flag on the person, set by one atomic statement at sign-in from a
+setting. Two changes. The setting names provider and id, because an email address or a GitHub login can
+pass to someone else. And "while there is no platform admin" became a third value of the column, unset,
+because several people can be named and one whose flag was taken away must not get it back at the next
+sign-in.
+
+What stays in each product: the column and its name, the pages and what an operator may do there, and
+giving or taking the flag later, for which no product has a page yet.
+
 ### `server/live`, `/live` and `/live-supabase`: open pages that follow their data (DD o366)
 
 Joe asked on 2026-12-22 for an open page, Briefed's chat first, to be updated by server push, built in
@@ -1984,6 +2007,32 @@ Briefed (3655aa3) matched files to groups by hand; Deploybot (63e3b3d) had `scri
 --changed` over its Go classifier. `index.mjs run` replaces the picking and running. Each product
 keeps its map, now with each check's `commands`. Proofs that a check reads none of the files a group
 skips stay in the product, since they depend on its code.
+
+## Landing page check (site-check, 2026-12-23)
+
+The five landing page sites (deploybot-site 77670f7, defect-drainer-site b7afca7, skill-forge-site
+ee05019, briefed-site 0a91958, tutored-site dd33cca; Tutored Ops has none) share a stack, SvelteKit
+prerendered on Cloudflare Pages, but little code, so the framework, components and scaffold stay out of
+the kit. What they had each written was a test of the built pages (Product Kit 051e, Joe: "build it"):
+
+| Check | Deploybot | DD | Skill Forge | Briefed | Tutored |
+|---|---|---|---|---|---|
+| Only known scripts | yes | yes | yes | no | no |
+| Only known addresses | yes | yes | yes | attributes of pages | no |
+| Links resolve | `/docs#…` only | anchors | sitemap and catalog | list of paths | `<a>` paths |
+| Link-preview tags and picture | on the source | yes | yes | yes | in part |
+| robots, sitemap, llms.txt | yes | yes | yes | llms.txt | files exist |
+| Prune after the build | `postbuild.mjs` | the same | the same, keeps `search.js` | n/a | n/a |
+
+`site-check` does all of these on every site. It checks each link and anchor, reads addresses as a
+browser does, and refuses anything loaded from another site. Run on the five
+builds of that day it passed four and found one fault, in the Defect Drainer site: `404.html` names its
+styles as `./_app/…`, so a missing address one folder down shows a page without styles. Header,
+section order, wording, video and language tests differ by site and stay there.
+
+It is a package of its own, not part of `web`, because two of the sites use neither the kit nor
+Tailwind, and a tarball rather than a file fetched by `curl`, because Cloudflare Pages runs it inside the
+site's build.
 
 ## Open questions for Joe
 

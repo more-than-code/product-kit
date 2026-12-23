@@ -24,10 +24,11 @@ Code moves here only when it is identical or near-identical in at least two prod
 ## Layout
 
 ```
-server/   Go module github.com/more-than-code/product-kit/server
-web/      Svelte 5 / SvelteKit package @more-than-code/product-kit-web
-actions/  GitHub Actions for the products' CI (actions/path-gates)
-docs/     analysis and design notes
+server/      Go module github.com/more-than-code/product-kit/server
+web/         Svelte 5 / SvelteKit package @more-than-code/product-kit-web
+site-check/  the check the landing page sites run on their built pages
+actions/     GitHub Actions for the products' CI (actions/path-gates)
+docs/        analysis and design notes
 ```
 
 Packages are named by platform; a `mobile/` package can join them later. Each is versioned on
@@ -71,6 +72,7 @@ its own.
 | `server/feedback` | A signed-in person's report (a problem or an idea) filed in the product's Defect Drainer project through its intake push v1: `ReadReport` and `ReadDraft` (fields, limits, error codes), `New(Config)` and `Sender.Send` over the product's own table (a daily limit per user, a daily cap for the product, push, store once; sending again files nothing new), `Sender.SendWithPictures` (the same with up to 4 PNG, JPEG or WebP pictures, sent without their metadata), `Sender.Add` and `Sender.Delete` for a report the person sent, `Sender.Check` ("may already be reported") with `Report.MatchID` ("Me too"), `Sender.Summaries` (the approved lines of what others reported), `Status` (error to HTTP status and code), `Key` and `DraftID`. The reporter is one of the product's declared role labels and no user id leaves the product; `Row.Reference` keeps the code Defect Drainer makes for each report, which only the product can match to a person. `ToolPropose` (`propose_report`) with `ProposeTool`, and `ToolSend` (`send_report`), are the names every product uses; `feedbacktest` has `Run`, the Store contract suite, an in-memory store and a stand-in for Defect Drainer | `server/v0.27.0` |
 | `server/handle` | Unique GitHub-style names for accounts and organizations, one set per product: `Clean` (the form of a name), `Reserved` (the shared reserved names and their look-alikes; a product adds its own), and `Service` over the product's own table (`Check` for a new organization, `Rename`, `Hold`). A name never passes to another organization, a GitHub account's name goes only to the person who proved that login, and an organization is renamed once in 30 days. `CheckRule` (10 names an hour per person), `Status` and the refusal codes are the same in every product; `handletest` has an in-memory store and `Run`, the Store contract suite | `server/v0.33.0` |
 | `server/org` | Accounts, organizations and members. One kind of owner, the organization: `SignUp` gives each person one marked `personal` ("Your account"), `Create` makes more (20 owned at most), `SetRole` and `Remove` change members, and an organization always keeps an owner. Names come from `server/handle`; the rules for a member change are `Facts`, which the product's `Store` asks inside its transaction. Refusal codes (`Status`) and MCP tool names are the same in every product. `Mover` moves a project between two organizations one person owns, over the product's `MoveStore`. `orgtest` has an in-memory store and the contract suites `Run` and `RunMove`, races included | `server/v0.34.0`; `Mover` `server/v0.35.0` |
+| `server/operator` | Who a product's operators are (its own staff, for actions across every organization): a flag on the person, never an organization role. `ParseIdentities` reads the setting that names the first ones, by provider and the provider's id and never by login or email; `Service` over the product's own column gives the flag at sign-in (`SignedIn`) and checks it (`Check`, `Is`). A flag taken away is not given back by the next sign-in. `Status` and the refusal code are the same in every product; `operatortest` has an in-memory store and `Run`, the Store contract suite | `server/v0.42.0` |
 | `server/live` | Tells an open page that something it shows has changed; the page then reads it through the product's own API. A signal carries a topic and a stamp, never data. `Publisher`, with two implementations: `Hub` (streams held in this process, for a product on a long-running server; checks each listener) and `Supabase` (one request per change through Supabase Realtime, for a product on short-lived functions). `Topics` makes unguessable topic names for the second. The web half is `/live` | `server/v0.36.0` |
 | `server/storage` | A product's files in one Supabase Storage bucket: `New(Config)`, then `Put` (streamed, with a size and a content type; a taken key is `ErrExists` unless `Overwrite`), `Get`, `List`, `Delete` and `SignDownload` (a download link that expires). It uses a token of the product's own Postgres role and refuses any other, so a pasted service key stops the server. An expired token is an error and never `ErrNotFound`. Errors name no key, bucket or credential | `server/v0.41.0` |
 | `server/llm/anthropic` (module `server/llm`) | The `agent.Model` for Claude on the Messages API (official Go SDK): adaptive thinking with summarized reasoning, effort, cached system prompt and conversation, eager tool input, web search 20260318 with its code execution step, `tool_choice` none on the final step; the app shapes provider tool output with `ServerToolOutput`; since `server/llm/v0.2.0` each step reports the answering model and the 1-hour cache writes (for `server/usage`); `Call` runs one call with no tools (text, optional text-delta callback, answering model, usage; no cache mark for the conversation or `System` since `server/llm/v0.3.1`), `Fallbacks` sends the server-side refusal fallback, `RefusalText` ends a refused step with a text and `content-filter`, `SystemBlocks` sends the system prompt as blocks with or without a cache mark | `server/llm/v0.1.0` |
@@ -86,6 +88,8 @@ Each package has its own semver tags, prefixed with its folder:
   `server` version it needs, with no `replace` in its `go.mod`.
 - `web/v0.2.0`, ... for the UI package. From `web/v0.2.1` each tag has a GitHub release with
   the built package attached as `more-than-code-product-kit-web-X.Y.Z.tgz`.
+- `site-check/v0.1.0`, ... for the landing page check. Each tag has a GitHub release with
+  `more-than-code-product-kit-site-check-X.Y.Z.tgz` attached.
 - `actions/path-gates/v0.1.0`, ... for the CI path gate. Its release text gives the `uses:` line
   pinned to the tagged commit's SHA.
 
@@ -96,12 +100,12 @@ same contents under the new names, so moving is an import path or package name c
 
 Below 1.0 a minor bump may break callers; each tag's release notes say how to move. The notes
 live in each package's changelog (`web/CHANGELOG.md`, `server/CHANGELOG.md`,
-`server/llm/CHANGELOG.md`), in the same changelog format the products use (`server/release`): a
+`server/llm/CHANGELOG.md`, `site-check/CHANGELOG.md`), in the same changelog format the products use (`server/release`): a
 breaking change starts with `Breaking:`. Read every entry between your version and the new one
 before moving. Tags are cut from `main` by the `tag` workflow (Actions tab, or
 `gh workflow run tag.yml --ref main -f package=server -f version=0.2.0`). It tags the head of `main`,
 or the full SHA given as `commit`, after checking that the commit is on `main`, the tag is new,
-`web/package.json` has that version (for `web`), the package's `CHANGELOG.md` has an entry for that
+the `package.json` has that version (for `web` and `site-check`), the package's `CHANGELOG.md` has an entry for that
 version, and the package's CI job passed on that commit. That entry becomes the text of the tag's
 GitHub release (one for every package). The `notes` workflow rewrites the text of existing releases
 from the changelogs on `main` (`gh workflow run notes.yml --ref main -f tags="web/v0.19.0"`, or
@@ -111,7 +115,7 @@ For `server/llm` it also runs `scripts/check-llm-release.sh`: the module's `go.m
 is: tag `server`, merge a PR that drops the `replace` and requires that tag, then tag
 `server/llm` (`-f package=server/llm`).
 For `web` it then builds and packs the package at that commit and creates the tag's GitHub
-release with the tarball attached.
+release with the tarball attached; `site-check` is packed and released the same way, with no build.
 
 ## How products use it
 
@@ -895,6 +899,52 @@ What the kit cannot check, for each product's adoption:
 `handletest.Run` checks the product's Store and its own code that makes and deletes organizations,
 two people asking for one name at once included. A table and Store to start from are in
 `server/handle/handletest/handletest_test.go`, which runs the suite on Postgres.
+
+`operator` says who the product's own staff are, for what no organization role allows: reviewing a
+catalog every organization shares, blocking a person. The first ones are named in a setting, by the id
+the provider gives them:
+
+```go
+import "github.com/more-than-code/product-kit/server/operator"
+
+named, err := operator.ParseIdentities(os.Getenv("OPERATORS")) // "github:1234567,google:104857600123456789012"
+if err != nil {
+	return err // stop the start: a login or an email address is refused here
+}
+ops, err := operator.New(pgOperators, named) // the product's column
+
+// At every sign-in, once the person is stored. The identity is the handshake's answer.
+err = ops.SignedIn(ctx, user.ID, operator.Identity{Provider: "github", Subject: strconv.FormatInt(gh.ID, 10)})
+
+// An operator's route: a signed-in person, the product's write check, then
+if err := ops.Check(ctx, user.ID); err != nil {
+	if status, code, ok := operator.Status(err); ok {
+		httpx.WriteError(w, status, code, nil) // 403 forbidden
+		return
+	}
+	// else a 500
+}
+```
+
+The column has three values: unset (nobody decided), true, and false (taken away). Signing in with a
+named identity turns unset into true and nothing else, so it reaches a person who had an account before
+the setting named them, and never undoes a removal. To take the flag away, set it to false (not to
+unset) and take the identity out of the setting. Taking it out of the setting alone changes nothing for
+someone who has the flag. The answer about the signed-in person (`/me`) carries `operator: true`, and
+pages show an operator's actions by it; the server checks every action all the same.
+
+A GitHub account's number is `id` in `https://api.github.com/users/<login>`. For Google, sign in once
+and read the `sub` the product stored; then name it and sign in again.
+
+What the kit cannot check, for each product's adoption:
+
+- No route or MCP tool sets the flag, unless a signed-in operator asks for it in the product's own pages.
+- A deleted account that signs up again is a new person, with the flag unset: take the identity of
+  someone who left out of the setting.
+- Each operator action is in the product's audit log.
+
+`operatortest.Run` checks the product's Store. A column and Store to start from are in
+`server/operator/operatortest/operatortest_test.go`, which runs the suite on Postgres.
 
 `org` makes organizations and changes their members. Everyone has an account, the organization made at
 sign-up; pages call it "Your account", and API answers list it with the others as `personal: true`:
@@ -2424,6 +2474,80 @@ Tailwind must also scan the package's components; add this to the product's `app
 ```
 
 Each product moves to a shared piece in its own repository, in its own PR, after the tag exists.
+
+## Landing page check (`site-check`)
+
+One test for the built pages of a landing page site, run in the site's own repository after its build
+and with its other gates, before anything goes live. It reads the build folder the way Cloudflare Pages
+serves it (`/docs` is `docs.html`, `_redirects` count) and never opens the network or the live site.
+
+It fails when:
+
+- **Scripts**: a page carries a script the settings do not list, in a tag, an `on…` attribute or a
+  `javascript:` link, a listed one is changed, missing or there twice, a built `.svg` carries one, or a
+  JavaScript file is built that no page should load.
+- **Addresses**: a page or file names an address outside the site that is not in `urls`, or a page loads
+  anything (picture, style, font, frame, video) from another site. An approved address may be linked
+  to, never loaded from; the only thing from outside a page can load is a listed script. An address in a
+  stylesheet's comment does not count.
+- **Unread**: a tag or a style it cannot read for certain, such as an odd quote, a comment with no end or a
+  tag inside a `<title>`. Write it the plain way.
+- **Links**: a link, picture or `#section` on a page, a file a style loads, a redirect, or one of the site's own addresses in a
+  `.txt` file leads to nothing that is built. The 404 page's addresses must start with `/`, because it
+  answers at any depth.
+- **Link previews**: a page lacks one title, description, canonical link to itself, or its Open Graph and
+  X tags, or the preview picture is not a 1200x630 PNG on the site.
+- **Crawler files**: `404.html`, `robots.txt`, `sitemap.xml` or `llms.txt` is missing, `robots.txt` does
+  not name the sitemap or closes the site, or the sitemap and the built pages differ. A page with a
+  `noindex` robots tag is not a page here: it needs no preview and stays out of the sitemap.
+
+Install the release's tarball (its hash lands in the site's lockfile), so the build needs no download of
+its own:
+
+```bash
+pnpm add -D https://github.com/more-than-code/product-kit/releases/download/site-check/v0.1.0/more-than-code-product-kit-site-check-0.1.0.tgz
+```
+
+The settings are `site-check.config.mjs` at the site's root:
+
+```js
+/** @type {import('@more-than-code/product-kit-site-check').Settings} */
+export default {
+	origin: 'https://example.com',
+	scripts: [
+		// The whole tag, as built. On every page unless `pages` names files.
+		{ tag: '<script async src="https://count.example.net/count.js" integrity="sha384-…" crossorigin="anonymous"></script>' },
+		{ tag: '<script src="/search.js" defer=""></script>', pages: ['skills.html'] }
+	],
+	// Each allows the address and everything below it. A RegExp must match the whole address.
+	urls: ['https://app.example.com', 'https://github.com/more-than-code']
+};
+```
+
+- `javascript: 'sveltekit'` for a site whose pages start SvelteKit in the browser (Briefed, Tutored). The
+  default, `'none'`, is for pages that ship no JavaScript but `scripts`.
+- An inline script is listed by its hash: `{ inline: 'sha256-…' }`. The failure prints the hash to copy;
+  read the script before you do.
+- `llms: false` when the site has no `llms.txt`.
+
+```json
+"scripts": {
+	"build": "vite build && site-check prune",
+	"guard": "site-check && node --test tests/guard.build.mjs"
+}
+```
+
+- `site-check prune` deletes what SvelteKit builds for the browser and a site with no JavaScript never
+  loads (`.js` files that `scripts` does not name, `__data.json`, `version.json`). It refuses a site with
+  `javascript: 'sveltekit'`.
+- `--dir` (default `build`) and `--config` (default `site-check.config.mjs`) pick another folder or
+  settings file, such as a build with a flag on.
+- `checkSite(dir, settings)` from the package returns `{ problems, pages }`, for a site that checks
+  several builds in its own test.
+- It exits 0 only after it checked a built site and found nothing. Settings are part of the gate: review a
+  new `urls` or `scripts` entry as you would code.
+- What one site promises (its header, sections, wording, video, languages, `_headers`) stays in that
+  site's own tests.
 
 ## CI path gates (`actions/path-gates`)
 

@@ -4,10 +4,15 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
-## Unreleased
+## v0.42.1 — 2026-12-24
 
 - `usage/price`: `Claude()` prices Claude Opus 5.6 and Sonnet 5.6 (Product Kit vlbo). Until now a report showed their calls as unpriced, and an allowance charged them at the dearest Opus or Sonnet row. Every row was checked against Anthropic's pricing page on 2026-12-23; no other price changed.
 - Not breaking.
+
+## v0.42.0 — 2026-12-23
+
+- New `operator`: who a product's own operators are, a flag on the person and never an organization role (Product Kit njvq; README, "How products use it"). `ParseIdentities` reads the setting that names the first ones by provider and id, and refuses a login or an email address. `Service.SignedIn` gives the flag at sign-in, `Check` refuses everyone else with 403 `forbidden`, and a flag taken away stays away. The product keeps the column; `operatortest.Run` checks its Store.
+- Not breaking: additions only. No new dependency.
 
 ## v0.41.0 — 2026-12-23
 

@@ -1,5 +1,5 @@
 {
-  "checks": ["server", "server/llm", "web", "actions/path-gates"],
+  "checks": ["server", "server/llm", "web", "site-check", "actions/path-gates"],
   "commands": {
     "server": [
       "cd server && test -z \"$(gofmt -l .)\" && go vet ./...",
@@ -14,6 +14,7 @@
       "cd web && pnpm install --frozen-lockfile && pnpm check && pnpm test && pnpm build",
       "out=$(mktemp -d); cd web && pnpm pack --pack-destination \"$out\" && ../scripts/check-web-tarball.sh \"$out\"/more-than-code-product-kit-web-*.tgz"
     ],
+    "site-check": ["node --test site-check/site-check.test.mjs"],
     "actions/path-gates": [
       "git ls-files -s | awk '$1 == \"120000\" { sub(/^[^\\t]*\\t/, \"\"); print }' | while IFS= read -r link; do case \"$(realpath -e -- \"$link\")/\" in \"$(pwd -P)\"/*) ;; *) echo \"broken or outside symlink: $link\"; exit 1 ;; esac; done",
       "node --test actions/path-gates/path-gates.test.mjs"
@@ -24,43 +25,48 @@
       "name": "server",
       "paths": ["server/**"],
       "except": ["server/llm/**", "server/CHANGELOG.md"],
-      "skip": ["server/llm", "web"]
+      "skip": ["server/llm", "web", "site-check"]
     },
     {
       "name": "server-llm",
       "paths": ["server/llm/**"],
       "except": ["server/llm/CHANGELOG.md"],
-      "skip": ["server", "web"]
+      "skip": ["server", "web", "site-check"]
     },
     {
       "name": "web",
       "paths": ["web/**", "scripts/check-web-tarball.sh"],
-      "skip": ["server", "server/llm"]
+      "skip": ["server", "server/llm", "site-check"]
+    },
+    {
+      "name": "site-check",
+      "paths": ["site-check/**"],
+      "skip": ["server", "server/llm", "web"]
     },
     {
       "name": "changelogs",
       "paths": ["server/CHANGELOG.md", "server/llm/CHANGELOG.md"],
-      "skip": []
+      "skip": ["site-check"]
     },
     {
       "name": "uistream-conformance",
       "paths": ["scripts/uistream-conformance/**"],
-      "skip": ["server/llm", "web"]
+      "skip": ["server/llm", "web", "site-check"]
     },
     {
       "name": "release-scripts",
       "paths": ["scripts/check-llm-release.sh", "scripts/release-notes.sh"],
-      "skip": ["server", "server/llm", "web"]
+      "skip": ["server", "server/llm", "web", "site-check"]
     },
     {
       "name": "docs",
       "paths": ["docs/**", "README.md", "CONTRIBUTING.md", "AGENTS.md", "CLAUDE.md", "LICENSE", "NOTICE"],
-      "skip": ["server", "server/llm", "web"]
+      "skip": ["server", "server/llm", "web", "site-check"]
     },
     {
       "name": "agent-setup",
       "paths": ["skill-forge.json", "skill-forge.lock.json"],
-      "skip": ["server", "server/llm", "web"]
+      "skip": ["server", "server/llm", "web", "site-check"]
     },
     {
       "name": "ci",
