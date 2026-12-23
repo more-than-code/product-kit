@@ -904,7 +904,7 @@ Items marked Open wait for Tutored's Go port to reach them.
 | 10 | Account mail sender | Briefed, Tutored | **Near-identical** | Yes |
 | 11 | Safe outbound fetch | Tutored, Briefed, Deploybot | **Near-identical** job, different code | Yes, with item 3 |
 | 12 | Personal sign-in pages | Briefed, Tutored | **Near-identical** job, different code | Open |
-| 13 | File storage and signed upload links | Briefed, Tutored, DD | **Divergent** stores, same job | Open |
+| 13 | File storage and signed upload links | Briefed, Tutored, Tutored Ops, DD | **Near-identical** Supabase clients; DD's store is S3 | Client: yes (`server/storage`, `server/v0.41.0`); upload links open |
 | 14 | Markdown display | Briefed, Tutored, DD | **Near-identical** job, different code | Yes (`web/markdown`, `web/v0.21.0`) |
 | 15 | Voice input | Briefed, Tutored | **Near-identical** (same API) | With the chat composer |
 | 16 | Confirm step and retry keys for agent writes | Deploybot, Tutored, Briefed | **Divergent** | Later |
@@ -1001,6 +1001,7 @@ Items marked Open wait for Tutored's Go port to reach them.
 13. **File storage and signed upload links.** Supabase Storage in Briefed
     (`src/lib/file-store.ts`) and Tutored (`src/storage/`, `src/lib/signed-upload.ts`); an S3-style
     bucket and one-time upload links in DD (`internal/objstore`, `internal/mcp/uploads.go`).
+    The Supabase client moved to the kit as `server/storage` (Product Kit d95l; its own section below).
 14. **Markdown display.** `marked` in all three: Briefed `Markdown.svelte` (with Mermaid), Tutored
     `Markdown.svelte` and DD `MarkdownBody.svelte` with `lib/markdown.ts` (both with DOMPurify).
     Moved to the kit in `web/v0.21.0` (Product Kit qceh; design `consent-markdown/design.md`
@@ -1838,6 +1839,36 @@ kit holds the transports, the reconnecting, the folding and the timers. Each pro
 writes publish, its topics, who may listen, the read that follows and all words. Showing another
 client's reply word by word is not in it: that would put text on the channel, so it needs private
 channels and a design of its own.
+
+### `server/storage`: files in Supabase Storage (DD d95l)
+
+Three products wrote the same client for Supabase Storage's REST API, and Skill Forge Cloud needs a
+fourth (its issue 164, samples on a skill's page). Read at each `dev`, 2026-12-23:
+
+| | Tutored (`ttd-backend` 8c68d95) | Briefed (`bfd-backend` ba97fe9) | Tutored Ops (`ttd-ops-backend` bd820cd) |
+|---|---|---|---|
+| File | `internal/storage/supabase.go`, `list.go` | `server/internal/filestore/filestore.go` | `internal/app/publish_bucket.go` |
+| Credential | Role token with the publishable key, or the service key | Role token with the publishable key; any other role refused | Role token with the publishable key |
+| Upload | Overwrites, from memory | Overwrites, from memory | Overwrites, from memory, `no-cache` |
+| Read | Yes | Yes | No |
+| List | Folders | No | Files |
+| Delete | 100 keys a request | One key, failure ignored | 100 keys a request |
+| Signed download links | Yes | No | No |
+| Signed upload links and claims | Yes | No | No |
+
+The base is Tutored's. From Briefed it takes the refusal of a token for another role. New, for Skill Forge
+Cloud: the upload is streamed, and refuses a taken key unless asked to overwrite.
+
+Checked against Supabase's own server (`storage-api` v1.112.43, run locally on 2026-12-23), it answers a
+read with an **expired or wrong token** as `404 NoSuchBucket`. Tutored's client reads every inner 404 as a
+missing object and Briefed's reads every 400 as one, so there a dead token looks like missing files. The
+kit's `ErrNotFound` is `NoSuchKey` alone.
+
+What stays in each product: which keys exist and who may see them, the local-disk store for development,
+two buckets behind one key space (Tutored), size and type checks, and upload claims. Whether signed upload
+links belong here is open for Joe; only Tutored has them. With them stay the calls only that flow and the
+speech cache use: an object's size and type, and whether it exists. Defect Drainer reaches its bucket
+through the S3 API (`internal/objstore/s3.go`), so this is not for it.
 
 ## Tutored Ops, the sixth product
 

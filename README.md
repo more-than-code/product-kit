@@ -72,6 +72,7 @@ its own.
 | `server/handle` | Unique GitHub-style names for accounts and organizations, one set per product: `Clean` (the form of a name), `Reserved` (the shared reserved names and their look-alikes; a product adds its own), and `Service` over the product's own table (`Check` for a new organization, `Rename`, `Hold`). A name never passes to another organization, a GitHub account's name goes only to the person who proved that login, and an organization is renamed once in 30 days. `CheckRule` (10 names an hour per person), `Status` and the refusal codes are the same in every product; `handletest` has an in-memory store and `Run`, the Store contract suite | `server/v0.33.0` |
 | `server/org` | Accounts, organizations and members. One kind of owner, the organization: `SignUp` gives each person one marked `personal` ("Your account"), `Create` makes more (20 owned at most), `SetRole` and `Remove` change members, and an organization always keeps an owner. Names come from `server/handle`; the rules for a member change are `Facts`, which the product's `Store` asks inside its transaction. Refusal codes (`Status`) and MCP tool names are the same in every product. `Mover` moves a project between two organizations one person owns, over the product's `MoveStore`. `orgtest` has an in-memory store and the contract suites `Run` and `RunMove`, races included | `server/v0.34.0`; `Mover` `server/v0.35.0` |
 | `server/live` | Tells an open page that something it shows has changed; the page then reads it through the product's own API. A signal carries a topic and a stamp, never data. `Publisher`, with two implementations: `Hub` (streams held in this process, for a product on a long-running server; checks each listener) and `Supabase` (one request per change through Supabase Realtime, for a product on short-lived functions). `Topics` makes unguessable topic names for the second. The web half is `/live` | `server/v0.36.0` |
+| `server/storage` | A product's files in one Supabase Storage bucket: `New(Config)`, then `Put` (streamed, with a size and a content type; a taken key is `ErrExists` unless `Overwrite`), `Get`, `List`, `Delete` and `SignDownload` (a download link that expires). It uses a token of the product's own Postgres role and refuses any other, so a pasted service key stops the server. An expired token is an error and never `ErrNotFound`. Errors name no key, bucket or credential | `server/v0.41.0` |
 | `server/llm/anthropic` (module `server/llm`) | The `agent.Model` for Claude on the Messages API (official Go SDK): adaptive thinking with summarized reasoning, effort, cached system prompt and conversation, eager tool input, web search 20260318 with its code execution step, `tool_choice` none on the final step; the app shapes provider tool output with `ServerToolOutput`; since `server/llm/v0.2.0` each step reports the answering model and the 1-hour cache writes (for `server/usage`); `Call` runs one call with no tools (text, optional text-delta callback, answering model, usage; no cache mark for the conversation or `System` since `server/llm/v0.3.1`), `Fallbacks` sends the server-side refusal fallback, `RefusalText` ends a refused step with a text and `content-filter`, `SystemBlocks` sends the system prompt as blocks with or without a cache mark | `server/llm/v0.1.0` |
 
 ## Versions and tags
@@ -1865,6 +1866,67 @@ What the kit cannot check, for each product's adoption:
   `X-Accel-Buffering`.
 - Something that ends without a write (a turn that died) sends no signal. A page that shows
   "running" also needs its own timer for that.
+
+### Files in Supabase Storage
+
+`server/storage` keeps a product's files in one private bucket, over Supabase's REST API. Who may see a
+file, which kinds and sizes are allowed and what a key means stay the product's: it checks first, then
+calls the kit.
+
+```go
+files, err := storage.New(storage.Config{
+	URL: supabaseURL, Key: publishableKey, Token: storageToken, // the token is a secret
+	Role: "example_storage", Bucket: "example-files",
+}) // stops the server on a wrong setting; it sends nothing
+
+// size is the declared one; a body that is shorter, longer or cut off is refused and nothing is kept.
+err = files.Put(ctx, orgID+"/"+fileID, body, size, storage.PutOptions{ContentType: "video/mp4"})
+switch {
+case errors.Is(err, storage.ErrExists):   // the key is taken; Overwrite: true replaces it
+case errors.Is(err, storage.ErrTooLarge): // over the bucket's limit
+case errors.Is(err, storage.ErrSize):     // not the declared size
+}
+
+link, err := files.SignDownload(ctx, orgID+"/"+fileID, time.Hour) // after the product's own access check
+err = files.Delete(ctx, orgID+"/"+fileID)                         // one that is gone is not an error
+```
+
+**The role.** Several products share one Supabase project, and its service key opens every bucket in it.
+So each product has a role of its own that reaches one bucket, and a long-lived token (a JWT of the
+project with `"role": "example_storage"`) for it. As `postgres`, once:
+
+```sql
+create role example_storage nologin noinherit;
+grant example_storage to authenticator;
+grant usage on schema storage to example_storage;
+grant select, insert, delete on storage.objects to example_storage;
+grant select on storage.buckets to example_storage;
+create policy example_storage_select on storage.objects for select to example_storage using (bucket_id = 'example-files');
+create policy example_storage_insert on storage.objects for insert to example_storage with check (bucket_id = 'example-files');
+create policy example_storage_delete on storage.objects for delete to example_storage using (bucket_id = 'example-files');
+create policy example_storage_bucket on storage.buckets for select to example_storage using (id = 'example-files');
+-- Only for a product that uses Overwrite:
+grant update on storage.objects to example_storage;
+create policy example_storage_update on storage.objects for update to example_storage
+	using (bucket_id = 'example-files') with check (bucket_id = 'example-files');
+```
+
+What the kit cannot check, for each product's adoption:
+
+- **Two mistakes look like success.** Without the select policy, `Delete` answers done and the file stays.
+  With a wrong bucket name, `List` is empty and `Delete` answers done. After setting up, put a file, read
+  it, delete it and read it again.
+- **A signed link is a credential.** Anyone who has it can download the file until it expires, also a
+  person who has just lost access, and one link cannot be taken back. Keep it short, answer it with
+  `Cache-Control: private, no-store` and `Referrer-Policy: no-referrer`, and never log it.
+- The kit sends the content type it is given. Decide it from the file's first bytes.
+- Set the size limit and the allowed types on the bucket too.
+- The token expires. Note the date: from then on every call fails.
+- `Put` runs for at most `BodyTimeout` (5 minutes by default). Limit how many run at a time.
+- After an error with no answer (`Error.Status` is 0), the file may be there all the same. Delete it.
+- Keys are `A-Z a-z 0-9 . _ -` and single slashes. Keep the name a person gave the file in a table.
+
+`server/storage/supabase_test.go` runs all of it against a real Storage server (build tag `supabase`).
 
 ### Page layout: actions go above the list
 
