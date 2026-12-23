@@ -1601,6 +1601,15 @@ Tutored Ops have none. It is in the kit on Joe's word (2026-12-22), not on the t
   bar's height is fixed.
 - Left in Tutored: which tip shows, the 10 seconds, the fade, the roll and the bar's background.
 
+Title and actions (DD 0szv, 2026-12-23). Tutored replaces its timed tips with one card per feature, in a
+design Joe chose; it is in the kit on Joe's word ("Build it"). Only Tutored needs it today.
+
+- Options on `TipCard`, not a new entry: it is the same card, icon and close button, and Tutored's text
+  tips move to it.
+- `title` is what changes the card: the region role, the layout and the muted text. `actions` needs a
+  title, because buttons do not belong in a live message.
+- Left in the product: when the card shows, and remembering that it was closed.
+
 ### `web/`: agent progress (`/agent-progress`, DD xmbo)
 
 Joe asked for it on 2026-12-22 after a long run of email lookups in Briefed's chat. Two products show an
