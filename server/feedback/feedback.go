@@ -55,7 +55,7 @@ var (
 )
 
 // Status is the HTTP status and error code for an error of ReadReport, ReadDraft, ReadAddition, Send,
-// Add or Delete; ok is false for any other error, which is the server's own fault (a 500).
+// Add, Delete or Summaries; ok is false for any other error, which is the server's own fault (a 500).
 func Status(err error) (status int, code string, ok bool) {
 	var invalid *Invalid
 	switch {

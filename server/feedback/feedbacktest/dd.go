@@ -14,6 +14,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/more-than-code/product-kit/server/feedback"
 )
 
 // DD is a stand-in for Defect Drainer's intake push v1 on a loopback address, so no report leaves
@@ -21,8 +23,8 @@ import (
 // 202 with an item id and a report code made from the key; a key seen before answers 200 with the
 // same two; a wrong token answers 401.
 //
-// It also takes additions to a report it filed, its delete, and the check for a similar item, which
-// finds what Similar says.
+// It also takes additions to a report it filed, its delete, the check for a similar item, which
+// finds what Similar says, and the list of approved lines, which Approved sets.
 type DD struct {
 	URL   string
 	Token string // the token it accepts
@@ -33,6 +35,7 @@ type DD struct {
 	added  map[string]bool   // the keys of additions
 	gone   map[string]bool   // deleted reports, by key
 	match  [2]string         // the id and summary the check finds
+	lines  []feedback.Summary
 	posts  []Post
 }
 
@@ -61,6 +64,7 @@ func NewDD(t testing.TB) *DD {
 	mux.HandleFunc("POST /api/intake/reports/additions", d.intake)
 	mux.HandleFunc("POST /api/intake/reports/delete", d.intake)
 	mux.HandleFunc("POST /api/intake/check", d.intake)
+	mux.HandleFunc("POST /api/intake/summaries", d.intake)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	d.URL = srv.URL
@@ -80,6 +84,13 @@ func (d *DD) Similar(matchID, summary string) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.match = [2]string{matchID, summary}
+}
+
+// Approved sets the lines that anyone who uses the product may read, the newest item's first.
+func (d *DD) Approved(lines ...feedback.Summary) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.lines = lines
 }
 
 // Posts are the requests so far, oldest first.
@@ -157,6 +168,15 @@ func (d *DD) take(p Post) (int, map[string]any) {
 			return http.StatusOK, map[string]any{"match": "exists", "match_id": d.match[0]}
 		}
 		return http.StatusOK, map[string]any{"match": "summary", "match_id": d.match[0], "summary": d.match[1]}
+	case "/api/intake/summaries":
+		kind := field("kind")
+		list := []any{}
+		for _, l := range d.lines {
+			if kind == "" || kind == l.Kind {
+				list = append(list, map[string]any{"kind": l.Kind, "summary": l.Line})
+			}
+		}
+		return http.StatusOK, map[string]any{"summaries": list}
 	case "/api/intake/reports/delete":
 		if !known {
 			return refuse(http.StatusConflict, "report_unknown")

@@ -10,6 +10,7 @@ import (
 	"image/png"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -323,6 +324,74 @@ func TestCheck(t *testing.T) {
 			t.Errorf("a refused token: %+v, ended %q", got, ended)
 		}
 	})
+}
+
+func TestSummaries(t *testing.T) {
+	idea := feedback.Summary{Kind: "requirement", Line: "Dark mode for drills 🌙"}
+	problem := feedback.Summary{Kind: "defect", Line: "The mic stops early"}
+	s := newSetup(t)
+	s.dd.Approved(idea, problem)
+	for kind, want := range map[string]struct {
+		body string
+		list []feedback.Summary
+	}{
+		"":            {`{}`, []feedback.Summary{idea, problem}},
+		"requirement": {`{"kind":"requirement"}`, []feedback.Summary{idea}},
+		"defect":      {`{"kind":"defect"}`, []feedback.Summary{problem}},
+	} {
+		got, err := s.sender(t).Summaries(t.Context(), kind)
+		if err != nil || !slices.Equal(got, want.list) {
+			t.Errorf("%q: %+v, %v", kind, got, err)
+		}
+		posts := s.dd.Posts()
+		p := posts[len(posts)-1]
+		sameJSON(t, p.Body, want.body)
+		if p.Path != "/api/intake/summaries" || p.Key != "" {
+			t.Errorf("request %+v", p)
+		}
+	}
+	n := len(s.dd.Posts())
+	var invalid *feedback.Invalid
+	if _, err := s.sender(t).Summaries(t.Context(), "idea"); !errors.As(err, &invalid) || invalid.Code != feedback.CodeInvalidKind || len(s.dd.Posts()) != n {
+		t.Errorf("another kind: %v", err)
+	}
+	s.dd.Approved()
+	if got, err := s.sender(t).Summaries(t.Context(), ""); err != nil || got == nil || len(got) != 0 {
+		t.Errorf("none approved: %#v, %v", got, err)
+	}
+
+	answer := func(body string) http.HandlerFunc {
+		return func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, body) }
+	}
+	// One line each, and nothing that is not a problem or an idea.
+	s.dd.Answer(answer(`{"summaries":[{"kind":"defect","summary":" a\nb "},{"kind":"secret","summary":"x"},{"kind":"defect","summary":" "},{"kind":"defect","summary":"` + strings.Repeat("y", 200) + `"}]}`))
+	want := []feedback.Summary{{Kind: "defect", Line: "a b"}, {Kind: "defect", Line: strings.Repeat("y", 120)}}
+	if got, err := s.sender(t).Summaries(t.Context(), ""); err != nil || !slices.Equal(got, want) {
+		t.Errorf("cleaned: %+v, %v", got, err)
+	}
+	// No list is not an empty list.
+	for _, h := range []http.HandlerFunc{answer(`{}`), answer(`x`), refuse(403, "insufficient_scope"), refuse(404, "not_found"), refuse(429, "rate_limited"), refuse(500, "internal")} {
+		s.dd.Answer(h)
+		if got, err := s.sender(t).Summaries(t.Context(), ""); got != nil || !errors.Is(err, feedback.ErrUnavailable) {
+			t.Errorf("no list: %+v, %v", got, err)
+		}
+	}
+	n = len(s.dd.Posts())
+	s.config.Token = func(context.Context) (string, string, error) { return "", "", nil }
+	if _, err := s.sender(t).Summaries(t.Context(), ""); !errors.Is(err, feedback.ErrUnavailable) || len(s.dd.Posts()) != n {
+		t.Errorf("not connected: %v", err)
+	}
+	broken := errors.New("the database is down")
+	s.config.Token = func(context.Context) (string, string, error) { return "", "", broken }
+	if _, err := s.sender(t).Summaries(t.Context(), ""); !errors.Is(err, broken) {
+		t.Errorf("an error of Token: %v", err)
+	}
+	var ended string
+	s.config.Token = func(context.Context) (string, string, error) { return "old", "con_1", nil }
+	s.config.Ended = func(_ context.Context, id string) { ended = id }
+	if _, err := s.sender(t).Summaries(t.Context(), ""); !errors.Is(err, feedback.ErrUnavailable) || ended != "con_1" {
+		t.Errorf("a refused token: %v, ended %q", err, ended)
+	}
 }
 
 func TestMeToo(t *testing.T) {

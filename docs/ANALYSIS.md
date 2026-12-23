@@ -1746,7 +1746,7 @@ code for each report and returns it as `report_ref`; the kit hands it to the pro
 only the role. Tutored's approved design (DD t0of) needs it for its "Who sent this?" lookup; Briefed's report plan
 will use the same part.
 
-Adding, deleting, the check and "Me too" (DD adoz) are new: no product has them. The requests are Defect
+Adding, deleting, the check, "Me too" and the approved lines (DD adoz) are new: no product has them. The requests are Defect
 Drainer's (spec approved by Joe 2026-12-22, DD 7ybi); Tutored (DD t0of) is the first user. The kit names a
 report by its idempotency key, never by its item, because several reports can share one. The further Store
 methods are an interface of their own, so a product that only files reports changes nothing.
