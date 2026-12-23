@@ -30,19 +30,31 @@ export function enter(): void {
 	for (const run of [...listeners]) run({ type: "enter", from: { url: null }, to: { url: page.url } });
 }
 
-/** Opens a page by a link, which starts at the top or at its hash. */
+/** The router's own copy of the url: what a component does to `page.url` does not reach it. */
+let routerUrl: URL | null = null;
+/** A page load: the address, `page.url` and the router's copy agree. */
+export function load(href: string): void {
+	history.replaceState(null, "", href);
+	page.url = new URL(location.href);
+	page.state = {};
+	routerUrl = new URL(location.href);
+}
+
+/** Opens a page by a link or `goto`. */
 export function visit(href: string): void {
-	const from = { url: page.url };
+	const from = { url: routerUrl };
 	history.pushState(null, "", href);
 	page.url = new URL(location.href);
+	routerUrl = new URL(location.href);
 	for (const run of [...listeners]) run({ type: "link", from, to: { url: page.url } });
 }
 
 /** Goes Back to an entry: SvelteKit takes the url that `replaceState` kept, restores the scroll, then tells `afterNavigate`. */
 export function back(entry: { address: string; pageUrl?: string }, restoreScroll: () => void): void {
-	const from = { url: page.url };
+	const from = { url: routerUrl };
 	history.replaceState(null, "", entry.address);
 	page.url = new URL(entry.pageUrl ?? entry.address, location.href);
+	routerUrl = new URL(page.url);
 	restoreScroll();
 	for (const run of [...listeners]) run({ type: "popstate", from, to: { url: page.url } });
 }

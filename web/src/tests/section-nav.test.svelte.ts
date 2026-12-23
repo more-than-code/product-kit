@@ -3,7 +3,7 @@ import { createRawSnippet, flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SectionNav, type SectionNavGroup, type SectionNavItem } from "../lib/components/section-nav/index.js";
 import { activeSection, idFromHash, toGroups } from "../lib/components/section-nav/section-nav.js";
-import { back, calls, enter, replaced, visit } from "./stubs/app-navigation.js";
+import { back, calls, enter, load, replaced, visit } from "./stubs/app-navigation.js";
 import { page } from "./stubs/app-state.svelte.js";
 
 const NAMES = ["Usage", "Skills", "Rules", "Repositories", "People"];
@@ -15,15 +15,8 @@ let tops: Record<string, number>;
 let scrolled: { id: string; behavior?: string }[];
 let reduced = false;
 
-/** The address and SvelteKit's own copy of it, as when a page is loaded. */
-function open(path: string) {
-	history.replaceState(null, "", path);
-	page.url = new URL(location.href);
-	page.state = {};
-}
-
 beforeEach(() => {
-	open("/projects/abc?tab=1");
+	load("/projects/abc?tab=1");
 	calls.length = replaced.length = 0;
 	tops = { usage: 100, skills: 700, rules: 1300, repositories: 1900, people: 2500 };
 	scrolled = [];
@@ -173,7 +166,7 @@ describe("SectionNav", () => {
 	});
 
 	it("lands on the section in the address, also when it is drawn later", () => {
-		open("/projects/abc#people");
+		load("/projects/abc#people");
 		show(five, {}, []);
 		expect(scrolled).toEqual([]);
 		expect(current()).toEqual(["People"]);
@@ -188,7 +181,7 @@ describe("SectionNav", () => {
 	});
 
 	it("starts at the top without a section in the address, or with one it does not have", () => {
-		open("/projects/abc#other");
+		load("/projects/abc#other");
 		show();
 		expect(current()).toEqual(["Usage"]);
 		expect(scrolled).toEqual([]);
@@ -204,7 +197,7 @@ describe("SectionNav", () => {
 	});
 
 	it("keeps the address right when the person scrolls back to the section the page was opened on", () => {
-		open("/projects/abc#rules");
+		load("/projects/abc#rules");
 		show();
 		window.dispatchEvent(new Event("wheel"));
 		scrollBy(1900);
@@ -214,7 +207,7 @@ describe("SectionNav", () => {
 	});
 
 	it("leaves the person where they were on Back, not on the section the page was opened on", () => {
-		open("/projects/abc#rules");
+		load("/projects/abc#rules");
 		show();
 		window.dispatchEvent(new Event("wheel"));
 		scrollBy(2700);
@@ -258,7 +251,7 @@ describe("SectionNav", () => {
 	});
 
 	it("lands on the first page of a single-page app", () => {
-		open("/projects/abc#rules");
+		load("/projects/abc#rules");
 		show();
 		enter();
 		expect(current()).toEqual(["Rules"]);
@@ -266,10 +259,17 @@ describe("SectionNav", () => {
 	});
 
 	it("stays put when only the page's filters change", () => {
-		open("/projects/abc#rules");
+		load("/projects/abc#rules");
 		show();
-		visit("/projects/abc?days=7#rules");
-		expect(scrolled).toHaveLength(1);
+		window.dispatchEvent(new Event("wheel"));
+		scrollBy(700); // some way into Skills
+		expect(location.hash).toBe("#skills");
+		scrolled = [];
+		visit("/projects/abc?days=7#skills");
+		visit("/projects/abc?days=30"); // a filter that drops the hash
+		flushSync();
+		expect(scrolled).toEqual([]);
+		expect(current()).toEqual(["Skills"]);
 	});
 
 	it("takes groups with headings, and links to other pages", () => {
@@ -287,7 +287,7 @@ describe("SectionNav", () => {
 	});
 
 	it("marks a link as current on its own page", () => {
-		open("/org/github");
+		load("/org/github");
 		const sections = [...five.map((s) => ({ href: `/settings#${s.id}`, label: s.label })), { href: "/org/github", label: "GitHub" }];
 		show(sections);
 		expect(current()).toEqual(["GitHub"]);

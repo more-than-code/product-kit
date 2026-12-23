@@ -69,6 +69,8 @@
 	 * would push it away.
 	 */
 	let held = false;
+	/** The page it last landed on. */
+	let path = "";
 
 	/** The room the sticky parts take above a section, in px. The content's own scroll margin says it. */
 	const margin = () => parseFloat(getComputedStyle(content).scrollMarginTop) || 0;
@@ -145,18 +147,21 @@
 
 	/** Goes to the section the address names, once it is drawn. */
 	function land() {
+		path = location.pathname;
 		picked = idFromHash(location.hash);
 		held = picked !== "";
 		align("instant");
 	}
 
-	afterNavigate(({ type, from, to }) => {
+	afterNavigate(({ type }) => {
+		const id = idFromHash(location.hash);
 		// Back and Forward: SvelteKit has put the scroll where it was. Keep that if it is in the section.
-		if (type === "popstate" && inView() === idFromHash(location.hash)) {
-			picked = inView();
+		if (type === "popstate" && inView() === id) {
+			path = location.pathname;
+			picked = id;
 			held = false;
-			// On the first page SvelteKit has no `from.url`, whatever its type says.
-		} else if (from?.url?.pathname !== to?.url.pathname || from?.url?.hash !== to?.url.hash) land();
+			// Another record or another section. A change of the query alone, such as a filter, moves nothing.
+		} else if (location.pathname !== path || (id && id !== picked)) land();
 	});
 
 	onMount(() => {
