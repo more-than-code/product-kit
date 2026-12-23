@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## v0.48.0 — 2026-12-23
+
+- `notice`: new `NoticeList`, for a page's standing notice with many lines (README, `/notice`; Product Kit ld6h). What needs action stays in view, each item with its own advice, the first 3 and then "Show 4 more". What is only information folds into one line with a "Show details" button. With nothing to act on it is quiet, not a warning, and with nothing at all it draws nothing.
+- The kit's own text has 3 new texts for this (`hide_details`, `show_details`, `show_more`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.
+- Not breaking: `Notice` is as before.
+
 ## v0.47.0 — 2026-12-23
 
 - `tip-card`: `TipCard` takes a `title` and `actions`, for a card that introduces a feature the first time: a heading beside the icon (`level` 2 or 3), the text under it, and one or two kit buttons that wrap when their labels are long (README, `/tip-card`; Product Kit 0szv). With a title the card is a region named by it, not a live message.

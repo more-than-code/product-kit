@@ -1674,6 +1674,24 @@ that day. Scan of all six products' dev heads, 2026-12-23:
 - Left in the products: which sections a person sees, and DD's leave guard. Briefed's
   `TableOfContents` stays: it lists a document's nested headings, not a page's sections.
 
+### `web/`: long notices (`NoticeList` in `/notice`, DD ld6h)
+
+Joe approved it on 2026-12-23 ("Build it"), after 15 lines in one warning filled the top of a Skill Forge
+project page. Scan of all six products' dev heads, 2026-12-23, for a notice made of a list:
+
+| Product | Today | Where |
+|---|---|---|
+| SKF Cloud (452d415) | One line per skill in one warning, 1 to act on and 14 expected; clashes the same way on two pages. Adopts first (its item k311) | `console/src/routes/projects/[id]/+page.svelte`, `routes/repos/[...repo]/+page.svelte` |
+| Briefed (bfd-backend 56aa755) | A CV template's warnings, one line each in a grey box | `web/src/routes/library/templates/[id]/+page.svelte` |
+| Defect Drainer (cdbb8df) | A save's warnings as a list under "Saved" | `console/src/lib/components/settings/SettingsSection.svelte` |
+| Deploybot (3b4f755), Tutored (ttd-webapp efaac15), Tutored Ops (61460d3) | None found: their notices say one thing | |
+
+- A component beside `Notice`, not options on it: `Notice` is a live message in one tone, and this is
+  part of the page, whose look follows from what is in it. It has the same box, icon and colours.
+- One foldable group, since the one page that needs it has one.
+- Left in the products: which lines need action, all words and counts. Defect Drainer's stays a
+  `Notice`: it answers a save, so it has to be read aloud.
+
 ### `server/webui`: the handler's neutral name (`server/v0.23.0`, DD crdq)
 
 `server/console` served every product's built front end, consoles and end-user apps alike.

@@ -166,6 +166,8 @@ describe("checkKitGuard", () => {
 		const allow = {
 			"action-below-list:src/lib/components/report-panel/report-list.svelte":
 				"Show older brings more of the list; its words are the product's, so the check can't read them",
+			"action-below-list:src/lib/components/notice/notice-list.svelte":
+				"Show details opens the lines under its own summary; it does nothing to the items above it",
 		};
 		expect(formatViolations(checkKitGuard({ root, allow }))).toBe("");
 	});
