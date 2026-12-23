@@ -4,6 +4,11 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## v0.45.0 — 2026-12-22
+
+- New `bar-list` entry: `BarList`, a few values to compare in the order given, each with a name, its value as text and a thin bar on the scale you set with `max` (README, "Bar list"; Product Kit 1q5v). A row can have a muted `note`, a short `tag` and a `tone` that marks it; a row without an `amount` shows a dashed outline and your words instead of a bar. A `tone` needs its colour in your `app.css`, as the `Badge` tones do.
+- Not breaking: a new entry only.
+
 ## v0.44.0 — 2026-12-22
 
 - Breaking: `guard`: `checkKitGuard` has a new rule, on by default, `page-width`: a centred column with a greatest width of its own from 448 px up (`mx-auto max-w-lg`), and `AppShell` with `width="5xl"`, are reported, so the pages of a product stay lined up (Product Kit 14ox). A product's guard test fails on this upgrade until each place it names is moved or listed. To move: put the page in `PageBody`, or set `AppShell`'s `width` to `wide` or `full` (README, "Page width"); for a page with a layout of its own, or one that has to wait, add `'page-width:<file>': '<reason and item id>'` to `allow`.
