@@ -4,6 +4,11 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## Unreleased
+
+- `usage/price`: `Claude()` prices Claude Opus 5.6 and Sonnet 5.6 (Product Kit vlbo). Until now a report showed their calls as unpriced, and an allowance charged them at the dearest Opus or Sonnet row. Every row was checked against Anthropic's pricing page on 2026-12-23; no other price changed.
+- Not breaking.
+
 ## v0.41.0 — 2026-12-23
 
 - New `storage`: a product's files in one Supabase Storage bucket (Product Kit d95l; README, "Files in Supabase Storage"). `Put` streams a file with a content type and refuses a taken key unless `Overwrite` is set; a body that is cut off or not the declared size leaves nothing behind. `Get`, `List`, `Delete`, and `SignDownload` for a download link that expires. It takes a token of the product's own Postgres role and refuses another role's, so a pasted service key stops the server.
