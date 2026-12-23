@@ -1876,6 +1876,21 @@ A login may hold an underscore, which GitHub's managed users have and Skill Forg
 What stays in Skill Forge Cloud: the routes and their limits, the session, the remembered consent page
 (`rememberNext`), and who may sign in (step 3, `server/signup`).
 
+### `server/signup`: who may make a new account (DD sx0m, step 3)
+
+Skill Forge Cloud (`skill-forge-cloud` 4ed3020) lets in the GitHub logins of
+`SKFCLOUD_ALLOWED_GITHUB_LOGINS` (`httpapi/console.go` `allowedLogin`), and a change needs a restart.
+Defect Drainer, Deploybot, Briefed and Tutored let anyone in and have no way to stop it. The rule is new
+code, asked for by Skill Forge Cloud and approved by Joe with the spec (2026-12-23). It takes no
+provider's types, so the other four can use it with Google or email.
+
+It is a decision and a contract, not a store: every product makes its account in a transaction of its own
+(Skill Forge Cloud in the database function `skf.console_sign_in`), and the cap holds only when the
+count, the answer and the new account share that transaction.
+
+`allowedLogin` is also asked on every session, so taking a login off the list ends that person's access.
+A sign-up rule does not do that: blocking a person (step 4) does.
+
 ### `server/live`, `/live` and `/live-supabase`: open pages that follow their data (DD o366)
 
 Joe asked on 2026-12-22 for an open page, Briefed's chat first, to be updated by server push, built in

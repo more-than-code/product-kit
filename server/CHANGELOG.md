@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## v0.44.0 — 2026-12-24
+
+- New `signup`: who may make a new account, by invitation, open with an optional cap a day, or closed (Product Kit sx0m; README, "How products use it"). The rule lives in the product's database and holds from the next sign-up. `signuptest.Run` checks a product's sign-in.
+- `operator`: `Service.Named` says whether the setting names an identity, for a first sign-in without an invitation.
+- Not breaking: additions only. No new dependency.
+
 ## v0.43.0 — 2026-12-24
 
 - New `signin/github`: sign-in with GitHub (Product Kit sx0m; README, "How products use it"). `Start` and `Callback` as in `signin/google`, with a signed state cookie and PKCE; the answer is the person's GitHub id and login, and GitHub's token is dropped. `githubtest` has a fake GitHub.

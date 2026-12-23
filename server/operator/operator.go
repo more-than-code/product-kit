@@ -110,12 +110,16 @@ func New(store Store, named []Identity) (*Service, error) {
 	return &Service{store: store, named: slices.Clone(named)}, nil
 }
 
+// Named reports whether the setting names the identity. A product that takes new people by invitation
+// only lets a named person in without one, or a new server would have nobody to invite the first.
+func (s *Service) Named(id Identity) bool { return slices.Contains(s.named, id) }
+
 // SignedIn gives the flag to a person who signed in with a named identity, unless it was taken away
 // from them. Call it at every sign-in, once the person is stored, so it also reaches someone who had
 // an account before the setting named them. id is what the provider's handshake answered, never
 // anything from the request. On an error, refuse the sign-in or log it; the next sign-in tries again.
 func (s *Service) SignedIn(ctx context.Context, personID string, id Identity) error {
-	if personID == "" || !slices.Contains(s.named, id) {
+	if personID == "" || !s.Named(id) {
 		return nil
 	}
 	_, err := s.store.Grant(ctx, personID)
