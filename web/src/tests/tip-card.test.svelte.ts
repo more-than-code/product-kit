@@ -93,3 +93,58 @@ describe("TipCard", () => {
 		expect(classes(card())).toContain("mb-6");
 	});
 });
+
+describe("TipCard with a title", () => {
+	const actions = createRawSnippet(() => ({ render: () => '<button data-testid="start">Practise 10 words</button>' }));
+	const heading = () => document.querySelector<HTMLElement>("[data-slot=tip-card-title]")!;
+	const titled = (props: Record<string, unknown> = {}) => show({ title: "Practise your saved words", ...props });
+
+	it("is a region named by its heading, and not a live message", () => {
+		titled();
+		expect(card().getAttribute("role")).toBe("region");
+		expect(heading().tagName).toBe("H2");
+		expect(heading().textContent).toBe("Practise your saved words");
+		expect(card().getAttribute("aria-labelledby")).toBe(heading().id);
+		expect(heading().id).not.toBe("");
+		expect(document.querySelector("[role=status], [role=alert], [aria-live]")).toBeNull();
+		expect(card().hasAttribute("title")).toBe(false);
+	});
+
+	it("takes a lower heading level", () => {
+		titled({ level: 3 });
+		expect(heading().tagName).toBe("H3");
+	});
+
+	it("reads in the order it shows: title, close, text, actions", () => {
+		titled({ onclose: vi.fn(), closeLabel: "Fermer", actions });
+		const parts = [...card().querySelectorAll("[data-slot=tip-card-title], button, [data-slot=tip-card-text]")];
+		expect(parts.map((el) => el.getAttribute("aria-label") ?? el.textContent!.trim())).toEqual([
+			"Practise your saved words",
+			"Fermer",
+			"Tap a word.",
+			"Practise 10 words",
+		]);
+		expect(document.querySelector("[data-testid=bulb]")!.closest("[aria-hidden=true]")).not.toBeNull();
+	});
+
+	it("closes only from the close button, with the kit's label by default", () => {
+		const onclose = vi.fn();
+		titled({ onclose, actions });
+		document.querySelector<HTMLElement>("[data-testid=start]")!.click();
+		expect(onclose).not.toHaveBeenCalled();
+		document.querySelector<HTMLElement>("[aria-label=Dismiss]")!.click();
+		expect(onclose).toHaveBeenCalledOnce();
+	});
+
+	it("draws no empty text or actions area", () => {
+		titled({ text: undefined });
+		expect(body()).toBeNull();
+		expect(document.querySelector("[data-slot=tip-card-actions]")).toBeNull();
+	});
+
+	it("passes attributes and a class on", () => {
+		titled({ "data-testid": "words-card", class: "mb-6" });
+		expect(card().dataset.testid).toBe("words-card");
+		expect(classes(card())).toContain("mb-6");
+	});
+});
