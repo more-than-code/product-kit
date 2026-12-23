@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
-## Unreleased
+## v0.46.0 — 2026-12-23
 
 - New `section-nav` entry: `SectionNav`, the list of a long page's sections (README, "Long pages"; Product Kit jh1e). Where the page's column is 880 px or wider it is a sidebar that stays in view; below that, one "Jump to" menu that sticks to the top. It marks the section in view, gives each section a link of its own (`#repositories`) and lands on it, and draws nothing for fewer than five sections.
 - The kit's own text has 2 new texts for this (`jump_to`, `on_this_page`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.

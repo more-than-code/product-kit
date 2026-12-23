@@ -1956,7 +1956,7 @@ A page with a layout of its own, such as a public landing page, is an `allow` en
 ### Long pages: a list of the sections
 
 The rule for every product (Joe, 2026-12-23): **a page with five or more sections lists them.** The
-`/section-nav` entry (unreleased) does it: where the page's column is 880 px or wider, a sidebar at the
+`/section-nav` entry (`web/v0.46.0`) does it: where the page's column is 880 px or wider, a sidebar at the
 left that stays in view; below that, and so on every `page`-wide page, one "Jump to" menu that sticks to
 the top. A shorter page gets neither: there the action above the list is enough. The sidebar holds
 links only, so a section keeps its action in its own header ("Page layout" above). A Settings page

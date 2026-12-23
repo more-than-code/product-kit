@@ -1,9 +1,9 @@
 // Section navigation of a long page (DD jh1e). jsdom has no layout: tests set each section's top.
-import { createRawSnippet, flushSync, mount, tick, unmount } from "svelte";
+import { createRawSnippet, flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SectionNav, type SectionNavGroup, type SectionNavItem } from "../lib/components/section-nav/index.js";
 import { activeSection, idFromHash, toGroups } from "../lib/components/section-nav/section-nav.js";
-import { calls, replaced } from "./stubs/app-navigation.js";
+import { back, calls, enter, replaced, visit } from "./stubs/app-navigation.js";
 import { page } from "./stubs/app-state.svelte.js";
 
 const NAMES = ["Usage", "Skills", "Rules", "Repositories", "People"];
@@ -15,8 +15,15 @@ let tops: Record<string, number>;
 let scrolled: { id: string; behavior?: string }[];
 let reduced = false;
 
+/** The address and SvelteKit's own copy of it, as when a page is loaded. */
+function open(path: string) {
+	history.replaceState(null, "", path);
+	page.url = new URL(location.href);
+	page.state = {};
+}
+
 beforeEach(() => {
-	page.url = new URL("http://localhost/projects/abc?tab=1");
+	open("/projects/abc?tab=1");
 	calls.length = replaced.length = 0;
 	tops = { usage: 100, skills: 700, rules: 1300, repositories: 1900, people: 2500 };
 	scrolled = [];
@@ -107,7 +114,7 @@ describe("SectionNav", () => {
 		expect(current()).toEqual(["Skills"]);
 		expect(menu().value).toBe("#skills");
 		expect(replaced.map((r) => r.href)).toEqual(["#skills"]);
-		expect(page.url.href).toBe("http://localhost/projects/abc?tab=1#skills");
+		expect(location.pathname + location.search + location.hash).toBe("/projects/abc?tab=1#skills");
 		scrollBy(10);
 		expect(replaced).toHaveLength(1);
 		scrollBy(-710);
@@ -125,7 +132,7 @@ describe("SectionNav", () => {
 		show();
 		expect(press(links()[4]).defaultPrevented).toBe(true);
 		expect(scrolled).toEqual([{ id: "people", behavior: "smooth" }]);
-		expect(page.url.hash).toBe("#people");
+		expect(location.hash).toBe("#people");
 		expect(document.activeElement!.id).toBe("people");
 		scrollBy(1950); // the end of the page: People never reaches the top
 		expect(current()).toEqual(["People"]);
@@ -166,7 +173,7 @@ describe("SectionNav", () => {
 	});
 
 	it("lands on the section in the address, also when it is drawn later", () => {
-		page.url = new URL("http://localhost/projects/abc#people");
+		open("/projects/abc#people");
 		show(five, {}, []);
 		expect(scrolled).toEqual([]);
 		expect(current()).toEqual(["People"]);
@@ -181,7 +188,7 @@ describe("SectionNav", () => {
 	});
 
 	it("starts at the top without a section in the address, or with one it does not have", () => {
-		page.url = new URL("http://localhost/projects/abc#other");
+		open("/projects/abc#other");
 		show();
 		expect(current()).toEqual(["Usage"]);
 		expect(scrolled).toEqual([]);
@@ -194,17 +201,74 @@ describe("SectionNav", () => {
 		flushSync();
 		expect(scrolled.map((s) => s.id)).toEqual(["rules"]);
 		expect(current()).toEqual(["Rules"]);
-		history.replaceState(null, "", location.pathname);
 	});
 
-	it("starts again when the same page opens for another record", async () => {
+	it("keeps the address right when the person scrolls back to the section the page was opened on", () => {
+		open("/projects/abc#rules");
+		show();
+		window.dispatchEvent(new Event("wheel"));
+		scrollBy(1900);
+		expect([current(), location.hash]).toEqual([["Repositories"], "#repositories"]);
+		scrollBy(-600);
+		expect([current(), location.hash]).toEqual([["Rules"], "#rules"]);
+	});
+
+	it("leaves the person where they were on Back, not on the section the page was opened on", () => {
+		open("/projects/abc#rules");
+		show();
+		window.dispatchEvent(new Event("wheel"));
+		scrollBy(2700);
+		const entry = { address: location.href, pageUrl: history.state.pageUrl as string };
+		void unmount(app!);
+		document.body.replaceChildren();
+		visit("/skills");
+		tops = { usage: 100, skills: 700, rules: 1300, repositories: 1900, people: 2500 };
+
+		// The page is mounted with the entry's url, then SvelteKit restores the scroll.
+		history.replaceState(null, "", entry.pageUrl);
+		page.url = new URL(entry.pageUrl);
+		show();
+		scrolled = [];
+		back(entry, () => scrollBy(2700));
+		resized();
+		expect(scrolled).toEqual([]);
+		expect([current(), location.hash]).toEqual([["People"], "#people"]);
+	});
+
+	it("goes to the section on Back when the sections are drawn later", () => {
+		show(five, {}, []);
+		back({ address: "/projects/abc#people" }, () => {});
+		slot("content")!.innerHTML = html(Object.keys(tops));
+		resized();
+		expect(scrolled.map((s) => s.id)).toEqual(["people"]);
+	});
+
+	it("starts again when the same page opens for another record", () => {
 		show();
 		press(links()[4]);
-		page.url = new URL("http://localhost/projects/def");
+		visit("/projects/def");
 		flushSync();
-		await tick();
 		expect(current()).toEqual(["Usage"]);
 		resized();
+		expect(scrolled).toHaveLength(1);
+		visit("/projects/ghi#rules");
+		flushSync();
+		expect(current()).toEqual(["Rules"]);
+		expect(scrolled.at(-1)!.id).toBe("rules");
+	});
+
+	it("lands on the first page of a single-page app", () => {
+		open("/projects/abc#rules");
+		show();
+		enter();
+		expect(current()).toEqual(["Rules"]);
+		expect(scrolled.at(-1)!.id).toBe("rules");
+	});
+
+	it("stays put when only the page's filters change", () => {
+		open("/projects/abc#rules");
+		show();
+		visit("/projects/abc?days=7#rules");
 		expect(scrolled).toHaveLength(1);
 	});
 
@@ -223,7 +287,7 @@ describe("SectionNav", () => {
 	});
 
 	it("marks a link as current on its own page", () => {
-		page.url = new URL("http://localhost/org/github");
+		open("/org/github");
 		const sections = [...five.map((s) => ({ href: `/settings#${s.id}`, label: s.label })), { href: "/org/github", label: "GitHub" }];
 		show(sections);
 		expect(current()).toEqual(["GitHub"]);

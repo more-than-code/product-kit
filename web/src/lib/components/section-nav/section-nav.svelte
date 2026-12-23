@@ -1,7 +1,7 @@
 <script lang="ts">
-	import { goto, replaceState } from "$app/navigation";
+	import { afterNavigate, goto, replaceState } from "$app/navigation";
 	import { page } from "$app/state";
-	import { onMount, untrack, type Snippet } from "svelte";
+	import { onMount, type Snippet } from "svelte";
 	import { cn } from "../../utils.js";
 	import { isInFrame } from "../app-shell/frame.js";
 	import { kitText } from "../i18n/kit-text.svelte.js";
@@ -74,7 +74,10 @@
 	const margin = () => parseFloat(getComputedStyle(content).scrollMarginTop) || 0;
 
 	function setAddress(id: string) {
-		if (idFromHash(page.url.hash) !== id) replaceState(`#${id}`, page.state);
+		if (idFromHash(location.hash) === id) return;
+		// `replaceState` leaves `page.url` as it was, and Back opens the page at what it keeps from there.
+		page.url.hash = id;
+		replaceState(`#${id}`, page.state);
 	}
 
 	function align(behavior: ScrollBehavior) {
@@ -91,19 +94,23 @@
 		align(matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth");
 	}
 
-	function follow() {
-		if (held || !shown) return;
+	/** The section the scroll is at, "" while none is drawn. */
+	function inView(): string {
 		const tops = ids.flatMap((id) => {
 			const el = document.getElementById(id);
 			return el ? [{ id, top: el.getBoundingClientRect().top }] : [];
 		});
-		if (!tops.length) return;
 		const scroller = scrollerOf(content);
 		const isPage = scroller === document.scrollingElement;
 		const atBottom = scroller.scrollTop > 0 && scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 2;
 		const top = isPage ? 0 : scroller.getBoundingClientRect().top;
-		const next = activeSection(tops, top + margin() + 16, atBottom);
-		if (next !== current) {
+		return activeSection(tops, top + margin() + 16, atBottom);
+	}
+
+	function follow() {
+		if (held || !shown) return;
+		const next = inView();
+		if (next && next !== current) {
 			picked = next;
 			setAddress(next);
 		}
@@ -136,22 +143,24 @@
 		void goto(item.href);
 	}
 
-	/** Goes to the section a link names, once it is drawn. */
-	function land(hash: string) {
-		picked = idFromHash(hash);
+	/** Goes to the section the address names, once it is drawn. */
+	function land() {
+		picked = idFromHash(location.hash);
 		held = picked !== "";
 		align("instant");
 	}
 
-	// On load, and again when the same page opens for another record.
-	const pathname = $derived(page.url.pathname);
-	$effect(() => {
-		void pathname;
-		untrack(() => land(page.url.hash));
+	afterNavigate(({ type, from, to }) => {
+		// Back and Forward: SvelteKit has put the scroll where it was. Keep that if it is in the section.
+		if (type === "popstate" && inView() === idFromHash(location.hash)) {
+			picked = inView();
+			held = false;
+			// On the first page SvelteKit has no `from.url`, whatever its type says.
+		} else if (from?.url?.pathname !== to?.url.pathname || from?.url?.hash !== to?.url.hash) land();
 	});
 
 	onMount(() => {
-		const onHashChange = () => land(location.hash);
+		land();
 		let frame = 0;
 		const onScroll = () => {
 			cancelAnimationFrame(frame);
@@ -164,14 +173,14 @@
 		// Captured, since a page may scroll inside an element of its own.
 		const listen = { capture: true, passive: true } as const;
 		window.addEventListener("scroll", onScroll, listen);
-		window.addEventListener("hashchange", onHashChange);
+		window.addEventListener("hashchange", land);
 		const moves = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
 		for (const move of moves) window.addEventListener(move, release, listen);
 		return () => {
 			cancelAnimationFrame(frame);
 			resize.disconnect();
 			window.removeEventListener("scroll", onScroll, listen);
-			window.removeEventListener("hashchange", onHashChange);
+			window.removeEventListener("hashchange", land);
 			for (const move of moves) window.removeEventListener(move, release, listen);
 		};
 	});
