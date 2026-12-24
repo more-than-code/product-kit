@@ -125,6 +125,7 @@ describe("package layout", () => {
 				"dialog",
 				"input-group",
 				"radio-group",
+				"refresh-button",
 				"release-notes",
 				"report-card",
 				"report-panel",

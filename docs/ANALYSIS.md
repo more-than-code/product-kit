@@ -2023,6 +2023,24 @@ writes publish, its topics, who may listen, the read that follows and all words.
 client's reply word by word is not in it: that would put text on the channel, so it needs private
 channels and a design of its own.
 
+### `web/`: Refresh button (`/refresh-button`, DD b0ti)
+
+Asked for by Skill Forge Cloud on 2026-12-24: a skills list changed over MCP did not show on the open project
+page. Three products already have a button that reads the page again, read at each `dev` that day:
+
+| Product | Today | Where |
+|---|---|---|
+| Deploybot (3ff79c0) | `RefreshButton`: `invalidateAll`, one at a time, "Refreshing…" with a turning icon; `disabled` while it runs, and nothing says how it ended | `console/src/lib/components/RefreshButton.svelte`, `page-refresh.ts`; project, host and org pages |
+| Defect Drainer (4a76f05) | A plain Refresh button on Analytics and Jobs, an icon on Defects; no sign that it runs or ended | `console/src/routes/(app)/analytics`, `jobs`, `+page.svelte` |
+| Tutored Ops (61460d3) | An icon button on an image that turns while it runs | `src/lib/components/ImageItemChrome.svelte` |
+| Skill Forge Cloud (8aa52bb), Briefed (76ec8c4), Tutored (7b406f5) | None for a page's data | |
+
+- Lifted from Deploybot: the look, the words and one read at a time. Changed: `aria-disabled` in place of
+  `disabled`, which drops the keyboard's focus; it says how the read ended; no turning with reduced motion.
+- The read is a prop (`onrefresh`), since products read a page in different ways, so the entry needs no `$app`.
+- No icon-only form: a header has room for the word, and an icon has no place to say how the read ended. Defect
+  Drainer's icon on Defects and Tutored Ops' on an image stay local.
+
 ### `server/storage`: files in Supabase Storage (DD d95l)
 
 Three products wrote the same client for Supabase Storage's REST API, and Skill Forge Cloud needs a
