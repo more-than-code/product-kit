@@ -1702,7 +1702,7 @@ Page pieces (`web/v0.13.0`), each its own entry; every word is a prop with an En
 | `/handle-field` (`web/v0.37.0`) | `HandleField` (`bind:value`, `name`, `label`, `current`, `gitHub`, `verified`, `error`, `disabled`, `bind:ref`): the name box of an account or organization, with the rule and the server's refusal in words. `orgErrorText(error)` is the sentence for every refusal of `server/handle` and `server/org`; `HANDLE_MAX` and `HANDLE_PATTERN` are the rule for the browser |
 | `/move-project` (`web/v0.39.0`) | `MoveProject` (`name`, `orgs`, `preview(orgId)`, `move(orgId)`, `onmoved(orgId, result)`, `blockerText(kind, count)`, `note`, `disabled`, `class`): the choice of an organization and the dialog that moves a project there. See "Organizations" below |
 | `/agent-progress` | `AgentProgress` (`action`, `idle`, `since`, `class`): what an agent is doing while its turn runs, on one line whose words change in place: three moving dots in `primary`, the action, and the time so far ("11s", "1m 05s"). Put it last in the reply that is streaming, right under what the agent has written and shown so far, so it moves down as more arrives and is the first line when there is nothing yet. Mount it for the whole turn and remove it when the turn ends. `idle` (required) shows when there is no action to name; the dots say it is running, so the words need no "…". `since` is when the turn began, in ms; without it the count starts when the line appears. `currentAction(parts, label)` gives `action` from the reply's AI SDK parts: the newest tool call still running, else the last one until the answer's text starts. `label(tool, input)` returns the product's words, or `undefined` to leave the line on `idle`. It announces each action politely, never the time, so drop any other "responding" status |
-| `/verified-badge` (`web/v0.57.0`) | `VerifiedBadge` (`verified`: `{ kind: 'github', name }`, `{ kind: 'operator', by }` or `null`; `class`): the check mark after the name of a verified organization, with a tip that says what was proved. Its colour is `--color-info`. See "Organizations" below |
+| `/verified-badge` (`web/v0.56.0`) | `VerifiedBadge` (`verified`: `{ kind: 'github', name }`, `{ kind: 'operator', by }` or `null`; `class`): the check mark after the name of a verified organization, with a tip that says what was proved. Its colour is `--color-info`. See "Organizations" below |
 | `/help-tip` (`web/v0.50.0`) | `HelpTip` (`label`, its accessible name; `text` or children; `icon`, a snippet in place of the question mark; `class`): a help icon beside a title, a field or a table heading. Hover or keyboard focus shows the text; a click, a tap, Enter or Space keeps it open until a second press, Escape or a press outside. Use it where a person has to be able to read the explanation on a phone: `Tooltip` does not open by tap. It stays usable in a disabled fieldset, and one tip is open at a time. The Tab key reaches a link in children last on the page, so prefer plain text. `ColumnTips` (`tips` of `{ label, text }`, `label`, `class`): one button, below 640 px only, that opens a table's heading tips in a bottom sheet (see "Heading tips" above) |
 | `/clamp-text` (`web/v0.51.0`) | `ClampText` (`text`; `class` for its size and colour, `text-sm` by default, and `sm:min-h-0` to drop the room kept for a second line): a text cut to two lines, with the whole of it by hover, tap or keyboard when it is cut (see "Long text in rows" above). One tip is open at a time, together with `HelpTip` |
 | `/tip-card` | `TipCard`: one tip about the product, where `Notice` reports a state. `icon` (required, a snippet), `text` or children, `onrollup` with `rollUpLabel` (required together: the double up arrow), `onclose` with `closeLabel`, and `compact` for a header bar of fixed height (no border or background, small text, at most two lines; at least 44 px tall on a phone, for the buttons). Other attributes, `class` and `style` go on the card. The text is `card-foreground`, or `foreground` when compact; the icon and arrow are `warning`. With a `title` (`web/v0.47.0`) it introduces a feature the first time: the title is a heading (`level` 2, the default, or 3), the text sits under it in `muted-foreground`, and `actions` is a snippet with one or two kit `Button`s, the main one and then a `variant="outline"` one. That card is a region named by its title, not a live message, and is never `compact`. The product keeps which tip shows, for how long, whether it was closed, and any fade or roll |
@@ -1710,6 +1710,7 @@ Page pieces (`web/v0.13.0`), each its own entry; every word is a prop with an En
 | `/row-menu` | `RowMenu` (`id`, `label`, `items`, `subject`, `drop`, `disabled`, `keepSlot`): a row's ⋯ menu, a dropdown from 640 px up and a bottom sheet on phones; an item is `{ key, label, icon, onselect, href, destructive, disabledReason, phoneOnly }` or `"separator"`; the action runs after the menu closes, `href` items are links, and a click never reaches the row |
 | `/row-action` | `RowAction` (`label`, `icon`, `tip`, `destructive`, `onclick`, `href`, `blockedReason`, `trigger`, `type`, `name`, `value`): an icon button with a tooltip; a blocked action stays focusable and says why; a click, on a `disabled` action too, never reaches the row |
 | `/page-header` | `PageHeader` (`title`, `headingId`, `level`, `subtitle`, `meta`; snippets `before` for breadcrumbs, `help` beside the title, `actions` on the right, `children` for a filter row under it). `level={2}` makes it one section's header: an `h2` in smaller type with the same slots. The page's actions go in `actions`: see "Page layout" below |
+| `/refresh-button` (`web/v0.55.0`) | `RefreshButton` (`onrefresh`, `label`, `refreshingLabel`, `refreshedLabel`, `failedLabel`, `class`): reads an open page again in place, for `PageHeader`'s `actions`. It shows that the read runs until the promise `onrefresh` returns ends, then "Refreshed" for 3 seconds, or "Not refreshed. Try again" until the next press. See "A Refresh button" below |
 | `/page-body` (`web/v0.44.0`) | `PageBody` (`width`, `class`, children; other attributes go on the element): a page's content column, with its width and the space around it. `page` (768 px, the default), `wide` (1152 px) or `narrow` (448 px). See "Page width" below |
 | `/form-dialog` | `FormDialog`: a button that opens a dialog holding one form, for "Add member" or "Create project" in a header's `actions`. `label`, `icon` (default a plus, `null` for none), `variant` and `id` for the button; `title`, `description`, `bind:open`, `failed`, `holdOutside`, `cancelLabel`, `onCloseComplete`. Its children snippet gets `settle(result)` and the `cancel` button: `"success"` or `"redirect"` closes it, `"failure"` or `"error"` keeps it open with what was typed. `Confirm` stays for yes-or-no questions |
 | `/settings` (`web/v0.28.0`) | `SettingsGroup` (`title`, `kind`, `description`, `id` for an anchor) and `SettingsRow` (`title`, `description`, `error`; snippets `leading`, `trailing`): the only two pieces a Settings page needs. A row with `href` is one link with a chevron; one with a `control` snippet holds a switch, select or toggle group; with neither it is a line of information. `control` gets the `id` and `aria-*` that name the control by the row's text and make a press on the text work it: spread them on a switch or select, and leave them off a button, which keeps its own name. See "Settings pages" below |
@@ -2112,6 +2113,30 @@ product's. The parser throws on a file that does not fit, so parse it in a test 
 
 Where a person's "seen" release is kept (this browser, the account) stays the product's;
 `isUnseen(seen, releases)` is the rule for the dot.
+
+### A Refresh button: read an open page again
+
+For a page whose data can change elsewhere (an assistant over MCP, another tab, another person), so a person
+need not reload the browser and lose what they were typing. It goes in the page header's actions:
+
+```svelte
+<PageHeader title={project.name}>
+	{#snippet actions()}<RefreshButton onrefresh={reload} />{/snippet}
+</PageHeader>
+```
+
+- **Return the read's promise**, or the button says "Refreshed" at once. The read failed when that promise
+  rejects (logged to the console) or resolves to `false`.
+- A `load` that turns a failed read into data for the page does not reject, so `invalidateAll()` alone would
+  claim success. Look at what came back: `async () => { await invalidateAll(); return !page.data.error; }`.
+- The read stays the product's, and so does keeping the text in open forms: a refresh changes a field only when
+  the saved value changed.
+- A press while the read runs does nothing. The keyboard's focus stays on the button, a screen reader hears each
+  step, and the icon does not turn with reduced motion. It is 44 px tall on a phone.
+- On a page that goes from one record to the next, wrap it in `{#key id}`, or the next record shows how the last
+  one's refresh ended.
+
+For a page that should follow its data by itself, see "Live updates" below; the two work side by side.
 
 ### Live updates: an open page that follows its data
 

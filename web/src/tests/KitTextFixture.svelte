@@ -2,7 +2,7 @@
 	/** One entry for each kit component with text of its own. */
 	export const PARTS = [
 		"account", "activity", "shell", "approval", "bell", "bell-empty", "bell-loading", "breadcrumbs", "command", "confirm", "consent", "consent-unavailable",
-		"copy", "dialog", "filters", "form-dialog", "load-more", "markdown", "notice", "pager", "orgs", "pager-empty", "release-list",
+		"copy", "dialog", "filters", "form-dialog", "load-more", "markdown", "notice", "pager", "orgs", "pager-empty", "refresh", "release-list",
 		"release-list-empty", "resize", "secret", "section-nav", "set-password", "sheet", "bottom-sheet", "sidebar", "sign-in", "sign-up", "forgot-password", "delete-account", "deletion-wait", "states", "table", "toaster",
 	] as const;
 	export type Part = (typeof PARTS)[number];
@@ -44,6 +44,7 @@
 	import * as Sidebar from "../lib/components/sidebar/index.js";
 	import { Toaster } from "../lib/components/sonner/index.js";
 	import { StarToggle } from "../lib/components/star-toggle/index.js";
+	import { RefreshButton } from "../lib/components/refresh-button/index.js";
 	import { ErrorState, LoadingState } from "../lib/components/state/index.js";
 	import type { Theme } from "../lib/components/theme/index.js";
 
@@ -140,6 +141,8 @@
 	<DeleteAccount days={7} what={["…"]} confirm="password" plan={async () => ({ goes: [{ id: "1", personal: true }], need_owner: [] })} ondelete={later as never} />
 {:else if part === "deletion-wait"}
 	<AccountDeletionWait deletionAt="2026-12-31T10:00:00Z" onkeep={later} onsignout={later} formatDate={() => "31"} />
+{:else if part === "refresh"}
+	<RefreshButton onrefresh={later} />
 {:else if part === "states"}
 	<LoadingState /><ErrorState title="标题" message="字" details="1" onretry={later} /><StarToggle /><StarToggle pressed />
 {:else if part === "table"}
