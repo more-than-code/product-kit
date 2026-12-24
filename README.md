@@ -73,6 +73,7 @@ its own.
 | `server/feedback` | A signed-in person's report (a problem or an idea) filed in the product's Defect Drainer project through its intake push v1: `ReadReport` and `ReadDraft` (fields, limits, error codes), `New(Config)` and `Sender.Send` over the product's own table (a daily limit per user, a daily cap for the product, push, store once; sending again files nothing new), `Sender.SendWithPictures` (the same with up to 4 PNG, JPEG or WebP pictures, sent without their metadata), `Sender.Add` and `Sender.Delete` for a report the person sent, `Sender.Check` ("may already be reported") with `Report.MatchID` ("Me too"), `Sender.Summaries` (the approved lines of what others reported), `Status` (error to HTTP status and code), `Key` and `DraftID`. The reporter is one of the product's declared role labels and no user id leaves the product; `Row.Reference` keeps the code Defect Drainer makes for each report, which only the product can match to a person. `ToolPropose` (`propose_report`) with `ProposeTool`, and `ToolSend` (`send_report`), are the names every product uses; `feedbacktest` has `Run`, the Store contract suite, an in-memory store and a stand-in for Defect Drainer | `server/v0.27.0` |
 | `server/handle` | Unique GitHub-style names for accounts and organizations, one set per product: `Clean` (the form of a name), `Reserved` (the shared reserved names and their look-alikes; a product adds its own), and `Service` over the product's own table (`Check` for a new organization, `Rename`, `Hold`). A name never passes to another organization, a GitHub account's name goes only to the person who proved that login, and an organization is renamed once in 30 days. `CheckRule` (10 names an hour per person), `Status` and the refusal codes are the same in every product; `handletest` has an in-memory store and `Run`, the Store contract suite | `server/v0.33.0` |
 | `server/org` | Accounts, organizations and members. One kind of owner, the organization: `SignUp` gives each person one marked `personal` ("Your account"), `Create` makes more (20 owned at most), `SetRole` and `Remove` change members, and an organization always keeps an owner. Names come from `server/handle`; the rules for a member change are `Facts`, which the product's `Store` asks inside its transaction. Refusal codes (`Status`) and MCP tool names are the same in every product. `Mover` moves a project between two organizations one person owns, over the product's `MoveStore`. `orgtest` has an in-memory store and the contract suites `Run` and `RunMove`, races included | `server/v0.34.0`; `Mover` `server/v0.35.0` |
+| `server/signup` | Who may make a new account: `Rule` (`Invited`, `Open` with an optional cap on new accounts a UTC day, `Closed`), kept in the product's database and changed with no restart; `Facts.Check` gives the answer inside the product's sign-in transaction, with `Status` and the refusal codes `signup_invite_only`, `signup_closed` and `signup_full`. People with an account always get in. Not tied to a provider. `signuptest` has `Run`, the contract suite for a product's sign-in, races included, and an in-memory product | `server/v0.44.0` |
 | `server/operator` | Who a product's operators are (its own staff, for actions across every organization): a flag on the person, never an organization role. `ParseIdentities` reads the setting that names the first ones, by provider and the provider's id and never by login or email; `Service` over the product's own column gives the flag at sign-in (`SignedIn`) and checks it (`Check`, `Is`). A flag taken away is not given back by the next sign-in. `Status` and the refusal code are the same in every product; `operatortest` has an in-memory store and `Run`, the Store contract suite | `server/v0.42.0` |
 | `server/live` | Tells an open page that something it shows has changed; the page then reads it through the product's own API. A signal carries a topic and a stamp, never data. `Publisher`, with two implementations: `Hub` (streams held in this process, for a product on a long-running server; checks each listener) and `Supabase` (one request per change through Supabase Realtime, for a product on short-lived functions). `Topics` makes unguessable topic names for the second. The web half is `/live` | `server/v0.36.0` |
 | `server/storage` | A product's files in one Supabase Storage bucket: `New(Config)`, then `Put` (streamed, with a size and a content type; a taken key is `ErrExists` unless `Overwrite`), `Get`, `List`, `Delete` and `SignDownload` (a download link that expires). It uses a token of the product's own Postgres role and refuses any other, so a pasted service key stops the server. An expired token is an error and never `ErrNotFound`. Errors name no key, bucket or credential | `server/v0.41.0` |
@@ -932,6 +933,43 @@ An invitation to a login has the same weakness, so look its id up when the invit
 In tests, `githubtest.New(t)` is a GitHub that checks the client secret, the redirect address and PKCE:
 give its `URL` as `WebURL` and `APIURL`, with `githubtest.ClientID` and `ClientSecret`, and
 `Approve(t, startURL, id, login)` returns the callback URL of a person who said yes.
+
+`signup` decides who may make a new account. The rule is one row in the product's database, so an
+operator changes it on a page or with a command and it holds from the next sign-up:
+
+| `Rule.Mode` | Who gets a new account | Everyone else sees |
+|---|---|---|
+| `invited` | People with an invitation | `signup_invite_only` |
+| `open` | Anyone; with `PerDay`, until that many accounts were made that UTC day | `signup_full` |
+| `closed` | Nobody, also with an invitation | `signup_closed` |
+
+```go
+import "github.com/more-than-code/product-kit/server/signup"
+
+// In the sign-in, for a person with no account: one transaction, at read committed.
+// Lock the rule's row and read it, in a statement of its own. Then
+now := time.Now()
+// Look for the person again, and
+err := signup.Facts{Rule: rule, Invited: invited, Today: madeSince(signup.Day(now))}.Check()
+if _, code, ok := signup.Status(err); ok {
+	http.Redirect(w, r, "/?signin="+code, http.StatusFound) // roll back: nothing about the person is kept
+	return
+}
+// then make the account, with now as when it was made, and commit
+```
+
+The cap needs all three: the lock before the count, read committed (at repeatable read the count misses
+the accounts made while the sign-up waited), and one time for the count and the account, taken after the
+lock, so that a sign-up around midnight UTC is counted in the day it is stored in.
+
+What `Invited` means is the product's: a pending invitation to an organization, or a place on a list its
+operators keep. Match it on the id the sign-in proved. Count a person named in the operators' setting as
+invited (`operator.Service.Named`): a new server has nobody else who could invite the first. An invited
+person takes one of an open day's places like anyone else.
+
+Validate a rule before storing it, and let only an operator change it. `signuptest.Run` checks the
+product's sign-in, several people at the last places of a day included. Tables and a sign-in to start
+from are in `server/signup/signuptest/signuptest_test.go`, which runs the suite on Postgres.
 
 `operator` says who the product's own staff are, for what no organization role allows: reviewing a
 catalog every organization shares, blocking a person. The first ones are named in a setting, by the id

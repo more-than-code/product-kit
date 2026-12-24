@@ -60,6 +60,10 @@ func TestSignedIn(t *testing.T) {
 	}
 	named[0].Subject = "99" // the caller's slice is its own
 
+	if !ops.Named(operator.Identity{Provider: "github", Subject: "12"}) || ops.Named(operator.Identity{Provider: "github", Subject: "99"}) || ops.Named(operator.Identity{}) {
+		t.Error("Named does not follow the setting")
+	}
+
 	signIn := func(person string, id operator.Identity, want bool) {
 		t.Helper()
 		if err := ops.SignedIn(ctx, person, id); err != nil {
