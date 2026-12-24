@@ -1635,7 +1635,8 @@ Beside an `Input` with its own height or background, pass the same classes as `s
 margin stay in `class`: on the select, a margin moves it away from its arrow. Whatever `selectClass`
 holds, the arrow keeps its room (`pr-8`), and an `h-*` or `text-*` leaves the 44 px and 16 px below
 640 px as they are. An `h-*` needs the default `size`. In the dark theme the select lightens on
-hover and the input does not, hence `dark:hover:`.
+hover and the input does not, hence `dark:hover:`. The kit's `Input` has no phone height of its own,
+so below 640 px give it `max-sm:h-11` to match the select.
 
 More generally, the primitives use shadcn-svelte's `data-*` shorthand variants (`data-open:`,
 `data-closed:`, `data-checked:` and the like) for bits-ui's `data-state`; the product's CSS defines
