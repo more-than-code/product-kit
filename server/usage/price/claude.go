@@ -2,7 +2,7 @@ package price
 
 // Claude is Anthropic's first-party list prices for the Claude models that
 // are not retired, read from
-// https://platform.claude.com/docs/en/about-claude/pricing on 2026-12-07.
+// https://platform.claude.com/docs/en/about-claude/pricing on 2026-12-23.
 // Claude on Bedrock and Vertex is billed by those platforms at their own
 // prices, and the US-only inference multiplier (1.1x), fast mode, batch
 // prices and code execution hours are not here. Web search is $10 per
@@ -21,12 +21,14 @@ func Claude() []Row {
 		claude("claude-mythos-5-1", 10, 0.25, 50),
 		claude("claude-fable-5", 10, 1, 50),
 		claude("claude-mythos-5", 10, 1, 50),
+		claude("claude-opus-5-6", 4, 0.20, 20),
 		claude("claude-opus-5-5", 4, 0.20, 20),
 		claude("claude-opus-5", 5, 0.50, 25),
 		claude("claude-opus-4-8", 5, 0.50, 25),
 		claude("claude-opus-4-7", 5, 0.50, 25),
 		claude("claude-opus-4-6", 5, 0.50, 25),
 		claude("claude-opus-4-5", 5, 0.50, 25),
+		claude("claude-sonnet-5-6", 2, 0.10, 10),
 		claude("claude-sonnet-5-5", 2, 0.10, 10),
 		claude("claude-sonnet-5", 2, 0.20, 10),
 		claude("claude-sonnet-4-6", 3, 0.30, 15),

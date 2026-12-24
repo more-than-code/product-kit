@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-// The Claude rows as printed on Anthropic's pricing page on 2026-12-07:
+// The Claude rows as printed on Anthropic's pricing page on 2026-12-23:
 // base input, 5m cache write, 1h cache write, cache hit, output.
 func TestClaudeMatchesPricingPage(t *testing.T) {
 	page := map[string][5]float64{
@@ -16,12 +16,14 @@ func TestClaudeMatchesPricingPage(t *testing.T) {
 		"claude-mythos-5-1": {10, 12.50, 20, 0.25, 50},
 		"claude-fable-5":    {10, 12.50, 20, 1, 50},
 		"claude-mythos-5":   {10, 12.50, 20, 1, 50},
+		"claude-opus-5-6":   {4, 5, 8, 0.20, 20},
 		"claude-opus-5-5":   {4, 5, 8, 0.20, 20},
 		"claude-opus-5":     {5, 6.25, 10, 0.50, 25},
 		"claude-opus-4-8":   {5, 6.25, 10, 0.50, 25},
 		"claude-opus-4-7":   {5, 6.25, 10, 0.50, 25},
 		"claude-opus-4-6":   {5, 6.25, 10, 0.50, 25},
 		"claude-opus-4-5":   {5, 6.25, 10, 0.50, 25},
+		"claude-sonnet-5-6": {2, 2.50, 4, 0.10, 10},
 		"claude-sonnet-5-5": {2, 2.50, 4, 0.10, 10},
 		"claude-sonnet-5":   {2, 2.50, 4, 0.20, 10},
 		"claude-sonnet-4-6": {3, 3.75, 6, 0.30, 15},
@@ -83,6 +85,12 @@ func TestCost(t *testing.T) {
 		{"input and output", "claude-sonnet-5-5", Counts{Input: 1000, Output: 500}, 7000},
 		// Each kind at its own rate: 10*4 + 1000*0.20 + 100*5 + 100*8 + 10*20 + 2 searches*10000.
 		{"every kind", "claude-opus-5-5", Counts{Input: 10, CacheRead: 1000, CacheWrite5m: 100, CacheWrite1h: 100, Output: 10, WebSearches: 2}, 40 + 200 + 500 + 800 + 200 + 20000},
+		// 40 + 200 + 500 + 800 + 200, and half of that for Sonnet; then the searches.
+		{"Opus 5.6", "claude-opus-5-6", Counts{Input: 10, CacheRead: 1000, CacheWrite5m: 100, CacheWrite1h: 100, Output: 10, WebSearches: 2}, 1740 + 20000},
+		{"Opus 5.6 dated", "claude-opus-5-6-20261201", Counts{Input: 10, CacheRead: 1000, CacheWrite5m: 100, CacheWrite1h: 100, Output: 10, WebSearches: 2}, 1740 + 20000},
+		{"Opus 5.6 with the 1M suffix", "claude-opus-5-6[1m]", Counts{Input: 10, CacheRead: 1000, CacheWrite5m: 100, CacheWrite1h: 100, Output: 10, WebSearches: 2}, 1740 + 20000},
+		{"Sonnet 5.6", "claude-sonnet-5-6", Counts{Input: 10, CacheRead: 1000, CacheWrite5m: 100, CacheWrite1h: 100, Output: 10, WebSearches: 2}, 870 + 20000},
+		{"Sonnet 5.6 dated with the 1M suffix", "claude-sonnet-5-6-20261201[1m]", Counts{Input: 10, CacheRead: 1000, CacheWrite5m: 100, CacheWrite1h: 100, Output: 10, WebSearches: 2}, 870 + 20000},
 		// 1 cache-read token of Sonnet 5.5 is 0.1 micro-USD: rounded up.
 		{"rounds up", "claude-sonnet-5-5", Counts{CacheRead: 1}, 1},
 		// 30 Haiku 5.5 input tokens at 0.10 are 3, not 3.0000000000000004 rounded up to 4.
