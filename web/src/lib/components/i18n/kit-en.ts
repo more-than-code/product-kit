@@ -1,5 +1,7 @@
 /** The kit's own text in English: what a component shows when the product passes no label of its own. */
 export const en = {
+	about_column: "About {column}",
+	about_columns: "About the columns",
 	account: "Account",
 	allow: "Allow",
 	approve: "Approve",

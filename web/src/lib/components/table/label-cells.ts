@@ -8,7 +8,7 @@
 export function labelCells(table: HTMLTableElement): () => void {
 	const label = () => {
 		const heads = [...table.querySelectorAll("thead th")].map((th) =>
-			th.querySelector(".sr-only")?.textContent === th.textContent ? "" : (th.textContent ?? "").trim()
+			th.querySelector(".sr-only")?.textContent?.trim() === th.textContent?.trim() ? "" : (th.textContent ?? "").trim()
 		);
 		for (const body of table.tBodies)
 			for (const row of body.rows)

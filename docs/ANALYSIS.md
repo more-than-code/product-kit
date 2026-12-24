@@ -1612,6 +1612,22 @@ design Joe chose; it is in the kit on Joe's word ("Build it"). Only Tutored need
   title, because buttons do not belong in a live message.
 - Left in the product: when the card shows, and remembering that it was closed.
 
+### `web/`: help tip and heading tips (`/help-tip`, DD y2kj)
+
+Joe asked for tips on table headings on 2026-12-24, for Skill Forge Cloud's Project Skills list, instead
+of a tip on every row. The icon is Defect Drainer's (641eec7, `console/src/lib/components/HelpTip.svelte`
+and `helpTip.ts`), which has the hover, tap and keyboard rules; Skill Forge Cloud is its second user. The
+others have a `Tooltip` or a `Popover` and no help icon.
+
+- Not the kit's `Tooltip`: a tap closes it, so a phone cannot read it.
+- The panel's `aria-controls` target exists now. In Defect Drainer's copy bits-ui drops the id given to
+  the panel, so the icon names an element that is not there.
+- A `tip` on a `DataTable` column, and the two parts exported, because the Project Skills list is a
+  plain `Table` with `stackLabels`.
+- On a phone the headings are hidden when rows stack, so the tips go behind one button above the
+  rows. An icon beside each label in each row would repeat the tip on every row.
+- Left in the products: the texts, and which columns need one.
+
 ### `web/`: agent progress (`/agent-progress`, DD xmbo)
 
 Joe asked for it on 2026-12-22 after a long run of email lookups in Briefed's chat. Two products show an

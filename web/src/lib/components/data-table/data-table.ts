@@ -26,6 +26,11 @@ export type Column<Row> = {
 	firstDir?: SortDir;
 	/** Keep the label for assistive tech without showing it (an actions column). */
 	srLabel?: boolean;
+	/**
+	 * What the column means, behind a help icon beside its heading. Below 640 px, where stacked rows
+	 * hide the headings, one "About the columns" button above the rows holds every column's tip.
+	 */
+	tip?: string;
 	/** The row's title when rows stack below 640 px. Default: the first column with a visible label. */
 	phoneTitle?: boolean;
 	/** Classes for the column's header and cells (width, alignment). */

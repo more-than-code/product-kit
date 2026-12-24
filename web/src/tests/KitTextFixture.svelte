@@ -51,7 +51,7 @@
 
 	type Row = { id: string; name: string };
 	const rows: Row[] = [{ id: "1", name: "甲" }, { id: "2", name: "乙" }, { id: "3", name: "丙" }];
-	const columns: Column<Row>[] = [{ key: "name", label: "名称", value: (r) => r.name, sortable: true, srLabel: true }];
+	const columns: Column<Row>[] = [{ key: "name", label: "名称", value: (r) => r.name, sortable: true, srLabel: true, tip: "字" }];
 	const nav = [1, 2, 3, 4, 5, 6, 7].map((n) => ({ href: `/${n}`, label: `页${n}`, icon: Bell }));
 	const open = true;
 	const nothing = () => {};

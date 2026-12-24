@@ -2,6 +2,8 @@ import type { KitTable } from "./kit-en.js";
 
 /** The kit's own text in Simplified Chinese. */
 export const zhCN: KitTable = {
+	about_column: "关于“{column}”",
+	about_columns: "各列说明",
 	account: "账户",
 	allow: "允许",
 	approve: "批准",
