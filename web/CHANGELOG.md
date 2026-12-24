@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
-## Unreleased
+## v0.52.0 — 2026-12-24
 
 - Breaking: `ApprovalCard` and `ConsentCard` need `who`: who the decision is for, who it affects, and in what role the person decides, shown as three lines above the buttons (README, "Approve pages"; Product Kit w8u5). To move: pass `who` on each card. On `ConsentCard` it replaces `actsAs` and `actsAsLabel`, whose value goes in `who.account`.
 - Breaking: the guard has a new rule, `decision-page`, on by default: a page that shows either card, or `ApprovalWho`, stands alone. To move: write one function that names those pages, have the layout draw them without the app around them, and pass it to `checkKitGuard` as `bareRoutes`.

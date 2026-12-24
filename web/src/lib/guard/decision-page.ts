@@ -5,7 +5,8 @@
  * product's bare routes.
  *
  * It follows imports of `.svelte` files by a relative path or `$lib`. It cannot see a card that comes
- * through an index file, an `import()` or another alias, or a decision page that uses none of the three.
+ * through an index file, an `import()`, another alias or a variable, a card in a layout, or a decision
+ * page that uses none of the three.
  */
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -38,6 +39,7 @@ function read(source: string): { card: { name: string; line: number } | null; im
 			if (from.endsWith(".svelte")) imports.push({ from, line: at });
 			if (card || !ENTRY.test(from)) continue;
 			for (const specifier of node.specifiers) {
+				if ((specifier as { importKind?: string }).importKind === "type") continue;
 				const name =
 					specifier.type === "ImportSpecifier" && specifier.imported.type === "Identifier"
 						? specifier.imported.name

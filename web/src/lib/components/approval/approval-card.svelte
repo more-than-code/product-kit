@@ -141,7 +141,7 @@
 		{#if pending && note !== undefined}
 			<div class="grid gap-1.5">
 				<Label for="{uid}-note">{noteLabel ?? kitText("note_optional")}</Label>
-				<Input id="{uid}-note" data-approval="note" bind:value={note} maxlength={noteMaxLength} disabled={busy} autocomplete="off" />
+				<Input id="{uid}-note" data-approval="note" bind:value={note} maxlength={noteMaxLength} disabled={busy} autocomplete="off" class="max-sm:h-11" />
 			</div>
 		{/if}
 		{#if error}<Notice tone="error" text={error} />{/if}

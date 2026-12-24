@@ -2419,7 +2419,9 @@ The guard's `decision-page` rule reports a route page that shows `ApprovalCard`,
 `ApprovalWho`, itself or in a component it imports, unless `bareRoutes` says that the page stands alone.
 Pass the function above. It gets the address as the folders spell it, without groups:
 `/catalog/[id]/review`. It cannot see whether the layout really leaves the frame out, a card that comes
-through an index file or an `import()`, or a decision page with none of the three: those are for review.
+through an index file or an `import()`, a card reached through a variable (`const C = A.ApprovalCard`,
+`<svelte:component this={A.ApprovalCard}>`), a card drawn in a `+layout.svelte`, or a decision page with
+none of the three: those are for review.
 An exception is `decision-page:<file>`, with the reason.
 
 ### Settings pages: a short list of named groups
@@ -2767,7 +2769,8 @@ file outside `src/lib/components/ui/` (hex, `rgb()`, `hsl()`, `oklch()` and the 
 a form, or a button that starts something, under the list it acts on ("Page layout" above), and a
 Settings page that is not a short, ordered list of named groups ("Settings pages" above), and a page
 that sets its own width ("Page width" above), and an approval or a consent card on a page that does not
-stand alone ("Approve pages" above). For a product that passes its translations it also reports a missing one ("Translation" above).
+stand alone ("Approve pages" above). For a product that passes its translations it also reports a
+missing one ("Translation" above).
 Comments, `href`, `id` and `for` values, Svelte blocks and HTML entities are not colours. The list
 of kit components comes from the installed package, so taking a new kit tag needs no test edit.
 Each exception names its reason; one that matches nothing is reported, so it gets removed. It

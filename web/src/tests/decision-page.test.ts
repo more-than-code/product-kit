@@ -78,6 +78,7 @@ describe("checkKitGuard: decision-page", () => {
 	it.each([
 		["other pieces of the entries", `<script lang="ts">import { ApprovalSwitches, ApprovalFields } from "${KIT}/approval"; import { ConsentUnavailable } from "${KIT}/consent";</script>`],
 		["a type", `<script lang="ts">import type { ApprovalCard } from "${KIT}/approval";</script>`],
+		["a type beside a value", `<script lang="ts">import { type ApprovalCard, ApprovalFields } from "${KIT}/approval";</script>`],
 		["a namespace without the card", `<script>import * as Consent from "${KIT}/consent";</script><Consent.ConsentUnavailable />`],
 		["a component of a package, or one that is not there", `<script>import A from "pkg/A.svelte"; import B from "./B.svelte";</script>`],
 		["no script", "<p>Hello</p>"],

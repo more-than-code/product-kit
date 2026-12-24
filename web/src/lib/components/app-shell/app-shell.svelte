@@ -12,7 +12,8 @@
 	 * brand, then the product's org and project menus (`context`), then on the right the bell
 	 * (`actions`) and the account menu (`account`); below 640 px it is one row that sticks to the
 	 * top. The page navigation is `AppNav` (SKF's tabs, a bottom tab bar on phones); without `nav`
-	 * there is none. `bare` leaves only the brand, for a page that asks for one decision. Start-up logic (who is signed in, which project) stays in the product's layout.
+	 * there is none. `bare` leaves only the brand, for a page that asks for one decision. Start-up logic
+	 * (who is signed in, which project) stays in the product's layout.
 	 */
 	let {
 		brand,
