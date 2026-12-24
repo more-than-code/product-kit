@@ -9,12 +9,16 @@
 // one transaction:
 //
 //  1. Find the person by the identity the sign-in proved. Found: sign them in, and stop here.
-//  2. Lock the rule's row and read it.
+//  2. Lock the rule's row and read it, in a statement of its own. Then take the time, once.
 //  3. Look for the person again: another request may have made the account in between.
 //  4. Fill in Facts and ask Check. Refused: roll back, so nothing is stored about the person.
-//  5. Make the account.
+//  5. Make the account, with that same time as when it was made.
 //
-// The lock is what keeps the cap: two sign-ups at one moment cannot both take the last place.
+// The lock is what keeps the cap: two sign-ups at one moment cannot both take the last place. For that
+// the transaction runs at read committed, Postgres's default: the count then sees the accounts that
+// earlier holders of the lock made. At repeatable read it does not, and the cap breaks even with the
+// lock. The one time matters around midnight UTC: a sign-up that waited for the lock must be counted
+// and stored in the same day, which now() in SQL, the transaction's start, does not give.
 // signuptest.Run checks a product's sign-in against these rules.
 package signup
 
@@ -62,7 +66,8 @@ type Facts struct {
 	// verified address), never on a login. What an invitation is, the product says. A person the
 	// operators' setting names counts as invited (operator.Service.Named).
 	Invited bool
-	// Today is how many accounts were made since Day(now). Needed only for a Rule with a PerDay.
+	// Today is how many accounts were made since Day(now), now being the time taken after the lock.
+	// Needed only for a Rule with a PerDay.
 	Today int
 }
 

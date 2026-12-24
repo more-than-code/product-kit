@@ -946,15 +946,21 @@ operator changes it on a page or with a command and it holds from the next sign-
 ```go
 import "github.com/more-than-code/product-kit/server/signup"
 
-// In the sign-in, for a person with no account: one transaction.
-// Lock the rule's row and read it, look for the person again, then
-err := signup.Facts{Rule: rule, Invited: invited, Today: madeSince(signup.Day(time.Now()))}.Check()
+// In the sign-in, for a person with no account: one transaction, at read committed.
+// Lock the rule's row and read it, in a statement of its own. Then
+now := time.Now()
+// Look for the person again, and
+err := signup.Facts{Rule: rule, Invited: invited, Today: madeSince(signup.Day(now))}.Check()
 if _, code, ok := signup.Status(err); ok {
 	http.Redirect(w, r, "/?signin="+code, http.StatusFound) // roll back: nothing about the person is kept
 	return
 }
-// then make the account, and commit
+// then make the account, with now as when it was made, and commit
 ```
+
+The cap needs all three: the lock before the count, read committed (at repeatable read the count misses
+the accounts made while the sign-up waited), and one time for the count and the account, taken after the
+lock, so that a sign-up around midnight UTC is counted in the day it is stored in.
 
 What `Invited` means is the product's: a pending invitation to an organization, or a place on a list its
 operators keep. Match it on the id the sign-in proved. Count a person named in the operators' setting as

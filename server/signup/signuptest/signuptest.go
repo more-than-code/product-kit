@@ -221,7 +221,11 @@ func (m *Mem) Harness() Harness {
 		SetRule: m.SetRule, Invite: m.Invite, SignIn: m.SignIn,
 		Identity: func(*testing.T) string { return token.New("github:") },
 		Accounts: func(context.Context) (int, error) { m.mu.Lock(); defer m.mu.Unlock(); return len(m.accounts), nil },
-		Today:    func(context.Context) (int, error) { m.mu.Lock(); defer m.mu.Unlock(); return m.today(), nil },
+		Today: func(context.Context) (int, error) {
+			m.mu.Lock()
+			defer m.mu.Unlock()
+			return m.since(signup.Day(time.Now())), nil
+		},
 		Yesterday: func(_ context.Context, personID string) error {
 			m.mu.Lock()
 			defer m.mu.Unlock()
@@ -261,23 +265,24 @@ func (m *Mem) Invite(_ context.Context, identity string) error {
 func (m *Mem) SignIn(_ context.Context, identity string) (personID string, err error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	now := time.Now()
 	if a := m.accounts[identity]; a != nil {
 		return a.id, nil
 	}
-	if err := (signup.Facts{Rule: m.rule, Invited: m.invited[identity], Today: m.today()}).Check(); err != nil {
+	if err := (signup.Facts{Rule: m.rule, Invited: m.invited[identity], Today: m.since(signup.Day(now))}).Check(); err != nil {
 		return "", err
 	}
 	if m.accounts == nil {
 		m.accounts = map[string]*account{}
 	}
-	a := &account{token.New("usr_"), time.Now()}
+	a := &account{token.New("usr_"), now}
 	m.accounts[identity] = a
 	return a.id, nil
 }
 
-func (m *Mem) today() (n int) {
+func (m *Mem) since(day time.Time) (n int) {
 	for _, a := range m.accounts {
-		if !a.made.Before(signup.Day(time.Now())) {
+		if !a.made.Before(day) {
 			n++
 		}
 	}

@@ -51,7 +51,7 @@ const schema = `
 CREATE TABLE users (
   id         text        PRIMARY KEY,
   identity   text        NOT NULL UNIQUE, -- the provider and its id for the person
-  created_at timestamptz NOT NULL DEFAULT now()
+  created_at timestamptz NOT NULL -- no default: now() is the transaction's start, before the lock
 );
 CREATE INDEX users_created ON users (created_at);
 CREATE TABLE invites (identity text PRIMARY KEY);
@@ -91,25 +91,28 @@ func (p *product) signIn(ctx context.Context, identity string) (string, error) {
 	if id != "" || err != nil {
 		return id, err
 	}
-	err = pgx.BeginFunc(ctx, p.pool, func(tx pgx.Tx) error {
+	// Read committed, whatever the database's default: at repeatable read the count would miss the
+	// accounts made while this one waited for the lock.
+	err = pgx.BeginTxFunc(ctx, p.pool, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
 		var f signup.Facts
 		// The lock comes first and in a statement of its own: the count below must see every account
 		// that an earlier holder of the lock made.
 		if err := tx.QueryRow(ctx, `SELECT mode, per_day FROM signup_rule FOR UPDATE`).Scan(&f.Rule.Mode, &f.Rule.PerDay); err != nil {
 			return err
 		}
+		now := time.Now() // after the lock, for the count and the account: they are in one day
 		if id, err = find(ctx, tx, identity); id != "" || err != nil {
 			return err
 		}
 		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM invites WHERE identity = $1),
-			(SELECT count(*) FROM users WHERE created_at >= $2)`, identity, signup.Day(time.Now())).Scan(&f.Invited, &f.Today); err != nil {
+			(SELECT count(*) FROM users WHERE created_at >= $2)`, identity, signup.Day(now)).Scan(&f.Invited, &f.Today); err != nil {
 			return err
 		}
 		if err := f.Check(); err != nil {
 			return err
 		}
 		id = token.New("usr_")
-		_, err := tx.Exec(ctx, `INSERT INTO users (id, identity) VALUES ($1, $2)`, id, identity)
+		_, err := tx.Exec(ctx, `INSERT INTO users (id, identity, created_at) VALUES ($1, $2, $3)`, id, identity, now)
 		return err
 	})
 	if err != nil {
