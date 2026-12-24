@@ -150,6 +150,10 @@ func TestDeniedAndRefused(t *testing.T) {
 	with := func(q string) string { return callback + "?state=" + u.Query().Get("state") + q }
 	refused(t, h, with("&error=access_denied"), c, github.ErrDenied)
 	refused(t, h, with(""), c, github.ErrDenied)
+	// A fault in how the app is set up is not the person saying no.
+	for _, e := range []string{"redirect_uri_mismatch", "application_suspended", "unknown"} {
+		refused(t, h, with("&error="+e), c, github.ErrExchange)
+	}
 	refused(t, h, with("&code=unknown"), c, github.ErrExchange)
 	refused(t, h, with("&code="+strings.Repeat("a", 201)), c, github.ErrExchange)
 

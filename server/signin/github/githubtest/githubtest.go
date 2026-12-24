@@ -101,14 +101,14 @@ func (g *GitHub) exchange(w http.ResponseWriter, r *http.Request) {
 		refusal = "redirect_uri_mismatch"
 	}
 	if refusal != "" {
-		answer(w, map[string]string{"error": refusal}) // with 200, as GitHub does
+		exchanged(w, r, url.Values{"error": {refusal}}) // with 200, as GitHub does
 		return
 	}
 	access := token.New("gho_")
 	g.mu.Lock()
 	g.tokens[access] = a.user
 	g.mu.Unlock()
-	answer(w, map[string]string{"access_token": access, "token_type": "bearer", "scope": ""})
+	exchanged(w, r, url.Values{"access_token": {access}, "token_type": {"bearer"}, "scope": {""}})
 }
 
 func (g *GitHub) user(w http.ResponseWriter, r *http.Request) {
@@ -120,6 +120,20 @@ func (g *GitHub) user(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	answer(w, u)
+}
+
+// exchanged answers as a form, as GitHub does unless the request asks for JSON.
+func exchanged(w http.ResponseWriter, r *http.Request, v url.Values) {
+	if !strings.Contains(r.Header.Get("Accept"), "application/json") {
+		w.Header().Set("Content-Type", "application/x-www-form-urlencoded; charset=utf-8")
+		_, _ = w.Write([]byte(v.Encode()))
+		return
+	}
+	m := map[string]string{}
+	for k := range v {
+		m[k] = v.Get(k)
+	}
+	answer(w, m)
 }
 
 func answer(w http.ResponseWriter, v any) {

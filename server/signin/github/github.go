@@ -64,9 +64,10 @@ const (
 	// ErrState: no state cookie, a tampered or expired one, or a state parameter that does not match
 	// it. Also what a replayed callback gets.
 	ErrState Error = "state"
-	// ErrDenied: GitHub returned an error (the person declined), or no code.
+	// ErrDenied: the person declined, or GitHub sent no code.
 	ErrDenied Error = "denied"
-	// ErrExchange: GitHub refused the code, or the product's client id or secret.
+	// ErrExchange: GitHub refused the code, or the app: its client id or secret, its callback address,
+	// or because it is suspended.
 	ErrExchange Error = "exchange"
 	// ErrUnavailable: GitHub could not be reached, or did not answer as it should.
 	ErrUnavailable Error = "unavailable"
@@ -206,10 +207,10 @@ func (h *Handshake) Callback(ctx context.Context, w http.ResponseWriter, r *http
 	switch {
 	case !ok, !token.Equal([]byte(q.Get("state")), []byte(st.State)):
 		return nil, ErrState
+	case q.Get("error") != "" && q.Get("error") != "access_denied", len(code) > maxCode:
+		return nil, ErrExchange
 	case q.Get("error") != "", code == "":
 		return nil, ErrDenied
-	case len(code) > maxCode:
-		return nil, ErrExchange
 	}
 	tok, err := h.oauth.Exchange(context.WithValue(ctx, oauth2.HTTPClient, h.c.HTTPClient), code, oauth2.VerifierOption(st.Verifier))
 	if err != nil {
