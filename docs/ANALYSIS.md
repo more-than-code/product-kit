@@ -1018,7 +1018,10 @@ Items marked Open wait for Tutored's Go port to reach them.
     links and streaming writer, and DD's per-job link policy stay in each product, as marked
     extensions or the `link` option. DD's `sanitizeHtml` passed `USE_PROFILE`, which DOMPurify
     does not read (it is `USE_PROFILES`), so its layer 2 ran on DOMPurify's defaults; the kit
-    passes the html profile.
+    passes the html profile. Since Product Kit 95iz the `images` option can decide each image, for
+    Briefed's notes from connected apps (`renderAppNote` in `web/src/lib/markdown-render.ts`, read
+    at c4f2d9f). Tutored (ttd-webapp dev, read 2026-12-24) needs only `allow`, and `omit` for text
+    another app wrote; its stickers are its own syntax, so an extension draws them.
 15. **Voice input.** `src/lib/speech-input.ts` in both apps, the same API; it rides with the chat
     composer's extraction.
 16. **Confirm step and retry keys for agent writes.** Deploybot's MCP `confirm` tool, Tutored's
