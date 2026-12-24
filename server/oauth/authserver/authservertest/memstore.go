@@ -61,7 +61,7 @@ type memGrant[R any] struct {
 type memToken struct {
 	refresh bool
 	grant   string
-	expires time.Time // zero: no expiry (a single token)
+	expires time.Time // zero: no expiry (a single token with no lifetime)
 	used    bool
 	revoked bool
 }
@@ -247,11 +247,15 @@ func (m *MemStore[R]) extra(reach R) map[string]string {
 }
 
 func (m *MemStore[R]) issue(grant string, p authserver.NewPair) {
+	now := m.now()
 	if p.RefreshHash == nil {
-		m.tokens[key(p.AccessHash)] = &memToken{grant: grant}
+		t := &memToken{grant: grant}
+		if p.AccessTTL > 0 {
+			t.expires = now.Add(p.AccessTTL)
+		}
+		m.tokens[key(p.AccessHash)] = t
 		return
 	}
-	now := m.now()
 	m.tokens[key(p.AccessHash)] = &memToken{grant: grant, expires: now.Add(p.AccessTTL)}
 	m.tokens[key(p.RefreshHash)] = &memToken{refresh: true, grant: grant, expires: now.Add(p.RefreshTTL)}
 }

@@ -5,8 +5,9 @@
 // the grant, and the bearer parsing and 401 challenge of the /mcp guard.
 //
 // With Config.ResourcePath and Config.SingleToken the same server protects
-// another path and issues one token that neither expires nor renews, for a
-// connected server that only files into the product.
+// another path and issues one token that does not renew, for a connected
+// server that only files into the product. It lasts until it is revoked, or
+// for Config.TokenTTL.
 //
 // The kit owns the protocol; the product owns the data. Every read and write
 // goes through the product's Store, which receives hashes only: a plaintext
@@ -147,13 +148,20 @@ type Config[R any] struct {
 	// paths do not change.
 	ResourcePath string
 	// SingleToken makes a code issue one token, under AccessPrefix, that
-	// lasts until it is revoked: the answer has no refresh_token and no
-	// expires_in, the refresh_token grant is refused and Store.Rotate is
-	// never called. Give the token the least it needs. The Store must be a
-	// Revoker, so that a client can end the token (New refuses another), and
-	// must read a NewPair with no RefreshHash as a token with no expiry (see
-	// NewPair). A code whose scopes are not this server's is refused.
+	// lasts until it is revoked or, with TokenTTL, until that has passed: the
+	// answer has no refresh_token, the refresh_token grant is refused and
+	// Store.Rotate is never called. Give the token the least it needs. The
+	// Store must be a Revoker, so that a client can end the token (New
+	// refuses another), and must read a NewPair with no RefreshHash as
+	// NewPair says. A code whose scopes are not this server's is refused.
 	SingleToken bool
+	// TokenTTL is the lifetime of SingleToken's token, counted from the code
+	// swap; the answer then has expires_in. 0 means no expiry and no
+	// expires_in. When it ends, the client goes through Authorize again. The
+	// Store and the product's Verify enforce it, not this package: before
+	// setting it, run authservertest with Fixture.TokenExpires. New refuses
+	// it without SingleToken, and anything but whole seconds.
+	TokenTTL time.Duration
 }
 
 // EventKind names an Event.
@@ -222,6 +230,10 @@ func New[R any](c Config[R]) (*Server[R], error) {
 		return nil, errors.New("authserver: AccessPrefix, RefreshPrefix and CodePrefix are required")
 	case c.AccessPrefix == c.RefreshPrefix || c.AccessPrefix == c.CodePrefix || c.RefreshPrefix == c.CodePrefix:
 		return nil, errors.New("authserver: AccessPrefix, RefreshPrefix and CodePrefix must differ")
+	case c.TokenTTL != 0 && !c.SingleToken:
+		return nil, errors.New("authserver: TokenTTL is only for SingleToken")
+	case c.TokenTTL < 0 || c.TokenTTL%time.Second != 0:
+		return nil, errors.New("authserver: TokenTTL must be 0 (no expiry) or whole seconds")
 	case c.Store == nil:
 		return nil, errors.New("authserver: Store is required")
 	case c.CodeTTL < 0 || c.CodeTTL > maxCodeTTL:
@@ -230,7 +242,7 @@ func New[R any](c Config[R]) (*Server[R], error) {
 		return nil, errors.New("authserver: ClientNameMax must be 0 (the default) or 1 to 100")
 	}
 	if _, ok := c.Store.(Revoker); c.SingleToken && !ok {
-		return nil, errors.New("authserver: SingleToken needs a Store that is a Revoker: its token has no expiry")
+		return nil, errors.New("authserver: SingleToken needs a Store that is a Revoker, so that a client can end its token")
 	}
 	if c.CodeTTL == 0 {
 		c.CodeTTL = CodeTTL
@@ -684,7 +696,7 @@ func (s *Server[R]) exchangeCode(w http.ResponseWriter, r *http.Request, c *Clie
 	switch res.Outcome {
 	case OK:
 		s.event(r, Event{Kind: TokenIssued, ClientID: c.ID, UserID: res.UserID, GrantID: res.GrantID})
-		writeTokens(w, access, refresh, code.Scopes, res.Extra)
+		writeTokens(w, access, refresh, pair.AccessTTL, code.Scopes, res.Extra)
 	case Expired:
 		oauthError(w, http.StatusBadRequest, "invalid_grant", "code expired")
 	case Gone:
@@ -713,7 +725,7 @@ func (s *Server[R]) refresh(w http.ResponseWriter, r *http.Request, c *Client, f
 	}
 	switch res.Outcome {
 	case OK:
-		writeTokens(w, access, refresh, res.Scopes, res.Extra)
+		writeTokens(w, access, refresh, pair.AccessTTL, res.Scopes, res.Extra)
 	case Reused:
 		s.event(r, Event{Kind: RefreshReused, ClientID: c.ID, UserID: res.UserID, GrantID: res.GrantID})
 		oauthError(w, http.StatusBadRequest, "invalid_grant", "refresh token already used; every token of this grant is revoked")
@@ -769,11 +781,12 @@ func (s *Server[R]) Revoke(w http.ResponseWriter, r *http.Request) {
 }
 
 // mint returns a fresh access and refresh token and what the Store keeps of
-// them. With SingleToken there is no refresh token ("") and no lifetime.
+// them. With SingleToken there is no refresh token (""), and the
+// lifetime is Config.TokenTTL.
 func (s *Server[R]) mint() (access, refresh string, p NewPair) {
 	access = token.New(s.c.AccessPrefix)
 	if s.c.SingleToken {
-		return access, "", NewPair{AccessHash: token.Hash(access)}
+		return access, "", NewPair{AccessHash: token.Hash(access), AccessTTL: s.c.TokenTTL}
 	}
 	refresh = token.New(s.c.RefreshPrefix)
 	return access, refresh, NewPair{AccessHash: token.Hash(access), RefreshHash: token.Hash(refresh), AccessTTL: AccessTTL, RefreshTTL: RefreshTTL}
@@ -806,16 +819,19 @@ func standardField(name string) bool {
 	return slices.ContainsFunc(standardFields, func(f string) bool { return strings.EqualFold(f, name) })
 }
 
-// writeTokens answers with the tokens. No refresh token means SingleToken:
-// then nothing expires, and the answer says neither.
-func writeTokens(w http.ResponseWriter, access, refresh string, scopes []string, extra map[string]string) {
+// writeTokens answers with the tokens. With SingleToken there is no refresh
+// token (""), and a ttl of 0 is a token with no expiry: the answer names
+// neither.
+func writeTokens(w http.ResponseWriter, access, refresh string, ttl time.Duration, scopes []string, extra map[string]string) {
 	m := map[string]any{
 		"access_token": access,
 		"token_type":   "Bearer",
 		"scope":        strings.Join(scopes, " "),
 	}
+	if ttl > 0 {
+		m["expires_in"] = int64(ttl / time.Second)
+	}
 	if refresh != "" {
-		m["expires_in"] = int(AccessTTL / time.Second)
 		m["refresh_token"] = refresh
 	}
 	for k, v := range extra {

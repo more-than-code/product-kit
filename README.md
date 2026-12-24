@@ -45,7 +45,7 @@ its own.
 | `server/webui` | The embedded web UI handler, for every product's front end: `Handler(fsys, Options{Header, Pages, PageCacheControl, Page})`; for a web app with public pages on its own host, `Options{Prerendered, NotFound, ImmutableCacheControl}`, `Redirect(origin)` and `ByHost(hosts, other)` | `server/v0.23.0` (was `server/console`, `server/v0.3.0`, host options `server/v0.11.0`) |
 | `server/console` | Deprecated: the old name of `server/webui`, the same identifiers forwarding to it. Removed in the next server minor after `v0.23.0`; change the import | `server/v0.3.0` |
 | `server/mcpkit` | The `/mcp` endpoint: `NewHandler(Options, Bind)` (go-sdk Streamable HTTP, stateless, JSON responses, a fresh server per request, one schema cache) and its call log, one `Call` record per request | `server/v0.4.0` |
-| `server/oauth/authserver` | The MCP host's OAuth 2.1 server behind a product `Store[R]`: metadata, client registration, authorize, token (PKCE S256, rotation, reuse revokes), `Bearer`, `AccessHash`, `SetChallenge`; revocation with an optional `Revoker` store; options to keep a ported server's clients; another protected path and a single token with no expiry (`ResourcePath`, `SingleToken`); `authservertest` has an in-memory store and `Run`, the Store contract suite | `server/v0.5.0`; revocation and options `server/v0.19.0`; `ResourcePath`, `SingleToken`, `Result.Extra` `server/v0.26.0` |
+| `server/oauth/authserver` | The MCP host's OAuth 2.1 server behind a product `Store[R]`: metadata, client registration, authorize, token (PKCE S256, rotation, reuse revokes), `Bearer`, `AccessHash`, `SetChallenge`; revocation with an optional `Revoker` store; options to keep a ported server's clients; another protected path and a single token, with no expiry or a fixed lifetime (`ResourcePath`, `SingleToken`, `TokenTTL`); `authservertest` has an in-memory store and `Run`, the Store contract suite | `server/v0.5.0`; revocation and options `server/v0.19.0`; `ResourcePath`, `SingleToken`, `Result.Extra` `server/v0.26.0`; `TokenTTL` `server/v0.46.0` |
 | `server/oauth/connect` | One connection from a product's server to a service that runs `oauth/authserver` in single-token mode (Defect Drainer's Connect): `Start`, `Callback`, `Status`, `Disconnect`, `Token` and `MarkEnded` behind a product `Store`; discovery, client registration, PKCE S256, state tied to the owner's session, revocation; the token stored sealed. `connecttest` has an in-memory store, a stand-in service and `Run`, the Store contract suite | `server/v0.27.0` |
 | `server/seal` | A stored secret the product must read back (another service's token), sealed with AES-256-GCM: `Parse("id:key,...")`, `Seal(secret, binding)`, `Open(sealed, binding)`; the key id lets the key change. Standard library only | `server/v0.27.0` |
 | `server/uistream` | Writer for the AI SDK UI message stream v1: headers, typed chunks, `[DONE]`, and every chunk written (`Chunks`), so a turn whose client left can still be stored | `server/v0.6.0` |
@@ -322,6 +322,14 @@ that token with no expiry and no refresh hash (NULL, not an empty value, which a
 refuse the second time), and never prune it or its client while it is live. Tell the two forms
 apart by `RefreshHash`; a pair with a lifetime of 0 has already expired.
 
+`TokenTTL` gives that token a lifetime, for a client that works for months without a browser and
+then signs in again (SKF Cloud's setup of a person's computer: 180 days). The answer gains
+`expires_in`; there is still no refresh token. `RedeemCode` gets the lifetime as `AccessTTL`, still
+with a nil `RefreshHash`: store the expiry, refuse the token in `Verify` after it, and keep reading
+0 as no expiry. A store written before `TokenTTL` may ignore `AccessTTL`, and its tokens would then
+never end, so run the contract with `Fixture.TokenExpires` before you set it. `oauth/connect` does
+not renew and refuses a token that expires: leave `TokenTTL` at 0 on a server it connects to.
+
 In either mode a store may set `Result.Extra`, more fields for the token answer such as the name of
 the connected project. A standard field's name is left out, in any letter case.
 
@@ -345,7 +353,8 @@ account sets `Fixture.NoReach` and leaves `RemoveAccess` out (the "lost access" 
 not run). The "revoke" subtest runs only when the store is a `Revoker`. `Run` calls the fixture
 function once more, outside the subtests, to see which apply. The store of a `SingleToken` server
 sets `Fixture.SingleToken`: the subtests about refresh tokens do not run, and one checks that the
-token has no expiry and is not pruned.
+token has no expiry and is not pruned. With `TokenTTL`, set `Fixture.TokenExpires` too: that one then
+checks that the token ends with its lifetime.
 
 `oauth/connect` is the other end: a product's server connects once to such a service, with an admin of
 that service approving in the browser, and gets a token that lasts until either side ends it. The kit

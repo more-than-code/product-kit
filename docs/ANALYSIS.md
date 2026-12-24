@@ -264,6 +264,11 @@ then Briefed's. It is new protocol code, not lifted from a product: no product i
 over OAuth today, and it belongs beside the code swap it changes. Products keep the token's table,
 the approval page, the admin check and what the token may do.
 
+`Config.TokenTTL` with `Fixture.TokenExpires` (DD v5mi, 2026-12-24) gives that token a fixed lifetime.
+SKF Cloud is the first user: a person's computer signs in once with a loopback redirect and works for
+180 days from a hook with no browser. Rotation does not fit there, because two sessions starting at
+once would spend the same refresh token and revoke the grant. Defect Drainer leaves it unset.
+
 The product's end of that connection is `server/oauth/connect`, with `server/seal` for the stored
 token (DD yw8c under w69n). Tutored (`ttd-backend` 7b6a300) reads a pasted `DD_INGEST_TOKEN` from its
 environment and Briefed (`bfd-backend` 3655aa3) has no Defect Drainer client, so the flow is new code,

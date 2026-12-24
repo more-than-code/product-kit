@@ -40,9 +40,16 @@ type Fixture[R any] struct {
 	// checks that it does not expire, and never calls Rotate. The Store must
 	// be an authserver.Revoker, or Run fails.
 	SingleToken bool
+	// TokenExpires says that server sets Config.TokenTTL: the single tokens
+	// have a lifetime, and the suite checks that they end with it. Run fails
+	// without SingleToken. A store that serves both kinds runs the suite
+	// twice.
+	TokenExpires bool
 }
 
 const needsRevoker = "authservertest: Fixture.SingleToken needs a Store that is an authserver.Revoker"
+
+const needsSingleToken = "authservertest: Fixture.TokenExpires is only for Fixture.SingleToken"
 
 // Run is the Store contract. newFixture is called once per subtest and must
 // return a fresh, isolated store, with every Fixture field set.
@@ -63,7 +70,8 @@ const needsRevoker = "authservertest: Fixture.SingleToken needs a Store that is 
 //
 // With Fixture.SingleToken the subtests about refresh tokens are not run, and
 // one more is: the token has no expiry, and neither it nor its client is
-// pruned by a later registration. Whether that token outlives its approver's
+// pruned by a later registration; with Fixture.TokenExpires as well, it works
+// until its lifetime ends and not after, and a longer one is kept. Whether that token outlives its approver's
 // access is the product's choice, so it is not checked.
 func Run[R any](t *testing.T, newFixture func(t *testing.T) Fixture[R]) {
 	newFixture = required(newFixture)
@@ -72,6 +80,9 @@ func Run[R any](t *testing.T, newFixture func(t *testing.T) Fixture[R]) {
 	// tests).
 	probe := newFixture(t)
 	_, isRevoker := probe.Store.(authserver.Revoker)
+	if probe.TokenExpires && !probe.SingleToken {
+		t.Fatal(needsSingleToken)
+	}
 	if probe.SingleToken && !isRevoker {
 		t.Fatal(needsRevoker)
 	}
@@ -187,7 +198,11 @@ func Run[R any](t *testing.T, newFixture func(t *testing.T) Fixture[R]) {
 
 	if probe.SingleToken {
 		t.Log(`refresh token subtests not run: Fixture.SingleToken`)
-		runNoExpiry(t, newFixture)
+		if probe.TokenExpires {
+			runExpiry(t, newFixture)
+		} else {
+			runNoExpiry(t, newFixture)
+		}
 	} else {
 		runRotation(t, newFixture)
 	}
@@ -203,7 +218,7 @@ func Run[R any](t *testing.T, newFixture func(t *testing.T) Fixture[R]) {
 		}
 		redeem(t, f, nc.Hash, f.pair(time.Hour), authserver.Expired)
 		if f.SingleToken {
-			return // no lifetime means no expiry: "single token has no expiry"
+			return // a single token with no lifetime has no expiry
 		}
 
 		nc = issue(t, f, c, authserver.CodeTTL)
@@ -409,6 +424,26 @@ func runNoExpiry[R any](t *testing.T, newFixture func(t *testing.T) Fixture[R]) 
 	})
 }
 
+// runExpiry is runNoExpiry's counterpart for Fixture.TokenExpires.
+func runExpiry[R any](t *testing.T, newFixture func(t *testing.T) Fixture[R]) {
+	t.Run("single token expires", func(t *testing.T) {
+		f := newFixture(t)
+		c := register(t, f)
+		short, long := f.pair(50*time.Millisecond), f.pair(time.Hour)
+		redeem(t, f, issue(t, f, c, authserver.CodeTTL).Hash, long, authserver.OK)
+		redeem(t, f, issue(t, f, c, authserver.CodeTTL).Hash, short, authserver.OK)
+		time.Sleep(100 * time.Millisecond)
+		accessLive(t, f, short.AccessHash, false)
+		accessLive(t, f, long.AccessHash, true)
+		register(t, f) // prunes expired tokens and idle clients
+		accessLive(t, f, short.AccessHash, false)
+		accessLive(t, f, long.AccessHash, true)
+		if got, err := f.Store.Client(context.Background(), c.ID); err != nil || got == nil {
+			t.Fatalf("client with a live token = %+v, %v; want kept", got, err)
+		}
+	})
+}
+
 func newClient() authserver.Client {
 	return authserver.Client{
 		ID: token.New(authserver.ClientPrefix), Name: "Contract test",
@@ -493,10 +528,14 @@ func accessLive[R any](t *testing.T, f Fixture[R], accessHash []byte, want bool)
 func hash() []byte { return token.Hash(token.New("contract_")) }
 
 // pair is what the server gives the store: a token pair, or with SingleToken
-// one token with no lifetime.
+// one token, whose lifetime is ttl with TokenExpires and none without.
 func (f Fixture[R]) pair(ttl time.Duration) authserver.NewPair {
 	if f.SingleToken {
-		return authserver.NewPair{AccessHash: hash()}
+		p := authserver.NewPair{AccessHash: hash()}
+		if f.TokenExpires {
+			p.AccessTTL = ttl
+		}
+		return p
 	}
 	return authserver.NewPair{AccessHash: hash(), RefreshHash: hash(), AccessTTL: ttl, RefreshTTL: ttl}
 }
