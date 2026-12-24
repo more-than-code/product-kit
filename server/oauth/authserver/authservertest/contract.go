@@ -71,8 +71,9 @@ const needsSingleToken = "authservertest: Fixture.TokenExpires is only for Fixtu
 // With Fixture.SingleToken the subtests about refresh tokens are not run, and
 // one more is: the token has no expiry, and neither it nor its client is
 // pruned by a later registration; with Fixture.TokenExpires as well, it works
-// until its lifetime ends and not after, and a longer one is kept. Whether that token outlives its approver's
-// access is the product's choice, so it is not checked.
+// until its lifetime ends and not after, and a longer one is kept. Whether
+// that token outlives its approver's access is the product's choice, so it is
+// not checked.
 func Run[R any](t *testing.T, newFixture func(t *testing.T) Fixture[R]) {
 	newFixture = required(newFixture)
 	// Run calls newFixture once outside the subtests, to see which of them

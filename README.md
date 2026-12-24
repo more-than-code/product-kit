@@ -329,6 +329,8 @@ with a nil `RefreshHash`: store the expiry, refuse the token in `Verify` after i
 0 as no expiry. A store written before `TokenTTL` may ignore `AccessTTL`, and its tokens would then
 never end, so run the contract with `Fixture.TokenExpires` before you set it. `oauth/connect` does
 not renew and refuses a token that expires: leave `TokenTTL` at 0 on a server it connects to.
+When such a token acts for a person, `Verify` must also check that person's current access on every
+request. The suite does not cover that for a single token, so the product tests it itself.
 
 In either mode a store may set `Result.Extra`, more fields for the token answer such as the name of
 the connected project. A standard field's name is left out, in any letter case.

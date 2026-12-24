@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
-## Unreleased
+## v0.46.0 — 2026-12-24
 
 - `oauth/authserver`: new `Config.TokenTTL`, a fixed lifetime for the one token of `SingleToken` (Product Kit v5mi; README, "How products use it"). The answer then has `expires_in`, and `RedeemCode` gets the lifetime as `AccessTTL` with a nil `RefreshHash`. 0 keeps today's token with no expiry. Before setting it, make the store and `Verify` honour `AccessTTL` for a single token.
 - `authservertest`: new `Fixture.TokenExpires` checks that a single token ends with its lifetime; `MemStore` keeps it.
