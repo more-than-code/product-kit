@@ -1630,7 +1630,7 @@ the wrapper (`w-fit` by default; pass `class="w-full"` in a form). Use `/select`
 popover list.
 
 Beside an `Input` with its own height or background, pass the same classes as `selectClass`
-(`web/v0.56.0`), which goes on the select itself:
+(`web/v0.57.0`), which goes on the select itself:
 `<NativeSelect class="w-full" selectClass="h-10 bg-card dark:bg-card dark:hover:bg-card">`. Width and
 margin stay in `class`: on the select, a margin moves it away from its arrow. Whatever `selectClass`
 holds, the arrow keeps its room (`pr-8`), and an `h-*` or `text-*` leaves the 44 px and 16 px below
