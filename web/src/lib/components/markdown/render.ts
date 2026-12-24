@@ -15,7 +15,8 @@ export type LinkDecision = LinkKind | { kind: "text"; title?: string };
 
 /**
  * What `images(url, alt)` answers for one image: shown, a link to it, or text. `src` shows it from
- * another address (default: its own); `label` replaces its alt text.
+ * another address; without a `src` key it is the image's own, and a `src` that is undefined or
+ * refused leaves the alt text. `label` replaces the alt text.
  */
 export type ImageDecision =
 	| "show"
@@ -153,8 +154,9 @@ export function renderMarkdown(source: string, options: MarkdownOptions = {}): {
 		const answer = decide(asked, alt);
 		const decision = typeof answer === "string" ? ({ kind: answer } as Exclude<ImageDecision, string>) : answer;
 		if (decision.kind === "show") {
-			// The product's own address passes the same check as the text's.
-			const wanted = decision.src ?? asked;
+			// The product's own address passes the same check as the text's. A missing one (`src: undefined`)
+			// is refused too: the product meant its own, never the text's.
+			const wanted = "src" in decision ? decision.src : asked;
 			const src = safeUrl(wanted) ?? inlineImage(wanted);
 			return src ? img(src, alt, token.title) : escapeHtml(alt);
 		}

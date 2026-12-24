@@ -134,6 +134,13 @@ describe("renderMarkdown with no DOM", () => {
 		expect(html("![a](/a.png)", { images: () => ({ kind: "show", src: '/x" onerror="y' }) })).toBe('<p><img src="/x&quot;onerror=&quot;y" alt="a" loading="lazy"></p>\n');
 	});
 
+	it("never falls back to the text's address when the product's own is missing", () => {
+		const files = new Map<string, string>();
+		const images = (url: string): ImageDecision => ({ kind: "show", src: files.get(url) });
+		expect(html("![a](https://x.example/a.png)", { images })).toBe("<p>a</p>\n");
+		expect(html("![a](https://x.example/a.png)", { images: () => ({ kind: "show" }) })).toContain('<img src="https://x.example/a.png"');
+	});
+
 	it("shows an image in the text only when the function says so, and never links to it", () => {
 		const src = `![dot](${PNG})`;
 		for (const images of ["link", "omit", "allow"]) expect(html(src, { images })).toBe("<p>dot</p>\n");

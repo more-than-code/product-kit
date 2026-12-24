@@ -1700,12 +1700,14 @@ the text is shown only this way: `allow` still leaves it out.
 
 | Answer | The image is |
 |---|---|
-| `"show"` or `{ kind: "show", src? }` | `<img loading="lazy">` from its own address, or from `src`, which passes the same check |
+| `"show"` or `{ kind: "show", src? }` | `<img loading="lazy">` from its own address, or from `src`, which passes the same check; a `src` that is refused or `undefined` leaves the alt text, never the image's own address |
 | `"link"` or `{ kind: "link", label? }` | A link to it, which `link(url)` then decides like any other; inside a link, or for an image written in the text, its label only |
 | `"text"` or `{ kind: "text", label? }` | Its alt text, or `label` |
 
 A shown image makes the reader's browser ask its address for it. For text someone else wrote, show
-only the product's own addresses and images written in the text:
+only the product's own addresses and images written in the text. Match those addresses exactly: one
+without a scheme can still name another host (`//host/…`, `/\host/…`), and a path can hold `..`, so
+"starts with `/`" is not enough.
 
 ```ts
 const images = (url: string, alt: string): ImageDecision => {
