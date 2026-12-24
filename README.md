@@ -538,8 +538,8 @@ password typed there becomes the account's: the one given at registration is not
 but then the account has no password until a reset link sets one.
 
 So a sign-up page need not ask for a password at all: `RegisterWithoutPassword` takes the address and
-the name. Until the link is confirmed the account has no password, and signing in answers
-`ErrInvalidCredentials`. With `SkipVerification` no link follows, so it refuses with
+the name. An account made this way has no password until the link is confirmed, and signing in answers
+`ErrInvalidCredentials`; one that `Register` made earlier keeps its password until then. With `SkipVerification` no link follows, so it refuses with
 `ErrWeakPassword`: call `Register` with a password there. Its links are stored with an empty
 `Pending.PasswordHash`; keep `Pending` when that is empty (only a nil `Pending` means no
 registration), and set `WithoutPassword: true` in the contract test's `Fixture` to check it.

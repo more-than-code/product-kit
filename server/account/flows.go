@@ -69,12 +69,19 @@ func (s *Service) Register(ctx context.Context, email, plain, name, ip string) (
 }
 
 // RegisterWithoutPassword is Register for a sign-up page that asks for no
-// password: the account has none until the person who opens the emailed link
-// chooses one (ConfirmRegistration). Until then SignIn answers
-// ErrInvalidCredentials for it, never ErrEmailUnverified. Refusals:
+// password: an account made here has none until the person who opens the
+// emailed link chooses one (ConfirmRegistration), and until then SignIn
+// answers ErrInvalidCredentials for it. An unverified account that Register
+// made earlier keeps its password until a link is confirmed, so SignIn with
+// that one still answers ErrEmailUnverified. Refusals:
 // *RateLimited, ErrInvalid, ErrEmailTaken, and ErrWeakPassword with
 // SkipVerification, where no link follows to choose a password by: use
 // Register there.
+//
+// It runs no scrypt, for a taken address or a free one. A free one still takes
+// longer, since it writes the account and its link, and here no scrypt hides
+// that. A product that does not tell people an address is taken answers before
+// it calls this, or accepts the difference.
 //
 // The link's Pending has an empty PasswordHash. Set
 // accounttest.Fixture.WithoutPassword, so the contract checks that the store
@@ -98,8 +105,8 @@ func (s *Service) register(ctx context.Context, email, name, ip string, password
 	if !ok {
 		return nil, ErrInvalid
 	}
-	// Hashed before the lookup, so a taken address costs the same scrypt as a
-	// free one.
+	// Before the lookup, so with Register a taken address costs the same
+	// scrypt as a free one.
 	hash, err := passwordHash()
 	if err != nil {
 		return nil, err

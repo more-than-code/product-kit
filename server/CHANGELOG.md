@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
-## Unreleased
+## v0.47.0 — 2026-12-24
 
 - `account`: new `RegisterWithoutPassword`, for a sign-up page that asks only for an address (Product Kit rb7b; README, "How products use it"). The person chooses the password on the page the emailed link opens (`ConfirmRegistration`). With `SkipVerification` it refuses with `ErrWeakPassword`, and `Register` is the call.
 - `account`: new `InspectVerify`, the address a sign-up link is for, without using it up. It is `InspectReset` for sign-up links, and what the web `SetPasswordCard` asks for in `oninspect`.
