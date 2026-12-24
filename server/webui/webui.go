@@ -15,6 +15,8 @@
 //     never gets HTML.
 //   - Every other path gets the page (the SPA fallback), revalidated.
 //
+// A signed-in app sets Options.NoIndex, which keeps it out of search engines.
+//
 // A product with public pages built as HTML beside the app (Briefed, Tutored)
 // adds, per host: Options.Prerendered to serve those pages, Options.NotFound
 // with Redirect for a host that has no app, and ByHost to choose the handler
@@ -41,6 +43,8 @@ const (
 	immutableDir    = "_app/immutable/"
 	cacheImmutable  = "public, max-age=31536000, immutable"
 	cacheRevalidate = "no-cache"
+	// noIndexRobots allows crawling, so that crawlers see the noindex.
+	noIndexRobots = "User-agent: *\nAllow: /\n"
 )
 
 // Options are a product's choices. The zero value serves index.html as the
@@ -70,6 +74,13 @@ type Options struct {
 	// prerendered page, in place of the fallback page: for a host with no
 	// app. A missing file under _app/ is still 404.
 	NotFound http.Handler
+	// NoIndex keeps a signed-in app out of search engines: every response,
+	// error responses included, has "X-Robots-Tag: noindex", /robots.txt lets
+	// crawlers read the pages and /sitemap.xml is 404, whatever files the
+	// build has. The two go together: a crawler that robots.txt keeps out
+	// never sees the noindex, and can still list the address. Leave it off
+	// for a host with public pages.
+	NoIndex bool
 	// ImmutableCacheControl is the Cache-Control of files under
 	// _app/immutable/. Empty means "public, max-age=31536000, immutable". A
 	// product behind a CDN that caches only on s-maxage adds it here.
@@ -138,6 +149,9 @@ func Handler(fsys fs.FS, opt Options) http.Handler {
 			h[k] = append([]string(nil), v...)
 		}
 		h.Set("X-Content-Type-Options", "nosniff")
+		if opt.NoIndex {
+			h.Set("X-Robots-Tag", "noindex")
+		}
 
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			h.Set("Allow", "GET, HEAD")
@@ -154,6 +168,16 @@ func Handler(fsys fs.FS, opt Options) http.Handler {
 			}
 		}
 		name := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
+		if opt.NoIndex && name == "robots.txt" {
+			h.Set("Content-Type", contentTypes[".txt"])
+			h.Set("Cache-Control", cacheRevalidate)
+			http.ServeContent(w, r, name, time.Time{}, strings.NewReader(noIndexRobots))
+			return
+		}
+		if opt.NoIndex && name == "sitemap.xml" {
+			http.NotFound(w, r)
+			return
+		}
 		if !dotted && name != "" && !isPage(name) && serveFile(w, r, fsys, name, immutable) {
 			return
 		}
