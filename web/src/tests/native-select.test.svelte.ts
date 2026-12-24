@@ -61,6 +61,20 @@ describe("NativeSelect", () => {
 		}
 	});
 
+	it("puts selectClass on the select, in place of the kit's height and background", () => {
+		app = mount(NativeSelectFixture, { target: document.body, props: { selectClass: "h-10 bg-card dark:bg-card" } });
+		const c = classes(document.querySelector("select"));
+		expect(c).toEqual(expect.arrayContaining(["h-10", "bg-card", "dark:bg-card"]));
+		for (const gone of ["h-8", "bg-transparent", "dark:bg-input/30"]) expect(c, gone).not.toContain(gone);
+		expect(classes(document.querySelector("[data-slot=native-select-wrapper]"))).not.toContain("h-10");
+	});
+
+	it("keeps the arrow's room and the phone size when selectClass is an input's class", () => {
+		app = mount(NativeSelectFixture, { target: document.body, props: { selectClass: "h-10 px-3 text-sm" } });
+		const c = classes(document.querySelector("select"));
+		expect(c).toEqual(expect.arrayContaining(["px-3", "pr-8", "text-sm", "max-sm:h-11", "max-sm:text-base"]));
+	});
+
 	it("disables the select and dims the wrapper", () => {
 		app = mount(NativeSelectFixture, { target: document.body, props: { disabled: true } });
 		expect(document.querySelector("select")?.disabled).toBe(true);

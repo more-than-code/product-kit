@@ -1290,6 +1290,9 @@ and DD use none.
   `Option` children.
 - Not taken: SKF's `data-slot="select"` (the kit's is `native-select`, so it does not look like the
   popover `select`).
+- `selectClass` (`web/v0.57.0`, item `8h7k`): classes for the select itself, because `class` stays on
+  the wrapper. Briefed's Career profile sets its inputs to 40 px on a raised background and keeps
+  five plain selects for want of it. A larger `size` was not taken: it would fix the height only.
 ### `web/`: `sheet-resize` steps and reset (`web/v0.16.0`)
 
 Product Kit item `8uc2` (Joe, 2026-12-07, "Approve all as recommended"). Deploybot's
