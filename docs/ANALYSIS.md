@@ -1880,6 +1880,29 @@ GitHub's API, its own reserved words, and the page. Names are unique within one 
 them (Joe, 2026-12-22). Open until Defect Drainer or Deploybot adopts: neither has GitHub sign-in, so
 nobody there can prove a GitHub name.
 
+### Verified organizations (`server/handle`'s `Verifier`, `/verified-badge`, DD ksap)
+
+Joe approved the plan on 2026-12-24: names are first come, first served, an organization that proves a
+name is its own gets a badge, takes the name from an unverified holder, and keeps it. Read at each `dev`
+that day:
+
+| Product | Names today | Where |
+|---|---|---|
+| Skill Forge Cloud | On `server/handle`; asks GitHub, and drops that with its own adoption of this | `api/internal/httpapi/org_store.go` (8aa52bb) |
+| Deploybot | On `server/handle` since its v0.2.61, without asking GitHub | `api/internal/api/org_handle.go`, `api/internal/db/org_handles.go` (3ff79c0) |
+| Defect Drainer | Its own unique slug, which cannot be changed; not on `server/handle` yet | `orgs.slug` (54640ce) |
+| Briefed, Tutored, Tutored Ops | No organizations | |
+
+No product had any of this, so nothing moved: it is new in the kit by the approved plan, because the rules
+and the badge must be the same in all three. The plan expected a breaking change to `Store`. It became a
+separate `VerifyStore` instead, since two products are on `Store` now and neither has to change before it
+adopts.
+
+What stays in each product: reading the proof from GitHub and checking it again each day, the operator's
+page, the notice (email, banner, bell), the job that finishes takeovers, and what an old name means in its
+addresses. The lock holds within one product. A domain as proof, and one product verifying for the others,
+would each be one more `Kind`.
+
 ### `server/org`: accounts, organizations and members (DD fuw8)
 
 The second step of the same plan. Read at each `dev`, 2026-12-22:

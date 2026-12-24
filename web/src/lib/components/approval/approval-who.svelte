@@ -1,4 +1,6 @@
 <script lang="ts" module>
+	import type { Verified } from "../verified-badge/index.js";
+
 	/**
 	 * Who a decision is for. `owner` names it: "Skill Forge, the public catalog", "More Than Code", "Your
 	 * Briefed account". For the whole product, `notFor` is required: the organization that is selected in
@@ -7,9 +9,17 @@
 	type WhoFor =
 		| { scope: "product"; owner: string; notFor: string | null }
 		| {
-				scope: "organization" | "project" | "account";
+				scope: "organization";
 				owner: string;
-				/** The small line under it, in place of "Organization" or "Project"; an account has none. */
+				/** Set when the organization is verified: its badge shows after the name. */
+				verified?: Verified | null;
+				/** The small line under it, in place of "Organization". */
+				note?: string;
+		  }
+		| {
+				scope: "project" | "account";
+				owner: string;
+				/** The small line under it, in place of "Project"; an account has none. */
 				note?: string;
 		  };
 
@@ -26,6 +36,7 @@
 <script lang="ts">
 	import { cn } from "../../utils.js";
 	import { kitText } from "../i18n/kit-text.svelte.js";
+	import { VerifiedBadge } from "../verified-badge/index.js";
 
 	/**
 	 * The three lines above the buttons of every decision (README, "Approve pages"): who it is for, who it
@@ -40,11 +51,11 @@
 	});
 </script>
 
-{#snippet line(label: string, text: string, strong: boolean, small: string)}
+{#snippet line(label: string, text: string, strong: boolean, small: string, verified?: Verified | null)}
 	<div class="py-3 @xs:grid @xs:grid-cols-[8rem_minmax(0,1fr)] @xs:gap-x-4">
 		<dt class="text-muted-foreground">{label}</dt>
 		<dd class="min-w-0 wrap-anywhere">
-			<span class={cn(strong && "font-semibold")}>{text}</span>
+			<span class={cn(strong && "font-semibold")}>{text}</span> <VerifiedBadge {verified} />
 			{#if small}<span class="block text-xs text-muted-foreground">{small}</span>{/if}
 		</dd>
 	</div>
@@ -52,7 +63,7 @@
 
 <div data-slot="approval-who" data-for={who.scope} class={cn("rounded-lg border bg-muted/50 px-4 text-sm", className)}>
 	<dl class="@container divide-y divide-border">
-		{@render line(kitText("approval_for"), who.owner, true, note)}
+		{@render line(kitText("approval_for"), who.owner, true, note, who.scope === "organization" ? who.verified : null)}
 		{@render line(kitText("approval_affects"), who.affects, false, "")}
 		{@render line(kitText("approval_as"), who.role, true, who.account && `${kitText("signed_in_as")} ${who.account}`)}
 	</dl>

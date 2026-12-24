@@ -24,6 +24,18 @@ export function orgErrorText(error: unknown): string {
 			return kitText("org_name_rule", { max: HANDLE_MAX });
 		case "name_unavailable":
 			return kitText("org_error_taken");
+		case "name_verified":
+			return kitText("org_error_verified");
+		case "name_not_proved":
+			return kitText("org_error_not_proved");
+		case "name_not_own":
+			return kitText("org_error_not_own");
+		case "name_not_taken":
+			return kitText("org_error_not_taken");
+		case "takeover_pending":
+			return kitText("org_error_takeover_pending");
+		case "takeover_not_due":
+			return kitText("org_error_takeover_not_due");
 		case "name_on_github":
 			return kitText("org_error_github");
 		case "unavailable":

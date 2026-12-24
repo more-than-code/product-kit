@@ -1,5 +1,5 @@
-// Package handletest has Run, the contract every product's handle.Store must pass, and an in-memory
-// Store. Import it from tests only.
+// Package handletest has Run, the contract every product's handle.Store must pass, RunVerified, the
+// further one for a handle.VerifyStore, and an in-memory store. Import it from tests only.
 package handletest
 
 import (
@@ -27,6 +27,14 @@ type Harness struct {
 	DeleteOrg func(ctx context.Context, orgID string) error
 	// Age moves the times the organization's names were taken back by d.
 	Age func(ctx context.Context, orgID string, d time.Duration) error
+
+	// The rest is for RunVerified only.
+
+	// Current reads the organization's current name and its proof as the product's pages do: "" for no
+	// name, a zero Proof for none.
+	Current func(ctx context.Context, orgID string) (name string, p handle.Proof, err error)
+	// AgeNotice moves the day the name's takeover is due back by d.
+	AgeNotice func(ctx context.Context, name string, d time.Duration) error
 }
 
 const day = 24 * time.Hour
@@ -39,13 +47,7 @@ type suite struct {
 
 // Run checks a Store against the rules handle.Store states.
 func Run(t *testing.T, h Harness) {
-	run := func(name string, f func(*suite)) {
-		t.Run(name, func(t *testing.T) {
-			ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
-			defer cancel()
-			f(&suite{Harness: h, t: t, ctx: ctx})
-		})
-	}
+	run := func(name string, f func(*suite)) { h.run(t, name, f) }
 	run("a name is one organization's", (*suite).taken)
 	run("owner only", (*suite).ownerOnly)
 	run("one rename in the interval", (*suite).interval)
@@ -57,6 +59,14 @@ func Run(t *testing.T, h Harness) {
 	run("two people make organizations with one name", (*suite).createRace)
 	run("two organizations rename to one name", (*suite).renameRace)
 	run("one organization renamed twice at once", (*suite).doubleRename)
+}
+
+func (h Harness) run(t *testing.T, name string, f func(*suite)) {
+	t.Run(name, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+		defer cancel()
+		f(&suite{Harness: h, t: t, ctx: ctx})
+	})
 }
 
 // fresh is a name nobody has.

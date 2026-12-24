@@ -3,10 +3,12 @@
 //
 // Accounts and organizations share one set of names, because an account is the
 // organization a person gets at sign-up. A name belongs to one organization
-// and never passes to another, also after a rename or when the organization is
-// deleted: an old name stays its organization's own. Some names are reserved,
-// and a name that is a GitHub account goes only to the person who proved that
-// login by signing in with it.
+// and does not pass to another, also after a rename or when the organization is
+// deleted: an old name stays its organization's own. The one exception is a
+// Verifier's: an organization that proves a name is its own takes it from an
+// unverified holder, after a notice, and nobody takes it from there. Some names
+// are reserved. A product may ask GitHub too, and then a name that is a GitHub
+// account goes only to the person who proved that login by signing in with it.
 //
 // The product owns the table and its SQL (a Store, checked by handletest.Run),
 // the routes, the page and its words. Names are unique within one product.
@@ -84,7 +86,7 @@ func Status(err error) (status int, code string, ok bool) {
 	case errors.As(err, &soon):
 		return http.StatusConflict, CodeRenameTooSoon, true
 	}
-	return 0, "", false
+	return verifyStatus(err)
 }
 
 var form = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
@@ -148,8 +150,8 @@ type Store interface {
 	// is one. A refusal changes nothing.
 	Rename(ctx context.Context, personID, orgID, name string) error
 
-	// Hold keeps a name from every organization, for good. It changes nothing when the name is an
-	// organization's own or held already.
+	// Hold keeps a name from every organization, for good: only a Verifier gives it away. It changes
+	// nothing when the name is an organization's own or held already.
 	Hold(ctx context.Context, name string) error
 }
 

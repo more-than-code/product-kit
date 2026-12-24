@@ -17,6 +17,7 @@
 		label,
 		current,
 		gitHub = false,
+		verified,
 		error,
 		disabled = false,
 		ref = $bindable(null),
@@ -30,6 +31,11 @@
 		current?: string | null;
 		/** The product asks GitHub about names: says that an account's name goes only to its owner. */
 		gitHub?: boolean;
+		/**
+		 * For a product with verified organizations: whether this one is verified as `current`. `true` says
+		 * that another name has no badge, `false` that a verified organization can still take the name.
+		 */
+		verified?: boolean;
 		/** The refusal: the API's answer, or an error that carries its code. `null` for none. */
 		error?: unknown;
 		disabled?: boolean;
@@ -41,7 +47,8 @@
 		rule,
 		kitText("org_name_unique"),
 		...(gitHub ? [kitText("org_name_github")] : []),
-		...(current ? [kitText("org_name_rename", { name: current })] : []),
+		...(current ? [kitText(verified === false ? "org_name_rename_unverified" : "org_name_rename", { name: current })] : []),
+		...(current && verified ? [kitText("org_name_verified", { name: current })] : []),
 	]);
 </script>
 
