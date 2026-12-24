@@ -424,6 +424,143 @@ func TestConfirmRegistrationRefusesOtherLinks(t *testing.T) {
 	wantLimited(t, err)
 }
 
+// A sign-up page that asks for no password: the account has none until the
+// person who opens the link chooses one.
+func TestRegisterWithoutPassword(t *testing.T) {
+	e := setup(t, nil)
+	reg, err := e.svc.RegisterWithoutPassword(ctx, " Ada@Example.com ", "  Ada L.  ", ip)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reg.Email != "ada@example.com" || reg.SignedIn || reg.Mail == nil || reg.Mail.Kind != account.MailVerify || reg.Mail.To != "ada@example.com" {
+		t.Fatalf("registration = %+v", reg)
+	}
+	if u := e.user("ada@example.com"); u == nil || u.ID != reg.UserID || u.Verified || u.PasswordHash != "" || e.store.Name(u.ID) != "Ada L." {
+		t.Fatalf("stored user = %+v", u)
+	}
+	if e.hashes != 0 {
+		t.Errorf("scrypt ran %d times with nothing to hash", e.hashes)
+	}
+
+	// No password signs in, the empty one included, and the answer does not
+	// say that the account exists.
+	for _, plain := range []string{"", goodPass} {
+		_, err = e.svc.SignIn(ctx, "ada@example.com", plain, ip)
+		wantErr(t, err, account.ErrInvalidCredentials)
+	}
+
+	// Registering again changes nothing on the account; its name is its link's.
+	again, err := e.svc.RegisterWithoutPassword(ctx, "ada@example.com", "Ada Again", ip)
+	if err != nil || again.UserID != reg.UserID || e.store.Name(reg.UserID) != "Ada L." {
+		t.Fatalf("again = %+v, %v, name %q", again, err, e.store.Name(reg.UserID))
+	}
+	_, err = e.svc.ConfirmRegistration(ctx, again.Mail.Token, "short", ip)
+	wantErr(t, err, account.ErrWeakPassword)
+	done, err := e.svc.ConfirmRegistration(ctx, again.Mail.Token, goodPass, ip)
+	if err != nil || done.UserID != reg.UserID || e.store.Name(reg.UserID) != "Ada Again" {
+		t.Fatalf("confirmed = %+v, %v, name %q", done, err, e.store.Name(reg.UserID))
+	}
+	if id, err := e.svc.SignIn(ctx, "ada@example.com", goodPass, ip); err != nil || id != reg.UserID {
+		t.Fatalf("SignIn = %q, %v", id, err)
+	}
+
+	_, err = e.svc.RegisterWithoutPassword(ctx, "ada@example.com", "", ip)
+	wantErr(t, err, account.ErrEmailTaken)
+	if u := e.user("ada@example.com"); u.PasswordHash != fakeHash(goodPass) || !u.Verified {
+		t.Errorf("a refused registration changed the account: %+v", u)
+	}
+	_, err = e.svc.RegisterWithoutPassword(ctx, "not an address", "", ip)
+	wantErr(t, err, account.ErrInvalid)
+}
+
+// It never removes the password an unverified account already has.
+func TestRegisterWithoutPasswordKeepsAnEarlierRegistration(t *testing.T) {
+	e := setup(t, nil)
+	if _, err := e.svc.Register(ctx, "ada@example.com", goodPass, "Ada", ip); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.RegisterWithoutPassword(ctx, "ada@example.com", "Other", ip); err != nil {
+		t.Fatal(err)
+	}
+	if u := e.user("ada@example.com"); u.PasswordHash != fakeHash(goodPass) || u.Verified || e.store.Name(u.ID) != "Ada" {
+		t.Errorf("the account changed before any confirmation: %+v, name %q", u, e.store.Name(u.ID))
+	}
+}
+
+// Both registrations count toward the same limits, so neither is a way round
+// the other's.
+func TestRegisterWithoutPasswordSharesRegistersLimits(t *testing.T) {
+	e := setup(t, nil)
+	for i := range 4 {
+		reg, err := e.svc.RegisterWithoutPassword(ctx, "ada@example.com", "", ip)
+		if err != nil || (reg.Mail != nil) != (i < account.DefaultLimits().RegisterEmail.Limit) {
+			t.Fatalf("registration %d = %+v, %v", i+1, reg, err)
+		}
+	}
+	if reg, err := e.svc.Register(ctx, "ada@example.com", goodPass, "", ip); err != nil || reg.Mail != nil {
+		t.Fatalf("Register mailed an address over its limit: %+v, %v", reg, err)
+	}
+	for range account.DefaultLimits().Register.Limit - 5 {
+		e.svc.RegisterWithoutPassword(ctx, "x", "", ip)
+	}
+	_, err := e.svc.RegisterWithoutPassword(ctx, "bob@example.com", "", ip)
+	wantLimited(t, err)
+	_, err = e.svc.Register(ctx, "bob@example.com", goodPass, "", ip)
+	wantLimited(t, err)
+}
+
+func TestInspectVerify(t *testing.T) {
+	e := setup(t, nil)
+	reg, err := e.svc.RegisterWithoutPassword(ctx, "ada@example.com", "Ada", ip)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resent := e.run(e.svc.ResendVerification(ctx, "ada@example.com", ip))
+	for name, tok := range map[string]string{"first": reg.Mail.Token, "resent": resent.Token} {
+		if email, err := e.svc.InspectVerify(ctx, tok, ip); err != nil || email != "ada@example.com" {
+			t.Errorf("%s link: InspectVerify = %q, %v", name, email, err)
+		}
+	}
+	if u := e.user("ada@example.com"); u.Verified {
+		t.Error("looking at the link proved the address")
+	}
+	if _, err := e.svc.ConfirmRegistration(ctx, reg.Mail.Token, goodPass, ip); err != nil {
+		t.Fatalf("the link was used up by looking at it: %v", err)
+	}
+
+	late, err := e.svc.RegisterWithoutPassword(ctx, "late@example.com", "", ip)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.now = e.now.Add(account.VerifyTTL)
+	change, err := e.svc.ChangeEmail(ctx, reg.UserID, "new@example.com", goodPass)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reset := e.run(e.svc.Forgot(ctx, "ada@example.com", ip))
+	for name, tok := range map[string]string{
+		"used": reg.Mail.Token, "voided by the confirmation": resent.Token, "expired": late.Mail.Token,
+		"change of email": change.Mail.Token, "reset": reset.Token, "unknown": token.New("tte_"), "empty": "",
+	} {
+		if email, err := e.svc.InspectVerify(ctx, tok, ip); !errors.Is(err, account.ErrInvalidToken) || email != "" {
+			t.Errorf("%s link: InspectVerify = %q, %v", name, email, err)
+		}
+	}
+	if _, err := e.svc.InspectReset(ctx, late.Mail.Token, ip); !errors.Is(err, account.ErrInvalidToken) {
+		t.Errorf("InspectReset on a sign-up link: %v", err)
+	}
+
+	// It shares the confirm's per-IP limit.
+	e.tick()
+	for range account.DefaultLimits().Verify.Limit {
+		e.svc.InspectVerify(ctx, "", ip)
+	}
+	_, err = e.svc.InspectVerify(ctx, "", ip)
+	wantLimited(t, err)
+	_, err = e.svc.ConfirmRegistration(ctx, "", goodPass, ip)
+	wantLimited(t, err)
+}
+
 func TestRegisterLimits(t *testing.T) {
 	e := setup(t, nil)
 	// Three sign-up mails an hour to one address; then the same answer, no mail.
@@ -473,6 +610,17 @@ func TestSkipVerification(t *testing.T) {
 	wantErr(t, err, account.ErrEmailTaken)
 	if id, err := e.svc.SignIn(ctx, "ada@example.com", goodPass, ip); err != nil || id != reg.UserID {
 		t.Errorf("SignIn = %q, %v", id, err)
+	}
+}
+
+// Without verification no link follows, so an account with no password could
+// never be signed in to again.
+func TestSkipVerificationNeedsAPassword(t *testing.T) {
+	e := setup(t, func(c *account.Config) { c.SkipVerification = true })
+	_, err := e.svc.RegisterWithoutPassword(ctx, "ada@example.com", "", ip)
+	wantErr(t, err, account.ErrWeakPassword)
+	if e.user("ada@example.com") != nil {
+		t.Error("a refused registration stored a user")
 	}
 }
 
@@ -1308,6 +1456,10 @@ func TestStoreFailuresAreErrorsNotRefusals(t *testing.T) {
 	}
 	_, err := e.svc.Register(ctx, "ada@example.com", goodPass, "", ip)
 	check("Register", err)
+	_, err = e.svc.RegisterWithoutPassword(ctx, "ada@example.com", "", ip)
+	check("RegisterWithoutPassword", err)
+	_, err = e.svc.InspectVerify(ctx, tok, ip)
+	check("InspectVerify", err)
 	_, err = e.svc.SignIn(ctx, "ada@example.com", goodPass, ip)
 	check("SignIn", err)
 	_, err = e.svc.ConfirmLink(ctx, tok, ip)

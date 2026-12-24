@@ -20,6 +20,10 @@ type Fixture struct {
 	Sessions session.Store
 	// Limits is the product's rate-limit store; nil skips its checks.
 	Limits account.LimitStore
+	// WithoutPassword says that the product calls RegisterWithoutPassword:
+	// the suite also checks that an unverified account with no password can be
+	// stored, and that a verify link without one keeps its registration's name.
+	WithoutPassword bool
 }
 
 // Run is the account.Store contract (and the account.LimitStore contract
@@ -41,6 +45,9 @@ type Fixture struct {
 // unverified account over, leaves a verified one alone, and refuses a
 // second subject of one provider; and the limit counts to its limit, per
 // bucket and window, also under concurrency.
+//
+// With Fixture.WithoutPassword one more subtest runs, on a registration that
+// has no password.
 func Run(t *testing.T, newFixture func(t *testing.T) Fixture) {
 	t.Helper()
 	ctx := context.Background()
@@ -104,6 +111,10 @@ func Run(t *testing.T, newFixture func(t *testing.T) Fixture) {
 		}
 		return s != nil
 	}
+
+	// Asked once outside the subtests: one that does not apply is not run,
+	// rather than skipped.
+	withoutPassword := newFixture(t).WithoutPassword
 
 	t.Run("users", func(t *testing.T) {
 		f := newFixture(t)
@@ -281,6 +292,39 @@ func Run(t *testing.T, newFixture func(t *testing.T) Fixture) {
 			t.Error("the account's session survived, or another user's went")
 		}
 	})
+
+	if withoutPassword {
+		t.Run("a registration without a password", func(t *testing.T) {
+			f := newFixture(t)
+			id, created, err := f.Store.CreateUser(ctx, account.NewUser{Email: "a@example.com", Name: "Name"})
+			if err != nil || !created {
+				t.Fatalf("CreateUser = %v, %v", created, err)
+			}
+			if u := user(t, f, id); u == nil || u.PasswordHash != "" || u.Verified {
+				t.Fatalf("account read back %+v", u)
+			}
+			hash := mkLink(t, f, id, account.PurposeVerify, "a@example.com", &account.Pending{Name: "Me"})
+			peeked, err := f.Store.PeekLink(ctx, hash, account.PurposeVerify, t0)
+			if err != nil {
+				t.Fatalf("PeekLink: %v", err)
+			}
+			used, err := f.Store.ConsumeLink(ctx, hash, all, t0)
+			if err != nil {
+				t.Fatalf("ConsumeLink: %v", err)
+			}
+			for name, l := range map[string]*account.Link{"peeked": peeked, "consumed": used} {
+				if l == nil || l.Pending == nil || *l.Pending != (account.Pending{Name: "Me"}) {
+					t.Errorf("%s link lost its registration: %+v", name, l)
+				}
+			}
+			if ok, err := f.Store.ConfirmRegistration(ctx, id, "a@example.com", &account.Pending{PasswordHash: "chosen", Name: "Me"}); err != nil || !ok {
+				t.Fatalf("ConfirmRegistration = %v, %v", ok, err)
+			}
+			if u := user(t, f, id); u.PasswordHash != "chosen" || !u.Verified {
+				t.Errorf("after the confirmation %+v", u)
+			}
+		})
+	}
 
 	t.Run("confirming changes nothing on a verified account", func(t *testing.T) {
 		f := newFixture(t)

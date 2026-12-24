@@ -741,6 +741,12 @@ Changes from the sources:
   registration when its link was confirmed. The confirmer chooses the password on the confirm page;
   `ConfirmLink` on a sign-up link leaves the account without one. Tutored and Briefed both confirm
   in `POST /api/verify-email` and have to add the field.
+- `RegisterWithoutPassword` and `InspectVerify` (DD rb7b) are what the web sign-in cards ask of a
+  product. Deploybot has both by hand (bot-control-plane `api/internal/account/account.go`:
+  `Register` makes up a password only to pass the check, `InspectVerify` reads the store itself);
+  Briefed's move to the cards needs both. Tutored's store reads a link with an empty password hash
+  back as one with no registration (ttd-backend `internal/accounts/store.go`, `scanLink`), which its
+  adoption has to change; `accounttest.Fixture.WithoutPassword` checks it.
 - `ConfirmEmailChange` (DD k9ik) differs from both apps too: they finished a change of email for
   whoever posted the link, signed in or not. It needs the session's user; `ConfirmLink` no longer
   takes such a link. It also signs the other devices out and returns the old address for a second

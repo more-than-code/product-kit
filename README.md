@@ -53,7 +53,7 @@ its own.
 | `server/turns` | Stop for a chat turn on any instance: `IsTurnID`, `Registry` (`Start`, `Stop`) over the product's two-method stop-flag `Store`, polled once a second; `MemoryStore` for tests | `server/v0.6.0` |
 | `server/password` | Personal-account passwords in the apps' stored scrypt format (`saltHex:hashHex`, N=16384, r=8, p=1, 64-byte key): `Hash`, `Verify` (one scrypt whatever is stored, constant-time compare), `DummyHash`, `MinLength`, `MaxLength`, `Len` | `server/v0.7.0` |
 | `server/session` | Personal-account sessions behind a product `Store`: one opaque prefixed token for the web cookie and the mobile bearer, only its SHA-256 stored; `Manager` with `Issue`, `Start`, `End`, `Resolve`, `List` (the devices list), `Revoke`, `RevokeOthers`, `CrossSiteWrite`; `sessiontest` has an in-memory store and `Run`, the Store contract suite | `server/v0.7.0` |
-| `server/account` | Personal-account sign-in rules as flows over a product `Store`: `Register`, `ConfirmRegistration`, `ConfirmLink`, `ConfirmEmailChange`, `ResendVerification`, `SignIn`, `Forgot`, `InspectReset`, `Reset`, `ChangePassword`, `ChangeEmail`, `CancelEmailChange`, `ConfirmOwner` (the check before an account deletion), `SignInWithIdentity` (the linking rule); typed `Refusal`s and `*RateLimited`; `Limiter` (fixed windows, HMAC keys) over a `LimitStore`; `NormalEmail`; `accounttest` has an in-memory store and `Run`, the Store contract suite | `server/v0.7.0` |
+| `server/account` | Personal-account sign-in rules as flows over a product `Store`: `Register`, `RegisterWithoutPassword`, `InspectVerify`, `ConfirmRegistration`, `ConfirmLink`, `ConfirmEmailChange`, `ResendVerification`, `SignIn`, `Forgot`, `InspectReset`, `Reset`, `ChangePassword`, `ChangeEmail`, `CancelEmailChange`, `ConfirmOwner` (the check before an account deletion), `SignInWithIdentity` (the linking rule); typed `Refusal`s and `*RateLimited`; `Limiter` (fixed windows, HMAC keys) over a `LimitStore`; `NormalEmail`; `accounttest` has an in-memory store and `Run`, the Store contract suite | `server/v0.7.0`; `RegisterWithoutPassword` and `InspectVerify` `server/v0.47.0` |
 | `server/signin/google` | The Google sign-in handshake (go-oidc, x/oauth2): `Handshake.Start` (state, nonce and PKCE S256 in a signed, ten-minute state cookie; `prompt=select_account`) and `Callback` (state, code exchange, ID token signature, issuer, audience, expiry and nonce checked), returning an `account.Identity`, `Next` and `Data`; typed `Error`s. With `Scopes` or `Offline` set it also returns the OAuth token (`Result.Token`), with `Refresh` and `Revoke` (from `server/v0.28.0`). `Verifier.Verify` checks the ID token a product's own iPhone or Android app gets from Google's SDK and returns the same identity (from `server/v0.29.0`) | `server/v0.7.0` |
 | `server/signin/github` | The GitHub sign-in handshake (x/oauth2): `Handshake.Start` (signed state cookie, PKCE S256, returns GitHub's URL) and `Callback` (the person's `ID` and `Login`; the access token is used once and dropped). No permission and no email are asked for. Know people by `ID`: a login can pass to someone else. GitHub's addresses can be set, for GitHub Enterprise. `githubtest` has a fake GitHub for a product's tests | `server/v0.43.0` |
 | `server/mail` | One account mail through a provider: `Message`, the one-method `Sender`, `NewResend(Config)` (Resend over net/http, 10 s timeout, `ErrNotConfigured` when the key or sender is missing, `*StatusError` with the status only, no retry, never logs); `mailtest.Recorder` for tests. The mail text stays in the product | `server/v0.8.0` |
@@ -498,6 +498,12 @@ default:
 reg, err := accounts.Register(ctx, body.Email, body.Password, body.Name, clientIP)
 if err == nil && reg.Mail != nil { /* send reg.Mail.Token in a link to the app's verify page, now */ }
 
+// or, when the sign-up page asks for no password (the web SignUpCard)
+reg, err = accounts.RegisterWithoutPassword(ctx, body.Email, body.Name, clientIP)
+
+// POST /api/register/inspect: whose link it is, for the page to show; the link stays usable
+email, err := accounts.InspectVerify(ctx, body.Token, clientIP)
+
 // POST /api/register/confirm: the page the sign-up link opens asks for a password
 done, err := accounts.ConfirmRegistration(ctx, body.Token, body.Password, clientIP)
 if err == nil { err = sessions.Start(ctx, w, r, done.UserID, 30*24*time.Hour) }
@@ -530,6 +536,13 @@ A sign-up link (`MailVerify`, first or resent) goes to a page with a password fi
 password typed there becomes the account's: the one given at registration is not kept. Label it
 "Choose your password" and do not ask for the earlier one. `ConfirmLink` also takes a sign-up link,
 but then the account has no password until a reset link sets one.
+
+So a sign-up page need not ask for a password at all: `RegisterWithoutPassword` takes the address and
+the name. An account made this way has no password until the link is confirmed, and signing in answers
+`ErrInvalidCredentials`; one that `Register` made earlier keeps its password until then. With `SkipVerification` no link follows, so it refuses with
+`ErrWeakPassword`: call `Register` with a password there. Its links are stored with an empty
+`Pending.PasswordHash`; keep `Pending` when that is empty (only a nil `Pending` means no
+registration), and set `WithoutPassword: true` in the contract test's `Fixture` to check it.
 
 A change-of-email link (`MailChangeEmail`) goes to a page that posts to a signed-in route calling
 `ConfirmEmailChange`. When nobody is signed in, send the person to sign in with their current address
