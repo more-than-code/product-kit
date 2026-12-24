@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## v0.46.0 — 2026-12-24
+
+- `oauth/authserver`: new `Config.TokenTTL`, a fixed lifetime for the one token of `SingleToken` (Product Kit v5mi; README, "How products use it"). The answer then has `expires_in`, and `RedeemCode` gets the lifetime as `AccessTTL` with a nil `RefreshHash`. 0 keeps today's token with no expiry. Before setting it, make the store and `Verify` honour `AccessTTL` for a single token.
+- `authservertest`: new `Fixture.TokenExpires` checks that a single token ends with its lifetime; `MemStore` keeps it.
+- Not breaking: additions only. No new dependency.
+
 ## v0.45.0 — 2026-12-24
 
 - New `standing`: block a person, and delete an account with some days to undo (Product Kit sx0m; README, "How products use it"). `State.Act`, `State.SignIn` and `OrgActs` are the gate for every session, agent connection, token and sign-in. `Service` has `Block`, `Unblock`, `Plan`, `Delete`, `DeleteFor`, `Keep` and the erase job `EraseDue`. `standingtest.Run` checks a product's Store and its doors.

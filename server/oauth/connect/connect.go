@@ -4,7 +4,8 @@
 // once in the browser; the token goes from server to server, is stored
 // sealed, and lasts until either side ends it.
 //
-// It is the client of server/oauth/authserver with Config.SingleToken:
+// It is the client of server/oauth/authserver with Config.SingleToken and no
+// Config.TokenTTL:
 // metadata discovery (RFC 8414), client registration (RFC 7591, no secret),
 // the code flow with PKCE S256, state and RFC 8707 resource, and revocation
 // (RFC 7009). There is no refresh: an answer that says the token expires is

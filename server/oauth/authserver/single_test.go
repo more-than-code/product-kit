@@ -42,6 +42,11 @@ const intake = "/api/intake"
 // newSingleEnv is a server as Defect Drainer runs it for report-only tokens.
 func newSingleEnv(t *testing.T) (*env, *recStore) {
 	t.Helper()
+	return newSingleTTLEnv(t, 0)
+}
+
+func newSingleTTLEnv(t *testing.T, ttl time.Duration) (*env, *recStore) {
+	t.Helper()
 	var rec *recStore
 	e := newOptEnv(t, func(c *authserver.Config[string]) {
 		rec = &recStore{MemStore: c.Store.(*authservertest.MemStore[string])}
@@ -49,7 +54,7 @@ func newSingleEnv(t *testing.T) (*env, *recStore) {
 		c.Store = rec
 		c.BaseScope, c.OptionalScopes = "intake:write", nil
 		c.AccessPrefix, c.RefreshPrefix = "ex_ing_", ""
-		c.ResourcePath, c.SingleToken = intake, true
+		c.ResourcePath, c.SingleToken, c.TokenTTL = intake, true, ttl
 	})
 	return e, rec
 }
@@ -89,6 +94,10 @@ func TestNewChecksSingleTokenAndPath(t *testing.T) {
 		"single, no access prefix":   {func(c *authserver.Config[string]) { single(c); c.AccessPrefix = "" }, false},
 		"single, no code prefix":     {func(c *authserver.Config[string]) { single(c); c.CodePrefix = "" }, false},
 		"single, same prefixes":      {func(c *authserver.Config[string]) { single(c); c.CodePrefix = c.AccessPrefix }, false},
+		"single, 180 days":           {func(c *authserver.Config[string]) { single(c); c.TokenTTL = 180 * 24 * time.Hour }, true},
+		"single, negative lifetime":  {func(c *authserver.Config[string]) { single(c); c.TokenTTL = -time.Second }, false},
+		"single, part of a second":   {func(c *authserver.Config[string]) { single(c); c.TokenTTL = 1500 * time.Millisecond }, false},
+		"pair with a lifetime":       {func(c *authserver.Config[string]) { c.TokenTTL = time.Hour }, false},
 		"pair, no refresh prefix":    {func(c *authserver.Config[string]) { c.RefreshPrefix = "" }, false},
 	} {
 		cfg := config(m)
@@ -215,6 +224,40 @@ func TestSingleTokenFlow(t *testing.T) {
 	}
 	if want := []authserver.EventKind{authserver.ClientRegistered, authserver.TokenIssued, authserver.ClientRegistered, authserver.TokenRevoked}; !reflect.DeepEqual(e.kinds(), want) {
 		t.Errorf("events = %v, want %v", e.kinds(), want)
+	}
+}
+
+// With TokenTTL the answer and the store carry the lifetime, the token ends
+// with it, and there is still nothing to renew it with.
+func TestSingleTokenTTL(t *testing.T) {
+	const ttl = 180 * 24 * time.Hour
+	e, rec := newSingleTTLEnv(t, ttl)
+	now := time.Now()
+	e.m.SetClock(func() time.Time { return now })
+	rec.Extra = func(string) map[string]string { return map[string]string{"expires_in": "1"} }
+	id := e.register(t)
+	w := e.token(singleForm(id, e.approveSingle(t, id)))
+	if w.Code != http.StatusOK {
+		t.Fatalf("token = %d %s", w.Code, w.Body.String())
+	}
+	got := decode(t, w)
+	access, _ := got["access_token"].(string)
+	delete(got, "access_token")
+	if want := map[string]any{"token_type": "Bearer", "scope": "intake:write", "expires_in": 15552000.0}; !reflect.DeepEqual(got, want) {
+		t.Errorf("answer = %v, want %v", got, want)
+	}
+	if want := []authserver.NewPair{{AccessHash: token.Hash(access), AccessTTL: ttl}}; !reflect.DeepEqual(rec.pairs, want) {
+		t.Errorf("RedeemCode got %+v, want the access hash and its lifetime", rec.pairs)
+	}
+	wantOAuthError(t, e.token(refreshForm(id, access)), http.StatusBadRequest, "unsupported_grant_type", "grant_type must be authorization_code")
+
+	now = now.Add(ttl - time.Second)
+	if !e.live(t, access) {
+		t.Error("the token ended early")
+	}
+	now = now.Add(time.Second)
+	if e.live(t, access) {
+		t.Error("the token outlived its lifetime")
 	}
 }
 

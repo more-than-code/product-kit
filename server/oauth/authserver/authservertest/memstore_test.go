@@ -65,6 +65,46 @@ func TestMemStoreContract(t *testing.T) {
 			return f
 		})
 	})
+	t.Run("single token that expires", func(t *testing.T) {
+		Run(t, func(t *testing.T) Fixture[string] {
+			f := memFixture(t, true)
+			f.SingleToken, f.TokenExpires, f.Store = true, true, noRotate{f.Store.(*MemStore[string])}
+			return f
+		})
+	})
+}
+
+// ignoresTTL is a store written before Config.TokenTTL: it reads every single
+// token as one with no expiry.
+type ignoresTTL struct{ noRotate }
+
+func (s ignoresTTL) RedeemCode(ctx context.Context, h []byte, p authserver.NewPair) (authserver.Result, error) {
+	p.AccessTTL = 0
+	return s.noRotate.RedeemCode(ctx, h, p)
+}
+
+// Run fails for a store that ignores a single token's lifetime, and for
+// TokenExpires without SingleToken. Each runs in a child process.
+func TestTokenExpiresFailures(t *testing.T) {
+	const child = "AUTHSERVERTEST_TOKEN_EXPIRES"
+	if kind := os.Getenv(child); kind != "" {
+		Run(t, func(t *testing.T) Fixture[string] {
+			f := memFixture(t, true)
+			f.TokenExpires = true
+			if kind == "ignored" {
+				f.SingleToken, f.Store = true, ignoresTTL{noRotate{f.Store.(*MemStore[string])}}
+			}
+			return f
+		})
+		return
+	}
+	for kind, want := range map[string]string{"ignored": "--- FAIL: TestTokenExpiresFailures/single_token_expires", "pair": needsSingleToken} {
+		cmd := exec.Command(os.Args[0], "-test.run=^TestTokenExpiresFailures$")
+		cmd.Env = append(os.Environ(), child+"="+kind)
+		if out, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(out), want) {
+			t.Errorf("%s: Run = %v, want a failure with %q\n%s", kind, err, want, out)
+		}
+	}
 }
 
 // Run fails, and does not only leave "revoke" out, for a single-token store

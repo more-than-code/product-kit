@@ -89,11 +89,12 @@ type Code struct {
 // NewPair is a freshly minted access and refresh token, as hashes, with
 // their lifetimes.
 //
-// With Config.SingleToken it is one token: RefreshHash is nil, both
-// lifetimes are 0, and the access token has no expiry. Tell the two apart by
+// With Config.SingleToken it is one token: RefreshHash is nil and RefreshTTL
+// is 0. AccessTTL is Config.TokenTTL: above 0 the token expires that long
+// after RedeemCode, and 0 means it has no expiry. Tell the two forms apart by
 // RefreshHash, never by the lifetime: with a RefreshHash, a lifetime of 0
-// means already expired. Store no refresh hash for it (NULL, not an empty
-// value, which a unique index would refuse the second time).
+// means already expired. Store no refresh hash for a single token (NULL, not
+// an empty value, which a unique index would refuse the second time).
 type NewPair struct {
 	AccessHash, RefreshHash []byte
 	AccessTTL, RefreshTTL   time.Duration
