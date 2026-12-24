@@ -37,8 +37,8 @@
 			aria-invalid={missing || undefined}
 			aria-describedby={missing ? `${uid}-note` : undefined}
 		/>
-		<!-- On a phone the words carry the 44 px. -->
-		<label id={labelId} for="{uid}-box" class="text-sm wrap-anywhere max-sm:min-h-11">{@render children()}</label>
+		<!-- On a phone the words carry the 44 px; the margin takes the padding back, so one line leaves no gap. -->
+		<label id={labelId} for="{uid}-box" class="text-sm wrap-anywhere max-sm:-my-3 max-sm:py-3">{@render children()}</label>
 	</div>
 	{#if missing}<p id="{uid}-note" data-slot="field-error" class="text-xs text-destructive">{error ?? kitText("signin_agreement_missing")}</p>{/if}
 </div>
