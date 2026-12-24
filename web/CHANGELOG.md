@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
-## Unreleased
+## v0.53.0 — 2026-12-24
 
 - `sign-in`: `SignUpCard` takes an `agreement`, a box to tick before an account is made, such as an age limit and the terms (README, "Email accounts"; Product Kit m6o5). Until it is ticked the form and the provider buttons call nothing, and a press says why (`agreementError`). `agreementMissing` opens the page with the box marked.
 - `sign-in`: `SignUpCard` has `SignInCard`'s Google and GitHub buttons (`methods`, `googleHref` or `ongoogle`, `githubHref` or `ongithub`) and shows what a page was opened with (`error`, `refusal`, `contact`).
