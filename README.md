@@ -1693,7 +1693,7 @@ this entry installs.
 | `sanitizeMarkdown(html, options?)` | Layer 2: the kit's own DOMPurify instance with the html profile, no `style`, forms, form fields or `button`, no `style` attribute, and `rel` kept on new-tab links. `allow: { tags, attrs }` keeps a product's extension markup. Without a DOM it returns its input. A heading keeps its slug id even where DOMPurify would drop it as a `document` property ("Images", "Title") |
 | `Markdown` | `source`, `breaks`, `options` (the render options), `sanitize` (the clean options), `dense`, `demoteHeadings`, `copyCode` (default on) with `copyLabel`, `copiedLabel`, `copyFailedLabel`, `onheadings(headings)`, `serverRendered`, `class`. Renders, cleans and writes the HTML. Styles in `em` and tokens (`--border`, `--muted`, `--muted-foreground`, `--primary`, `--ring`, `--background`, `--foreground`, `--font-mono`) under `:where(.kit-markdown)`, so the product's own rules win. On a page the server rendered, set `serverRendered`: DOMPurify writes entities differently from marked, so the first client render keeps layer 1's HTML and the cleaned HTML replaces it after mount |
 
-`images: (url, alt) => ImageDecision` (`web/v0.53.0`) decides each image. It is asked about every
+`images: (url, alt) => ImageDecision` (`web/v0.54.0`) decides each image. It is asked about every
 address that passes `safeUrl`, and about a PNG, JPEG, WebP or GIF image written in the text
 (`data:image/png;base64,…`); any other address is the alt text without asking. An image written in
 the text is shown only this way: `allow` still leaves it out.
@@ -2527,7 +2527,7 @@ where to go next. The password is asked for once, on the page the mailed link op
 | Export | What it is |
 |---|---|
 | `SignInCard` | `methods` (`{ email, google, github }`, as the server says), `onsubmit({ email, password })`, `onresend(email)`, `googleHref` (a route that sends the browser on) or `ongoogle()`, `githubHref` or `ongithub()` the same for GitHub, `error` (why the last sign-in failed; gone at the next try) or `refusal` (its code, such as `signup_full` or `account_blocked`: the card has the sentence) with `contact` (the address a blocked person can write to), `signUpHref`, `forgotHref`. An address that is not confirmed yet gets its own view with a new link |
-| `SignUpCard` | `onsubmit({ name, email })`, `onresend(email)`, `signInHref`, `forgotHref`. No password field. Afterwards the text is the same for a new and a taken address. The name may be empty: the server fills it in |
+| `SignUpCard` | `onsubmit({ name, email })`, `onresend(email)`, `signInHref`, `forgotHref`, and what `SignInCard` takes for its buttons and an opening refusal: `methods` (email only when left out), `googleHref` or `ongoogle()`, `githubHref` or `ongithub()`, `error`, `refusal`, `contact`. `agreement` adds a box to tick first (below). No password field. Afterwards the text is the same for a new and a taken address. The name may be empty: the server fills it in |
 | `ForgotPasswordCard` | `onsubmit(email)`, also called by Send again; `signInHref` |
 | `SetPasswordCard` | The page a mailed link opens. `purpose` (`verify` or `reset`), `oninspect(token)` (resolves to `{ email }`, without using the link up), `onsubmit({ token, password })`, `signInHref`, and `onresend(email)` for `verify` or `forgotHref` for `reset` |
 | `postAccount(url, body, fetchFn?)` | Posts JSON and returns the answer (or an envelope's `payload`); rejects with an `AccountRefusal` (`code`, `status`, `retryAfter`) |
@@ -2566,6 +2566,31 @@ Every card also takes `title`, `lead` (not `SetPasswordCard`), `footer` (a snipp
 />
 ```
 
+- **A box to tick before an account is made**, for an age limit or the terms. `agreement` is the words beside
+  it, with their links; `agreementError` is what it says when it was not ticked. Until it is ticked the form
+  and the Google and GitHub buttons look off, a press marks the box and moves to it, and none of them calls
+  the product or has an address to open. So whatever arrives was ticked, and the product says so in its call.
+  The server still checks it. When it turns back a Google sign-in for a new account without it, send the
+  person to this page with `agreementMissing`, which opens with the box marked:
+
+  ```svelte
+  <SignUpCard
+  	methods={data.methods}
+  	googleHref="/api/auth/google/start?age=1"
+  	onsubmit={(values) => post('/api/register', { ...values, ageConfirmed: true })}
+  	onresend={(email) => post('/api/verify-email/resend', { email })}
+  	signInHref="/login"
+  	agreementError="Confirm you’re 16 or older to create an account."
+  	agreementMissing={page.url.searchParams.get('error') === 'age_required'}
+  >
+  	{#snippet agreement()}I’m 16 or older and agree to the <a href="/terms" target="_blank" rel="noopener">Terms</a>.{/snippet}
+  </SignUpCard>
+  ```
+
+- **Google's button** follows Google's [branding rules](https://developers.google.com/identity/branding-guidelines),
+  which its app verification asks for: Google's logo, and Google's light or dark colours in place of the
+  product's. Only the font is the product's own. A product adds no logo and needs no guard exception; a
+  Content-Security-Policy needs `data:` in its `img-src`.
 - **Callbacks** resolve when it worked and reject with the refusal. After a sign-in, a confirmed sign-up or
   `ongoogle` the card stays busy while the product goes to the next page. After a reset it says so and
   links to sign in, since a reset opens no session.

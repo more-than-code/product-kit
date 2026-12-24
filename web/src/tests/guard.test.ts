@@ -164,6 +164,7 @@ describe("checkKitGuard", () => {
 	it("passes the kit itself: its components use tokens only", () => {
 		const root = new URL("../../", import.meta.url);
 		const allow = {
+			"src/lib/components/sign-in/google-button.svelte": "Google's branding rules fix its button's colours",
 			"action-below-list:src/lib/components/report-panel/report-list.svelte":
 				"Show older brings more of the list; its words are the product's, so the check can't read them",
 			"action-below-list:src/lib/components/notice/notice-list.svelte":

@@ -128,6 +128,7 @@ export const zhCN: KitTable = {
 	show_more: "再显示 {count} 项",
 	sign_out: "退出登录",
 	signed_in_as: "当前登录账户",
+	signin_agreement_missing: "请先勾选此项。",
 	signin_back: "返回登录",
 	signin_contact: "如有疑问，请联系",
 	signin_create: "创建账户",
