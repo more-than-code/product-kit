@@ -129,6 +129,18 @@ describe("ClampText", () => {
 	});
 });
 
+describe("ClampText in a full table (Product Kit erjk)", () => {
+	it("holds its column open with an invisible line of its text, and says the text once", () => {
+		show(ClampText, { text: SHORT });
+		const [text] = texts();
+		expect(text.dataset.text).toBe(SHORT);
+		expect(text.className).toContain("sm:after:content-[attr(data-text)]");
+		expect(text.className).toContain("sm:after:max-w-56");
+		expect(text.className).toContain("sm:after:invisible");
+		expect(text.textContent!.trim()).toBe(SHORT);
+	});
+});
+
 describe("ClampText and a web font", () => {
 	it("measures again when a late font has loaded, and stops when it goes", async () => {
 		const fonts = new EventTarget();

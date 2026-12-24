@@ -4,6 +4,11 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## v0.51.1 — 2026-12-24
+
+- `clamp-text`: from 640 px a `ClampText` column in a table with many columns stays readable: as wide as its longest text, up to 224 px. It could shrink to about the width of its heading (Product Kit erjk).
+- Not breaking: a product drops any `min-w-*` it set on the column for this.
+
 ## v0.51.0 — 2026-12-24
 
 - New `clamp-text` entry: `ClampText`, a description in a table row cut to two lines with "…", so rows stay even (README, "Long text in rows"; Product Kit vj2m). When it is really cut, hover, a tap, Enter or Space shows all of it. From 640 px a shorter text keeps the height of two lines; below that it takes only what it needs.
