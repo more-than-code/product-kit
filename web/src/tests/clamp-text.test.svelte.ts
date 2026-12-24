@@ -129,6 +129,28 @@ describe("ClampText", () => {
 	});
 });
 
+describe("ClampText and a web font", () => {
+	it("measures again when a late font has loaded, and stops when it goes", async () => {
+		const fonts = new EventTarget();
+		const removed = vi.spyOn(fonts, "removeEventListener");
+		Object.defineProperty(document, "fonts", { value: fonts, configurable: true });
+		try {
+			fits = 500;
+			show(ClampText, { text: LONG });
+			expect(texts()[0].hasAttribute("role")).toBe(false);
+			fits = 50;
+			fonts.dispatchEvent(new Event("loadingdone"));
+			await settle();
+			expect(texts()[0].getAttribute("role")).toBe("button");
+			await unmount(app!);
+			app = undefined;
+			expect(removed).toHaveBeenCalledWith("loadingdone", expect.any(Function));
+		} finally {
+			Reflect.deleteProperty(document, "fonts");
+		}
+	});
+});
+
 describe("ClampText in a DataTable", () => {
 	const rows = [
 		{ name: "a", about: LONG },

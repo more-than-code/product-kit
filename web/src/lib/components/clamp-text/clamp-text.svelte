@@ -41,7 +41,13 @@
 		if (!line) return;
 		const observer = new ResizeObserver(measure);
 		observer.observe(line);
-		return () => observer.disconnect();
+		// A web font that arrives late can add a line without changing the size of the cut box.
+		const fonts = document.fonts as FontFaceSet | undefined;
+		fonts?.addEventListener("loadingdone", measure);
+		return () => {
+			observer.disconnect();
+			fonts?.removeEventListener("loadingdone", measure);
+		};
 	});
 
 	function click(event: MouseEvent) {
