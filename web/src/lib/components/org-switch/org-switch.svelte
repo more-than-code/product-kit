@@ -2,6 +2,7 @@
 	import * as NativeSelect from "../native-select/index.js";
 	import { cn } from "../../utils.js";
 	import { kitText } from "../i18n/kit-text.svelte.js";
+	import { VerifiedBadge } from "../verified-badge/index.js";
 	import { orgText, type SwitchOrg } from "./org-text.js";
 
 	/**
@@ -34,6 +35,8 @@
 
 	const sorted = $derived([...orgs.filter((o) => o.personal), ...orgs.filter((o) => !o.personal)]);
 
+	const verified = $derived(orgs.find((o) => o.id === value)?.verified);
+
 	let select = $state<HTMLSelectElement | null>(null);
 
 	function choose(id: string) {
@@ -47,10 +50,14 @@
 {#if orgs.length > 1}
 	<div data-slot="org-switch" class={cn("flex min-w-0 flex-col gap-1.5", className)}>
 		<label for="{uid}-org" class={showLabel ? "text-muted-foreground text-sm" : "sr-only"}>{label ?? kitText("org_switch")}</label>
-		<NativeSelect.Root id="{uid}-org" bind:ref={select} class="w-full" {disabled} bind:value={() => value, choose}>
-			{#each sorted as org (org.id)}
-				<NativeSelect.Option value={org.id}>{orgText(org)}</NativeSelect.Option>
-			{/each}
-		</NativeSelect.Root>
+		<div class="flex min-w-0 items-center gap-1">
+			<NativeSelect.Root id="{uid}-org" bind:ref={select} class="w-full" {disabled} bind:value={() => value, choose}>
+				{#each sorted as org (org.id)}
+					<NativeSelect.Option value={org.id}>{orgText(org)}</NativeSelect.Option>
+				{/each}
+			</NativeSelect.Root>
+			<!-- An option holds text only, so the badge stands beside the switch. -->
+			<VerifiedBadge {verified} class="max-sm:mx-0" />
+		</div>
 	</div>
 {/if}

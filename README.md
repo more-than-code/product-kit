@@ -71,7 +71,7 @@ its own.
 | `server/approval` | A write an assistant asks for waits until the signed-in person approves or declines it: `Gate` (a product's write tools by kind; `Decide` holds a call, also one of an unlisted write tool; `Check` is the write check for a test), `Settings` (which kinds wait), and `Service` over the product's own table (`Hold`, `Get`, `List`, `Approve`, `Decline`). Approving runs the product's code and writes the change's status in one transaction, once. The names every product gives assistants: `CodeApprovalRequired` (`approval_required`) and `ToolGetChange` (`get_change`); `approvaltest` has an in-memory store and `Run`, the Store contract suite | `server/v0.25.0` |
 | `server/toolparity` | `Check(rows, agent, mcp)`: every tool of a product's in-app agent and of its MCP server is matched to the other side in a `Row`, or has the reason it has no counterpart | `server/v0.25.0` |
 | `server/feedback` | A signed-in person's report (a problem or an idea) filed in the product's Defect Drainer project through its intake push v1: `ReadReport` and `ReadDraft` (fields, limits, error codes), `New(Config)` and `Sender.Send` over the product's own table (a daily limit per user, a daily cap for the product, push, store once; sending again files nothing new), `Sender.SendWithPictures` (the same with up to 4 PNG, JPEG or WebP pictures, sent without their metadata), `Sender.Add` and `Sender.Delete` for a report the person sent, `Sender.Check` ("may already be reported") with `Report.MatchID` ("Me too"), `Sender.Summaries` (the approved lines of what others reported), `Status` (error to HTTP status and code), `Key` and `DraftID`. The reporter is one of the product's declared role labels and no user id leaves the product; `Row.Reference` keeps the code Defect Drainer makes for each report, which only the product can match to a person. `ToolPropose` (`propose_report`) with `ProposeTool`, and `ToolSend` (`send_report`), are the names every product uses; `feedbacktest` has `Run`, the Store contract suite, an in-memory store and a stand-in for Defect Drainer | `server/v0.27.0` |
-| `server/handle` | Unique GitHub-style names for accounts and organizations, one set per product: `Clean` (the form of a name), `Reserved` (the shared reserved names and their look-alikes; a product adds its own), and `Service` over the product's own table (`Check` for a new organization, `Rename`, `Hold`). A name never passes to another organization, a GitHub account's name goes only to the person who proved that login, and an organization is renamed once in 30 days. `CheckRule` (10 names an hour per person), `Status` and the refusal codes are the same in every product; `handletest` has an in-memory store and `Run`, the Store contract suite | `server/v0.33.0` |
+| `server/handle` | Unique GitHub-style names for accounts and organizations, one set per product: `Clean` (the form of a name), `Reserved` (the shared reserved names and their look-alikes; a product adds its own), and `Service` over the product's own table (`Check` for a new organization, `Rename`, `Hold`). A name never passes to another organization except through a `Verifier`, a GitHub account's name goes only to the person who proved that login, and an organization is renamed once in 30 days. `CheckRule` (10 names an hour per person), `Status` and the refusal codes are the same in every product; `handletest` has an in-memory store and `Run`, the Store contract suite. `Verifier` marks an organization as verified, locks its name, and gives it a name that an unverified one holds after 14 days' notice; `handletest.RunVerified` checks the product's `VerifyStore`, races included | `server/v0.33.0`; `Verifier` `server/v0.48.0` |
 | `server/org` | Accounts, organizations and members. One kind of owner, the organization: `SignUp` gives each person one marked `personal` ("Your account"), `Create` makes more (20 owned at most), `SetRole` and `Remove` change members, and an organization always keeps an owner. Names come from `server/handle`; the rules for a member change are `Facts`, which the product's `Store` asks inside its transaction. Refusal codes (`Status`) and MCP tool names are the same in every product. `Mover` moves a project between two organizations one person owns, over the product's `MoveStore`. `orgtest` has an in-memory store and the contract suites `Run` and `RunMove`, races included | `server/v0.34.0`; `Mover` `server/v0.35.0` |
 | `server/signup` | Who may make a new account: `Rule` (`Invited`, `Open` with an optional cap on new accounts a UTC day, `Closed`), kept in the product's database and changed with no restart; `Facts.Check` gives the answer inside the product's sign-in transaction, with `Status` and the refusal codes `signup_invite_only`, `signup_closed` and `signup_full`. People with an account always get in. Not tied to a provider. `signuptest` has `Run`, the contract suite for a product's sign-in, races included, and an in-memory product | `server/v0.44.0` |
 | `server/standing` | Whether a person may act: blocked by an operator, or leaving (they asked to delete the account and can still keep it). `State.Act`, `State.SignIn` and `OrgActs` are the one gate for sessions, agent connections, tokens and sign-in; `Service` over the product's tables has `Block`, `Unblock`, `Plan`, `Delete`, `DeleteFor`, `Keep` and `EraseDue`, the job that erases accounts once their date has passed, files before rows. Refusal codes (`Status`) are the same in every product. `standingtest` has `Run`, the contract suite for a product's Store and its doors, races included, and an in-memory product | `server/v0.45.0` |
@@ -927,6 +927,44 @@ What the kit cannot check, for each product's adoption:
 two people asking for one name at once included. A table and Store to start from are in
 `server/handle/handletest/handletest_test.go`, which runs the suite on Postgres.
 
+**Verified organizations.** Anyone may take a free name. An organization that proves a name is its own gets
+the badge, takes the name from an unverified holder, and keeps it from then on:
+
+```go
+verifier, err := handle.NewVerifier(pgNames) // the same store, with the methods of handle.VerifyStore
+
+claim := handle.Claim{
+	OrgID: org.ID, Name: in.Name,
+	GitHubAccount: account.Login, // read from GitHub: the person is an owner of it
+	Proof:         handle.Proof{Kind: handle.KindGitHub, Evidence: account.ID}, // the numeric id
+	Operator:      isOperator(user),
+}
+err = verifier.Verify(ctx, claim)                // a name the organization has: the badge, and the lock
+notice, err := verifier.StartTakeover(ctx, claim) // a name another one holds: an operator's yes, 14 days
+taken, err := verifier.FinishTakeover(ctx, name)  // the product's daily job, once notice.Due has passed
+```
+
+- The proof is kept with the name. The organization is verified while its current name has a proof, so a
+  rename leaves the badge behind and going back finds it again. The name stays locked all the while.
+- `KindOperator` is a check by hand: `Operator` must be true, and `Evidence` is the operator's note. The
+  evidence is for the operators only. An answer about an organization says the kind:
+  `"verified": "github"` or `"operator"`, and `null` for none, the same in the API and in MCP's `list_orgs`.
+- `Verify` replaces an earlier proof. Refuse an owner's own request while the name has an operator's proof:
+  otherwise the check by hand is lost, and a failed GitHub check can remove the badge later.
+- The store keeps with each name whether a rename took it (`renamed` in the reference table), and counts the
+  30 days from the current one. Counting an organization's names does not do: a takeover takes one away. A
+  store that counted them sets it, in its migration, on the current name of each organization with an old one.
+- During the notice the holder may rename at once, whatever its 30 days say. If it has not by then, it
+  becomes `name-` and four random characters, and may rename again at once.
+- Only an operator starts a takeover. `CancelTakeover` stops one (a reply that needs a look); starting it
+  again gives the whole notice again. A holder that proves the name itself ends it too.
+- A name whose organization is deleted, or that `Hold` keeps, has nobody to tell: it can be finished at once.
+
+What the product does for it: check that the person who calls `Verify` owns the organization; tell the
+holder's owners who was verified, by which proof and the day; check a GitHub proof again every day, call
+`Unverify` after 7 days of failures in a row, and check it once more before `FinishTakeover`; and never
+lead from an old name to the organization that lost it.
+
 `signin/github` is the handshake with GitHub. The product keeps its routes, its session, its error page
 and its limits per address:
 
@@ -1669,11 +1707,12 @@ Page pieces (`web/v0.13.0`), each its own entry; every word is a prop with an En
 | `/secret-once` | `SecretOnce` (`id`, `label`, `value`, `note`, `ondismiss`, labels): a value the server shows once, a read-only field that selects on focus, a copy button, a warning and Done; the value lives only in the component. From `web/v0.22.0` Done is an outline button, `donePrimary` makes it primary and `oncopy(copied)` reports each copy, so the product can make Done primary once everything is copied |
 | `/notice` | `Notice` (`tone` info, warning, error or success, `text` or children, `onclose`, `closeLabel`): an icon per tone; errors are `role="alert"`, the rest `role="status"` |
 | `/notice` | `NoticeList` (`web/v0.48.0`): a page's standing notice with many lines, kept short, where `Notice` says one thing. `items` (`{ text, advice? }`) need action and stay in view, the first `limit` (3) and then "Show 4 more". `info` (`{ summary, lines }`) needs none: `summary` is one line with its count, and "Show details" opens `lines`. With items it is a warning, with only `info` a quiet box, with neither nothing. The product decides which is which and writes all the text. Also `showDetailsLabel`, `hideDetailsLabel`, `showMoreLabel(count)`, `class`. It is not a live message (`role="note"`): for what just happened, use `Notice`. On a page that goes from one record to the next, wrap it in `{#key id}`, or the next record's notice starts as open as the last one was left |
-| `/org-switch` (`web/v0.37.0`) | `OrgSwitch` (`orgs` of `{ id, name, personal }`, `value`, `onswitch(id)`, `label`, `showLabel`, `disabled`, `class`): the current organization and the switch to another, a real select. The person's account comes first, as "Your account". It moves when `value` does, so the product may ask first. Nothing shows for fewer than two. See "Organizations" below |
-| `/handle-field` (`web/v0.37.0`) | `HandleField` (`bind:value`, `name`, `label`, `current`, `gitHub`, `error`, `disabled`, `bind:ref`): the name box of an account or organization, with the rule and the server's refusal in words. `orgErrorText(error)` is the sentence for every refusal of `server/handle` and `server/org`; `HANDLE_MAX` and `HANDLE_PATTERN` are the rule for the browser |
+| `/org-switch` (`web/v0.37.0`) | `OrgSwitch` (`orgs` of `{ id, name, personal, verified }`, `value`, `onswitch(id)`, `label`, `showLabel`, `disabled`, `class`): the current organization and the switch to another, a real select. The person's account comes first, as "Your account". It moves when `value` does, so the product may ask first. Nothing shows for fewer than two. See "Organizations" below |
+| `/handle-field` (`web/v0.37.0`) | `HandleField` (`bind:value`, `name`, `label`, `current`, `gitHub`, `verified`, `error`, `disabled`, `bind:ref`): the name box of an account or organization, with the rule and the server's refusal in words. `orgErrorText(error)` is the sentence for every refusal of `server/handle` and `server/org`; `HANDLE_MAX` and `HANDLE_PATTERN` are the rule for the browser |
 | `/move-project` (`web/v0.39.0`) | `MoveProject` (`name`, `orgs`, `preview(orgId)`, `move(orgId)`, `onmoved(orgId, result)`, `blockerText(kind, count)`, `note`, `disabled`, `class`): the choice of an organization and the dialog that moves a project there. See "Organizations" below |
 | `/agent-progress` | `AgentProgress` (`action`, `idle`, `since`, `class`): what an agent is doing while its turn runs, on one line whose words change in place: three moving dots in `primary`, the action, and the time so far ("11s", "1m 05s"). Put it last in the reply that is streaming, right under what the agent has written and shown so far, so it moves down as more arrives and is the first line when there is nothing yet. Mount it for the whole turn and remove it when the turn ends. `idle` (required) shows when there is no action to name; the dots say it is running, so the words need no "…". `since` is when the turn began, in ms; without it the count starts when the line appears. `currentAction(parts, label)` gives `action` from the reply's AI SDK parts: the newest tool call still running, else the last one until the answer's text starts. `label(tool, input)` returns the product's words, or `undefined` to leave the line on `idle`. It announces each action politely, never the time, so drop any other "responding" status |
-| `/help-tip` (`web/v0.50.0`) | `HelpTip` (`label`, its accessible name; `text` or children; `class`): a help icon beside a title, a field or a table heading. Hover or keyboard focus shows the text; a click, a tap, Enter or Space keeps it open until a second press, Escape or a press outside. Use it where a person has to be able to read the explanation on a phone: `Tooltip` does not open by tap. It stays usable in a disabled fieldset, and one tip is open at a time. The Tab key reaches a link in children last on the page, so prefer plain text. `ColumnTips` (`tips` of `{ label, text }`, `label`, `class`): one button, below 640 px only, that opens a table's heading tips in a bottom sheet (see "Heading tips" above) |
+| `/verified-badge` (`web/v0.56.0`) | `VerifiedBadge` (`verified`: `{ kind: 'github', name }`, `{ kind: 'operator', by }` or `null`; `class`): the check mark after the name of a verified organization, with a tip that says what was proved. Its colour is `--color-info`. See "Organizations" below |
+| `/help-tip` (`web/v0.50.0`) | `HelpTip` (`label`, its accessible name; `text` or children; `icon`, a snippet in place of the question mark; `class`): a help icon beside a title, a field or a table heading. Hover or keyboard focus shows the text; a click, a tap, Enter or Space keeps it open until a second press, Escape or a press outside. Use it where a person has to be able to read the explanation on a phone: `Tooltip` does not open by tap. It stays usable in a disabled fieldset, and one tip is open at a time. The Tab key reaches a link in children last on the page, so prefer plain text. `ColumnTips` (`tips` of `{ label, text }`, `label`, `class`): one button, below 640 px only, that opens a table's heading tips in a bottom sheet (see "Heading tips" above) |
 | `/clamp-text` (`web/v0.51.0`) | `ClampText` (`text`; `class` for its size and colour, `text-sm` by default, and `sm:min-h-0` to drop the room kept for a second line): a text cut to two lines, with the whole of it by hover, tap or keyboard when it is cut (see "Long text in rows" above). One tip is open at a time, together with `HelpTip` |
 | `/tip-card` | `TipCard`: one tip about the product, where `Notice` reports a state. `icon` (required, a snippet), `text` or children, `onrollup` with `rollUpLabel` (required together: the double up arrow), `onclose` with `closeLabel`, and `compact` for a header bar of fixed height (no border or background, small text, at most two lines; at least 44 px tall on a phone, for the buttons). Other attributes, `class` and `style` go on the card. The text is `card-foreground`, or `foreground` when compact; the icon and arrow are `warning`. With a `title` (`web/v0.47.0`) it introduces a feature the first time: the title is a heading (`level` 2, the default, or 3), the text sits under it in `muted-foreground`, and `actions` is a snippet with one or two kit `Button`s, the main one and then a `variant="outline"` one. That card is a region named by its title, not a live message, and is never `compact`. The product keeps which tip shows, for how long, whether it was closed, and any fade or roll |
 | `/state` | `LoadingState` (`label`), `ErrorState` (`message`, `title`, `onretry`, `retryLabel`; from `web/v0.18.0` `details` behind a closed disclosure named by `detailsLabel`, and `variant="default"` for a calm card instead of the red one), `EmptyState` (`title`, `description`, `icon`, `action`, a dashed card) |
@@ -2703,6 +2742,29 @@ of organizations, which marks the person's account with `personal: true`:
 - When a rename is not possible yet, show `orgErrorText({ error: 'rename_too_soon', rename_after })` in
   a `Notice` instead of the box.
 - Set `gitHub` where the product asks GitHub about names (`handle.Config.GitHub`).
+
+**The Verified badge** (`/verified-badge`) goes after a verified organization's name wherever the name
+shows, with one value, `verified`, that says what was proved:
+
+```svelte
+<script>
+	// The API answers "github", "operator" or null for an organization (server/handle).
+	const proof = (org) =>
+		org.verified === 'github' ? { kind: 'github', name: org.name }
+		: org.verified === 'operator' ? { kind: 'operator', by: 'Your Product' } : null;
+</script>
+
+<PageHeader title={org.name}>{#snippet help()}<VerifiedBadge verified={proof(org)} />{/snippet}</PageHeader>
+<p>Ann invites you to <strong>{org.name}</strong> <VerifiedBadge verified={proof(org)} /></p>
+```
+
+- `OrgSwitch` takes it on each organization and shows the badge of the current one beside the switch.
+  `ApprovalCard`, `ConsentCard` and `ApprovalWho` take it in `who.verified` when `scope` is `organization`.
+- An organization that is not verified shows nothing: no "unverified" mark.
+- Give `HandleField` `verified`, true or false. True says that another name has no badge; false says that a
+  verified organization can still take the name. Without it the box promises that nobody else can, which is
+  right only in a product without verified names.
+- `orgErrorText` has the sentences for a takeover's refusals, for the operator's page.
 
 Moving a project, in the settings of a project whose organization the person owns:
 
