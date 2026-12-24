@@ -1,3 +1,8 @@
+<script lang="ts" module>
+	/** Closes the tip that is open, so a page shows one at a time. */
+	let closeOpen: (() => void) | null = null;
+</script>
+
 <script lang="ts">
 	import type { Snippet } from "svelte";
 	import CircleHelp from "@lucide/svelte/icons/circle-help";
@@ -38,6 +43,13 @@
 	function send(event: HelpTipEvent) {
 		clearTimeout(leaveTimer);
 		tip = helpTipNext(tip, event);
+		if (tip.open && closeOpen !== dismiss) {
+			closeOpen?.();
+			closeOpen = dismiss;
+		} else if (!tip.open && closeOpen === dismiss) closeOpen = null;
+	}
+	function dismiss() {
+		send("dismiss");
 	}
 	function hover(event: PointerEvent) {
 		if (event.pointerType === "mouse") send("hover");
@@ -53,10 +65,13 @@
 		event.stopPropagation();
 		send("press");
 	}
-	$effect(() => () => clearTimeout(leaveTimer));
+	$effect(() => () => {
+		clearTimeout(leaveTimer);
+		if (closeOpen === dismiss) closeOpen = null;
+	});
 </script>
 
-<Popover.Root bind:open={() => tip.open, (open) => !open && send("dismiss")}>
+<Popover.Root bind:open={() => tip.open, (open) => !open && dismiss()}>
 	<!-- A span, not a button: a disabled fieldset would disable a real button, and help must stay
 	     readable there. Its words are its description too, so a screen reader reads them on focus. -->
 	<span

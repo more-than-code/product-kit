@@ -30,7 +30,7 @@
 	<BottomSheet {title} triggerClass={cn(buttonVariants({ variant: "outline" }), "mb-1 w-fit sm:hidden", className)}>
 		{#snippet trigger()}<CircleHelp class="size-3.5" aria-hidden="true" />{title}{/snippet}
 		<dl class="flex flex-col gap-4 px-2 pb-2 text-sm" data-slot="column-tips">
-			{#each tips as tip (tip.label)}
+			{#each tips as tip, index (index)}
 				<div>
 					<dt class="font-medium">{tip.label}</dt>
 					<dd class="text-muted-foreground mt-1 leading-relaxed whitespace-pre-line">{tip.text}</dd>

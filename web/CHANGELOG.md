@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
-## Unreleased
+## v0.50.0 — 2026-12-24
 
 - `data-table`: a column takes a `tip`, what the column means, shown behind a help icon beside its heading (README, "Heading tips"; Product Kit y2kj). Hover, a tap, Enter or Space opens it. Below 640 px, where stacked rows hide the headings, one "About the columns" button above the rows opens every column's tip.
 - New `help-tip` entry: `HelpTip`, that icon on its own, for a title, a field or a plain `Table` heading, and `ColumnTips`, the phone button for a plain `Table`.

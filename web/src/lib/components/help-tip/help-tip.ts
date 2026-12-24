@@ -1,6 +1,6 @@
 /**
- * Open/close rules for `HelpTip` (the ⓘ beside a title that holds a page"s or
- * section"s help text). Hover and keyboard focus open it for a look; a click
+ * Open/close rules for `HelpTip` (the ⓘ beside a title that holds a page's or
+ * section's help text). Hover and keyboard focus open it for a look; a click
  * or tap pins it open until a second click, Esc or a click outside. Pure so it
  * is tested without a browser.
  */

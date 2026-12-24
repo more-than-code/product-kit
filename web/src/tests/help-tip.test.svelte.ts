@@ -113,6 +113,13 @@ describe("ColumnTips", () => {
 		expect(document.querySelectorAll("[data-slot=column-tips] dd")[1].textContent).toBe("Remove: …\nAlways kept: …");
 	});
 
+	it("opens with two columns of the same name", async () => {
+		show(ColumnTips, { tips: [{ label: "Used", text: "This week." }, { label: "Used", text: "In all." }] });
+		document.querySelector("button")!.click();
+		await settle();
+		expect([...document.querySelectorAll("[data-slot=column-tips] dd")].map((e) => e.textContent)).toEqual(["This week.", "In all."]);
+	});
+
 	it("shows nothing without tips", () => {
 		show(ColumnTips, { tips: [] });
 		expect(document.querySelector("button")).toBeNull();
@@ -143,6 +150,20 @@ describe("DataTable column tip", () => {
 		head.querySelector("button")!.click();
 		expect(sort).toHaveBeenCalledWith({ key: "from", dir: "asc" });
 		expect(document.querySelector("th")!.hasAttribute("aria-label")).toBe(false);
+	});
+
+	it("shows one tip at a time, by press and by hover", async () => {
+		show(DataTable, { ...props, columns: columns.map((c) => ({ ...c, tip: `About ${c.label}` })) });
+		const [skill, from] = icons();
+		const open = () => [skill, from].map((icon) => icon.getAttribute("aria-expanded"));
+		skill.click();
+		await settle();
+		from.click();
+		await settle();
+		expect(open()).toEqual(["false", "true"]);
+		skill.dispatchEvent(pointer("pointerenter", "mouse"));
+		await settle();
+		expect(open()).toEqual(["true", "false"]);
 	});
 
 	it("adds the phone button when rows stack, also with nothing to sort", () => {
