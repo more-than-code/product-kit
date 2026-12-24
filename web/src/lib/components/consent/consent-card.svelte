@@ -5,14 +5,15 @@
 	import * as Alert from "../alert/index.js";
 	import { Button } from "../button/index.js";
 	import * as Card from "../card/index.js";
+	import ApprovalWho, { type Who } from "../approval/approval-who.svelte";
 	import { Notice } from "../notice/index.js";
 	import { cn } from "../../utils.js";
 	import { kitText } from "../i18n/kit-text.svelte.js";
 
 	/**
 	 * The card an agent's OAuth consent page shows (DD's, with Briefed's form mode): who is asking,
-	 * the warning for an app that named itself, where the browser goes next, who it acts as, the
-	 * product's grant choices, why Allow is off, an error, then Allow and Deny.
+	 * the warning for an app that named itself, who the answer is for and in what role, where the
+	 * browser goes next, the product's grant choices, why Allow is off, an error, then Allow and Deny.
 	 *
 	 * The card is always a form around the choices and the buttons. In callback mode (`onallow`,
 	 * `ondeny`) submit is prevented and the callbacks run. In form mode (`allowAction`,
@@ -29,8 +30,7 @@
 		unverifiedHint,
 		returnsTo,
 		returnsToLabel,
-		actsAs,
-		actsAsLabel,
+		who,
 		children,
 		problem,
 		error,
@@ -55,9 +55,8 @@
 		/** The host or URI as the API gave it. */
 		returnsTo: string;
 		returnsToLabel?: string;
-		/** E-mail or name; the line is left out when empty. */
-		actsAs?: string;
-		actsAsLabel?: string;
+		/** Who it is for, who it affects and in what role the person decides; it follows what is picked on the card. */
+		who: Who;
 		/** The product's grant choices. */
 		children?: Snippet;
 		/** Why Allow is off: non-empty disables Allow and describes it. */
@@ -113,17 +112,12 @@
 					<Alert.Description>{unverifiedHint ?? kitText("consent_unverified_hint")}</Alert.Description>
 				</Alert.Root>
 			{/if}
+			<ApprovalWho {who} />
 			<dl class="flex flex-col gap-3 text-sm">
 				<div>
 					<dt class="text-muted-foreground">{returnsToLabel ?? kitText("consent_returns_to")}</dt>
 					<dd data-slot="consent-returns-to" class="font-mono break-all">{returnsTo}</dd>
 				</div>
-				{#if actsAs}
-					<div>
-						<dt class="text-muted-foreground">{actsAsLabel ?? kitText("signed_in_as")}</dt>
-						<dd data-slot="consent-acts-as" class="font-medium break-all">{actsAs}</dd>
-					</div>
-				{/if}
 			</dl>
 			{@render children?.()}
 			{#if error}<Notice tone="error" text={error} />{/if}

@@ -19,7 +19,7 @@
 	import { AccountMenu } from "../lib/components/account-menu/index.js";
 	import { ActivityList } from "../lib/components/activity-list/index.js";
 	import { AppShell } from "../lib/components/app-shell/index.js";
-	import { ApprovalCard } from "../lib/components/approval/index.js";
+	import { ApprovalCard, ApprovalWho } from "../lib/components/approval/index.js";
 	import { BottomSheet } from "../lib/components/bottom-sheet/index.js";
 	import * as Breadcrumb from "../lib/components/breadcrumb/index.js";
 	import * as Command from "../lib/components/command/index.js";
@@ -68,7 +68,8 @@
 {:else if part === "shell"}
 	<AppShell brand={word} account={word} {nav} pathname="/1">字</AppShell>
 {:else if part === "approval"}
-	<ApprovalCard title="标题" status="pending" statusText="状态" unverified onapprove={nothing} ondecline={nothing}>字</ApprovalCard>
+	<ApprovalCard title="标题" status="pending" statusText="状态" note="" who={{ scope: "product", owner: "甲", notFor: "乙", affects: "丙", role: "丁", account: "戊" }} unverified onapprove={nothing} ondecline={nothing}>字</ApprovalCard>
+	<ApprovalWho who={{ scope: "organization", owner: "甲", affects: "丙", role: "丁", account: "戊" }} />
 {:else if part === "bell"}
 	<NotificationsBell {open} rows={[{ key: "1", href: "/1", title: "甲", unread: true, urgent: true }]} onmarkall={nothing} />
 {:else if part === "bell-empty"}
@@ -83,7 +84,7 @@
 {:else if part === "confirm"}
 	<Confirm {open} title="标题" message="字" confirmLabel="确定" onconfirm={nothing} />
 {:else if part === "consent"}
-	<ConsentCard title="标题" headingId="h" unverified returnsTo="http://127.0.0.1" actsAs="甲" onallow={nothing} ondeny={nothing}>字</ConsentCard>
+	<ConsentCard title="标题" headingId="h" unverified returnsTo="http://127.0.0.1" who={{ scope: "project", owner: "甲", affects: "丙", role: "丁", account: "戊" }} onallow={nothing} ondeny={nothing}>字</ConsentCard>
 {:else if part === "consent-unavailable"}
 	<ConsentUnavailable title="标题" message="字" retryHref="/1" homeHref="/" homeLabel="首页" />
 {:else if part === "copy"}

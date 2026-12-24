@@ -1,9 +1,10 @@
 <script lang="ts">
 	import { ConsentCard, ConsentScopes, type ConsentScope } from "../lib/components/consent/index.js";
+	import type { Who } from "../lib/components/approval/index.js";
 
 	let {
 		unverified = false,
-		actsAs,
+		who = { scope: "organization", owner: "Example", affects: "Its members.", role: "Owner of Example", account: "ann@example.com" },
 		problem,
 		error,
 		busy = $bindable(false),
@@ -16,7 +17,7 @@
 		name,
 	}: {
 		unverified?: boolean;
-		actsAs?: string;
+		who?: Who;
 		problem?: string;
 		error?: string;
 		busy?: boolean;
@@ -35,7 +36,7 @@
 	headingId="consent-title"
 	{unverified}
 	returnsTo="https://claude.ai/api/mcp/auth_callback"
-	{actsAs}
+	{who}
 	{problem}
 	{error}
 	bind:busy

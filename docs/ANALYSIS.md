@@ -1468,6 +1468,26 @@ New on the way in: the unverified warning from `ConsentCard`, the check on a rec
 that comes back after a decision. A "waiting for you" list stays in each product until two show the
 same one.
 
+### `web/`: approve pages, `ApprovalWho`, `AppShell`'s `bare` and the guard's `decision-page` rule
+
+DD w8u5 (Joe approved the design 2026-12-24). The rule is in the README, "Approve pages". Survey of the
+products' `dev` heads:
+
+- **Skill Forge Cloud** (c384e83): catalog review (`/catalog/[id]`), organization skill review
+  (`/org-skills/[short]`), agent consent and, since the design, a computer's sign-in (`/oauth/computer`),
+  all inside `AppShell` with the organization switch. The two reviews ask again in a `Confirm`, and the
+  Catalog list has an Approve button in its rows.
+- **Deploybot** (363e281): `/setup/[id]`, `/fill/[id]`, `/fill-file/[id]`, `/connect/[id]`, `/device`,
+  `/enroll` and agent consent, inside `AppShell` with the organization and project menus. Only the consent
+  page uses a kit card, so the guard sees the others once they show `ApprovalWho`.
+- **Defect Drainer** (641eec7): agent and product consent on one route, inside `AppShell`; the second card
+  is in a component, which is why the guard follows imports.
+- **Briefed** (4516aac): `/approvals/[id]` is inside the drawer and is its own markup; consent stands alone
+  (`isStandaloneRoute`), its own markup too.
+- **Tutored** (ttd-webapp 7b406f5): both pages stand alone already (`isStandaloneRoute`). The kit takes that
+  shape: one function that the layout asks, which the guard asks too.
+- **Tutored Ops**: no sign-in, no decision pages.
+
 ### `web/`: report card and connection panel (`/report-card`, `/connection`, DD 9wg9)
 
 The web half of the shared feedback channel (DD w69n), read 2026-12-22.

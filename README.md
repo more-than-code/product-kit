@@ -1566,7 +1566,7 @@ and project menus, the bell and start-up logic (who is signed in, which project)
 
 | Entry | What it is |
 |---|---|
-| `/app-shell` | `AppShell`: skip link, header (snippets `brand`, `context` for the org and project menus, `actions` for the bell, `account`), page navigation, `<main id="content">`, optional `footer`. Props `nav` (`NavItem[]`: `href`, `label`, `icon` (required: the phone bar shows it), `short?`, `group?`: consecutive items with the same group form a section, divided on the tabs and listed under its heading there and in the More sheet; the bottom bar ignores it), `pathname`, `isCurrent?`, `barMax` (5), `width` (`wide`, 1152 px, the default, or `full`; `6xl` is the older name of `wide`; see "Page width"). Below 640 px the header is one sticky row. Also `AppNav` alone, `splitNav`, `groupNav`, `isCurrentPath` (a page and the paths below it; `/` only itself), `BAR_MAX`. |
+| `/app-shell` | `AppShell`: skip link, header (snippets `brand`, `context` for the org and project menus, `actions` for the bell, `account`), page navigation, `<main id="content">`, optional `footer`. Props `nav` (`NavItem[]`: `href`, `label`, `icon` (required: the phone bar shows it), `short?`, `group?`: consecutive items with the same group form a section, divided on the tabs and listed under its heading there and in the More sheet; the bottom bar ignores it), `pathname`, `isCurrent?`, `barMax` (5), `width` (`wide`, 1152 px, the default, or `full`; `6xl` is the older name of `wide`; see "Page width"), and from `web/v0.52.0` `bare`: only the brand and the page, for a page that asks for one decision (see "Approve pages"). Below 640 px the header is one sticky row. Also `AppNav` alone, `splitNav`, `groupNav`, `isCurrentPath` (a page and the paths below it; `/` only itself), `BAR_MAX`. |
 | `/account-menu` | `AccountMenu`: `user` (`name`, `detail?`, `avatarUrl?`, https only, initial as fallback), `links` (`href`, `label`, `icon`, `meta?`), `extra` snippet (called with `"menu"` or `"sheet"`), `i18n` (shows a Language row, `web/v0.31.0`), `theme` (shows `ThemeSwitch`), `onsignout`. An avatar-and-name dropdown from 640 px, an avatar button and bottom sheet below. Also `avatarSrc`, `avatarInitial`. |
 
 `AppNav` is SKF's: a row of tabs under the header from 640 px; below, a bottom tab bar (icon over
@@ -1678,7 +1678,7 @@ and keeps its grant model, scope wording and the page around the card.
 
 | Export | What it is |
 |---|---|
-| `ConsentCard` | `title`, `headingId`, `lead` (snippet), `unverified` (required: the "Unverified app" warning, `unverifiedTitle`, `unverifiedHint`), `returnsTo` (required, shown in mono), `returnsToLabel`, `actsAs` (left out when empty), `actsAsLabel`, `children` (the grant choices), `problem` (non-empty disables Allow and describes it), `error` (an error `Notice`), bindable `busy`, `allowLabel`, `denyLabel`, and either `onallow`/`ondeny` (callback mode: submit is prevented) or `allowAction`/`denyAction` (form mode: the buttons post the card's form there, without JavaScript too, and submit sets `busy`; reset it when an enhancer reports an error), `attach` for a form enhancer, `class`. Allow comes first; the buttons stack full width on a phone |
+| `ConsentCard` | `title`, `headingId`, `lead` (snippet), `unverified` (required: the "Unverified app" warning, `unverifiedTitle`, `unverifiedHint`), `returnsTo` (required, shown in mono), `returnsToLabel`, `who` (required from `web/v0.52.0`, in place of `actsAs` and `actsAsLabel`: who the answer is for, see "Approve pages"), `children` (the grant choices), `problem` (non-empty disables Allow and describes it), `error` (an error `Notice`), bindable `busy`, `allowLabel`, `denyLabel`, and either `onallow`/`ondeny` (callback mode: submit is prevented) or `allowAction`/`denyAction` (form mode: the buttons post the card's form there, without JavaScript too, and submit sets `busy`; reset it when an enhancer reports an error), `attach` for a form enhancer, `class`. Allow comes first; the buttons stack full width on a phone |
 | `ConsentScopes` | `legend`, `items` of `{ value, label, locked? }` (a locked item is always granted and shows a check mark), bindable `value` (the ticked optional values, in `items` order), `name` (each box becomes a form field of that name), `children` (a note under the list) |
 | `ConsentUnavailable` | `title`, `message`, `retryHref` and `retryLabel` (Try again, only with `retryHref`), `homeHref`, `homeLabel`: the card for an expired, used or failed request |
 | `consentRedirect(value)` | The last check before following the redirect the API returned: the original string when it is absolute `https:`, or `http:` on `localhost`, `127.0.0.1` or `[::1]`, with no user info, no control characters or surrounding spaces and at most 8192 characters; otherwise `null`. No DOM, so server actions can call it |
@@ -1810,7 +1810,8 @@ wording the outcome stay in the product.
 
 | Export | What it is |
 |---|---|
-| `ApprovalCard` | `title` (required: who asks to do what), `headingId`, `level` (1 or 2, default 1), `meta` (one muted line), `status` (required: `pending`, `approved`, `declined`, `failed` or `expired`, set as `data-status`), `statusText` (required, a `role="status"` line), `unverified` (required: the "Unverified app" warning, `unverifiedTitle`, `unverifiedHint`), `children` (the change, shown while pending), `hint` (the line above the buttons), `after` (snippet shown once it is not pending), `error` (an error `Notice`), `busy` (disables both buttons), `approveLabel`, `declineLabel`, `onapprove`, `ondecline`, `class`. The buttons exist only while `status` is `pending`. After a decision, focus that the pressed button lost goes to the heading, or back to the button when the change still waits |
+| `ApprovalCard` | `title` (required: who asks to do what), `headingId`, `level` (1 or 2, default 1), `meta` (one muted line), `status` (required: `pending`, `approved`, `declined`, `failed` or `expired`, set as `data-status`), `statusText` (required, a `role="status"` line), `who` (required from `web/v0.52.0`: who the approval is for, see "Approve pages"; shown while pending), `unverified` (required: the "Unverified app" warning, `unverifiedTitle`, `unverifiedHint`), `children` (the change, shown while pending), `note` (bind a string to show a one-line note field; `noteLabel`, `noteMaxLength`), `hint` (the line above the buttons: what approving does), `after` (snippet shown once it is not pending), `error` (an error `Notice`), `busy` (disables both buttons), `approveLabel`, `declineLabel` ("Refuse" for a review), `onapprove`, `ondecline`, `class`. The buttons exist only while `status` is `pending`. After a decision, focus that the pressed button lost goes to the heading, or back to the button when the change still waits |
+| `ApprovalWho` (`web/v0.52.0`) | `who`, `class`: the three lines alone, for a decision page with a form of its own. Both cards draw it from their `who` |
 | `ApprovalFields` | `fields` of `{ key, label, before?, after }`, `value` (snippet that draws one field, such as a word diff), `class`. Without `value` it shows `after` only, line breaks kept |
 | `ApprovalRecords` | `label`, `records` of `{ title, href? }`, `emptyText`, `class`: what a delete removes. A title is a link only when `href` is a path on this site or an absolute `https:` address |
 | `ApprovalSwitches` | `items` of `{ kind, label, hint? }`, `values` (kind to boolean; a missing kind shows on), `disabled`, `error`, `onchange(kind, checked)`, `class`. It shows `values` and never flips by itself: save, then pass the saved `values` back. It draws its own box, so it goes on a second page such as Connected apps, not inside a `SettingsGroup` |
@@ -1825,6 +1826,7 @@ wording the outcome stay in the product.
 	meta={t('approval.asked', when(change.createdAt))}
 	status={change.status}
 	statusText={outcome(change)}
+	who={{ scope: 'account', owner: t('approval.your_account'), affects: t('approval.only_you'), role: t('approval.yourself'), account: user.email }}
 	unverified={change.unverified}
 	hint={t('approval.hint')}
 	error={failure}
@@ -2348,6 +2350,80 @@ stays short enough not to need one ("Settings pages" below).
   the container, not the screen: put it outside, or in a dialog, as the kit's are.
 - It needs a SvelteKit product (`$app/navigation`, `$app/state`), as `/url-filters` does.
 
+### Approve pages: one decision, and who it is for
+
+The rule for every product (Joe, 2026-12-24, from `web/v0.52.0`), for every page whose job is one
+decision: an approval, an agent's consent, a request to fill in. A Skill Forge operator approved a public
+skill on a page whose header showed their own organization, and took it for that organization's approval.
+
+1. **The page stands alone.** The product's name, the decision and one link back into the app under the
+   card. No navigation, organization or project menu, bell, account menu or footer. Signing in from the
+   page comes back to it.
+2. **Three lines stand above the buttons**, always in this order (`who`, a `Who`):
+
+| Line | `Who` | What it says |
+|---|---|---|
+| Approving for | `scope`, `owner`, `notFor` or `note` | The owner of the decision. `product`: "Skill Forge, the public catalog", and `notFor`, the organization selected in the app (`null` when the person is in none), gives "Not for More Than Code or any other organization." `organization` and `project`: its name, with that word under it; `note` replaces the word ("Project in More Than Code"; `""` for none, as with several). `account`: "Your Briefed account" |
+| Who it affects | `affects` | Who will see or get the result, in one sentence: "Everyone who uses Skill Forge can install this skill.", "Only you." |
+| You approve as | `role`, `account` | The role that lets this person decide, never their role in the selected organization: "Skill Forge operator", "Owner of More Than Code", "Yourself". Under it, "Signed in as" and `account` |
+
+3. **The decision is made on the page.** The note and what approving does stand above the buttons, so no
+   confirm dialog follows. A list has no Approve button of its own: its row links to the page.
+
+The API tells the page who the decision is for and which role allows it; the page never works it out from
+what is selected in the app. On a consent card where the person picks the organization or project, `who`
+follows the choice, and says so while nothing is picked.
+
+One function says which pages stand alone. The layout and the guard both ask it:
+
+```ts
+// src/lib/bare-route.ts
+export const isBareRoute = (path: string) => /^\/(oauth\/consent|catalog\/[^/]+\/review)\/?$/.test(path);
+```
+
+```svelte
+<!-- src/routes/+layout.svelte. An app with a frame of its own leaves that frame out instead. -->
+<AppShell bare={isBareRoute(page.url.pathname)} … >
+```
+
+```svelte
+<!-- src/routes/catalog/[id]/review/+page.svelte -->
+<PageBody>
+	<ApprovalCard
+		title="Approve {skill.name} {skill.version} for the public catalog?"
+		{status}
+		{statusText}
+		who={{
+			scope: 'product',
+			owner: 'Skill Forge, the public catalog',
+			notFor: selectedOrg?.name ?? null,
+			affects: 'Everyone who uses Skill Forge can install this skill.',
+			role: 'Skill Forge operator',
+			account: me.login,
+		}}
+		unverified={false}
+		bind:note
+		noteMaxLength={500}
+		hint="Approving makes it live: …"
+		declineLabel="Refuse"
+		{error}
+		{busy}
+		onapprove={() => decide('approve')}
+		ondecline={() => (note.trim() ? decide('refuse') : (error = 'Say why in the note.'))}
+	>…</ApprovalCard>
+	<a href="/catalog">Back to the Catalog</a>
+</PageBody>
+```
+
+The guard's `decision-page` rule reports a route page that shows `ApprovalCard`, `ConsentCard` or
+`ApprovalWho`, itself or in a component it imports, unless `bareRoutes` says that the page stands alone.
+Pass the function above. It gets the address as the folders spell it, without groups:
+`/catalog/[id]/review`. It cannot see whether the layout really leaves the frame out, a card that comes
+through an index file or an `import()`, a card reached through a variable (`const C = A.ApprovalCard`,
+`<svelte:component this={A.ApprovalCard}>`), a card drawn in a `+layout.svelte`, or a decision page with
+none of the three: those are for review.
+An exception is `decision-page:<file>`, with the reason.
+
 ### Settings pages: a short list of named groups
 
 The rule for every product (Joe, 2026-12-22), for each page whose job is to change how the product
@@ -2692,8 +2768,9 @@ file outside `src/lib/components/ui/` (hex, `rgb()`, `hsl()`, `oklch()` and the 
 `color-mix()` of anything but `var(--token)`s, Tailwind palette classes such as `bg-red-500`), and
 a form, or a button that starts something, under the list it acts on ("Page layout" above), and a
 Settings page that is not a short, ordered list of named groups ("Settings pages" above), and a page
-that sets its own width ("Page width" above). For a
-product that passes its translations it also reports a missing one ("Translation" above).
+that sets its own width ("Page width" above), and an approval or a consent card on a page that does not
+stand alone ("Approve pages" above). For a product that passes its translations it also reports a
+missing one ("Translation" above).
 Comments, `href`, `id` and `for` values, Svelte blocks and HTML entities are not colours. The list
 of kit components comes from the installed package, so taking a new kit tag needs no test edit.
 Each exception names its reason; one that matches nothing is reported, so it gets removed. It
@@ -2704,10 +2781,12 @@ reads files, so it runs only in Node: under Vitest, in a file marked `// @vitest
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { checkKitGuard, formatViolations } from '@more-than-code/product-kit-web/guard';
+import { isBareRoute } from '../src/lib/bare-route.ts';
 
 test('no local copies of kit components, no colour literals, page and Settings layout', () => {
 	const violations = checkKitGuard({
 		root: new URL('..', import.meta.url), // the folder that holds src/
+		bareRoutes: isBareRoute, // the function the layout asks; needed once a page shows an approval or consent card
 		allow: {
 			'ui/command': 'not in the kit yet',
 			'src/lib/components/GoogleLogo.svelte': "Google's brand colours",

@@ -9,14 +9,19 @@
 	import * as Alert from "../alert/index.js";
 	import { Button } from "../button/index.js";
 	import * as Card from "../card/index.js";
+	import { Input } from "../input/index.js";
+	import { Label } from "../label/index.js";
 	import { Notice } from "../notice/index.js";
 	import { cn } from "../../utils.js";
 	import { kitText } from "../i18n/kit-text.svelte.js";
+	import ApprovalWho, { type Who } from "./approval-who.svelte";
 
 	/**
-	 * The card a product's approve page shows for one change an assistant asked for (Briefed's): who
-	 * asks for what, whether it is still waiting, the change itself, then Approve and Decline. Every
-	 * string is shown as text, never as HTML or Markdown, because an assistant may have written it.
+	 * The card of a page where a person approves one thing, such as a change an assistant asked for
+	 * (Briefed's) or a skill for the catalog (Skill Forge's): who asks for what, who the approval is for,
+	 * whether it is still waiting, the change itself, then Approve and Decline. The page stands alone, with
+	 * nothing of the app around it (README, "Approve pages"). Every string is shown as text, never as HTML
+	 * or Markdown, because an assistant may have written it.
 	 *
 	 * Loading the change, posting the decision and wording the outcome stay in the product: after a
 	 * decision it sets `status` and `statusText`, and the status line announces it.
@@ -28,10 +33,14 @@
 		meta,
 		status,
 		statusText,
+		who,
 		unverified,
 		unverifiedTitle,
 		unverifiedHint,
 		children,
+		note = $bindable(),
+		noteLabel,
+		noteMaxLength,
 		hint,
 		after,
 		error,
@@ -50,13 +59,20 @@
 		meta?: string;
 		status: ApprovalStatus;
 		statusText: string;
+		/** Who it is for, who it affects and in what role the person approves. Shown while it waits. */
+		who: Who;
 		/** Shows the warning. Required, so each product decides in code. */
 		unverified: boolean;
 		unverifiedTitle?: string;
 		unverifiedHint?: string;
 		/** The change itself, shown while it waits. */
 		children?: Snippet;
-		/** What approving does, above the buttons. */
+		/** Bind a string to show a one-line note field above the buttons; the product sends it with the decision. */
+		note?: string;
+		/** Default "Note (optional)". */
+		noteLabel?: string;
+		noteMaxLength?: number;
+		/** What approving does, above the buttons: no confirm dialog follows. */
 		hint?: string;
 		/** Shown once the change no longer waits, such as a link to the saved record. */
 		after?: Snippet;
@@ -64,6 +80,7 @@
 		error?: string;
 		busy?: boolean;
 		approveLabel?: string;
+		/** "Refuse" where the product says so. */
 		declineLabel?: string;
 		onapprove?: () => void;
 		ondecline?: () => void;
@@ -114,11 +131,18 @@
 				<Alert.Description>{unverifiedHint ?? kitText("approve_unverified_hint")}</Alert.Description>
 			</Alert.Root>
 		{/if}
+		{#if pending}<ApprovalWho {who} />{/if}
 		<p data-slot="approval-status" role="status" class="text-sm wrap-anywhere">{statusText}</p>
 		{#if pending}
 			{@render children?.()}
 		{:else}
 			{@render after?.()}
+		{/if}
+		{#if pending && note !== undefined}
+			<div class="grid gap-1.5">
+				<Label for="{uid}-note">{noteLabel ?? kitText("note_optional")}</Label>
+				<Input id="{uid}-note" data-approval="note" bind:value={note} maxlength={noteMaxLength} disabled={busy} autocomplete="off" class="max-sm:h-11" />
+			</div>
 		{/if}
 		{#if error}<Notice tone="error" text={error} />{/if}
 		{#if pending}
