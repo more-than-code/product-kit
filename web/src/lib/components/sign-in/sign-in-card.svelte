@@ -1,17 +1,13 @@
-<script lang="ts" module>
-	/** The sign-in methods the server has on. */
-	export type SignInMethods = { email: boolean; google: boolean; github?: boolean };
-</script>
-
 <script lang="ts">
 	import { tick, type Snippet } from "svelte";
-	import { Notice } from "../notice/index.js";
 	import { kitText } from "../i18n/kit-text.svelte.js";
 	import AccountCard from "./account-card.svelte";
-	import { accountErrorText } from "./answer.js";
 	import { createAttempt, looksLikeEmail } from "./attempt.svelte.js";
 	import CheckMail from "./check-mail.svelte";
 	import Field from "./field.svelte";
+	import ProviderButtons from "./provider-buttons.svelte";
+	import type { SignInMethods } from "./providers.js";
+	import RefusalNotice from "./refusal-notice.svelte";
 	import SubmitButton from "./submit-button.svelte";
 	import TextLink from "./text-link.svelte";
 
@@ -77,11 +73,7 @@
 	let emailField = $state<HTMLInputElement | null>(null);
 	let passwordField = $state<HTMLInputElement | null>(null);
 
-	const google = $derived(methods.google && !!(googleHref || ongoogle));
-	const github = $derived(!!methods.github && !!(githubHref || ongithub));
-	const single = $derived([methods.email, google, github].filter(Boolean).length === 1);
-	const code = $derived(attempt.tried ? attempt.code : refusal);
-	const problem = $derived(attempt.tried ? attempt.error : refusal ? accountErrorText({ code: refusal }) : error);
+	const links = $derived({ methods, githubHref, ongithub, googleHref, ongoogle });
 
 	async function submit(event: SubmitEvent) {
 		event.preventDefault();
@@ -106,18 +98,9 @@
 		await tick(); // So the field names its error when it gets the focus.
 		(badEmail ? emailField : passwordField)?.focus();
 	}
-
-	function start(call?: () => Promise<unknown> | void) {
-		if (attempt.busy || !call) return;
-		void attempt.run(call, true);
-	}
 </script>
 
 <svelte:window onpageshow={(event) => event.persisted && attempt.release()} />
-
-{#snippet provider(label: string, href?: string, call?: () => Promise<unknown> | void)}
-	<SubmitButton type="button" variant={single ? "default" : "outline"} busy={attempt.busy} {href} onclick={href ? undefined : () => start(call)}>{label}</SubmitButton>
-{/snippet}
 
 <AccountCard
 	view={unverified ? "unverified" : "form"}
@@ -129,19 +112,8 @@
 	{#if unverified}
 		<CheckMail onresend={() => onresend!(email.trim())} onother={() => (unverified = false)} />
 	{:else}
-		{#if problem}
-			<!-- A sign-up rule is not the person's mistake. One line, since the notice keeps line breaks, and a <p>, since a product makes a link outside one 44 px high. -->
-			<Notice tone={code?.startsWith("signup_") ? "info" : "error"}>
-				<p>{problem}{#if code === "account_blocked" && contact}{" "}{kitText("signin_contact")}{" "}<a href="mailto:{contact}" class="underline underline-offset-4 wrap-anywhere">{contact}</a>{/if}</p>
-			</Notice>
-		{/if}
-		{#if github}{@render provider(kitText("signin_github"), githubHref, ongithub)}{/if}
-		{#if google}{@render provider(kitText("signin_google"), googleHref, ongoogle)}{/if}
-		{#if (google || github) && methods.email}
-			<div class="flex items-center gap-3 text-xs text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">
-				{kitText("signin_or")}
-			</div>
-		{/if}
+		<RefusalNotice {attempt} {error} {refusal} {contact} />
+		<ProviderButtons {links} {attempt} />
 		{#if methods.email}
 			<!-- POST: sent before the page's script runs, the password does not end up in the address. -->
 			<form method="POST" novalidate class="flex flex-col gap-4" onsubmit={submit}>

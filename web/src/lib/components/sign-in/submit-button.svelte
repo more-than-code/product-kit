@@ -5,14 +5,27 @@
 	/** The form's button. Busy, it stays focusable (a disabled button drops the focus); the form ignores the press. */
 	let {
 		busy,
+		held = false,
+		heldBy,
 		variant = "default",
 		type = "submit",
 		href,
 		onclick,
 		children,
-	}: { busy: boolean; variant?: ButtonVariant; type?: "submit" | "button"; href?: string; onclick?: (event: MouseEvent) => void; children: Snippet } = $props();
+	}: {
+		busy: boolean;
+		/** Looks off because something else must be done first; the press is still the form's, to say what. */
+		held?: boolean;
+		/** The id of the text that says what must be done first. */
+		heldBy?: string;
+		variant?: ButtonVariant;
+		type?: "submit" | "button";
+		href?: string;
+		onclick?: (event: MouseEvent) => void;
+		children: Snippet;
+	} = $props();
 </script>
 
-<Button {type} {variant} {href} size="lg" class="w-full aria-disabled:opacity-50" aria-disabled={busy || undefined} aria-busy={busy || undefined} {onclick}>
+<Button {type} {variant} {href} size="lg" class="w-full aria-disabled:opacity-50" aria-disabled={busy || held || undefined} aria-busy={busy || undefined} aria-describedby={held ? heldBy : undefined} {onclick}>
 	{@render children()}
 </Button>

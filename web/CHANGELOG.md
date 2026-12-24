@@ -4,6 +4,14 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## Unreleased
+
+- `sign-in`: `SignUpCard` takes an `agreement`, a box to tick before an account is made, such as an age limit and the terms (README, "Email accounts"; Product Kit m6o5). Until it is ticked the form and the provider buttons call nothing, and a press says why (`agreementError`). `agreementMissing` opens the page with the box marked.
+- `sign-in`: `SignUpCard` has `SignInCard`'s Google and GitHub buttons (`methods`, `googleHref` or `ongoogle`, `githubHref` or `ongithub`) and shows what a page was opened with (`error`, `refusal`, `contact`).
+- `sign-in`: "Continue with Google" has Google's logo, on both cards, and is always the outlined button, also when it is the only way in. A product that shows Google on `SignInCard` sees the logo once it upgrades.
+- The kit's own text has 1 new text for this (`signin_agreement_missing`), in English and Simplified Chinese. A product with another language adds it to its `kit` file; until then it shows in English there, and the guard's `i18n` rule lists it if the product passes `kit`.
+- Not breaking: a `SignUpCard` without the new props is as before, except that a sign-up rule's refusal (`signup_…`) shows as information, as on `SignInCard`.
+
 ## v0.52.0 — 2026-12-24
 
 - Breaking: `ApprovalCard` and `ConsentCard` need `who`: who the decision is for, who it affects, and in what role the person decides, shown as three lines above the buttons (README, "Approve pages"; Product Kit w8u5). To move: pass `who` on each card. On `ConsentCard` it replaces `actsAs` and `actsAsLabel`, whose value goes in `who.account`.

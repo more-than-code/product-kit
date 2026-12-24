@@ -179,6 +179,7 @@ describe("package layout", () => {
 	it("has no colour literal in any component", () => {
 		for (const name of names) {
 			for (const f of readdirSync(join(dir, name))) {
+				if (`${name}/${f}` === "sign-in/google-logo.svelte") continue; // Google fixes its logo's colours.
 				const src = readFileSync(join(dir, name, f), "utf8");
 				expect(src, `${name}/${f}`).not.toMatch(/#[0-9a-f]{6}\b|rgb\(|oklch\(|hsl\(/i);
 			}

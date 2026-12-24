@@ -9,12 +9,23 @@
 	/** A form that ends in "check your email": the address, what stands above it, and one button. */
 	let {
 		email: first = "",
+		attempt: shared,
+		held = false,
+		heldBy,
+		onheld,
 		submitLabel,
 		onsubmit,
 		onsent,
 		children,
 	}: {
 		email?: string;
+		/** The card's own, when it has other ways in beside the form; then the card shows the refusal. */
+		attempt?: ReturnType<typeof createAttempt>;
+		/** Something above the form must be done first: the button looks off, and sending calls `onheld`. */
+		held?: boolean;
+		/** The id of the text that says what. */
+		heldBy?: string;
+		onheld?: () => void;
 		submitLabel: string;
 		onsubmit: (email: string) => Promise<unknown>;
 		onsent: (email: string) => void;
@@ -22,7 +33,7 @@
 		children?: Snippet;
 	} = $props();
 
-	const attempt = createAttempt();
+	const attempt = untrack(() => shared) ?? createAttempt();
 	let email = $state(untrack(() => first));
 	let badEmail = $state(false);
 	let field = $state<HTMLInputElement | null>(null);
@@ -33,6 +44,10 @@
 		attempt.clear();
 		const address = email.trim();
 		badEmail = !looksLikeEmail(address);
+		if (held) {
+			onheld?.(); // It stands above, so it takes the focus; a bad address is marked too.
+			return;
+		}
 		if (badEmail) {
 			await tick(); // So the field names its error when it gets the focus.
 			field?.focus();
@@ -44,8 +59,8 @@
 
 <!-- POST: sent before the page's script runs, nothing typed ends up in the address. -->
 <form method="POST" novalidate class="flex flex-col gap-4" onsubmit={submit}>
-	{#if attempt.error}<Notice tone="error" text={attempt.error} />{/if}
+	{#if !shared && attempt.error}<Notice tone="error" text={attempt.error} />{/if}
 	{@render children?.()}
 	<Field type="email" name="email" label={kitText("signin_email")} autocomplete="email" bind:value={email} bind:ref={field} error={badEmail ? kitText("signin_error_email") : ""} />
-	<SubmitButton busy={attempt.busy}>{submitLabel}</SubmitButton>
+	<SubmitButton busy={attempt.busy} {held} {heldBy}>{submitLabel}</SubmitButton>
 </form>

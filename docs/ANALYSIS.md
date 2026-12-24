@@ -1541,8 +1541,15 @@ From Tutored: the four views of a link page, focus on the new view's heading, th
 Changed: the token comes in the fragment, not `?token=`; an ambiguous 401 never reaches a product's
 signed-out handling; a password can be shown; field errors are the kit's text, not the browser's, so they
 follow the page's language. Deploybot (bot-control-plane e1cbcfa, `docs/spec-email-sign-in.md`) adopts
-first. Left in the products: the age box of Tutored and Briefed, change of password and of address, and
-Google's logo (brand colours). Defect Drainer and SKF Cloud have no email accounts; Tutored Ops has no sign-in.
+first. Left in the products: change of password and of address.
+
+The age box and Google's logo followed (DD m6o5, read 2026-12-24). Briefed (bfd-backend dev,
+`web/src/lib/components/SignInForm.svelte`) and Tutored (ttd-webapp dev, `src/routes/login/+page.svelte`) do the
+same: a box "16 or older and agree to the terms", Google and the form greyed but pressable until it is ticked,
+a press that moves to the box, `age=1` on Google's address, `ageConfirmed` in the sign-up call, and
+`error=age_required` when Google made no account. The box stands above every way in, as in Tutored; Briefed had
+it under the form, with a hint at Google. The words stay in the products. The logo's file is the one exception to
+the kit's rule on literal colours. Defect Drainer and SKF Cloud have no email accounts; Tutored Ops has no sign-in.
 
 ### `web/`: connection rows and the short activity list (`ConnectionRow`, `/activity-list`, DD hz8n)
 

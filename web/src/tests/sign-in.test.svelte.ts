@@ -1,5 +1,5 @@
 // The account pages' cards (Product Kit 2ody): sign in, sign up, forgot, and the page a mailed link opens.
-import { mount, unmount } from "svelte";
+import { createRawSnippet, mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createI18n } from "../lib/components/i18n/index.js";
 import {
@@ -254,6 +254,121 @@ describe("SignUpCard", () => {
 		type("email", "ann@b.co");
 		await submit();
 		expect([view(), alert()]).toEqual(["form", "Check what you typed and try again."]);
+	});
+});
+
+describe("SignUpCard with an agreement and other ways in", () => {
+	const agreement = createRawSnippet(() => ({ render: () => '<span>I am 16 or older and agree to the <a href="/terms">Terms</a></span>' }));
+	const props = (more: Record<string, unknown> = {}) => ({
+		methods: { email: true, google: true, github: true },
+		agreement,
+		agreementError: "Confirm you are 16 or older.",
+		googleHref: "/auth/google?age=1",
+		ongithub: vi.fn(),
+		onsubmit: vi.fn(async () => {}),
+		onresend: vi.fn(async () => {}),
+		signInHref: "/signin",
+		...more,
+	});
+	const box = () => q("[role=checkbox]")!;
+	const note = () => document.getElementById(box().getAttribute("aria-describedby") ?? "")?.textContent;
+	const enter = () => {
+		type("name", "Ann");
+		type("email", "ann@b.co");
+	};
+
+	it("holds the form and every button until the box is ticked, and says why", async () => {
+		const p = props();
+		await show(SignUpCard, p);
+		expect([box().getAttribute("aria-checked"), box().getAttribute("aria-required"), box().hasAttribute("aria-invalid")]).toEqual(["false", "true", false]);
+		const ways = () => [press("Continue with Google"), press("Continue with GitHub"), press("Continue")];
+		for (const way of ways()) {
+			expect(way.getAttribute("aria-disabled")).toBe("true");
+			expect(way.hasAttribute("aria-busy")).toBe(false);
+			expect(document.getElementById(way.getAttribute("aria-describedby")!)!.textContent).toContain("16 or older");
+			expect(way.hasAttribute("href")).toBe(false);
+		}
+		for (const attempt of [() => press("Continue with Google").click(), () => press("Continue with GitHub").click(), submit]) {
+			(document.activeElement as HTMLElement).blur();
+			await attempt();
+			await settle();
+			expect([document.activeElement, note(), box().getAttribute("aria-invalid")]).toEqual([box(), "Confirm you are 16 or older.", "true"]);
+		}
+		expect(input("email").getAttribute("aria-invalid")).toBe("true"); // Marked at the same time.
+		expect(p.ongithub).not.toHaveBeenCalled();
+		expect(p.onsubmit).not.toHaveBeenCalled();
+
+		box().click();
+		await settle();
+		expect([box().getAttribute("aria-checked"), box().hasAttribute("aria-invalid"), note()]).toEqual(["true", false, undefined]);
+		for (const way of ways()) expect([way.hasAttribute("aria-disabled"), way.hasAttribute("aria-describedby")]).toEqual([false, false]);
+		expect(press("Continue with Google").getAttribute("href")).toBe("/auth/google?age=1");
+		enter();
+		await submit();
+		expect(p.onsubmit).toHaveBeenCalledWith({ name: "Ann", email: "ann@b.co" });
+	});
+
+	it("holds them again when the box is unticked, and is named by its words", async () => {
+		const p = props();
+		await show(SignUpCard, p);
+		expect(document.getElementById(box().getAttribute("aria-labelledby")!)!.textContent).toContain("agree to the Terms");
+		q("label:has(a)")!.click();
+		await settle();
+		expect(box().getAttribute("aria-checked")).toBe("true");
+		box().click();
+		await settle();
+		enter();
+		await submit();
+		expect(p.onsubmit).not.toHaveBeenCalled();
+	});
+
+	it("opens with the box marked when the server turned an account back without it", async () => {
+		await show(SignUpCard, props({ agreementMissing: true, agreementError: undefined }));
+		expect(note()).toBe("Tick this box first.");
+	});
+
+	it("shows a refusal once, from the page, a button or the form, and is busy as one", async () => {
+		const ongithub = vi.fn(async () => Promise.reject(refuse("network")));
+		await show(SignUpCard, props({ agreement: undefined, ongithub, refusal: "signup_full" }));
+		expect(q("[data-slot=notice]")!.dataset.tone).toBe("info");
+		press("Continue with GitHub").click();
+		await settle();
+		expect(document.querySelectorAll("[data-slot=notice]")).toHaveLength(1);
+		expect(alert()).toContain("did not answer");
+		await unmount(app!);
+
+		const sending = deferred();
+		const p = props({ agreement: undefined, onsubmit: vi.fn(() => sending.promise) });
+		await show(SignUpCard, p);
+		enter();
+		await submit();
+		press("Continue with GitHub").click();
+		expect(p.ongithub).not.toHaveBeenCalled();
+		sending.reject(refuse("bad_request"));
+		await settle();
+		expect(document.querySelectorAll("[data-slot=notice]")).toHaveLength(1);
+		expect(alert()).toBe("Check what you typed and try again.");
+	});
+
+	it("shows only what the server has on, and email alone when nothing is said", async () => {
+		await show(SignUpCard, props({ methods: { email: false, google: true } }));
+		expect([!!q("form"), !!press("Continue with GitHub"), !!press("I already have an account")]).toEqual([false, false, true]);
+		await unmount(app!);
+		await show(SignUpCard, props({ methods: undefined, agreement: undefined }));
+		expect([!!q("form"), !!press("Continue with Google"), !!box()]).toEqual([true, false, false]);
+	});
+});
+
+describe("Google's button", () => {
+	it.each([
+		[SignInCard, { methods: { email: false, google: true } }],
+		[SignUpCard, { methods: { email: true, google: true }, onresend: async () => {}, signInHref: "/signin" }],
+	])("has Google's logo in its own colours, and no brand colour behind it", async (card, props) => {
+		await show(card, { googleHref: "/g", onsubmit: async () => {}, ...props });
+		const button = press("Continue with Google");
+		expect([...button.querySelectorAll("path")].map((p) => p.getAttribute("fill"))).toEqual(["#4285F4", "#34A853", "#FBBC05", "#EA4335"]);
+		expect(q("[data-slot=google-logo]")!.getAttribute("aria-hidden")).toBe("true");
+		expect(button.className).not.toContain("bg-primary");
 	});
 });
 

@@ -515,7 +515,7 @@ describe("the kit's own text", () => {
 		// The move's dialog and refusals: move-project.test.svelte.ts.
 		const moves = /^move_(?!to$|project$)/;
 		// The account cards' refusals and later views: sign-in.test.svelte.ts walks through them.
-		const afterSending = /^signin_(error|mail|link_dead|reset_done|unverified)_|^signin_(forgot_sent|get_link|new_password|password_for|password_hint|link_checking|reset_submit|reset_title|signup_sent|verify_sent|verify_submit|verify_title)$/;
+		const afterSending = /^signin_(agreement|error|mail|link_dead|reset_done|unverified)_|^signin_(forgot_sent|get_link|new_password|password_for|password_hint|link_checking|reset_submit|reset_title|signup_sent|verify_sent|verify_submit|verify_title)$/;
 		// What stands in the way of a deletion, and what comes after it: account-deletion.test.svelte.ts.
 		const deletion = /^deletion_(check|checking|confirm|lead_day|leaving|mismatch|need_\w+|scheduled_lead|started|try_again)$|^signin_contact$/;
 		const matches = (text: string) => {
