@@ -89,11 +89,12 @@
 		interactOutsideBehavior={locked || holdOutside ? "ignore" : "close"}
 	>
 		<AlertDialog.Header class="shrink-0">
-			<AlertDialog.Title class="break-words">{title}</AlertDialog.Title>
+			<AlertDialog.Title class="wrap-anywhere">{title}</AlertDialog.Title>
 		</AlertDialog.Header>
-		<!-- Out to the dialog's edges and back in, so a field's focus ring is not cut off. -->
-		<div data-slot="confirm-body" class="-mx-4 -mt-5 -mb-1 grid min-h-0 content-start gap-4 overflow-y-auto px-4 py-1">
-			<AlertDialog.Description class="text-center break-words sm:text-left">{message}</AlertDialog.Description>
+		<!-- Out to the dialog's edges and back in, so a field's focus ring is not cut off. A long name
+		     wraps: the column is no wider than the dialog, and a label may break anywhere inside the caller's own grid. -->
+		<div data-slot="confirm-body" class="-mx-4 -mt-5 -mb-1 grid min-h-0 grid-cols-1 content-start gap-4 overflow-y-auto px-4 py-1 break-words [&_label]:wrap-anywhere">
+			<AlertDialog.Description class="text-center sm:text-left">{message}</AlertDialog.Description>
 			{@render details?.()}
 		</div>
 		<AlertDialog.Footer class="shrink-0">

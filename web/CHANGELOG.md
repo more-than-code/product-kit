@@ -7,7 +7,9 @@ a release from its GitHub release tarball (README, "Install").
 ## Unreleased
 
 - `report-panel`: the way in is a row in Settings, in a "Help and feedback" group, no longer an icon beside Settings in the side menu (README, "Report button" and "Settings pages"). Move it there and drop `ReportButton` from the menu.
-- Not breaking: only the README and a comment change; `ReportButton` and `ReportPanel` are as before.
+- `confirm`: one long unbroken name (a file, an env key, an image) wraps in the title, the message and a type-to-confirm label; it was cut off at the dialog's edge (Product Kit 8429).
+- `alert`: the text column never grows past the box, so a long name wraps in `Notice`, `ErrorState` and a plain `Alert` too, where it was cut off on a phone (Product Kit pd2w).
+- Not breaking: a product drops any wrapping it added around these. For `report-panel` only the README and a comment change; `ReportButton` and `ReportPanel` are as before.
 
 ## v0.49.0 — 2026-12-24
 
