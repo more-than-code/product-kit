@@ -126,6 +126,7 @@ export const en = {
 	show_more: "Show {count} more",
 	sign_out: "Sign out",
 	signed_in_as: "Signed in as",
+	signin_agreement_missing: "Tick this box first.",
 	signin_back: "Back to sign in",
 	signin_contact: "Questions? Write to",
 	signin_create: "Create an account",
