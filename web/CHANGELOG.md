@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
-## Unreleased
+## v0.49.1 — 2026-12-24
 
 - `report-panel`: the way in is a row in Settings, in a "Help and feedback" group, no longer an icon beside Settings in the side menu (README, "Report button" and "Settings pages"). Move it there and drop `ReportButton` from the menu.
 - `confirm`: one long unbroken name (a file, an env key, an image) wraps in the title, the message and a type-to-confirm label; it was cut off at the dialog's edge (Product Kit 8429).
