@@ -1671,6 +1671,7 @@ Page pieces (`web/v0.13.0`), each its own entry; every word is a prop with an En
 | `/row-menu` | `RowMenu` (`id`, `label`, `items`, `subject`, `drop`, `disabled`, `keepSlot`): a row's ⋯ menu, a dropdown from 640 px up and a bottom sheet on phones; an item is `{ key, label, icon, onselect, href, destructive, disabledReason, phoneOnly }` or `"separator"`; the action runs after the menu closes, `href` items are links, and a click never reaches the row |
 | `/row-action` | `RowAction` (`label`, `icon`, `tip`, `destructive`, `onclick`, `href`, `blockedReason`, `trigger`, `type`, `name`, `value`): an icon button with a tooltip; a blocked action stays focusable and says why; a click, on a `disabled` action too, never reaches the row |
 | `/page-header` | `PageHeader` (`title`, `headingId`, `level`, `subtitle`, `meta`; snippets `before` for breadcrumbs, `help` beside the title, `actions` on the right, `children` for a filter row under it). `level={2}` makes it one section's header: an `h2` in smaller type with the same slots. The page's actions go in `actions`: see "Page layout" below |
+| `/refresh-button` (`web/v0.55.0`) | `RefreshButton` (`onrefresh`, `label`, `refreshingLabel`, `refreshedLabel`, `failedLabel`, `class`): reads an open page again in place, for `PageHeader`'s `actions`. It shows that the read runs until the promise `onrefresh` returns ends, then "Refreshed" for 3 seconds, or "Not refreshed. Try again" until the next press. See "A Refresh button" below |
 | `/page-body` (`web/v0.44.0`) | `PageBody` (`width`, `class`, children; other attributes go on the element): a page's content column, with its width and the space around it. `page` (768 px, the default), `wide` (1152 px) or `narrow` (448 px). See "Page width" below |
 | `/form-dialog` | `FormDialog`: a button that opens a dialog holding one form, for "Add member" or "Create project" in a header's `actions`. `label`, `icon` (default a plus, `null` for none), `variant` and `id` for the button; `title`, `description`, `bind:open`, `failed`, `holdOutside`, `cancelLabel`, `onCloseComplete`. Its children snippet gets `settle(result)` and the `cancel` button: `"success"` or `"redirect"` closes it, `"failure"` or `"error"` keeps it open with what was typed. `Confirm` stays for yes-or-no questions |
 | `/settings` (`web/v0.28.0`) | `SettingsGroup` (`title`, `kind`, `description`, `id` for an anchor) and `SettingsRow` (`title`, `description`, `error`; snippets `leading`, `trailing`): the only two pieces a Settings page needs. A row with `href` is one link with a chevron; one with a `control` snippet holds a switch, select or toggle group; with neither it is a line of information. `control` gets the `id` and `aria-*` that name the control by the row's text and make a press on the text work it: spread them on a switch or select, and leave them off a button, which keeps its own name. See "Settings pages" below |
@@ -2073,6 +2074,30 @@ product's. The parser throws on a file that does not fit, so parse it in a test 
 
 Where a person's "seen" release is kept (this browser, the account) stays the product's;
 `isUnseen(seen, releases)` is the rule for the dot.
+
+### A Refresh button: read an open page again
+
+For a page whose data can change elsewhere (an assistant over MCP, another tab, another person), so a person
+need not reload the browser and lose what they were typing. It goes in the page header's actions:
+
+```svelte
+<PageHeader title={project.name}>
+	{#snippet actions()}<RefreshButton onrefresh={reload} />{/snippet}
+</PageHeader>
+```
+
+- **Return the read's promise**, or the button says "Refreshed" at once. The read failed when that promise
+  rejects (logged to the console) or resolves to `false`.
+- A `load` that turns a failed read into data for the page does not reject, so `invalidateAll()` alone would
+  claim success. Look at what came back: `async () => { await invalidateAll(); return !page.data.error; }`.
+- The read stays the product's, and so does keeping the text in open forms: a refresh changes a field only when
+  the saved value changed.
+- A press while the read runs does nothing. The keyboard's focus stays on the button, a screen reader hears each
+  step, and the icon does not turn with reduced motion. It is 44 px tall on a phone.
+- On a page that goes from one record to the next, wrap it in `{#key id}`, or the next record shows how the last
+  one's refresh ended.
+
+For a page that should follow its data by itself, see "Live updates" below; the two work side by side.
 
 ### Live updates: an open page that follows its data
 

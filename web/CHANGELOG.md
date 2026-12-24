@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## v0.55.0 — 2026-12-24
+
+- New `refresh-button` entry: `RefreshButton`, a button for a page header that reads the open page again in place (README, "A Refresh button"; Product Kit b0ti). It calls the product's own read, shows that it runs, and says how it ended, also to a screen reader.
+- The kit's own text has 4 new texts for this (`refresh`, `refresh_failed`, `refreshed`, `refreshing`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.
+- Not breaking.
+
 ## v0.54.0 — 2026-12-24
 
 - `markdown`: `images` also takes a function that decides each image, as `link` does each link: show it (from another address if the product says so), link to it, or name it, with a label of the product's own (README, `/markdown`; Product Kit 95iz). Only the function can show a small PNG, JPEG, WebP or GIF written in the text (`data:`); SVG never shows that way.
