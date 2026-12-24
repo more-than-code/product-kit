@@ -55,6 +55,16 @@ describe("Confirm", () => {
 		expect(body.querySelector("button")).toBeNull();
 		expect(document.getElementById(el.getAttribute("aria-describedby")!)?.textContent).toBe("It goes.");
 	});
+
+	// jsdom has no layout, so this checks the classes; the widths were measured in Chromium (DD 8429).
+	it("lets one long unbroken name wrap in the title, the message and a label", async () => {
+		const details = createRawSnippet(() => ({ render: () => "<label>Type a_long_name to confirm</label>" }));
+		app = mount(Confirm, { target: document.body, props: { open: true, title: "Delete a_long_name?", message: "a_long_name goes.", confirmLabel: "Yes, delete", details, onconfirm: () => {} } });
+		await settled();
+		expect([...document.querySelector("[data-slot=alert-dialog-title]")!.classList]).toContain("wrap-anywhere");
+		const body = [...document.querySelector("[data-slot=confirm-body]")!.classList];
+		expect(body).toEqual(expect.arrayContaining(["grid-cols-1", "break-words", "[&_label]:wrap-anywhere"]));
+	});
 });
 
 describe("FormDialog", () => {

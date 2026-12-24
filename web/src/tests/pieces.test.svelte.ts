@@ -84,6 +84,13 @@ describe("CopyButton", () => {
 });
 
 describe("Notice", () => {
+	// jsdom has no layout, so this checks the classes; the widths were measured in Chromium (DD pd2w).
+	it("keeps its text column inside the box, so one long unbroken word wraps", () => {
+		app = mount(Notice, { target: document.body, props: { text: "GOOGLE_OAUTH_CLIENT_SECRET_ENCRYPTION_KEY" } });
+		const box = [...document.querySelector("[data-slot=notice]")!.classList];
+		expect(box).toEqual(expect.arrayContaining(["grid-cols-1", "has-[>svg]:grid-cols-[auto_minmax(0,1fr)]", "break-words"]));
+	});
+
 	it.each([
 		["info", "status"],
 		["warning", "status"],
