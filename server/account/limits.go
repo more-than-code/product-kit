@@ -20,7 +20,7 @@ type Limits struct {
 	LoginEmail        Rule // sign-in, per address, so many IPs cannot guess one password
 	Register          Rule // register, per IP
 	RegisterEmail     Rule // sign-up mails to one address
-	Verify            Rule // confirm a link and resend, per IP
+	Verify            Rule // inspect and confirm a link, and resend, per IP
 	VerifyResendEmail Rule // resent mails to one address
 	ForgotIP          Rule // forgot password, per IP
 	ForgotEmail       Rule // reset mails to one address

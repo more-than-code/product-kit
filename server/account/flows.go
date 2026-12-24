@@ -57,8 +57,40 @@ type Registration struct {
 // A verified address is taken. An unverified one can be registered again:
 // nothing on the account changes, and this registration's name travels on its
 // own link. plain does not sign in after the confirmation: whoever confirms
-// the link chooses the password then (ConfirmRegistration).
+// the link chooses the password then (ConfirmRegistration). A sign-up page
+// that asks for no password uses RegisterWithoutPassword.
 func (s *Service) Register(ctx context.Context, email, plain, name, ip string) (*Registration, error) {
+	return s.register(ctx, email, name, ip, func() (string, error) {
+		if weak(plain) {
+			return "", ErrWeakPassword
+		}
+		return s.hash(plain)
+	})
+}
+
+// RegisterWithoutPassword is Register for a sign-up page that asks for no
+// password: the account has none until the person who opens the emailed link
+// chooses one (ConfirmRegistration). Until then SignIn answers
+// ErrInvalidCredentials for it, never ErrEmailUnverified. Refusals:
+// *RateLimited, ErrInvalid, ErrEmailTaken, and ErrWeakPassword with
+// SkipVerification, where no link follows to choose a password by: use
+// Register there.
+//
+// The link's Pending has an empty PasswordHash. Set
+// accounttest.Fixture.WithoutPassword, so the contract checks that the store
+// keeps the registration's name on such a link.
+func (s *Service) RegisterWithoutPassword(ctx context.Context, email, name, ip string) (*Registration, error) {
+	return s.register(ctx, email, name, ip, func() (string, error) {
+		if s.c.SkipVerification {
+			return "", ErrWeakPassword
+		}
+		return "", nil
+	})
+}
+
+// register is both registrations. passwordHash checks the password and
+// returns its stored form, "" for none.
+func (s *Service) register(ctx context.Context, email, name, ip string, passwordHash func() (string, error)) (*Registration, error) {
 	if err := s.c.Limiter.IP(ctx, s.c.Limits.Register, ip); err != nil {
 		return nil, err
 	}
@@ -66,12 +98,9 @@ func (s *Service) Register(ctx context.Context, email, plain, name, ip string) (
 	if !ok {
 		return nil, ErrInvalid
 	}
-	if weak(plain) {
-		return nil, ErrWeakPassword
-	}
 	// Hashed before the lookup, so a taken address costs the same scrypt as a
 	// free one.
-	hash, err := s.hash(plain)
+	hash, err := passwordHash()
 	if err != nil {
 		return nil, err
 	}
@@ -129,6 +158,14 @@ type Confirmed struct {
 	// NoticeTo is the account's old address after PurposeChangeEmail, which
 	// the product tells that the change is done; "" otherwise.
 	NoticeTo string
+}
+
+// InspectVerify returns the address a verify link is for, a registration's or
+// a resent one, without using the link up (the confirm page's "for
+// you@example.com"). Refusals: *RateLimited (it shares ConfirmRegistration's
+// per-IP limit), ErrInvalidToken (used, expired, or a link of another purpose).
+func (s *Service) InspectVerify(ctx context.Context, tok, ip string) (email string, err error) {
+	return s.inspect(ctx, s.c.Limits.Verify, PurposeVerify, tok, ip)
 }
 
 // ConfirmRegistration uses a verify link up, a registration's or a resent
@@ -324,20 +361,7 @@ func (s *Service) Forgot(ctx context.Context, email, ip string) (Later, error) {
 // link up (the reset page's "for you@example.com"). Refusals: *RateLimited,
 // ErrInvalidToken.
 func (s *Service) InspectReset(ctx context.Context, tok, ip string) (email string, err error) {
-	if err := s.c.Limiter.IP(ctx, s.c.Limits.Reset, ip); err != nil {
-		return "", err
-	}
-	if !token.WellFormed(tok, s.c.LinkPrefix) {
-		return "", ErrInvalidToken
-	}
-	link, err := s.c.Store.PeekLink(ctx, token.Hash(tok), PurposeReset, s.c.Now())
-	if err != nil {
-		return "", err
-	}
-	if link == nil {
-		return "", ErrInvalidToken
-	}
-	return link.Email, nil
+	return s.inspect(ctx, s.c.Limits.Reset, PurposeReset, tok, ip)
 }
 
 // Reset sets a new password with a reset link and returns the user id. It
@@ -646,6 +670,24 @@ func (s *Service) issueLink(ctx context.Context, userID string, p Purpose, email
 		return "", err
 	}
 	return plain, nil
+}
+
+// inspect is the address of a link of purpose p, which stays usable.
+func (s *Service) inspect(ctx context.Context, r Rule, p Purpose, tok, ip string) (email string, err error) {
+	if err := s.c.Limiter.IP(ctx, r, ip); err != nil {
+		return "", err
+	}
+	if !token.WellFormed(tok, s.c.LinkPrefix) {
+		return "", ErrInvalidToken
+	}
+	link, err := s.c.Store.PeekLink(ctx, token.Hash(tok), p, s.c.Now())
+	if err != nil {
+		return "", err
+	}
+	if link == nil {
+		return "", ErrInvalidToken
+	}
+	return link.Email, nil
 }
 
 // consume uses a link up; the token's shape is checked before it is hashed.

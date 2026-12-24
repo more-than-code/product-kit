@@ -121,9 +121,11 @@ type User struct {
 
 // NewUser is an account to create.
 type NewUser struct {
-	Email        string
-	Name         string
-	PasswordHash string // "" for an account created by a provider
+	Email string
+	Name  string
+	// PasswordHash is "" for an account created by a provider or by
+	// RegisterWithoutPassword.
+	PasswordHash string
 	Verified     bool
 	// Picture is the provider's picture URL, "" for none.
 	Picture string
@@ -168,7 +170,8 @@ const (
 // confirming the link sets that registration's name and no other's.
 type Pending struct {
 	// PasswordHash, on a stored link, is the password given at registration;
-	// no flow applies it. Passed to Store.ConfirmRegistration, it is the
+	// no flow applies it, and it is "" from RegisterWithoutPassword, where the
+	// store still keeps the Name. Passed to Store.ConfirmRegistration, it is the
 	// password the confirmer just chose, which the store sets.
 	PasswordHash string
 	Name         string
