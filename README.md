@@ -1070,7 +1070,8 @@ run, err := svc.EraseDue(ctx, 30*time.Second) // the product's own schedule, at 
   who may act stops the deletion (`organizations_need_owner`, with their names).
 - The erase job takes each due account in one transaction: locks, files, then rows. A failure leaves that
   account for a later run, behind the accounts not tried since, and one account may take a quarter of the
-  budget: give the job over four times what the largest account needs. `Failed` has the date the person was promised: log a late one as an error.
+  budget: give the job over four times what the largest account needs. `Failed` has the date the person
+  was promised: log a late one as an error.
 - A block outlives the account: the provider's id and the date stay, and that id cannot sign up again. An
   operator who lifts such a block deletes that row.
 
@@ -2344,12 +2345,12 @@ where to go next. The password is asked for once, on the page the mailed link op
 
 | Export | What it is |
 |---|---|
-| `SignInCard` | `methods` (`{ email, google }`, as the server says), `onsubmit({ email, password })`, `onresend(email)`, `googleHref` (a route that sends the browser on) or `ongoogle()`, `error` (why the last Google sign-in failed; gone at the next try), `signUpHref`, `forgotHref`. An address that is not confirmed yet gets its own view with a new link |
+| `SignInCard` | `methods` (`{ email, google, github }`, as the server says), `onsubmit({ email, password })`, `onresend(email)`, `googleHref` (a route that sends the browser on) or `ongoogle()`, `githubHref` or `ongithub()` the same for GitHub, `error` (why the last sign-in failed; gone at the next try) or `refusal` (its code, such as `signup_full` or `account_blocked`: the card has the sentence) with `contact` (the address a blocked person can write to), `signUpHref`, `forgotHref`. An address that is not confirmed yet gets its own view with a new link |
 | `SignUpCard` | `onsubmit({ name, email })`, `onresend(email)`, `signInHref`, `forgotHref`. No password field. Afterwards the text is the same for a new and a taken address. The name may be empty: the server fills it in |
 | `ForgotPasswordCard` | `onsubmit(email)`, also called by Send again; `signInHref` |
 | `SetPasswordCard` | The page a mailed link opens. `purpose` (`verify` or `reset`), `oninspect(token)` (resolves to `{ email }`, without using the link up), `onsubmit({ token, password })`, `signInHref`, and `onresend(email)` for `verify` or `forgotHref` for `reset` |
 | `postAccount(url, body, fetchFn?)` | Posts JSON and returns the answer (or an envelope's `payload`); rejects with an `AccountRefusal` (`code`, `status`, `retryAfter`) |
-| `accountErrorText(error)` | The sentence for a refusal of `server/account`, in the current language |
+| `accountErrorText(error)` | The sentence for a refusal of `server/account`, `server/signup` or `server/standing`, in the current language |
 | `PASSWORD_MIN`, `PASSWORD_MAX` | 10 and 1024, as in `server/password` |
 
 Every card also takes `title`, `lead` (not `SetPasswordCard`), `footer` (a snippet: the terms, a
@@ -2394,6 +2395,42 @@ Every card also takes `title`, `lead` (not `SetPasswordCard`), `footer` (a snipp
   after that shows the dead-link view, and the mailed link still works. The page needs JavaScript.
 - **Text** is the kit's own (`signin_…` in `kitEnglish`), in English and Simplified Chinese. For other
   languages add those keys to the product's `kit` file ("Translation" below).
+
+### Deleting an account
+
+Entry `/account-deletion`, the web half of `server/standing`. Settings' last group has a row that opens a
+page of its own, and that page is `DeleteAccount`:
+
+```svelte
+<!-- Settings, in the "danger" group -->
+<SettingsRow title="Delete account" description="You can keep it for 7 days after you ask" href="/settings/delete-account" />
+
+<!-- src/routes/settings/delete-account/+page.svelte, under the page's header -->
+<DeleteAccount
+	days={7}
+	what={[t('delete_sign_in'), t('delete_projects'), t('delete_usage')]}
+	confirm={{ name: user.login }}
+	plan={() => api.get('/account/deletion')}
+	orgHref={(org) => `/orgs/${org.id}/members`}
+	ondelete={(typed) => postAccount('/v1/account/deletion', { confirm: typed }, csrfFetch('X-SKF-Console'))}
+/>
+
+<!-- The root layout, in place of every page while the API answers account_leaving -->
+<AccountDeletionWait deletionAt={leaving.deletion_at} onkeep={keep} onsignout={signOut} />
+```
+
+- `plan` answers `standing.Plan` as it is. Leave it out where the product has no organizations. While one
+  needs another owner there is no form, only what to do about each, also when someone
+  joins after the page opened: a refusal `organizations_need_owner` asks `plan` again. `ondelete` answers
+  `{ deletion_at }` (RFC 3339) and throws on a refusal.
+- `confirm` is `"password"` for an account that has one, else the name the person types. The server checks
+  it again (`account.ConfirmOwner`, `standing.ConfirmName`).
+- After `ondelete` the session is gone and the page shows the date. The product clears what it kept in the
+  browser, and does not send the person to sign in by itself.
+- `onkeep` resolves once the account is kept, and the product loads the app again. A date that has passed
+  (`deletion_started`) leaves only Sign out.
+- `what` is the product's own list, complete and in plain words. Dates show in the page's language and the
+  person's time zone; `formatDate` changes that.
 
 ### Organizations
 
