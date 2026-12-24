@@ -63,8 +63,8 @@
 
 	/**
 	 * Where a person reports a problem or an idea by hand and sees the ones they sent: a drawer on the
-	 * right, the whole screen below 640 px. Mount it once, outside a side menu that closes, and open it
-	 * from a `ReportButton`. The kit names no route: the product uploads, sends and loads.
+	 * right, the whole screen below 640 px. Mount it once, in the root layout, and open it
+	 * from a row in Settings (README, "Report button"). The kit names no route: the product uploads, sends and loads.
 	 *
 	 * What was typed and its pictures stay while the panel is closed, until Cancel or a sent report.
 	 * The next person on the device must not find them: where a sign-out does not load the page again,

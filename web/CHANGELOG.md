@@ -4,6 +4,11 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## Unreleased
+
+- `report-panel`: the way in is a row in Settings, in a "Help and feedback" group, no longer an icon beside Settings in the side menu (README, "Report button" and "Settings pages"). Move it there and drop `ReportButton` from the menu.
+- Not breaking: only the README and a comment change; `ReportButton` and `ReportPanel` are as before.
+
 ## v0.49.0 — 2026-12-24
 
 - `sign-in`: `SignInCard` has a "Continue with GitHub" button (`methods.github` with `githubHref` or `ongithub`), and `refusal`, the code a sign-in was refused with: by invitation, closed, today's places taken, and blocked with your `contact` address (README, "Email accounts"; Product Kit sx0m). `accountErrorText` has the sentences of `server/signup` and `server/standing` too.

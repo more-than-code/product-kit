@@ -4,7 +4,8 @@
 	import { Button } from "../button/index.js";
 
 	/**
-	 * The icon button beside Settings that opens the `ReportPanel`. It only calls `onclick`: open the
+	 * An icon button that opens the `ReportPanel`. Not for the side menu: a product's way in is a row in
+	 * Settings (README, "Report button"). It only calls `onclick`: open the
 	 * panel, or do what the product does for a person who is not signed in. Other attributes go on the
 	 * button.
 	 */
