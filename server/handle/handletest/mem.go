@@ -22,7 +22,7 @@ type memName struct {
 	org     string // "" when held, or its organization is deleted
 	current bool
 	taken   time.Time
-	forced  bool         // given by FinishTakeover, and not picked by its organization since
+	renamed bool         // taken by a rename, so the interval runs from taken; false for a first or forced name
 	proof   handle.Proof // zero for none
 	next    *takeover
 }
@@ -112,26 +112,22 @@ func (m *MemStore) look(personID, orgID, name string) (handle.State, error) {
 	return handle.Free, nil
 }
 
-// renameAfter is zero for an organization that may rename now: one never renamed, since a rename
-// shows as a second name, and one whose current name is being taken over or was forced on it.
+// renameAfter is zero for an organization that may rename now: one whose current name is its first, was
+// forced on it, or is being taken over.
 func (m *MemStore) renameAfter(orgID string) time.Time {
-	var count int
-	var last time.Time
+	if n := m.currentOf(orgID); n != nil && n.renamed && n.next == nil {
+		return n.taken.Add(handle.RenameInterval)
+	}
+	return time.Time{}
+}
+
+func (m *MemStore) currentOf(orgID string) *memName {
 	for _, n := range m.names {
-		if n.org == orgID {
-			if n.current && (n.forced || n.next != nil) {
-				return time.Time{}
-			}
-			count++
-			if n.taken.After(last) {
-				last = n.taken
-			}
+		if n.org == orgID && n.current {
+			return n
 		}
 	}
-	if count < 2 {
-		return time.Time{}
-	}
-	return last.Add(handle.RenameInterval)
+	return nil
 }
 
 // Rename implements handle.Store.
@@ -148,23 +144,21 @@ func (m *MemStore) Rename(_ context.Context, personID, orgID, name string) error
 	if n := m.names[name]; n != nil && n.current {
 		return nil
 	}
-	m.setCurrent(orgID, name)
+	m.setCurrent(orgID, name, m.currentOf(orgID) != nil)
 	return nil
 }
 
 // setCurrent makes name, new or the organization's own, its current one.
-func (m *MemStore) setCurrent(orgID, name string) {
-	for _, n := range m.names {
-		if n.org == orgID {
-			n.current = false
-		}
+func (m *MemStore) setCurrent(orgID, name string, renamed bool) {
+	if before := m.currentOf(orgID); before != nil {
+		before.current = false
 	}
 	n := m.names[name]
 	if n == nil {
 		n = &memName{org: orgID}
 		m.names[name] = n
 	}
-	n.current, n.forced, n.taken = true, false, time.Now()
+	n.current, n.renamed, n.taken = true, renamed, time.Now()
 }
 
 // Hold implements handle.Store.
@@ -275,11 +269,10 @@ func (m *MemStore) FinishTakeover(_ context.Context, name, newName string) (hand
 		if m.names[newName] != nil {
 			return handle.Taken{}, handle.ErrUnavailable
 		}
-		m.setCurrent(n.org, newName)
-		m.names[newName].forced = true
+		m.setCurrent(n.org, newName, false)
 		done.NewName = newName
 	}
 	n.org, n.proof, n.next = done.OrgID, n.next.proof, nil
-	m.setCurrent(done.OrgID, name)
+	m.setCurrent(done.OrgID, name, true)
 	return done, nil
 }

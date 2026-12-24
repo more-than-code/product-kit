@@ -949,6 +949,11 @@ taken, err := verifier.FinishTakeover(ctx, name)  // the product's daily job, on
 - `KindOperator` is a check by hand: `Operator` must be true, and `Evidence` is the operator's note. The
   evidence is for the operators only. An answer about an organization says the kind:
   `"verified": "github"` or `"operator"`, and `null` for none, the same in the API and in MCP's `list_orgs`.
+- `Verify` replaces an earlier proof. Refuse an owner's own request while the name has an operator's proof:
+  otherwise the check by hand is lost, and a failed GitHub check can remove the badge later.
+- The store keeps with each name whether a rename took it (`renamed` in the reference table), and counts the
+  30 days from the current one. Counting an organization's names does not do: a takeover takes one away. A
+  store that counted them sets it, in its migration, on the current name of each organization with an old one.
 - During the notice the holder may rename at once, whatever its 30 days say. If it has not by then, it
   becomes `name-` and four random characters, and may rename again at once.
 - Only an operator starts a takeover. `CancelTakeover` stops one (a reply that needs a look); starting it
@@ -2722,8 +2727,9 @@ shows, with one value, `verified`, that says what was proved:
 - `OrgSwitch` takes it on each organization and shows the badge of the current one beside the switch.
   `ApprovalCard`, `ConsentCard` and `ApprovalWho` take it in `who.verified` when `scope` is `organization`.
 - An organization that is not verified shows nothing: no "unverified" mark.
-- Give `HandleField` `verified` when the organization is verified under `current`: it then says that another
-  name has no badge.
+- Give `HandleField` `verified`, true or false. True says that another name has no badge; false says that a
+  verified organization can still take the name. Without it the box promises that nobody else can, which is
+  right only in a product without verified names.
 - `orgErrorText` has the sentences for a takeover's refusals, for the operator's page.
 
 Moving a project, in the settings of a project whose organization the person owns:

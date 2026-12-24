@@ -113,6 +113,7 @@ export const zhCN: KitTable = {
 	org_name: "名称",
 	org_name_github: "GitHub 账户的名称只能由该账户的所有者使用。",
 	org_name_rename: "名称每 30 天只能更改一次。{name} 仍归你所有：其他人不能使用，你也可以改回来。",
+	org_name_rename_unverified: "名称每 30 天只能更改一次。{name} 仍归你所有，你也可以改回来，除非其他组织证明这个名称属于它。",
 	org_name_rule: "只能使用字母、数字和单个连字符，最多 {max} 个字符，保存为小写。",
 	org_name_unique: "两个组织不能使用同一个名称。",
 	org_name_verified: "认证标记属于 {name}。改用其他名称后，需要重新认证才会显示。",

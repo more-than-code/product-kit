@@ -21,6 +21,7 @@ func RunVerified(t *testing.T, h Harness) {
 	run("a proof locks the name", (*verified).lock)
 	run("a takeover", (*verified).takeover)
 	run("the holder picks another name", (*verified).picks)
+	run("the interval outlives the takeover", (*verified).interval)
 	run("a forced name is no rename", (*verified).forced)
 	run("a name nobody has", (*verified).nobody)
 	run("a takeover's refusals change nothing", (*verified).refusals)
@@ -182,6 +183,25 @@ func (s *verified) picks() {
 	s.is(holderOrg, picked, handle.Proof{})
 	s.is(org, name, gitHubProof)
 	s.look(holder, "", newName, handle.Free)
+}
+
+// interval has organizations with one name, so that after the finish neither has a second one to tell
+// the rename by.
+func (s *verified) interval() {
+	name, picked := fresh(), fresh()
+	holder, holderOrg := s.org(name)
+	person, org := s.org("")
+	s.start(org, name)
+	s.rename(holder, holderOrg, picked)
+	s.endNotice(name)
+	s.finish(name, fresh(), handle.Taken{OrgID: org, HolderOrgID: holderOrg})
+	s.tooSoon(holder, holderOrg, fresh())
+	s.tooSoon(person, org, fresh())
+	for _, o := range []string{holderOrg, org} {
+		s.age(o, handle.RenameInterval+day)
+	}
+	s.rename(holder, holderOrg, fresh())
+	s.rename(person, org, fresh())
 }
 
 func (s *verified) forced() {

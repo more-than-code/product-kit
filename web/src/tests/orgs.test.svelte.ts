@@ -96,6 +96,14 @@ describe("HandleField", () => {
 	it("warns that a rename leaves the badge behind", () => {
 		show(HandleField, { value: "", current: "acme", verified: true });
 		expect(document.body.textContent).toContain("The Verified badge belongs to acme.");
+		expect(document.body.textContent).toContain("nobody else can take it");
+	});
+
+	it("does not promise an unverified organization that its name is safe", () => {
+		show(HandleField, { value: "", current: "acme", verified: false });
+		expect(document.body.textContent).toContain("unless another organization proves that the name is its own");
+		expect(document.body.textContent).not.toContain("nobody else can take it");
+		expect(document.body.textContent).not.toContain("Verified badge");
 	});
 
 	it("shows a refusal, tied to the box, and clears it", () => {

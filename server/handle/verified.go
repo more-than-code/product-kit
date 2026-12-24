@@ -113,6 +113,8 @@ type Taken struct {
 //     left of it: Look says Held to it, and nothing leads from the name to it.
 //   - Look and Rename do not answer *TooSoon to an organization whose current name is being taken over
 //     or was given to it by FinishTakeover. The name it picks next starts the interval as always.
+//     Keep with the current name whether a rename took it: the interval cannot be told by a second
+//     name, which FinishTakeover may take away.
 //
 // handletest.RunVerified checks a real store against these rules.
 type VerifyStore interface {
@@ -194,6 +196,8 @@ func (c Claim) check() (string, error) {
 }
 
 // Verify keeps the proof for a name the organization has. From then on nobody else gets the name.
+// It replaces an earlier proof, so do not call it for an owner whose name an operator verified: the
+// check by hand would be lost, and the badge would then hang on GitHub.
 func (v *Verifier) Verify(ctx context.Context, c Claim) error {
 	name, err := c.check()
 	if err != nil {

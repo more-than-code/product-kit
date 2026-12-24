@@ -111,6 +111,7 @@ export const en = {
 	org_name: "Name",
 	org_name_github: "A GitHub account's name goes only to its owner.",
 	org_name_rename: "You can change it once in 30 days. {name} stays yours: nobody else can take it, and you can go back to it.",
+	org_name_rename_unverified: "You can change it once in 30 days. {name} stays yours, and you can go back to it, unless another organization proves that the name is its own.",
 	org_name_rule: "Letters, digits and single hyphens, {max} at most, saved in lower case.",
 	org_name_unique: "No two organizations share a name.",
 	org_name_verified: "The Verified badge belongs to {name}. Another name does not have it until you verify that one too.",

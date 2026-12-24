@@ -7,7 +7,7 @@ whether it breaks anything; a breaking change starts with `Breaking:` and says h
 ## Unreleased
 
 - `handle`: new `Verifier`, for verified organizations (Product Kit ksap; README, "How products use it"). `Verify` keeps the proof that a name is an organization's own, by GitHub or by an operator's hand, and locks the name. `StartTakeover` and `FinishTakeover` give a verified organization a name that an unverified one holds: an operator says yes, the holder has 14 days to pick another name, and then it becomes `name-` and four random characters.
-- `handle`: new `VerifyStore`, what a product's store adds for it, and `handletest.RunVerified`, which checks it. `Status` knows the new refusals.
+- `handle`: new `VerifyStore`, what a product's store adds for it, and `handletest.RunVerified`, which checks it. The store keeps with each name whether a rename took it (`renamed` in the reference table). `Status` knows the new refusals.
 - Not breaking: a product that does not use `Verifier` keeps its `Store` as it is, and `handletest.Run` has not changed. No new dependency.
 
 ## v0.47.0 — 2026-12-24

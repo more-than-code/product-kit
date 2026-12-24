@@ -61,8 +61,9 @@ CREATE TABLE handles (
   org_id   text        REFERENCES orgs (id) ON DELETE SET NULL,
   current  boolean     NOT NULL DEFAULT false, -- false: an old name, still the organization's own; no meaning without org_id
   taken_at timestamptz NOT NULL DEFAULT now(), -- by its first claim or a rename back to it
+  -- Taken by a rename, so the interval runs from taken_at; false for a first name and a forced one.
+  renamed  boolean     NOT NULL DEFAULT false,
   -- From here on for a handle.VerifyStore.
-  forced         boolean NOT NULL DEFAULT false, -- given by a takeover, not picked by the organization
   proof_kind     text,                           -- NULL: not verified. The name is locked while org_id is set too
   proof_evidence text,
   next_org_id    text REFERENCES orgs (id) ON DELETE SET NULL, -- who takes the name over; NULL: nobody
@@ -82,13 +83,13 @@ func (s *pgStore) newOrg(ctx context.Context, personID, name string) (string, er
 		if _, err := tx.Exec(ctx, `INSERT INTO orgs (id, owner_id) VALUES ($1, $2)`, id, personID); err != nil || name == "" {
 			return err
 		}
-		return claim(ctx, tx, id, name)
+		return claim(ctx, tx, id, name, false)
 	})
 }
 
 // claim gives a new name to the organization; the primary key lets one of two win.
-func claim(ctx context.Context, tx pgx.Tx, orgID, name string) error {
-	tag, err := tx.Exec(ctx, `INSERT INTO handles (name, org_id, current) VALUES ($1, $2, true) ON CONFLICT DO NOTHING`, name, orgID)
+func claim(ctx context.Context, tx pgx.Tx, orgID, name string, renamed bool) error {
+	tag, err := tx.Exec(ctx, `INSERT INTO handles (name, org_id, current, renamed) VALUES ($1, $2, true, $3) ON CONFLICT DO NOTHING`, name, orgID, renamed)
 	if err == nil && tag.RowsAffected() == 0 {
 		err = handle.ErrUnavailable
 	}
@@ -115,9 +116,8 @@ func look(ctx context.Context, tx pgx.Tx, personID, orgID, name string, lock boo
 	err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM handles WHERE name = $2),
 		EXISTS (SELECT 1 FROM handles WHERE name = $2 AND org_id = $1),
 		EXISTS (SELECT 1 FROM handles WHERE name = $2 AND org_id = $1 AND current),
-		(SELECT CASE WHEN count(*) > 1 AND max(taken_at) + make_interval(secs => $3) > now()
-			AND NOT coalesce(bool_or(current AND (forced OR next_org_id IS NOT NULL)), false)
-			THEN max(taken_at) + make_interval(secs => $3) END FROM handles WHERE org_id = $1)`,
+		(SELECT taken_at + make_interval(secs => $3) FROM handles WHERE org_id = $1 AND current AND renamed
+			AND next_org_id IS NULL AND taken_at + make_interval(secs => $3) > now())`,
 		orgID, name, handle.RenameInterval.Seconds()).Scan(&exists, &own, &current, &after)
 	switch {
 	case err != nil:
@@ -151,14 +151,16 @@ func (s *pgStore) Rename(ctx context.Context, personID, orgID, name string) erro
 		if state == handle.Held {
 			return handle.ErrUnavailable
 		}
-		if _, err := tx.Exec(ctx, `UPDATE handles SET current = false WHERE org_id = $1 AND current`, orgID); err != nil {
+		before, err := tx.Exec(ctx, `UPDATE handles SET current = false WHERE org_id = $1 AND current`, orgID)
+		if err != nil {
 			return err
 		}
+		renamed := before.RowsAffected() > 0 // else it is the first name
 		if state == handle.Own {
-			_, err := tx.Exec(ctx, `UPDATE handles SET current = true, forced = false, taken_at = now() WHERE name = $1`, name)
+			_, err := tx.Exec(ctx, `UPDATE handles SET current = true, renamed = $2, taken_at = now() WHERE name = $1`, name, renamed)
 			return err
 		}
-		return claim(ctx, tx, orgID, name)
+		return claim(ctx, tx, orgID, name, renamed)
 	})
 }
 
@@ -238,11 +240,28 @@ func (s *pgStore) CancelTakeover(ctx context.Context, name string) error {
 	return err
 }
 
+// errMoved: the takeover changed before the organizations were locked, so others would be written.
+var errMoved = errors.New("the takeover changed meanwhile")
+
 func (s *pgStore) FinishTakeover(ctx context.Context, name, newName string) (done handle.Taken, err error) {
+	for {
+		if done, err = s.finishTakeover(ctx, name, newName); !errors.Is(err, errMoved) {
+			return done, err
+		}
+	}
+}
+
+func (s *pgStore) finishTakeover(ctx context.Context, name, newName string) (done handle.Taken, err error) {
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		// The first read is only to know which organizations to lock.
-		if _, err := tx.Exec(ctx, `SELECT 1 FROM orgs WHERE id IN (SELECT unnest(ARRAY[org_id, next_org_id]) FROM handles WHERE name = $1)
-			ORDER BY id FOR UPDATE`, name); err != nil {
+		var holder, next string
+		if err := tx.QueryRow(ctx, `SELECT coalesce(org_id, ''), next_org_id FROM handles WHERE name = $1 AND next_org_id IS NOT NULL`,
+			name).Scan(&holder, &next); errors.Is(err, pgx.ErrNoRows) {
+			return handle.ErrNoTakeover
+		} else if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM orgs WHERE id IN ($1, $2) ORDER BY id FOR UPDATE`, holder, next); err != nil {
 			return err
 		}
 		var current, isDue bool
@@ -255,6 +274,8 @@ func (s *pgStore) FinishTakeover(ctx context.Context, name, newName string) (don
 			return handle.ErrNoTakeover
 		case err != nil:
 			return err
+		case done.HolderOrgID != holder || done.OrgID != next:
+			return errMoved
 		case !isDue:
 			return &handle.NotDue{Due: due}
 		}
@@ -262,15 +283,12 @@ func (s *pgStore) FinishTakeover(ctx context.Context, name, newName string) (don
 			return err
 		}
 		if current {
-			if err := claim(ctx, tx, done.HolderOrgID, newName); err != nil {
-				return err
-			}
-			if _, err := tx.Exec(ctx, `UPDATE handles SET forced = true WHERE name = $1`, newName); err != nil {
+			if err := claim(ctx, tx, done.HolderOrgID, newName, false); err != nil {
 				return err
 			}
 			done.NewName = newName
 		}
-		_, err = tx.Exec(ctx, `UPDATE handles SET org_id = next_org_id, current = true, forced = false, taken_at = now(),
+		_, err = tx.Exec(ctx, `UPDATE handles SET org_id = next_org_id, current = true, renamed = true, taken_at = now(),
 			proof_kind = next_kind, proof_evidence = next_evidence, `+endTakeover+` WHERE name = $1`, name)
 		return err
 	})

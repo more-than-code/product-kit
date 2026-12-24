@@ -105,6 +105,7 @@
 {:else if part === "orgs"}
 	<OrgSwitch orgs={[{ id: "1", name: "甲", personal: true }, { id: "2", name: "乙", verified: { kind: "github", name: "乙" } }]} value="2" onswitch={nothing} />
 	<HandleField value="" current="甲" gitHub verified />
+	<HandleField value="" current="甲" verified={false} />
 	<MoveProject name="丙" orgs={[{ id: "2", name: "乙" }]} preview={() => new Promise(nothing)} move={later} blockerText={() => "字"} />
 {:else if part === "pager"}
 	<Pager count={57} pageSize={10} pageSizes={[10, 20]} />
