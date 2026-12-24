@@ -1498,6 +1498,8 @@ a tap, a click, Enter or Space keeps it open. Text that fits is plain text.
 ```
 
 - Render it for a row without a description too (`text=""`), or that row is shorter than the others.
+- From 640 px its column is never narrower than its longest text, up to 224 px (from `web/v0.51.1`). For more, set
+  the column's own `min-w-*`.
 - In a row that opens on click (`DataTable`'s `onrowclick`), a click or a tap on the text opens the row, so what
   opens must show the whole text. A clickable row in a plain `Table` gets this with `data-opens-row` on the row.
 - Below 640 px, stacked rows keep the two lines (text cut with `truncate` wraps there instead).

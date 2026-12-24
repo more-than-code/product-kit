@@ -77,8 +77,12 @@
 	bind:this={anchor}
 	data-slot="clamp-text"
 	data-cut={cut ? "" : undefined}
+	data-text={text}
 	class={cn(
 		"block w-full min-w-0",
+		// The text can break anywhere, so alone it lets a full table squeeze its column to a letter. This
+		// invisible line of the same text, no height, keeps the column as wide as the text, up to 14rem.
+		"sm:after:invisible sm:after:block sm:after:h-0 sm:after:max-w-56 sm:after:overflow-hidden sm:after:whitespace-nowrap sm:after:content-[attr(data-text)]",
 		cut &&
 			"focus-visible:outline-ring cursor-pointer rounded-sm focus-visible:outline-2 max-sm:flex max-sm:min-h-11 max-sm:flex-col max-sm:justify-center"
 	)}
