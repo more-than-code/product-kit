@@ -55,6 +55,7 @@ its own.
 | `server/session` | Personal-account sessions behind a product `Store`: one opaque prefixed token for the web cookie and the mobile bearer, only its SHA-256 stored; `Manager` with `Issue`, `Start`, `End`, `Resolve`, `List` (the devices list), `Revoke`, `RevokeOthers`, `CrossSiteWrite`; `sessiontest` has an in-memory store and `Run`, the Store contract suite | `server/v0.7.0` |
 | `server/account` | Personal-account sign-in rules as flows over a product `Store`: `Register`, `ConfirmRegistration`, `ConfirmLink`, `ConfirmEmailChange`, `ResendVerification`, `SignIn`, `Forgot`, `InspectReset`, `Reset`, `ChangePassword`, `ChangeEmail`, `CancelEmailChange`, `ConfirmOwner` (the check before an account deletion), `SignInWithIdentity` (the linking rule); typed `Refusal`s and `*RateLimited`; `Limiter` (fixed windows, HMAC keys) over a `LimitStore`; `NormalEmail`; `accounttest` has an in-memory store and `Run`, the Store contract suite | `server/v0.7.0` |
 | `server/signin/google` | The Google sign-in handshake (go-oidc, x/oauth2): `Handshake.Start` (state, nonce and PKCE S256 in a signed, ten-minute state cookie; `prompt=select_account`) and `Callback` (state, code exchange, ID token signature, issuer, audience, expiry and nonce checked), returning an `account.Identity`, `Next` and `Data`; typed `Error`s. With `Scopes` or `Offline` set it also returns the OAuth token (`Result.Token`), with `Refresh` and `Revoke` (from `server/v0.28.0`). `Verifier.Verify` checks the ID token a product's own iPhone or Android app gets from Google's SDK and returns the same identity (from `server/v0.29.0`) | `server/v0.7.0` |
+| `server/signin/github` | The GitHub sign-in handshake (x/oauth2): `Handshake.Start` (signed state cookie, PKCE S256, returns GitHub's URL) and `Callback` (the person's `ID` and `Login`; the access token is used once and dropped). No permission and no email are asked for. Know people by `ID`: a login can pass to someone else. GitHub's addresses can be set, for GitHub Enterprise. `githubtest` has a fake GitHub for a product's tests | `server/v0.43.0` |
 | `server/mail` | One account mail through a provider: `Message`, the one-method `Sender`, `NewResend(Config)` (Resend over net/http, 10 s timeout, `ErrNotConfigured` when the key or sender is missing, `*StatusError` with the status only, no retry, never logs); `mailtest.Recorder` for tests. The mail text stays in the product | `server/v0.8.0` |
 | `server/release` | Release notes from one Markdown changelog format (`## vX.Y.Z — YYYY-MM-DD` or `## name — YYYY-MM-DD`, `## Unreleased` first, `- ` changes): `Release`, `Parse`, `ParseSet` (one file per language, same releases), `Latest`, `Released`, `Highlights` (the MCP instructions line), `IsUnseen`, `Anchor` | `server/v0.10.0` |
 | `server/clientip` | The caller's address behind proxies: `Resolver{Trusted, Header}.Addr(r)` (the peer, or the nearest `X-Forwarded-For` hop that is not a trusted proxy; `Header` for a platform that sets the address itself, such as Vercel), `Key(addr)` (the address, or the /64 for IPv6) and `ParsePrefixes` | `server/v0.9.0` |
@@ -899,6 +900,38 @@ What the kit cannot check, for each product's adoption:
 `handletest.Run` checks the product's Store and its own code that makes and deletes organizations,
 two people asking for one name at once included. A table and Store to start from are in
 `server/handle/handletest/handletest_test.go`, which runs the suite on Postgres.
+
+`signin/github` is the handshake with GitHub. The product keeps its routes, its session, its error page
+and its limits per address:
+
+```go
+import "github.com/more-than-code/product-kit/server/signin/github"
+
+gh, err := github.New(github.Config{
+	ClientID: cfg.GitHubClientID, ClientSecret: cfg.GitHubClientSecret,
+	RedirectURL: "https://app.example.com/auth/github/callback",
+	Key:         cfg.SessionKey, // at least 32 bytes
+	Cookie:      "__Host-app_github",
+})
+
+// GET /auth/github/start
+to, err := gh.Start(w, github.StartOptions{Next: r.URL.Query().Get("next")})
+http.Redirect(w, r, to, http.StatusFound)
+
+// GET /auth/github/callback
+who, err := gh.Callback(ctx, w, r) // github.ErrState, ErrDenied, ErrExchange or ErrUnavailable
+// find or make the person by who.ID, store who.Login as the name to show,
+// start the session, then redirect to who.Next
+```
+
+Every table and rule matches on `who.ID`. The login is refreshed at each sign-in: a person who renames
+their GitHub account keeps their account here, and someone who takes over the old login gets a new one.
+An invitation to a login has the same weakness, so look its id up when the invitation is made (`id` in
+`https://api.github.com/users/<login>`), and match on that.
+
+In tests, `githubtest.New(t)` is a GitHub that checks the client secret, the redirect address and PKCE:
+give its `URL` as `WebURL` and `APIURL`, with `githubtest.ClientID` and `ClientSecret`, and
+`Approve(t, startURL, id, login)` returns the callback URL of a person who said yes.
 
 `operator` says who the product's own staff are, for what no organization role allows: reviewing a
 catalog every organization shares, blocking a person. The first ones are named in a setting, by the id

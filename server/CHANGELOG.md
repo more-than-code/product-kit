@@ -4,6 +4,11 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## v0.43.0 — 2026-12-24
+
+- New `signin/github`: sign-in with GitHub (Product Kit sx0m; README, "How products use it"). `Start` and `Callback` as in `signin/google`, with a signed state cookie and PKCE; the answer is the person's GitHub id and login, and GitHub's token is dropped. `githubtest` has a fake GitHub.
+- Not breaking: additions only. No new dependency.
+
 ## v0.42.1 — 2026-12-24
 
 - `usage/price`: `Claude()` prices Claude Opus 5.6 and Sonnet 5.6 (Product Kit vlbo). Until now a report showed their calls as unpriced, and an allowance charged them at the dearest Opus or Sonnet row. Every row was checked against Anthropic's pricing page on 2026-12-23; no other price changed.

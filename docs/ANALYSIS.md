@@ -1859,6 +1859,23 @@ sign-in.
 What stays in each product: the column and its name, the pages and what an operator may do there, and
 giving or taking the flag later, for which no product has a page yet.
 
+### `server/signin/github`: the GitHub handshake (DD sx0m, step 2)
+
+One product has GitHub sign-in: Skill Forge Cloud (`skill-forge-cloud` 4ed3020, `httpapi/console.go`
+`authStart`, `authCallback`, `githubUser`). Deploybot uses GitHub only to connect a registry
+(`api/internal/api/registry_github.go`) and Defect Drainer only to install its App. It is in the kit all
+the same, by Joe's choice on the spec (2026-12-23): sign-in is the kit's job, and the Google handshake is
+already there.
+
+Lifted with the same requests, limits and answers: `allow_signup=false`, no scope, ten seconds, 64 KiB of
+answer, a code of at most 200 bytes. Changed: the state cookie is signed with the product's key and
+carries the PKCE verifier and `Next`, as in `signin/google`. GitHub has taken PKCE (S256 only) for OAuth
+apps since [July 2025](https://github.blog/changelog/2025-07-14-pkce-support-for-oauth-and-github-app-authentication/).
+A login may hold an underscore, which GitHub's managed users have and Skill Forge Cloud's check refuses.
+
+What stays in Skill Forge Cloud: the routes and their limits, the session, the remembered consent page
+(`rememberNext`), and who may sign in (step 3, `server/signup`).
+
 ### `server/live`, `/live` and `/live-supabase`: open pages that follow their data (DD o366)
 
 Joe asked on 2026-12-22 for an open page, Briefed's chat first, to be updated by server push, built in
