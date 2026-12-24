@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
-## Unreleased
+## v0.49.0 — 2026-12-25
 
 - `webui`: new `Options.NoIndex`, which keeps a signed-in app out of search engines (Product Kit xz5h; README, "How products use it"). Every answer has `X-Robots-Tag: noindex`, `/robots.txt` lets crawlers read it and `/sitemap.xml` is 404. An app that closes itself with `Disallow: /` as well hides the noindex from Google: remove that when you turn this on.
 - Not breaking: additions only, off by default. No new dependency.
