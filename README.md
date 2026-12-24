@@ -1629,6 +1629,14 @@ has the kit input's look, and below 640 px it is 44 px tall with 16 px text. Exp
 the wrapper (`w-fit` by default; pass `class="w-full"` in a form). Use `/select` for a styled
 popover list.
 
+Beside an `Input` with its own height or background, pass the same classes as `selectClass`
+(`web/v0.57.0`), which goes on the select itself:
+`<NativeSelect class="w-full" selectClass="h-10 bg-card dark:bg-card dark:hover:bg-card">`. Width and
+margin stay in `class`: on the select, a margin moves it away from its arrow. Whatever `selectClass`
+holds, the arrow keeps its room (`pr-8`), and an `h-*` or `text-*` leaves the 44 px and 16 px below
+640 px as they are. An `h-*` needs the default `size`. In the dark theme the select lightens on
+hover and the input does not, hence `dark:hover:`.
+
 More generally, the primitives use shadcn-svelte's `data-*` shorthand variants (`data-open:`,
 `data-closed:`, `data-checked:` and the like) for bits-ui's `data-state`; the product's CSS defines
 them, as `shadcn-svelte/tailwind.css` does.

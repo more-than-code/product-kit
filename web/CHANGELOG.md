@@ -4,6 +4,11 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## Unreleased
+
+- `native-select`: `selectClass` puts classes on the select itself, so it can match the height and background of the input beside it (README, `/native-select`; Product Kit 8h7k). `class` stays on the wrapper. The arrow's room, and the 44 px height and 16 px text below 640 px, hold when it is an input's class.
+- Not breaking: a select without `selectClass` looks as before.
+
 ## v0.54.0 — 2026-12-24
 
 - `markdown`: `images` also takes a function that decides each image, as `link` does each link: show it (from another address if the product says so), link to it, or name it, with a label of the product's own (README, `/markdown`; Product Kit 95iz). Only the function can show a small PNG, JPEG, WebP or GIF written in the text (`data:`); SVG never shows that way.
