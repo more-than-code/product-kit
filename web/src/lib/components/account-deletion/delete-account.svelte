@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount } from "svelte";
+	import { onMount, tick } from "svelte";
 	import { Button } from "../button/index.js";
 	import { Notice } from "../notice/index.js";
 	import { kitText } from "../i18n/kit-text.svelte.js";
@@ -47,25 +47,37 @@
 	let typed = $state("");
 	let shown = $state(false);
 	let mismatch = $state(false);
+	/** An organization was in the way of the deletion, and by the next check none was. */
+	let cleared = $state(false);
 	let field = $state<HTMLInputElement | null>(null);
 	let due = $state("");
 	let result = $state<HTMLElement | null>(null);
+	let instead = $state<HTMLElement | null>(null);
 
 	const blocking = $derived(seen?.need_owner ?? []);
 	const ready = $derived(!plan || (!!seen && !blocking.length));
 	const wrong = $derived(attempt.code === "wrong_password");
+	const busy = $derived(attempt.busy || checking.busy);
+	const problem = $derived(cleared ? kitText("deletion_try_again") : wrong ? "" : attempt.error);
 
 	async function check() {
 		if (!plan || checking.busy) return;
 		const outcome = await checking.run(plan);
-		if (outcome.ok) seen = outcome.value;
+		seen = outcome.ok ? outcome.value : null; // an old plan must not hide the failure
+	}
+	/** Checks again, and puts the focus on what came of it: what had it is gone. */
+	async function recheck() {
+		await check();
+		await tick();
+		(field ?? instead)?.focus();
 	}
 	onMount(check);
 
 	async function submit(event: SubmitEvent) {
 		event.preventDefault();
-		if (attempt.busy) return;
+		if (busy) return;
 		attempt.clear();
+		cleared = false;
 		mismatch = confirm !== "password" && typed.trim().toLowerCase() !== confirm.name.toLowerCase();
 		shown = false;
 		if (mismatch || !typed) return field?.focus();
@@ -76,7 +88,8 @@
 		} else if (outcome.code === "organizations_need_owner" && plan) {
 			// Someone joined since the page opened: show who is in the way now.
 			attempt.clear();
-			await check();
+			await recheck();
+			cleared = ready;
 		} else field?.focus();
 	}
 
@@ -111,34 +124,36 @@
 		</section>
 
 		{#if ready}
-			{#if attempt.error && !wrong}<Notice tone="error" text={attempt.error} />{/if}
+			{#if problem}<Notice tone="error" text={problem} />{/if}
 			<form method="POST" novalidate class="flex flex-col gap-4" onsubmit={submit}>
 				{#if confirm === "password"}
 					<Field type="password" name="password" label={kitText("deletion_confirm_password")} autocomplete="current-password" bind:value={typed} bind:shown bind:ref={field} error={wrong ? attempt.error : ""} />
 				{:else}
 					<Field type="text" name="confirm" label={kitText("deletion_confirm", { name: confirm.name })} autocomplete="off" bind:value={typed} bind:ref={field} error={mismatch ? kitText("deletion_mismatch") : ""} />
 				{/if}
-				<Button type="submit" variant="destructive" size="lg" class="aria-disabled:opacity-50" disabled={!typed.trim()} aria-disabled={attempt.busy || undefined} aria-busy={attempt.busy || undefined}>
+				<Button type="submit" variant="destructive" size="lg" class="aria-disabled:opacity-50" disabled={!typed.trim()} aria-disabled={busy || undefined} aria-busy={busy || undefined}>
 					{kitText("deletion_submit")}
 				</Button>
 			</form>
 		{:else}
-			{#if checking.error}
-				<Notice tone="error" text={checking.error} />
-				<Button variant="outline" class="self-start aria-disabled:opacity-50" aria-disabled={checking.busy || undefined} onclick={check}>{kitText("deletion_check")}</Button>
-			{:else if blocking.length}
-				<Notice tone="warning">
-					{kitText("deletion_need_owner")}
-					<ul data-slot="deletion-blocked" class="mt-1 list-disc space-y-1 ps-5">
-						{#each blocking as org (org.id)}
-							{@const text = kitText(org.personal ? "deletion_need_personal" : "deletion_need_give", { org: orgText(org) })}
-							<li>{#if orgHref}<a href={orgHref(org)} class="underline underline-offset-4">{text}</a>{:else}{text}{/if}</li>
-						{/each}
-					</ul>
-				</Notice>
-			{:else}
-				<p role="status" class="text-muted-foreground">{kitText("deletion_checking")}</p>
-			{/if}
+			<div bind:this={instead} tabindex="-1" class="flex flex-col gap-6 outline-none">
+				{#if checking.error}
+					<Notice tone="error" text={checking.error} />
+					<Button variant="outline" class="self-start aria-disabled:opacity-50" aria-disabled={checking.busy || undefined} onclick={recheck}>{kitText("deletion_check")}</Button>
+				{:else if blocking.length}
+					<Notice tone="warning">
+						{kitText("deletion_need_owner")}
+						<ul data-slot="deletion-blocked" class="mt-1 list-disc space-y-1 ps-5">
+							{#each blocking as org (org.id)}
+								{@const text = kitText(org.personal ? "deletion_need_personal" : "deletion_need_give", { org: orgText(org) })}
+								<li>{#if orgHref}<a href={orgHref(org)} class="underline underline-offset-4">{text}</a>{:else}{text}{/if}</li>
+							{/each}
+						</ul>
+					</Notice>
+				{:else}
+					<p role="status" class="text-muted-foreground">{kitText("deletion_checking")}</p>
+				{/if}
+			</div>
 		{/if}
 	{/if}
 </div>

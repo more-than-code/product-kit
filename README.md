@@ -2420,7 +2420,8 @@ page of its own, and that page is `DeleteAccount`:
 ```
 
 - `plan` answers `standing.Plan` as it is. Leave it out where the product has no organizations. While one
-  needs another owner there is no form, only what to do about each. `ondelete` answers
+  needs another owner there is no form, only what to do about each, also when someone
+  joins after the page opened: a refusal `organizations_need_owner` asks `plan` again. `ondelete` answers
   `{ deletion_at }` (RFC 3339) and throws on a refusal.
 - `confirm` is `"password"` for an account that has one, else the name the person types. The server checks
   it again (`account.ConfirmOwner`, `standing.ConfirmName`).

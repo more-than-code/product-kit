@@ -81,6 +81,7 @@ export function accountErrorText(error: unknown): string {
 			return kitText("signin_link_dead_title");
 		case "invalid":
 		case "bad_request":
+		case "invalid_input":
 			return kitText("signin_error_invalid");
 		case "rate_limited": {
 			const seconds = Number(values.retryAfter ?? values.retry_after);
@@ -96,6 +97,8 @@ export function accountErrorText(error: unknown): string {
 			return kitText("signin_error_full");
 		case "account_blocked":
 			return kitText("signin_error_blocked");
+		case "account_leaving":
+			return kitText("deletion_leaving");
 		case "deletion_started":
 			return kitText("deletion_started");
 		case "network":

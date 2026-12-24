@@ -8,7 +8,7 @@ a release from its GitHub release tarball (README, "Install").
 
 - `sign-in`: `SignInCard` has a "Continue with GitHub" button (`methods.github` with `githubHref` or `ongithub`), and `refusal`, the code a sign-in was refused with: by invitation, closed, today's places taken, and blocked with your `contact` address (README, "Email accounts"; Product Kit sx0m). `accountErrorText` has the sentences of `server/signup` and `server/standing` too.
 - New `account-deletion` entry, the web half of `server/standing`: `DeleteAccount`, the page behind Settings' "Delete account" row (what goes, which organizations are in the way, a typed confirmation, the date), and `AccountDeletionWait`, the page with "Keep my account" (README, "Deleting an account").
-- The kit's own text has 28 new texts for this (`deletion_…`, `signin_github`, `signin_contact`, `signin_error_…`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.
+- The kit's own text has 30 new texts for this (`deletion_…`, `signin_github`, `signin_contact`, `signin_error_…`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.
 - Not breaking: a card without the new props is as before.
 
 ## v0.48.0 — 2026-12-23

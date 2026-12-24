@@ -137,6 +137,60 @@ describe("DeleteAccount", () => {
 		await submit();
 		expect(q("form")).toBeNull();
 		expect(text()).toContain("acme: make someone else an owner");
+		expect(document.activeElement).not.toBe(document.body);
+		expect(document.activeElement!.contains(q("[data-slot=deletion-blocked]"))).toBe(true);
+	});
+
+	it("says so when the check after that refusal fails", async () => {
+		const plan = vi
+			.fn()
+			.mockResolvedValueOnce({ goes: [], need_owner: [] })
+			.mockRejectedValueOnce(refuse("network", 0))
+			.mockResolvedValueOnce({ goes: [], need_owner: [] });
+		await show(DeleteAccount, props({ plan, ondelete: () => Promise.reject(refuse("organizations_need_owner", 409)) }));
+		await type("octocat");
+		await submit();
+		expect(q("form")).toBeNull();
+		expect(q("[role=alert]")!.textContent).toContain("The server did not answer");
+		expect(document.activeElement!.contains(q("[role=alert]"))).toBe(true);
+		expect(document.activeElement).not.toBe(document.body);
+		press("Check again")!.click();
+		await settle();
+		expect(document.activeElement).toBe(q("form input"));
+		expect(q("[data-slot=notice]")).toBeNull();
+	});
+
+	it("asks to try again when nothing is in the way any more", async () => {
+		const ondelete = vi.fn().mockRejectedValueOnce(refuse("organizations_need_owner", 409)).mockResolvedValueOnce({ deletion_at: DUE });
+		await show(DeleteAccount, props({ ondelete }));
+		await type("octocat");
+		await submit();
+		expect(q("[role=alert]")!.textContent).toContain("Your account was not deleted.");
+		expect(document.activeElement).toBe(q("form input"));
+		await submit();
+		expect(text()).toContain(`Your account will be deleted on <${DUE}>`);
+		expect(q("[role=alert]")).toBeNull();
+	});
+
+	it("does not ask twice while it checks again", async () => {
+		const plan = vi.fn().mockResolvedValueOnce({ goes: [], need_owner: [] }).mockReturnValueOnce(new Promise(() => {}));
+		const ondelete = vi.fn(() => Promise.reject(refuse("organizations_need_owner", 409)));
+		await show(DeleteAccount, props({ plan, ondelete }));
+		await type("octocat");
+		await submit();
+		await submit();
+		expect(ondelete).toHaveBeenCalledTimes(1);
+		expect(q("button[type=submit]")!.getAttribute("aria-busy")).toBe("true");
+	});
+
+	it.each([
+		["invalid_input", "Check what you typed"],
+		["account_leaving", "already set to be deleted"],
+	])("has a sentence for %s", async (code, sentence) => {
+		await show(DeleteAccount, props({ ondelete: () => Promise.reject(refuse(code, 400)) }));
+		await type("octocat");
+		await submit();
+		expect(q("[role=alert]")!.textContent).toContain(sentence);
 	});
 
 	it("has no form until it could check, and checks again", async () => {
