@@ -4,6 +4,14 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## v0.50.0 — 2026-12-24
+
+- `data-table`: a column takes a `tip`, what the column means, shown behind a help icon beside its heading (README, "Heading tips"; Product Kit y2kj). Hover, a tap, Enter or Space opens it. Below 640 px, where stacked rows hide the headings, one "About the columns" button above the rows opens every column's tip.
+- New `help-tip` entry: `HelpTip`, that icon on its own, for a title, a field or a plain `Table` heading, and `ColumnTips`, the phone button for a plain `Table`.
+- `table`: with `stackLabels`, a screen-reader-only heading that also holds a `HelpTip` still adds no label to its cells.
+- The kit's own text has 2 new texts for this (`about_column`, `about_columns`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.
+- Not breaking: a table without a `tip` is as before.
+
 ## v0.49.1 — 2026-12-24
 
 - `report-panel`: the way in is a row in Settings, in a "Help and feedback" group, no longer an icon beside Settings in the side menu (README, "Report button" and "Settings pages"). Move it there and drop `ReportButton` from the menu.

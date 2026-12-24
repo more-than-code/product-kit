@@ -29,6 +29,14 @@ describe("Table stackLabels", () => {
 		expect(note.dataset.label).toBeUndefined();
 	});
 
+	it("keeps a heading's help tip out of the labels", () => {
+		app = mount(TableFixture, { target: document.body, props: { stackLabels: true, tips: true } });
+		flushSync();
+		const [, status, actions] = cells();
+		expect(status.dataset.label).toBe("Status");
+		expect(actions.dataset.label).toBeUndefined();
+	});
+
 	it("labels rows added later", async () => {
 		const props = $state({ stackLabels: true, rows: ["a"] });
 		app = mount(TableFixture, { target: document.body, props });

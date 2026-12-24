@@ -8,6 +8,7 @@
 	import { LoadMore, Pager } from "../pager/index.js";
 	import { Button, buttonVariants } from "../button/index.js";
 	import { Checkbox } from "../checkbox/index.js";
+	import { ColumnTips, HelpTip } from "../help-tip/index.js";
 	import { BottomSheet } from "../bottom-sheet/index.js";
 	import { phone, SHEET_ROW } from "../../phone.js";
 	import { cn } from "../../utils.js";
@@ -34,7 +35,8 @@
 	 * a `cell` snippet for anything richer than the column's value. Sortable headers are buttons
 	 * with `aria-sort`. Below 640 px the rows stack (title first, then "Label value" pairs, the
 	 * actions last), the headers are hidden and a Sort button opens a bottom sheet of the sortable
-	 * columns. Bind `sort` to keep it outside the table (in the URL, say).
+	 * columns. Bind `sort` to keep it outside the table (in the URL, say). A column's `tip` explains
+	 * it behind a help icon beside its heading, and behind one button above the stacked rows.
 	 *
 	 * Optional, from Defect Drainer: paging (`pageSize`, with `pageSizes` for a "Rows per page"
 	 * choice; the pager hides while every row fits on the smallest page), selection by row key
@@ -211,6 +213,7 @@
 	const kinds = $derived(stackKinds(columns));
 	const sortable = $derived(columns.filter((column) => column.sortable && (column.value || column.compare)));
 	const sorted = $derived(sortable.find((column) => column.key === current?.key) ?? null);
+	const tips = $derived(columns.flatMap((column) => (column.tip ? [{ label: column.label, text: column.tip }] : [])));
 	const sortText = $derived(sortLabel ?? kitText("sort"));
 	let sortOpen = $state(false);
 
@@ -270,7 +273,7 @@
 		{/if}
 	</div>
 {:else}
-	{#if sortable.length > 0 || (stack && selectable)}
+	{#if sortable.length > 0 || (stack && (selectable || tips.length > 0))}
 		<div class="flex flex-wrap items-center gap-3 sm:hidden">
 			{#if stack && selectable}
 				<label class="text-muted-foreground flex min-h-11 items-center gap-2 text-sm">
@@ -312,6 +315,7 @@
 					{/each}
 				</BottomSheet>
 			{/if}
+			{#if stack}<ColumnTips {tips} />{/if}
 		</div>
 	{/if}
 	<Table.Root aria-label={label} role="table" class={cn(stack && "max-sm:block")}>
@@ -335,6 +339,7 @@
 						scope="col"
 						class={cn(column.numeric && "text-right", column.class, column.hideBelowSm && "max-sm:hidden")}
 						aria-sort={ariaSort(column, current)}
+						aria-label={column.tip ? column.label : undefined}
 					>
 						{#if column.sortable && (column.value || column.compare)}
 							<button
@@ -351,6 +356,7 @@
 						{:else}
 							{column.label}
 						{/if}
+						{#if column.tip}<HelpTip label={kitText("about_column", { column: column.label })} text={column.tip} />{/if}
 					</Table.Head>
 				{/each}
 			</Table.Row>

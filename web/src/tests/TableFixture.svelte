@@ -1,15 +1,16 @@
 <script lang="ts">
+	import { HelpTip } from "../lib/components/help-tip/index.js";
 	import * as Table from "../lib/components/table/index.js";
 
-	let { stackLabels = false, rows = ["a"] }: { stackLabels?: boolean; rows?: string[] } = $props();
+	let { stackLabels = false, rows = ["a"], tips = false }: { stackLabels?: boolean; rows?: string[]; tips?: boolean } = $props();
 </script>
 
 <Table.Root {stackLabels}>
 	<Table.Header>
 		<Table.Row>
 			<Table.Head>Name</Table.Head>
-			<Table.Head>Status</Table.Head>
-			<Table.Head><span class="sr-only">Actions</span></Table.Head>
+			<Table.Head>Status {#if tips}<HelpTip label="About Status" text="Whether it runs." />{/if}</Table.Head>
+			<Table.Head><span class="sr-only">Actions</span> {#if tips}<HelpTip label="About Actions" text="What you can do." />{/if}</Table.Head>
 		</Table.Row>
 	</Table.Header>
 	<Table.Body>
