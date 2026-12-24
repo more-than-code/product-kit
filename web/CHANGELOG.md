@@ -8,7 +8,7 @@ a release from its GitHub release tarball (README, "Install").
 
 - `sign-in`: `SignUpCard` takes an `agreement`, a box to tick before an account is made, such as an age limit and the terms (README, "Email accounts"; Product Kit m6o5). Until it is ticked the form and the provider buttons call nothing, and a press says why (`agreementError`). `agreementMissing` opens the page with the box marked.
 - `sign-in`: `SignUpCard` has `SignInCard`'s Google and GitHub buttons (`methods`, `googleHref` or `ongoogle`, `githubHref` or `ongithub`) and shows what a page was opened with (`error`, `refusal`, `contact`).
-- `sign-in`: "Continue with Google" has Google's logo, on both cards, and is always the outlined button, also when it is the only way in. A product that shows Google on `SignInCard` sees the logo once it upgrades.
+- `sign-in`: "Continue with Google" follows Google's branding rules on both cards: Google's current logo, and Google's light or dark button colours in place of the product's, also when it is the only way in. A product that shows Google on `SignInCard` sees the change once it upgrades. A Content-Security-Policy needs `data:` in its `img-src` for the logo.
 - The kit's own text has 1 new text for this (`signin_agreement_missing`), in English and Simplified Chinese. A product with another language adds it to its `kit` file; until then it shows in English there, and the guard's `i18n` rule lists it if the product passes `kit`.
 - Not breaking: a `SignUpCard` without the new props is as before, except that a sign-up rule's refusal (`signup_…`) shows as information, as on `SignInCard`.
 

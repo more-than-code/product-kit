@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { kitText } from "../i18n/kit-text.svelte.js";
 	import type { createAttempt } from "./attempt.svelte.js";
-	import GoogleLogo from "./google-logo.svelte";
+	import GoogleButton from "./google-button.svelte";
 	import { offered, type ProviderLinks } from "./providers.js";
 	import SubmitButton from "./submit-button.svelte";
 
@@ -39,10 +39,7 @@
 {/if}
 {#if show.google}
 	{@const href = held ? undefined : links.googleHref}
-	<!-- Never filled with the product's own colour: Google allows its logo on a neutral button only. -->
-	<SubmitButton type="button" variant="outline" busy={attempt.busy} {held} {heldBy} {href} onclick={href ? undefined : () => start(links.ongoogle)}>
-		<GoogleLogo />{kitText("signin_google")}
-	</SubmitButton>
+	<GoogleButton busy={attempt.busy} {held} {heldBy} {href} onclick={href ? undefined : () => start(links.ongoogle)} />
 {/if}
 {#if (show.google || show.github) && links.methods.email}
 	<div class="flex items-center gap-3 text-xs text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">

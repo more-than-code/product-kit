@@ -363,12 +363,14 @@ describe("Google's button", () => {
 	it.each([
 		[SignInCard, { methods: { email: false, google: true } }],
 		[SignUpCard, { methods: { email: true, google: true }, onresend: async () => {}, signInHref: "/signin" }],
-	])("has Google's logo in its own colours, and no brand colour behind it", async (card, props) => {
+	])("has Google's logo, and Google's colours in place of the product's", async (card, props) => {
 		await show(card, { googleHref: "/g", onsubmit: async () => {}, ...props });
 		const button = press("Continue with Google");
-		expect([...button.querySelectorAll("path")].map((p) => p.getAttribute("fill"))).toEqual(["#4285F4", "#34A853", "#FBBC05", "#EA4335"]);
-		expect(q("[data-slot=google-logo]")!.getAttribute("aria-hidden")).toBe("true");
-		expect(button.className).not.toContain("bg-primary");
+		const logo = button.querySelector("img")!;
+		expect([logo.alt, logo.src.startsWith("data:image/webp;base64,")]).toEqual(["", true]);
+		const classes = button.className.split(" ");
+		expect(classes).toEqual(expect.arrayContaining(["border-[#747775]", "bg-white", "text-[#1F1F1F]", "dark:border-[#8E918F]", "dark:bg-[#131314]", "dark:text-[#E3E3E3]"]));
+		expect(classes.filter((c) => /(^|:)(bg|border)-(primary|background|border|muted|input)\b/.test(c) && !c.startsWith("aria-") && !c.startsWith("focus"))).toEqual([]);
 	});
 });
 

@@ -2562,7 +2562,10 @@ Every card also takes `title`, `lead` (not `SetPasswordCard`), `footer` (a snipp
   </SignUpCard>
   ```
 
-- **Google's button** has Google's logo in its own colours on white, in dark mode too, and is never filled with the product's colour. The kit draws it; a product adds no logo and needs no guard exception.
+- **Google's button** follows Google's [branding rules](https://developers.google.com/identity/branding-guidelines),
+  which its app verification asks for: Google's logo, and Google's light or dark colours in place of the
+  product's. Only the font is the product's own. A product adds no logo and needs no guard exception; a
+  Content-Security-Policy needs `data:` in its `img-src`.
 - **Callbacks** resolve when it worked and reject with the refusal. After a sign-in, a confirmed sign-up or
   `ongoogle` the card stays busy while the product goes to the next page. After a reset it says so and
   links to sign in, since a reset opens no session.
