@@ -436,6 +436,7 @@
 							role="cell"
 							data-stack={stack ? kind : undefined}
 							data-label={stack && kind === "field" ? column.label : undefined}
+							data-opens-row={onrowclick && !column.interactive ? "" : undefined}
 							onclick={column.interactive ? (event: MouseEvent) => event.stopPropagation() : undefined}
 							class={cn(
 								column.numeric && "text-right tabular-nums",

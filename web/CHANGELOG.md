@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## Unreleased
+
+- New `clamp-text` entry: `ClampText`, a description in a table row cut to two lines with "…", so rows stay even (README, "Long text in rows"; Product Kit vj2m). When it is really cut, hover, a tap, Enter or Space shows all of it. From 640 px a shorter text keeps the height of two lines; below that it takes only what it needs.
+- `data-table`: with `onrowclick`, each cell whose click opens the row carries `data-opens-row`. A click or a tap on a `ClampText` there opens the row.
+- Not breaking: `HelpTip` shares its code with the new entry and works as before.
+
 ## v0.50.0 — 2026-12-24
 
 - `data-table`: a column takes a `tip`, what the column means, shown behind a help icon beside its heading (README, "Heading tips"; Product Kit y2kj). Hover, a tap, Enter or Space opens it. Below 640 px, where stacked rows hide the headings, one "About the columns" button above the rows opens every column's tip.

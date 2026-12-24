@@ -1628,6 +1628,28 @@ others have a `Tooltip` or a `Popover` and no help icon.
   rows. An icon beside each label in each row would repeat the tip on every row.
 - Left in the products: the texts, and which columns need one.
 
+### `web/`: two-line text (`/clamp-text`, DD vj2m)
+
+Joe asked for it on 2026-12-24: even rows in Skill Forge Cloud's tables, a description of two lines at most
+and the whole text on hover, built in the kit. Two products already cut table text to two lines, by hand and
+with no way to read the rest in the list:
+
+| Product | Today | Where |
+|---|---|---|
+| Defect Drainer (dev, 2026-12-24) | `line-clamp-2` on the title, surface, reporter and source of a defect, and on test runs and plans | `console/src/routes/(app)/+page.svelte`, `(app)/tests/+page.svelte` |
+| Tutored Ops (dev, 2026-12-24) | `line-clamp-2` on a pack's title | `ttd-ops-console` `src/routes/+page.svelte` |
+| Skill Forge Cloud (dev, 2026-12-24) | Descriptions in full, so uneven rows | `console/src/lib/components/ProjectSkills.svelte`, `ProjectRules.svelte`, `routes/catalog`, `routes/org-skills` |
+
+Briefed and Tutored use `line-clamp` in cards and chats, not in tables; Deploybot does not cut text this way.
+
+- Always two lines, with no option for another number: that is the rule Joe gave, and it keeps lists alike.
+- The opening rules and the panel are `HelpTip`'s, now shared (`help-tip/tip-control.svelte.ts`,
+  `tip-panel.svelte`). The one difference is a 300 ms wait on hover, because a table is full of these texts.
+- Two lines on a phone too, with a tap for the rest: in full, a long list there gets much longer. No room is
+  kept for a second line, since stacked rows are not compared side by side.
+- In a row that opens on click, the click stays the row's: hover and the keyboard still show the text.
+- Left in the products: which texts are cut, and the page or drawer with the full description.
+
 ### `web/`: agent progress (`/agent-progress`, DD xmbo)
 
 Joe asked for it on 2026-12-22 after a long run of email lookups in Briefed's chat. Two products show an
