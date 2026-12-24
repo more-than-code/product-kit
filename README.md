@@ -1689,9 +1689,32 @@ this entry installs.
 
 | Export | What it is |
 |---|---|
-| `renderMarkdown(source, options?)` | Layer 1 and the security boundary: marked (GFM), no DOM, so it runs on a server. Returns `{ html, headings }`. Raw HTML is never markup; every link and image address passes `safeUrl` (`http`, `https`, `mailto`, `tel`, a path, `#` or `?`, after control characters and spaces are stripped); a refused link is its text; an outside link opens in a new tab with `rel="noopener noreferrer nofollow"`, an internal one stays in the tab with `data-internal`; a linked image is the outer link's label; a task list's box is a mark (`<span data-task="done">☑</span>` or `todo` ☐), not a field; tables sit in a scrolling `div.md-table`. Options: `breaks`, `rawHtml` (`text`, default, or `drop`), `images` (`link`, default, `omit` or `allow` for `<img loading="lazy">`), `link(url)` returning `external`, `internal` or `text`, or `{ kind: "text", title }` to leave the link out with the reason as the hover title of a `<span>` (default `defaultLinkKind`: a scheme or `//host` is external), `showHost` (the host after an outside link, a protocol-relative `//host`, `\\host` or `/\host` one included), `headingIds` (ids and the outline, Briefed's slugs), `extensions` (marked extensions for product syntax; the kit's html, link, image and heading renderers always win). `escapeHtml` and `safeUrl` are exported for extensions |
+| `renderMarkdown(source, options?)` | Layer 1 and the security boundary: marked (GFM), no DOM, so it runs on a server. Returns `{ html, headings }`. Raw HTML is never markup; every link and image address passes `safeUrl` (`http`, `https`, `mailto`, `tel`, a path, `#` or `?`, after control characters and spaces are stripped); a refused link is its text; an outside link opens in a new tab with `rel="noopener noreferrer nofollow"`, an internal one stays in the tab with `data-internal`; a linked image is the outer link's label, or the image itself when an `images` function shows it; a task list's box is a mark (`<span data-task="done">☑</span>` or `todo` ☐), not a field; tables sit in a scrolling `div.md-table`. Options: `breaks`, `rawHtml` (`text`, default, or `drop`), `images` (`link`, default, `omit` or `allow` for `<img loading="lazy">`, or a function that decides each one, below), `link(url)` returning `external`, `internal` or `text`, or `{ kind: "text", title }` to leave the link out with the reason as the hover title of a `<span>` (default `defaultLinkKind`: a scheme or `//host` is external), `showHost` (the host after an outside link, a protocol-relative `//host`, `\\host` or `/\host` one included), `headingIds` (ids and the outline, Briefed's slugs), `extensions` (marked extensions for product syntax; the kit's html, link, image and heading renderers always win). `escapeHtml` and `safeUrl` are exported for extensions |
 | `sanitizeMarkdown(html, options?)` | Layer 2: the kit's own DOMPurify instance with the html profile, no `style`, forms, form fields or `button`, no `style` attribute, and `rel` kept on new-tab links. `allow: { tags, attrs }` keeps a product's extension markup. Without a DOM it returns its input. A heading keeps its slug id even where DOMPurify would drop it as a `document` property ("Images", "Title") |
 | `Markdown` | `source`, `breaks`, `options` (the render options), `sanitize` (the clean options), `dense`, `demoteHeadings`, `copyCode` (default on) with `copyLabel`, `copiedLabel`, `copyFailedLabel`, `onheadings(headings)`, `serverRendered`, `class`. Renders, cleans and writes the HTML. Styles in `em` and tokens (`--border`, `--muted`, `--muted-foreground`, `--primary`, `--ring`, `--background`, `--foreground`, `--font-mono`) under `:where(.kit-markdown)`, so the product's own rules win. On a page the server rendered, set `serverRendered`: DOMPurify writes entities differently from marked, so the first client render keeps layer 1's HTML and the cleaned HTML replaces it after mount |
+
+`images: (url, alt) => ImageDecision` (`web/v0.53.0`) decides each image. It is asked about every
+address that passes `safeUrl`, and about a PNG, JPEG, WebP or GIF image written in the text
+(`data:image/png;base64,…`); any other address is the alt text without asking. An image written in
+the text is shown only this way: `allow` still leaves it out.
+
+| Answer | The image is |
+|---|---|
+| `"show"` or `{ kind: "show", src? }` | `<img loading="lazy">` from its own address, or from `src`, which passes the same check |
+| `"link"` or `{ kind: "link", label? }` | A link to it, which `link(url)` then decides like any other; inside a link, or for an image written in the text, its label only |
+| `"text"` or `{ kind: "text", label? }` | Its alt text, or `label` |
+
+A shown image makes the reader's browser ask its address for it. For text someone else wrote, show
+only the product's own addresses and images written in the text:
+
+```ts
+const images = (url: string, alt: string): ImageDecision => {
+	const own = libraryPicture(url); // The product's own rule: a file address, or null.
+	if (own) return { kind: 'show', src: own };
+	if (url.startsWith('data:')) return 'show';
+	return { kind: 'link', label: alt ? `Picture not shown: ${alt}` : 'Picture not shown' };
+};
+```
 
 Notifications bell (`web/v0.24.0`), entry `/notifications-bell`: the header bell, view only. It
 holds no fetch, timer or storage: the product builds the rows from its own notifications, keeps

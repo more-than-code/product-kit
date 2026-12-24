@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## Unreleased
+
+- `markdown`: `images` also takes a function that decides each image, as `link` does each link: show it (from another address if the product says so), link to it, or name it, with a label of the product's own (README, `/markdown`; Product Kit 95iz). Only the function can show a small PNG, JPEG, WebP or GIF written in the text (`data:`); SVG never shows that way.
+- `markdown`: an image in bold or italics inside a link no longer makes a link within the link.
+- Not breaking: `link` (the default), `omit` and `allow` are as before.
+
 ## v0.52.0 — 2026-12-24
 
 - Breaking: `ApprovalCard` and `ConsentCard` need `who`: who the decision is for, who it affects, and in what role the person decides, shown as three lines above the buttons (README, "Approve pages"; Product Kit w8u5). To move: pass `who` on each card. On `ConsentCard` it replaces `actsAs` and `actsAsLabel`, whose value goes in `who.account`.

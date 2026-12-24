@@ -15,7 +15,7 @@ const both = (src: string, opts = {}) => sanitizeMarkdown(renderMarkdown(src, op
 
 describe("both layers", () => {
 	it.each(XSS)("leave %j inert", (src) => {
-		for (const opts of [{}, { images: "allow" }, { headingIds: true, showHost: true }]) {
+		for (const opts of [{}, { images: "allow" }, { images: () => "show" }, { headingIds: true, showHost: true }]) {
 			const out = both(src, opts);
 			expect(inertProblems(out), JSON.stringify(opts)).toEqual([]);
 			const div = document.createElement("div");
@@ -40,6 +40,15 @@ describe("both layers", () => {
 		const link = () => ({ kind: "text" as const, title: "Link left out: not an allowed host" });
 		expect(both("[a](https://x.example)", { link })).toBe('<p><span title="Link left out: not an allowed host">a</span></p>\n');
 		expect(both("[x](//evil.example)", { showHost: true })).toContain('</a> <span class="link-host">(evil.example)</span>');
+	});
+
+	it("keeps an image written in the text when the product shows it (95iz)", () => {
+		const src = "data:image/png;base64,iVBORw0KGgo=";
+		const div = document.createElement("div");
+		div.innerHTML = both(`![dot](${src})`, { images: () => "show" });
+		expect(div.querySelector("img")!.getAttribute("src")).toBe(src);
+		expect(div.querySelector("img")!.alt).toBe("dot");
+		expect(both(`![dot](${src})`, { images: "allow" })).toBe("<p>dot</p>\n");
 	});
 
 	it("keeps tags and attributes a product allows", () => {

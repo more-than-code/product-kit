@@ -2,8 +2,10 @@
 // Layer 1 of the Markdown view (Product Kit qceh), with no DOM, as a server runs it.
 import { describe, expect, it } from "vitest";
 import type { MarkedExtension } from "marked";
-import { defaultLinkKind, renderMarkdown, safeUrl, sanitizeMarkdown } from "../lib/components/markdown/index.js";
+import { defaultLinkKind, renderMarkdown, safeUrl, sanitizeMarkdown, type ImageDecision } from "../lib/components/markdown/index.js";
 import { XSS, inertProblems } from "./markdown-xss.js";
+
+const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
 const html = (src: string, opts = {}) => renderMarkdown(src, opts).html;
 
@@ -16,7 +18,7 @@ describe("renderMarkdown with no DOM", () => {
 	});
 
 	it.each(XSS)("leaves %j inert under every option set", (src) => {
-		for (const opts of [{}, { rawHtml: "drop" }, { images: "allow" }, { images: "omit" }, { showHost: true, headingIds: true, breaks: true }]) {
+		for (const opts of [{}, { rawHtml: "drop" }, { images: "allow" }, { images: "omit" }, { images: () => "show" }, { images: () => "link" }, { showHost: true, headingIds: true, breaks: true }]) {
 			expect(inertProblems(html(src, opts)), JSON.stringify(opts)).toEqual([]);
 		}
 	});
@@ -103,6 +105,57 @@ describe("renderMarkdown with no DOM", () => {
 		expect(html(src, { images: "omit" })).toBe("<p>a cat</p>\n");
 		expect(html(src, { images: "allow" })).toBe('<p><img src="https://img.example/cat.png" alt="a cat" loading="lazy"></p>\n');
 		expect(html("![x](javascript:alert(1))", { images: "allow" })).toBe("<p>x</p>\n");
+	});
+
+	// Product Kit 95iz: a product decides each image.
+	it("asks the images function for each address that passed the check, and each image in the text", () => {
+		const seen: [string, string][] = [];
+		const images = (url: string, alt: string) => (seen.push([url, alt]), "text" as const);
+		const src = `![a](https://x.example/a.png) ![b](/files/b.png) ![c](${PNG}) ![d](javascript:x) ![e](data:image/svg+xml;base64,PHN2Zz4=) ![f](data:text/html;base64,PGI+) ![g](data:image/png,raw)`;
+		expect(html(src, { images })).toBe("<p>a b c d e f g</p>\n");
+		expect(seen).toEqual([["https://x.example/a.png", "a"], ["/files/b.png", "b"], [PNG, "c"]]);
+	});
+
+	it("shows, links or names one image as the function answers", () => {
+		const one = (images: (url: string, alt: string) => ImageDecision, src = "![a cat](https://x.example/c.png \"T\")") => html(src, { images });
+		expect(one(() => "show")).toBe('<p><img src="https://x.example/c.png" alt="a cat" title="T" loading="lazy"></p>\n');
+		expect(one(() => ({ kind: "show", src: "/api/files/1?a=1&b=2" }))).toContain('<img src="/api/files/1?a=1&amp;b=2" alt="a cat"');
+		expect(one(() => "link")).toBe('<p><a href="https://x.example/c.png" title="T" target="_blank" rel="noopener noreferrer nofollow">a cat</a></p>\n');
+		expect(one((_, alt) => ({ kind: "link", label: `Not shown: ${alt} <b>` }))).toContain(">Not shown: a cat &lt;b&gt;</a>");
+		expect(one(() => "text")).toBe("<p>a cat</p>\n");
+		expect(one(() => ({ kind: "text", label: "<i>" }))).toBe("<p>&lt;i&gt;</p>\n");
+		expect(one(() => "link", "![](https://x.example/c.png)")).toContain(">https://x.example/c.png</a>");
+	});
+
+	it("checks the address the function answers with", () => {
+		for (const src of ["javascript:alert(1)", "data:image/svg+xml;base64,PHN2Zz4=", "data:text/html,x", ""]) {
+			expect(html("![a](https://x.example/a.png)", { images: () => ({ kind: "show", src }) }), src).toBe("<p>a</p>\n");
+		}
+		expect(html("![a](/a.png)", { images: () => ({ kind: "show", src: '/x" onerror="y' }) })).toBe('<p><img src="/x&quot;onerror=&quot;y" alt="a" loading="lazy"></p>\n');
+	});
+
+	it("shows an image in the text only when the function says so, and never links to it", () => {
+		const src = `![dot](${PNG})`;
+		for (const images of ["link", "omit", "allow"]) expect(html(src, { images })).toBe("<p>dot</p>\n");
+		expect(html(src, { images: () => "show" })).toBe(`<p><img src="${PNG}" alt="dot" loading="lazy"></p>\n`);
+		expect(html(src, { images: () => "link" })).toBe("<p>dot</p>\n");
+		expect(html(`![](${PNG})`, { images: () => "link" })).toBe("<p></p>\n");
+	});
+
+	it("shows an image inside a link, but never links it there", () => {
+		const src = "[![shot](/a.png)](https://page.example)";
+		const open = '<a href="https://page.example" target="_blank" rel="noopener noreferrer nofollow">';
+		expect(html(src, { images: () => "show" })).toBe(`<p>${open}<img src="/a.png" alt="shot" loading="lazy"></a></p>\n`);
+		expect(html(src, { images: () => ({ kind: "link", label: "Not shown" }) })).toBe(`<p>${open}Not shown</a></p>\n`);
+	});
+
+	it("asks the link option about an image the function links", () => {
+		expect(html("![a](https://x.example/a.png)", { images: () => "link", link: () => "text" })).toBe("<p>a</p>\n");
+	});
+
+	it.each([{}, { images: "omit" }, { images: "allow" }, { images: () => "link" }])("never nests links under emphasis either, with %j", (opts) => {
+		const out = html("[**![shot](https://img.example/a.png)**](https://page.example) ![b](https://img.example/b.png)", opts);
+		expect(out).toContain("<strong>shot</strong></a>");
 	});
 
 	it("breaks lines only with breaks", () => {

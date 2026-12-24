@@ -13,13 +13,30 @@ export type LinkKind = "external" | "internal" | "text";
 /** What `link(url)` answers: a kind, or a link left out as text with the reason as its hover title. */
 export type LinkDecision = LinkKind | { kind: "text"; title?: string };
 
+/**
+ * What `images(url, alt)` answers for one image: shown, a link to it, or text. `src` shows it from
+ * another address (default: its own); `label` replaces its alt text.
+ */
+export type ImageDecision =
+	| "show"
+	| "link"
+	| "text"
+	| { kind: "show"; src?: string }
+	| { kind: "link"; label?: string }
+	| { kind: "text"; label?: string };
+
 export type MarkdownOptions = {
 	/** One newline is a line break. Default false. */
 	breaks?: boolean;
 	/** Raw HTML in the source: shown escaped (`text`, the default) or left out (`drop`). */
 	rawHtml?: "text" | "drop";
-	/** An image: a link to it (`link`, the default), its alt text (`omit`) or `<img loading="lazy">` (`allow`). */
-	images?: "link" | "omit" | "allow";
+	/**
+	 * An image: a link to it (`link`, the default), its alt text (`omit`) or `<img loading="lazy">` (`allow`).
+	 * A function decides each image instead. It is asked about every address that passed the scheme
+	 * check, and about PNG, JPEG, WebP and GIF images written in the text (`data:image/…;base64,`),
+	 * which are shown only when it answers `show`.
+	 */
+	images?: "link" | "omit" | "allow" | ((url: string, alt: string) => ImageDecision);
 	/**
 	 * Decides each link that passed the scheme check. Default: `defaultLinkKind`. Answer
 	 * `{ kind: "text", title }` to leave the link out with a reason: its label in a `<span title>`.
@@ -53,6 +70,12 @@ export function safeUrl(href: string | null | undefined): string | null {
 	const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(cleaned);
 	if (!scheme) return cleaned;
 	return ALLOWED_SCHEMES.has(scheme[1]!.toLowerCase()) ? cleaned : null;
+}
+
+/** An image written in the text itself, which loads nothing. Never SVG, which can hold script. */
+function inlineImage(href: string | null | undefined): string | null {
+	const cleaned = (href ?? "").replace(/[\u0000- \u007f-\u009f]+/g, "");
+	return /^data:image\/(?:png|jpeg|webp|gif);base64,[a-z0-9+/]+=*$/i.test(cleaned) ? cleaned : null;
 }
 
 /** An address with a scheme, or one that names a host (`//host`, `\host`), is external; a path, `#` or `?` is internal. */
@@ -92,11 +115,6 @@ function decodeEntities(text: string): string {
 		.replace(/&amp;/g, "&");
 }
 
-/** A linked image (`[![shot](img)](page)`) is the outer link's label only, never a nested link. */
-function imagesAsText(tokens: Tokens.Generic[]): Tokens.Generic[] {
-	return tokens.map((t) => (t.type === "image" ? { type: "text", raw: t.raw, text: t.text || t.href, escaped: false } : t));
-}
-
 type Parser = { parser: { parseInline: (tokens: Tokens.Generic[]) => string } };
 
 /** Markdown (GFM) as inert HTML, and the outline when `headingIds` is set. */
@@ -104,6 +122,8 @@ export function renderMarkdown(source: string, options: MarkdownOptions = {}): {
 	const { breaks = false, rawHtml = "text", images = "link", link = defaultLinkKind, showHost = false, headingIds = false, extensions = [] } = options;
 	const headings: MarkdownHeading[] = [];
 	const used = new Map<string, number>();
+	/** Inside a link's label, where an image is never a link of its own. */
+	let inLink = false;
 
 	function anchor(url: string, inner: string, title: string | null | undefined): string {
 		const decision = link(url);
@@ -119,6 +139,31 @@ export function renderMarkdown(source: string, options: MarkdownOptions = {}): {
 		return `<a href="${escapeHtml(url)}"${t} target="_blank" rel="noopener noreferrer nofollow">${inner}</a>${note}`;
 	}
 
+	function img(src: string, alt: string, title: string | null | undefined): string {
+		const t = title ? ` title="${escapeHtml(title)}"` : "";
+		return `<img src="${escapeHtml(src)}" alt="${escapeHtml(alt)}"${t} loading="lazy">`;
+	}
+
+	/** One image as the product's function decided it. */
+	function decided(decide: (url: string, alt: string) => ImageDecision, token: Tokens.Image): string {
+		const alt = token.text || "";
+		const url = safeUrl(token.href);
+		const asked = url ?? inlineImage(token.href);
+		if (!asked) return escapeHtml(alt);
+		const answer = decide(asked, alt);
+		const decision = typeof answer === "string" ? ({ kind: answer } as Exclude<ImageDecision, string>) : answer;
+		if (decision.kind === "show") {
+			// The product's own address passes the same check as the text's.
+			const wanted = decision.src ?? asked;
+			const src = safeUrl(wanted) ?? inlineImage(wanted);
+			return src ? img(src, alt, token.title) : escapeHtml(alt);
+		}
+		if (decision.kind === "text") return escapeHtml(decision.label ?? alt);
+		// An image written in the text has no address to open, so it is its label.
+		const label = escapeHtml(decision.label || alt || url || "");
+		return url && !inLink ? anchor(url, label, token.title) : label;
+	}
+
 	const marked = new Marked({ gfm: true, breaks });
 	// Product extensions first; the kit's renderers are applied last, so marked calls them first
 	// and they never fall back to a product's.
@@ -129,18 +174,20 @@ export function renderMarkdown(source: string, options: MarkdownOptions = {}): {
 				return rawHtml === "drop" ? "" : escapeHtml(token.text);
 			},
 			link(this: Parser, token: Tokens.Link) {
-				const inner = this.parser.parseInline(imagesAsText(token.tokens));
+				inLink = true;
+				const inner = this.parser.parseInline(token.tokens);
+				inLink = false;
 				const url = safeUrl(token.href);
 				return url ? anchor(url, inner, token.title) : inner;
 			},
 			image(token: Tokens.Image) {
+				if (typeof images === "function") return decided(images, token);
+				// A linked image (`[![shot](img)](page)`) is the outer link's label only.
+				if (inLink) return escapeHtml(token.text || token.href);
 				const alt = token.text || "";
 				const url = safeUrl(token.href);
 				if (images === "omit" || !url) return escapeHtml(alt);
-				if (images === "allow") {
-					const t = token.title ? ` title="${escapeHtml(token.title)}"` : "";
-					return `<img src="${escapeHtml(url)}" alt="${escapeHtml(alt)}"${t} loading="lazy">`;
-				}
+				if (images === "allow") return img(url, alt, token.title);
 				return anchor(url, escapeHtml(alt || url), token.title);
 			},
 			heading(this: Parser, token: Tokens.Heading) {
