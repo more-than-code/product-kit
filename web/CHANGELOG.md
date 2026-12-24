@@ -4,6 +4,15 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## v0.56.0 — 2026-12-24
+
+- New `verified-badge` entry: `VerifiedBadge`, the check mark after a verified organization's name, with a tip that says what was proved (README, "Organizations"; Product Kit ksap).
+- `org-switch`: an organization takes `verified`, and the badge of the current one shows beside the switch. `approval` and `consent`: `who.verified` shows it after the organization a decision is for.
+- `handle-field`: `verified` says that the badge does not go along to another name, or, for `false`, that a verified organization can still take the name (leave it out in a product without verified names), and `orgErrorText` has a sentence for each refusal of a takeover (`server/handle`'s `Verifier`).
+- `help-tip`: `HelpTip` takes an `icon` in place of the question mark.
+- The kit's own text has 11 new texts for this (`verified`, `verified_by`, `verified_github`, `org_name_verified`, `org_name_rename_unverified` and six `org_error_…`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.
+- Not breaking: nothing changes until a product passes `verified`.
+
 ## v0.55.0 — 2026-12-24
 
 - New `refresh-button` entry: `RefreshButton`, a button for a page header that reads the open page again in place (README, "A Refresh button"; Product Kit b0ti). It calls the product's own read, shows that it runs, and says how it ended, also to a screen reader.

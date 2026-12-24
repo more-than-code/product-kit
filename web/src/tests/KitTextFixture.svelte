@@ -70,7 +70,7 @@
 	<AppShell brand={word} account={word} {nav} pathname="/1">字</AppShell>
 {:else if part === "approval"}
 	<ApprovalCard title="标题" status="pending" statusText="状态" note="" who={{ scope: "product", owner: "甲", notFor: "乙", affects: "丙", role: "丁", account: "戊" }} unverified onapprove={nothing} ondecline={nothing}>字</ApprovalCard>
-	<ApprovalWho who={{ scope: "organization", owner: "甲", affects: "丙", role: "丁", account: "戊" }} />
+	<ApprovalWho who={{ scope: "organization", owner: "甲", verified: { kind: "operator", by: "己" }, affects: "丙", role: "丁", account: "戊" }} />
 {:else if part === "bell"}
 	<NotificationsBell {open} rows={[{ key: "1", href: "/1", title: "甲", unread: true, urgent: true }]} onmarkall={nothing} />
 {:else if part === "bell-empty"}
@@ -104,8 +104,9 @@
 	<Notice onclose={nothing}>字</Notice>
 	<NoticeList items={[{ text: "甲" }, { text: "乙" }]} info={{ summary: "丙", lines: ["丁"] }} limit={1} />
 {:else if part === "orgs"}
-	<OrgSwitch orgs={[{ id: "1", name: "甲", personal: true }, { id: "2", name: "乙" }]} value="2" onswitch={nothing} />
-	<HandleField value="" current="甲" gitHub />
+	<OrgSwitch orgs={[{ id: "1", name: "甲", personal: true }, { id: "2", name: "乙", verified: { kind: "github", name: "乙" } }]} value="2" onswitch={nothing} />
+	<HandleField value="" current="甲" gitHub verified />
+	<HandleField value="" current="甲" verified={false} />
 	<MoveProject name="丙" orgs={[{ id: "2", name: "乙" }]} preview={() => new Promise(nothing)} move={later} blockerText={() => "字"} />
 {:else if part === "pager"}
 	<Pager count={57} pageSize={10} pageSizes={[10, 20]} />
