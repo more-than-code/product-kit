@@ -4,10 +4,16 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
-## Unreleased
+## v0.56.0 — 2026-12-24
 
 - `native-select`: `selectClass` puts classes on the select itself, so it can match the height and background of the input beside it (README, `/native-select`; Product Kit 8h7k). `class` stays on the wrapper. The arrow's room, and the 44 px height and 16 px text below 640 px, hold when it is an input's class.
 - Not breaking: a select without `selectClass` looks as before.
+
+## v0.55.0 — 2026-12-24
+
+- New `refresh-button` entry: `RefreshButton`, a button for a page header that reads the open page again in place (README, "A Refresh button"; Product Kit b0ti). It calls the product's own read, shows that it runs, and says how it ended, also to a screen reader.
+- The kit's own text has 4 new texts for this (`refresh`, `refresh_failed`, `refreshed`, `refreshing`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.
+- Not breaking.
 
 ## v0.54.0 — 2026-12-24
 
