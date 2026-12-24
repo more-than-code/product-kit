@@ -1856,12 +1856,14 @@ next person on that device.
 <!-- src/routes/+layout.svelte: the panel, once, made again for another account -->
 <script lang="ts">
 	import { setContext } from 'svelte';
-	import { afterNavigate } from '$app/navigation';
+	import { afterNavigate, goto } from '$app/navigation';
 	import { ReportPanel } from '@more-than-code/product-kit-web/report-panel';
 	let open = $state(false);
-	// A report is about the page the person came from, not Settings: `onsend` sends this with it.
+	// A report is about the last page outside Settings: `onsend` sends this with it.
 	let about = $state<string | null>(null);
-	afterNavigate(({ from }) => (about = from?.route.id ?? null));
+	afterNavigate(({ to }) => {
+		if (to && !to.url.pathname.startsWith('/settings')) about = to.route.id;
+	});
 	setContext('report', () => (user ? (open = true) : goto('/login')));
 </script>
 
