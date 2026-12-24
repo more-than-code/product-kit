@@ -201,7 +201,9 @@ type Event struct {
 	Action Action
 	// ActorID is the operator, or the person themselves; "" for the erase job.
 	ActorID, PersonID string
-	Reason            string // of a block; for operators to read, never shown to the person
+	// Reason of a block, for operators to read: never shown to the person, nor in an audit log that an
+	// organization can read.
+	Reason string
 }
 
 // Facts are what Tx.Lock reads.
@@ -218,8 +220,13 @@ type Store interface {
 	// after a lock then holds what the lock's last holder did.
 	Tx(ctx context.Context, f func(Tx) error) error
 
-	// Due returns the people whose Due is not after now, the oldest first, at most limit.
+	// Due returns the people whose Due is not after now, at most limit: those never tried first, then
+	// the one tried longest ago, and among equals the oldest Due.
 	Due(ctx context.Context, now time.Time, limit int) ([]Person, error)
+
+	// Tried stores when the erase job last began on the person, outside any transaction of it, so that
+	// it stays when the erase fails. A person who does not exist is no error.
+	Tried(ctx context.Context, personID string, at time.Time) error
 }
 
 // Person is one whose account is due.
@@ -237,7 +244,7 @@ type Tx interface {
 	// SetBlocked marks the person blocked, with the event's operator and reason, or for nil clears it.
 	SetBlocked(ctx context.Context, personID string, by *Event) error
 
-	// SetDue stores when the account goes, or for the zero time clears it.
+	// SetDue stores when the account goes, or for the zero time clears it, with what Tried stored.
 	SetDue(ctx context.Context, personID string, due time.Time) error
 
 	// EndAccess deletes the person's sessions and agent connections, with every code and refresh token
@@ -245,7 +252,9 @@ type Tx interface {
 	EndAccess(ctx context.Context, personID string) error
 
 	// Orgs locks the organizations the person owns, in the order of their ids, and returns them.
-	// Whatever adds a person to an organization or changes a role takes the same lock.
+	// Whatever adds a person to an organization or changes a role takes the same lock. Whatever makes a
+	// person an owner locks that person first, as Lock does, then the organization, and refuses one who
+	// may not act (State.Act).
 	Orgs(ctx context.Context, personID string) ([]Org, error)
 
 	// Files names every stored file of the person and of the organizations. Nothing may add one while
@@ -253,7 +262,11 @@ type Tx interface {
 	Files(ctx context.Context, personID string, orgIDs []string) ([]string, error)
 
 	// KeepBlock remembers the block of a person about to be erased: the id each of their sign-in
-	// providers knows them by and the date, nothing else. A later sign-in with that id is ErrBlocked.
+	// providers knows them by and the date, nothing else. A later sign-in with that id is ErrBlocked. One that is remembered already is no
+	// error.
+	//
+	// The sign-in is one transaction at read committed, that of a sign-up included: it makes or finds the
+	// account first, then reads the remembered blocks in a statement of its own, and rolls back.
 	KeepBlock(ctx context.Context, personID string) error
 
 	// Erase deletes the organizations and the person, with every row that belongs to them or names the
@@ -270,8 +283,8 @@ type Config struct {
 	Operators *operator.Service
 	// Wait is how long a person can still keep an account they deleted.
 	Wait time.Duration
-	// DeleteFiles deletes stored files by the names Tx.Files gave. A file that is not there is no
-	// error. nil for a product that stores none.
+	// DeleteFiles deletes stored files by the names Tx.Files gave, and stops when ctx ends. A file that
+	// is not there is no error. nil for a product that stores none.
 	DeleteFiles func(ctx context.Context, names []string) error
 	// Now is the clock; nil means time.Now.
 	Now func() time.Time
@@ -375,7 +388,7 @@ func (s *Service) Delete(ctx context.Context, personID string) (due time.Time, e
 }
 
 // DeleteFor is Delete by an operator, for a person who asked for it and cannot sign in. The wait and
-// the refusal are the same, and the person can still keep the account.
+// the refusal are the same. The person can still keep the account, unless they are blocked.
 func (s *Service) DeleteFor(ctx context.Context, operatorID, personID string) (due time.Time, err error) {
 	if err := s.c.Operators.Check(ctx, operatorID); err != nil {
 		return time.Time{}, err
@@ -438,8 +451,10 @@ func (s *Service) Keep(ctx context.Context, personID string) error {
 	})
 }
 
-// eraseLimit is how many accounts one run takes.
-const eraseLimit = 50
+const (
+	eraseLimit = 50 // how many accounts one run takes
+	eraseShare = 4  // one account may take this part of a run's budget: a quarter
+)
 
 // Run is what one EraseDue did.
 type Run struct {
@@ -458,10 +473,14 @@ type Failure struct {
 	Err error
 }
 
-// EraseDue erases the accounts whose date has passed, the oldest first, and starts no further one once
-// budget has gone by. Run it on a schedule, at least once a day; two runs at once do no harm. Each
-// account is one transaction: the person and their organizations are locked, the files go before the
-// rows that name them, and a failure leaves the account for the next run without stopping this one.
+// EraseDue erases the accounts whose date has passed, and starts no further one once budget has gone by.
+// Run it on a schedule, at least once a day; two runs at once do no harm. Each account is one
+// transaction: the person and their organizations are locked, the files go before the rows that name
+// them, and a failure leaves the account for a later run without stopping this one.
+//
+// One account cannot hold up the others: it fails when it takes more than a quarter of budget, and one
+// that failed goes behind those not tried since. So budget is over four times what the largest account
+// needs.
 func (s *Service) EraseDue(ctx context.Context, budget time.Duration) (Run, error) {
 	stop := time.Now().Add(budget)
 	due, err := s.c.Store.Due(ctx, s.c.Now(), eraseLimit+1)
@@ -474,7 +493,7 @@ func (s *Service) EraseDue(ctx context.Context, budget time.Duration) (Run, erro
 			run.More = true
 			break
 		}
-		gone, err := s.erase(ctx, p.ID)
+		gone, err := s.try(ctx, p.ID, budget/eraseShare)
 		if err != nil {
 			run.Failed = append(run.Failed, Failure{p, err})
 		} else if gone {
@@ -482,6 +501,16 @@ func (s *Service) EraseDue(ctx context.Context, budget time.Duration) (Run, erro
 		}
 	}
 	return run, nil
+}
+
+// try is erase with a time limit, after noting that the person had their turn.
+func (s *Service) try(ctx context.Context, personID string, limit time.Duration) (gone bool, err error) {
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	if err := s.c.Store.Tried(ctx, personID, s.c.Now()); err != nil {
+		return false, err
+	}
+	return s.erase(ctx, personID)
 }
 
 // erase reports false for an account that was kept, or that another run erased.

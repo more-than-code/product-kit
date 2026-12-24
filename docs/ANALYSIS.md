@@ -1903,7 +1903,8 @@ Two products each have half of it, and Skill Forge Cloud needs both before it op
 Lifted from Tutored as they are: asking again keeps the first date, everything is signed out in the same
 transaction, a sign-in during the wait leads only to the page with the undo, the undo ends at the date and
 not when the job runs, at most 50 accounts a run within a time budget, files before rows, a failed account
-waits for the next run. New: organizations, tokens, blocking, the block that outlives an account, and an
+waits for a later run. New: accounts that failed go behind the others and one account has a time limit, so
+none can hold up the rest; organizations, tokens, blocking, the block that outlives an account, and an
 operator who starts a deletion.
 
 The kit fixes the order of the steps, as `org.Mover` does, and the product writes the SQL. A Tutored

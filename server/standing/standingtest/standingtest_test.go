@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/more-than-code/product-kit/server/operator"
@@ -57,7 +58,7 @@ func TestPostgres(t *testing.T) {
 		},
 		SignIn: p.signIn,
 		Connect: func(ctx context.Context, personID string) (string, error) {
-			return p.credential(ctx, "agent", personID)
+			return credential(ctx, pool, "agent", personID)
 		},
 		NewToken: func(ctx context.Context, orgID string) (string, error) {
 			tok := token.New("tok_")
@@ -66,7 +67,7 @@ func TestPostgres(t *testing.T) {
 		Session: func(ctx context.Context, c string) error { return p.use(ctx, "session", c) },
 		Agent:   func(ctx context.Context, c string) error { return p.use(ctx, "agent", c) },
 		Token:   p.useToken,
-		Join:    p.join,
+		Join:    p.join, MakeOwner: p.makeOwner,
 		AddFile: p.addFile,
 		Traces:  p.traces,
 		Audited: func(ctx context.Context, personID string) ([]standing.Event, error) {
@@ -87,7 +88,8 @@ CREATE TABLE users (
   blocked_at      timestamptz,
   blocked_by      text        REFERENCES users ON DELETE SET NULL,
   blocked_reason  text,
-  deletion_due_at timestamptz
+  deletion_due_at timestamptz,
+  deletion_tried_at timestamptz -- when the erase job last began on the account
 );
 CREATE INDEX users_due ON users (deletion_due_at) WHERE deletion_due_at IS NOT NULL;
 -- Blocked people whose account is gone. An operator who lifts such a block deletes the row.
@@ -146,30 +148,42 @@ func (p *product) exec(ctx context.Context, sql string, args ...any) error {
 
 var errUnknown = errors.New("unknown credential")
 
-func (p *product) credential(ctx context.Context, kind, personID string) (string, error) {
-	c := token.New(kind + "_")
-	return c, p.exec(ctx, `INSERT INTO credentials (hash, kind, user_id) VALUES ($1, $2, $3)`, token.HashHex(c), kind, personID)
+type execer interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
 }
 
-func (p *product) signIn(ctx context.Context, identity string) (string, error) {
-	var gone bool
-	if err := p.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM blocked_identities WHERE identity = $1)`, identity).Scan(&gone); err != nil {
+func credential(ctx context.Context, q execer, kind, personID string) (string, error) {
+	c := token.New(kind + "_")
+	_, err := q.Exec(ctx, `INSERT INTO credentials (hash, kind, user_id) VALUES ($1, $2, $3)`, token.HashHex(c), kind, personID)
+	return c, err
+}
+
+// signIn is one transaction. Making or finding the account waits for whoever holds its lock, and only
+// then are the remembered blocks read, in a statement of their own.
+func (p *product) signIn(ctx context.Context, identity string) (session string, err error) {
+	err = pgx.BeginTxFunc(ctx, p.pool, readCommitted, func(tx pgx.Tx) error {
+		var id string
+		var s standing.State
+		if err := tx.QueryRow(ctx, `INSERT INTO users (id, identity) VALUES ($1, $2)
+			ON CONFLICT (identity) DO UPDATE SET identity = excluded.identity
+			RETURNING id, blocked_at IS NOT NULL`, token.New("usr_"), identity).Scan(&id, &s.Blocked); err != nil {
+			return err
+		}
+		var remembered bool
+		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM blocked_identities WHERE identity = $1)`, identity).Scan(&remembered); err != nil {
+			return err
+		}
+		s.Blocked = s.Blocked || remembered
+		if err := s.SignIn(); err != nil {
+			return err // and the new account is rolled back
+		}
+		session, err = credential(ctx, tx, "session", id)
+		return err
+	})
+	if err != nil {
 		return "", err
 	}
-	if gone {
-		return "", standing.ErrBlocked
-	}
-	var id string
-	var s standing.State
-	if err := p.pool.QueryRow(ctx, `INSERT INTO users (id, identity) VALUES ($1, $2)
-		ON CONFLICT (identity) DO UPDATE SET identity = excluded.identity
-		RETURNING id, blocked_at IS NOT NULL`, token.New("usr_"), identity).Scan(&id, &s.Blocked); err != nil {
-		return "", err
-	}
-	if err := s.SignIn(); err != nil {
-		return "", err
-	}
-	return p.credential(ctx, "session", id)
+	return session, nil
 }
 
 // use reads the state with the credential, in one query.
@@ -237,6 +251,24 @@ func (p *product) join(ctx context.Context, orgID, personID string) error {
 	})
 }
 
+// makeOwner locks the person first, then the organization, as standing does.
+func (p *product) makeOwner(ctx context.Context, orgID, personID string) error {
+	return pgx.BeginTxFunc(ctx, p.pool, readCommitted, func(tx pgx.Tx) error {
+		f, err := pgTx{tx}.Lock(ctx, personID)
+		if err != nil {
+			return err
+		}
+		if err := f.Act(); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM orgs WHERE id = $1 FOR UPDATE`, orgID); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `UPDATE members SET owner = true WHERE org_id = $1 AND user_id = $2`, orgID, personID)
+		return err
+	})
+}
+
 func (p *product) addFile(ctx context.Context, personID, orgID string) error {
 	name := token.New("file_")
 	if err := p.exec(ctx, `INSERT INTO files (name, org_id, user_id) VALUES ($1, nullif($2, ''), $3)`, name, orgID, personID); err != nil {
@@ -259,12 +291,12 @@ func (p *product) deleteFiles(_ context.Context, names []string) error {
 
 func (p *product) traces(ctx context.Context, id string) (n int, err error) {
 	err = p.pool.QueryRow(ctx, `SELECT
-		(SELECT count(*) FROM users WHERE id = $1 OR blocked_by = $1) +
+		(SELECT count(*) FROM users WHERE $1 IN (id, blocked_by, blocked_reason)) +
 		(SELECT count(*) FROM orgs WHERE id = $1) +
 		(SELECT count(*) FROM members WHERE $1 IN (org_id, user_id)) +
 		(SELECT count(*) FROM credentials WHERE user_id = $1) +
 		(SELECT count(*) FROM tokens WHERE org_id = $1) +
-		(SELECT count(*) FROM audit WHERE $1 IN (actor_id, user_id))`, id).Scan(&n)
+		(SELECT count(*) FROM audit WHERE $1 IN (actor_id, user_id, reason))`, id).Scan(&n)
 	if err != nil {
 		return 0, err
 	}
@@ -288,11 +320,16 @@ func (p *product) traces(ctx context.Context, id string) (n int, err error) {
 }
 
 func (p *product) Due(ctx context.Context, now time.Time, limit int) ([]standing.Person, error) {
-	rows, err := p.pool.Query(ctx, `SELECT id, deletion_due_at FROM users WHERE deletion_due_at <= $1 ORDER BY deletion_due_at, id LIMIT $2`, now, limit)
+	rows, err := p.pool.Query(ctx, `SELECT id, deletion_due_at FROM users WHERE deletion_due_at <= $1
+		ORDER BY deletion_tried_at NULLS FIRST, deletion_due_at, id LIMIT $2`, now, limit)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, pgx.RowToStructByPos[standing.Person])
+}
+
+func (p *product) Tried(ctx context.Context, personID string, at time.Time) error {
+	return p.exec(ctx, `UPDATE users SET deletion_tried_at = $2 WHERE id = $1`, personID, at)
 }
 
 func (p *product) Tx(ctx context.Context, f func(standing.Tx) error) error {
@@ -325,7 +362,7 @@ func (t pgTx) SetBlocked(ctx context.Context, personID string, by *standing.Even
 
 func (t pgTx) SetDue(ctx context.Context, personID string, due time.Time) error {
 	if due.IsZero() {
-		return t.exec(ctx, `UPDATE users SET deletion_due_at = NULL WHERE id = $1`, personID)
+		return t.exec(ctx, `UPDATE users SET deletion_due_at = NULL, deletion_tried_at = NULL WHERE id = $1`, personID)
 	}
 	return t.exec(ctx, `UPDATE users SET deletion_due_at = $2 WHERE id = $1`, personID, due)
 }
@@ -360,7 +397,8 @@ func (t pgTx) Files(ctx context.Context, personID string, orgIDs []string) ([]st
 }
 
 func (t pgTx) KeepBlock(ctx context.Context, personID string) error {
-	return t.exec(ctx, `INSERT INTO blocked_identities (identity, blocked_at) SELECT identity, blocked_at FROM users WHERE id = $1`, personID)
+	return t.exec(ctx, `INSERT INTO blocked_identities (identity, blocked_at) SELECT identity, blocked_at FROM users WHERE id = $1
+		ON CONFLICT DO NOTHING`, personID)
 }
 
 func (t pgTx) Erase(ctx context.Context, personID string, orgIDs []string) error {

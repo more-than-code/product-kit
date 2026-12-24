@@ -45,6 +45,7 @@ type memPerson struct {
 	standing.State
 	identity string
 	operator bool
+	tried    time.Time
 }
 
 type memOrg struct {
@@ -77,7 +78,7 @@ func (m *Mem) Harness() Harness {
 		SignIn: m.SignIn, Connect: m.connect, NewToken: m.newToken,
 		Session: func(_ context.Context, c string) error { return m.use(c, false) },
 		Agent:   func(_ context.Context, c string) error { return m.use(c, true) },
-		Token:   m.useToken, Join: m.Join, AddFile: m.addFile, Traces: m.traces, Audited: m.audited,
+		Token:   m.useToken, Join: m.Join, MakeOwner: m.MakeOwner, AddFile: m.addFile, Traces: m.traces, Audited: m.audited,
 	}
 }
 
@@ -183,6 +184,17 @@ func (m *Mem) Join(_ context.Context, orgID, personID string) error {
 	return nil
 }
 
+// MakeOwner makes a member who may act an owner.
+func (m *Mem) MakeOwner(_ context.Context, orgID, personID string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if err := m.d.people[personID].Act(); err != nil {
+		return err
+	}
+	m.d.members[[2]string{orgID, personID}] = true
+	return nil
+}
+
 func (m *Mem) addFile(_ context.Context, personID, orgID string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -250,7 +262,7 @@ func (m *Mem) traces(_ context.Context, id string) (n int, err error) {
 		}
 	}
 	for _, e := range m.d.audit {
-		if e.PersonID == id || e.ActorID == id {
+		if e.PersonID == id || e.ActorID == id || e.Reason == id {
 			n++
 		}
 	}
@@ -277,8 +289,21 @@ func (m *Mem) Due(_ context.Context, now time.Time, limit int) (out []standing.P
 			out = append(out, standing.Person{ID: id, Due: p.Due})
 		}
 	}
-	slices.SortFunc(out, func(a, b standing.Person) int { return cmp.Or(a.Due.Compare(b.Due), strings.Compare(a.ID, b.ID)) })
+	slices.SortFunc(out, func(a, b standing.Person) int {
+		return cmp.Or(m.d.people[a.ID].tried.Compare(m.d.people[b.ID].tried), a.Due.Compare(b.Due), strings.Compare(a.ID, b.ID))
+	})
 	return out[:min(limit, len(out))], nil
+}
+
+// Tried implements standing.Store.
+func (m *Mem) Tried(_ context.Context, personID string, at time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if p, ok := m.d.people[personID]; ok {
+		p.tried = at
+		m.d.people[personID] = p
+	}
+	return nil
 }
 
 // Tx implements standing.Store. It holds every lock there is.
@@ -310,6 +335,9 @@ func (t *memTx) SetBlocked(_ context.Context, personID string, by *standing.Even
 func (t *memTx) SetDue(_ context.Context, personID string, due time.Time) error {
 	p := t.d.people[personID]
 	p.Due = due
+	if due.IsZero() {
+		p.tried = due
+	}
 	t.d.people[personID] = p
 	return nil
 }

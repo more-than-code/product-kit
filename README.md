@@ -1064,11 +1064,13 @@ run, err := svc.EraseDue(ctx, 30*time.Second) // the product's own schedule, at 
 - Blocking and deleting end the person's sessions and agent connections in the same database step.
   Tokens are refused, not revoked: an unblock or `Keep` brings them back.
 - The Store's transactions run at read committed: what is read after a lock must hold what the lock's
-  last holder did.
+  last holder did. So does sign-in, `signup`'s transaction included: it makes or finds the account, then
+  reads the remembered blocks, and rolls back for one of them (`Tx.KeepBlock`).
 - An account goes with the organizations nobody else is in. One that has other people and no other owner
   who may act stops the deletion (`organizations_need_owner`, with their names).
 - The erase job takes each due account in one transaction: locks, files, then rows. A failure leaves that
-  account for the next run. `Failed` has the date the person was promised: log a late one as an error.
+  account for a later run, behind the accounts not tried since, and one account may take a quarter of the
+  budget: give the job over four times what the largest account needs. `Failed` has the date the person was promised: log a late one as an error.
 - A block outlives the account: the provider's id and the date stay, and that id cannot sign up again. An
   operator who lifts such a block deletes that row.
 
@@ -1078,6 +1080,9 @@ What the kit cannot check, for each product's adoption:
   for a paused organization is refused, not kept for later.
 - `Facts.Owners` of `org` counts only owners who may act. Else the last one who may act can leave, and an
   organization is left with owners who are blocked or gone.
+- `org`'s Store, where it makes a person an owner (`SetRole`, `Create`), locks that person's row first,
+  then the organization, and refuses one who may not act. `MakeOwner` in the suite is this code.
+- The reason of a block is for operators: it is not in an audit log that an organization can read.
 - `Erase` knows every table that names a person, and a new one joins it. The name of an organization that
   goes stays taken: its row in the names table (`handle`) stays, with nothing that points to the person.
 - `Block`, `Unblock` and `DeleteFor` have no MCP tool, and neither does deleting one's own account. Their

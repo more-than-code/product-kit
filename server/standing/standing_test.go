@@ -172,6 +172,7 @@ func (broken) Tx(context.Context, func(standing.Tx) error) error { return errDow
 func (broken) Due(context.Context, time.Time, int) ([]standing.Person, error) {
 	return nil, errDown
 }
+func (broken) Tried(context.Context, string, time.Time) error { return errDown }
 
 func TestStoreDown(t *testing.T) {
 	h := standingtest.NewMem().Harness()

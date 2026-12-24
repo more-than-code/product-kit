@@ -3,6 +3,7 @@
 package standingtest
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/more-than-code/product-kit/server/operator"
 	"github.com/more-than-code/product-kit/server/standing"
+	"github.com/more-than-code/product-kit/server/token"
 )
 
 // Person is one the harness made. Identity is what the product's sign-in proves, written as text.
@@ -44,11 +46,13 @@ type Harness struct {
 	Session, Agent, Token func(ctx context.Context, credential string) error
 	// Join makes the person a member, as accepting an invitation does.
 	Join func(ctx context.Context, orgID, personID string) error
+	// MakeOwner makes a member an owner, as a change of role does.
+	MakeOwner func(ctx context.Context, orgID, personID string) error
 
 	// AddFile stores a file of the person in the organization, and one of the person alone for "".
 	AddFile func(ctx context.Context, personID, orgID string) error
 	// Traces counts what is left of the person, or of the organization: rows of any table that hold
-	// the id, the audit log's too, and stored files.
+	// the id, the audit log's too, and stored files. The suite also gives it the reason of a block.
 	Traces func(ctx context.Context, id string) (int, error)
 	// Audited returns the audit log's entries about the person, the oldest first.
 	Audited func(ctx context.Context, personID string) ([]standing.Event, error)
@@ -69,12 +73,15 @@ func Run(t *testing.T, h Harness) {
 					if s.filesDown {
 						return errFiles
 					}
+					if s.duringErase != nil {
+						s.duringErase()
+					}
 					return h.DeleteFiles(ctx, names)
 				}
 			}
 			svc, err := standing.New(c)
 			s.must("New", err)
-			s.svc = svc
+			s.config, s.svc = c, svc
 			if _, err := svc.EraseDue(ctx, time.Minute); err != nil {
 				t.Fatalf("EraseDue = %v", err)
 			}
@@ -95,6 +102,10 @@ func Run(t *testing.T, h Harness) {
 	run("two owners leave at once", (*suite).ownersRace)
 	run("someone joins as the owner leaves", (*suite).joinRace)
 	run("two jobs at once", (*suite).jobsRace)
+	run("a blocked person signs in as the job erases them", (*suite).signInRace)
+	run("a member is made an owner as they leave", (*suite).ownerRace)
+	run("one that fails does not hold up the others", (*suite).turns)
+	run("one that hangs does not hold up the others", (*suite).hangs)
 }
 
 const wait = 7 * 24 * time.Hour
@@ -105,9 +116,12 @@ type suite struct {
 	Harness
 	t         *testing.T
 	ctx       context.Context
+	config    standing.Config
 	svc       *standing.Service
 	now       time.Time
 	filesDown bool
+	// duringErase runs while the job deletes files, with its locks held.
+	duringErase func()
 }
 
 func (s *suite) must(what string, err error) {
@@ -248,6 +262,9 @@ func (s *suite) blocked() {
 	if s.Session(s.ctx, session) == nil {
 		s.t.Error("the unblock brought the old session back")
 	}
+	if s.Agent(s.ctx, agent) == nil {
+		s.t.Error("the unblock brought the old agent connection back")
+	}
 	s.access(p)
 	s.audited(p, standing.Blocked, standing.Unblocked)
 	s.must("Unblock again", s.svc.Unblock(s.ctx, op.ID, p.ID))
@@ -310,6 +327,12 @@ func (s *suite) leaving() {
 
 	s.must("Keep", s.svc.Keep(s.ctx, p.ID))
 	s.must("Token after Keep", s.Token(s.ctx, tok))
+	if s.Session(s.ctx, session) == nil {
+		s.t.Error("Keep brought the old session back")
+	}
+	if s.Agent(s.ctx, agent) == nil {
+		s.t.Error("Keep brought the old agent connection back")
+	}
 	s.access(p)
 	s.must("Keep again", s.svc.Keep(s.ctx, p.ID))
 	s.audited(p, standing.Left, standing.Kept)
@@ -455,12 +478,24 @@ func (s *suite) remembered() {
 	op, p := s.person(true), s.person(false)
 	_, err := s.svc.Delete(s.ctx, p.ID)
 	s.must("Delete", err)
-	s.must("Block", s.svc.Block(s.ctx, op.ID, p.ID, "spam"))
+	reason := token.New("reason ")
+	s.must("Block", s.svc.Block(s.ctx, op.ID, p.ID, reason))
+	if s.traces(reason) == 0 {
+		s.t.Error("Traces does not find the reason of a block")
+	}
 	s.want("Keep while blocked", s.svc.Keep(s.ctx, p.ID), standing.ErrBlocked)
+	undone := errors.New("undone")
+	s.want("KeepBlock twice", s.Store.Tx(s.ctx, func(tx standing.Tx) error {
+		_, err := tx.Lock(s.ctx, p.ID)
+		return cmp.Or(err, tx.KeepBlock(s.ctx, p.ID), tx.KeepBlock(s.ctx, p.ID), undone)
+	}), undone)
 	s.now = s.now.Add(wait + time.Second)
 	s.must("EraseDue", s.eraseDue(p))
 	if n := s.traces(p.ID); n != 0 {
 		s.t.Errorf("%d traces of the person", n)
+	}
+	if n := s.traces(reason); n != 0 {
+		s.t.Errorf("%d traces of the block's reason", n)
 	}
 	for range 2 { // the refusal makes no account
 		_, err = s.SignIn(s.ctx, p.Identity)
@@ -603,4 +638,136 @@ func (s *suite) jobsRace() {
 			s.t.Errorf("%d traces of %s", n, p.ID)
 		}
 	}
+}
+
+// settle is long enough for a request to reach a lock that the suite holds.
+const settle = 100 * time.Millisecond
+
+func (s *suite) signInRace() {
+	op := s.person(true)
+	for range 3 {
+		p := s.person(false)
+		_, err := s.svc.Delete(s.ctx, p.ID)
+		s.must("Delete", err)
+		s.must("Block", s.svc.Block(s.ctx, op.ID, p.ID, "spam"))
+		s.now = s.now.Add(wait + time.Second)
+
+		errs := make([]error, 8)
+		var wg sync.WaitGroup
+		signIns := sync.OnceFunc(func() {
+			for i := range errs {
+				wg.Go(func() { _, errs[i] = s.SignIn(s.ctx, p.Identity) })
+			}
+		})
+		if s.AddFile != nil {
+			s.must("AddFile", s.AddFile(s.ctx, p.ID, ""))
+			s.duringErase = func() { signIns(); time.Sleep(settle) }
+		} else {
+			signIns()
+		}
+		s.must("EraseDue", s.eraseDue(p))
+		s.duringErase = nil
+		wg.Wait()
+		for _, err := range errs {
+			s.want("SignIn during the erase", err, standing.ErrBlocked)
+		}
+		_, err = s.SignIn(s.ctx, p.Identity)
+		s.want("SignIn after the erase", err, standing.ErrBlocked)
+	}
+}
+
+func (s *suite) ownerRace() {
+	owner, p := s.person(false), s.person(false)
+	org := s.org(false, false, owner, p)
+	// The steps of Delete for p, with the change of role in the middle.
+	made := make(chan error, 1)
+	due := s.now.Add(wait).UTC().Truncate(time.Second)
+	s.must("leaving", s.Store.Tx(s.ctx, func(tx standing.Tx) error {
+		if _, err := tx.Lock(s.ctx, p.ID); err != nil {
+			return err
+		}
+		if _, err := tx.Orgs(s.ctx, p.ID); err != nil {
+			return err
+		}
+		go func() { made <- s.MakeOwner(s.ctx, org, p.ID) }()
+		time.Sleep(settle)
+		return tx.SetDue(s.ctx, p.ID, due)
+	}))
+	s.leavingAt("MakeOwner of a leaving person", <-made, due)
+	if _, err := s.svc.Delete(s.ctx, owner.ID); !errors.As(err, new(*standing.NeedOwner)) {
+		s.t.Errorf("Delete of the only owner who may act = %v", err)
+	}
+
+	blocked := s.person(false)
+	s.must("Join", s.Join(s.ctx, org, blocked.ID))
+	s.must("Block", s.svc.Block(s.ctx, s.person(true).ID, blocked.ID, "x"))
+	s.want("MakeOwner of a blocked person", s.MakeOwner(s.ctx, org, blocked.ID), standing.ErrBlocked)
+
+	next := s.person(false)
+	s.must("Join", s.Join(s.ctx, org, next.ID))
+	s.must("MakeOwner", s.MakeOwner(s.ctx, org, next.ID))
+	_, err := s.svc.Delete(s.ctx, owner.ID)
+	s.must("Delete with another owner", err)
+}
+
+// oneAtATime is a Store whose every run takes one account.
+type oneAtATime struct{ standing.Store }
+
+func (o oneAtATime) Due(ctx context.Context, now time.Time, _ int) ([]standing.Person, error) {
+	return o.Store.Due(ctx, now, 1)
+}
+
+func (s *suite) turns() {
+	stuck, p := s.person(false), s.person(false)
+	_, err := s.svc.Delete(s.ctx, stuck.ID)
+	s.must("Delete", err)
+	s.org(false, false, stuck, s.person(false)) // cannot be erased
+	s.now = s.now.Add(time.Minute)
+	_, err = s.svc.Delete(s.ctx, p.ID)
+	s.must("Delete", err)
+	s.now = s.now.Add(wait + time.Second)
+
+	c := s.config
+	c.Store = oneAtATime{c.Store}
+	one, err := standing.New(c)
+	s.must("New", err)
+	for range 20 { // those that earlier tests left take their turn too
+		_, err := one.EraseDue(s.ctx, time.Minute)
+		s.must("EraseDue", err)
+		s.now = s.now.Add(time.Second)
+	}
+	if s.traces(p.ID) != 0 {
+		s.t.Error("20 runs did not reach the second account")
+	}
+	if s.traces(stuck.ID) == 0 {
+		s.t.Error("an account that cannot be erased is gone")
+	}
+}
+
+func (s *suite) hangs() {
+	if s.AddFile == nil {
+		return // nothing in a run waits for anything but the database
+	}
+	p, other := s.person(false), s.person(false)
+	s.must("AddFile", s.AddFile(s.ctx, p.ID, ""))
+	_, err := s.svc.Delete(s.ctx, p.ID)
+	s.must("Delete", err)
+	s.now = s.now.Add(time.Minute)
+	_, err = s.svc.Delete(s.ctx, other.ID)
+	s.must("Delete", err)
+	s.now = s.now.Add(wait + time.Second)
+
+	c := s.config
+	c.DeleteFiles = func(ctx context.Context, _ []string) error { <-ctx.Done(); return ctx.Err() }
+	hanging, err := standing.New(c)
+	s.must("New", err)
+	run, err := hanging.EraseDue(s.ctx, 4*time.Second)
+	s.must("EraseDue", err)
+	if !slices.ContainsFunc(run.Failed, func(f standing.Failure) bool { return f.ID == p.ID }) {
+		s.t.Errorf("the account whose files hang is not in %+v", run.Failed)
+	}
+	if s.traces(p.ID) == 0 || s.traces(other.ID) != 0 {
+		s.t.Error("the account whose files hang is gone, or the other one is not")
+	}
+	s.must("the next run", s.eraseDue(p))
 }
