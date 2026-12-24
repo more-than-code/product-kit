@@ -1831,9 +1831,12 @@ Report button (`web/v0.43.0`), entry `/report-panel`: a person reports a problem
 agent, and sees the reports they sent. Every word is a prop and the kit names no route: the product
 uploads, sends and loads.
 
+**Its place is a row in Settings** (Joe, 2026-12-24), in a "Help and feedback" group of `kind="about"`, before
+About: not an icon in the side menu, a header or a footer. The row's button opens the panel.
+
 | Export | What it is |
 |---|---|
-| `ReportButton` | The icon button beside Settings: `label` (its name and tooltip) and `onclick`. It only calls `onclick`, so the product decides what it does for a person who is not signed in. `variant`, `size`, `class` and other attributes go on the button |
+| `ReportButton` | An icon button that opens the panel, not for the side menu (above): use a row in Settings. `label` (its name and tooltip) and `onclick`. It only calls `onclick`, so the product decides what it does for a person who is not signed in. `variant`, `size`, `class` and other attributes go on the button |
 | `ReportPanel` | The drawer on the right, the whole screen below 640 px. `open` (bindable), `title`, `formLabel` and `listLabel` (the two tabs), `form` (the words of `ReportCard`, `onsend(report)`, and `pictures` when it takes them) and `list` (the props of `ReportList`). Mount it once, outside a side menu that closes on a phone. What was typed and its pictures stay while it is closed, until Cancel or a sent report |
 | `ReportList` | The person's reports, newest first, in the panel or on a page of its own: `load(last?)` (the first page, or the one after the report `last`; answers `{ reports, hasMore }`, and rejects when it failed), `formatDate(iso)`, `level` (2 or 3, default 3), `class`, and the words `defectLabel`, `requirementLabel`, `loadingText`, `emptyText`, `failedText`, `retryLabel`, `olderLabel`. Optional: `pictures` (`listLabel`, `openLabel(picture)`, `goneText`), which shows each report's pictures small and opens them larger, and `actions`, a snippet under each report with the report and a `reload` |
 | `SentReport`, `SentPicture`, `SentReportPage`, `ReportToSend`, `ReportPanelForm`, `ReportPanelPictures`, `ReportListProps` | The types |
@@ -1850,15 +1853,18 @@ pictures and the list, and without the key a sign-out that does not load the pag
 next person on that device.
 
 ```svelte
+<!-- src/routes/+layout.svelte: the panel, once, made again for another account -->
 <script lang="ts">
-	import { ReportButton, ReportPanel } from '@more-than-code/product-kit-web/report-panel';
+	import { setContext } from 'svelte';
+	import { afterNavigate } from '$app/navigation';
+	import { ReportPanel } from '@more-than-code/product-kit-web/report-panel';
 	let open = $state(false);
+	// A report is about the page the person came from, not Settings: `onsend` sends this with it.
+	let about = $state<string | null>(null);
+	afterNavigate(({ from }) => (about = from?.route.id ?? null));
+	setContext('report', () => (user ? (open = true) : goto('/login')));
 </script>
 
-<!-- in the side menu, before Settings -->
-<ReportButton label={t('report.open')} onclick={() => (user ? (open = true) : goto('/login'))} />
-
-<!-- once, in the root layout, made again for another account -->
 {#key user?.id}
 	<ReportPanel
 		bind:open
@@ -1870,6 +1876,18 @@ next person on that device.
 	/>
 {/key}
 ```
+
+```svelte
+<!-- src/routes/settings/+page.svelte, before the About group; `openReport` is getContext('report') -->
+<SettingsGroup title={t('settings.help')} kind="about">
+	<SettingsRow title={t('report.open')} description={t('report.openHint')}>
+		{#snippet control()}<Button variant="outline" aria-haspopup="dialog" onclick={openReport}>{t('report.start')}</Button>{/snippet}
+	</SettingsRow>
+</SettingsGroup>
+```
+
+The panel stays in the layout: the guard's `settings-page` rule refuses it on the Settings page, and the draft
+would go with that page.
 
 Connection panel (`web/v0.30.0`), entry `/connection`: one connection to another service, such as Defect
 Drainer for reports or a mailbox. It goes on a second page such as Connected apps, not among the rows of
@@ -2299,7 +2317,7 @@ behaves for a person, an organization or a project:
 | `connections` | Connected apps, Connect an AI assistant, tokens; each with a count |
 | `appearance` | Language, theme, notifications |
 | `tester` | Tester and developer tools, shown to testers only |
-| `about` | What's new with the version, Terms, Privacy |
+| `about` | "Help and feedback" first, a group of its own: Report a problem or an idea ("Report button" above). Then About: What's new with the version, Terms, Privacy |
 | `danger` | Sign out everywhere, Delete account |
 
 A product leaves out a group it does not have. Things a person makes or collects are content, not

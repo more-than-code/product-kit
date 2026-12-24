@@ -1490,7 +1490,8 @@ Read 2026-12-22. Joe chose to build this in the kit before a second product has 
 owner box"), because the button belongs to the shell that products share.
 
 - **Tutored** (ttd-webapp 7be9649): Settings → My reports (`src/routes/settings/my-reports/+page.svelte`) is
-  the list, lifted from there. Its side menu's footer (`AppSidebar.svelte`) has the place beside Settings.
+  the list, lifted from there. The button stood in its side menu's footer, beside Settings, until
+  2026-12-23; it is now a row in Settings, Help and feedback, the place for every product (Joe, 2026-12-24).
   Its owner box "Who sent this?" (PR 132) stays there until a second product needs one.
 - **Briefed** (bfd-backend): no report code yet; its plan (DD 1f24) needs the same form and list.
 - **Deploybot, SKF Cloud**: no report route today. **Defect Drainer** receives the reports.
