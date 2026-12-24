@@ -13,6 +13,7 @@
 		theme,
 		onsignout = () => {},
 		withFooter = false,
+		bare = false,
 	}: {
 		nav?: NavItem[];
 		pathname?: string;
@@ -21,6 +22,7 @@
 		theme?: Theme;
 		onsignout?: () => void;
 		withFooter?: boolean;
+		bare?: boolean;
 	} = $props();
 	void Folder;
 </script>
@@ -31,6 +33,6 @@
 {#snippet account()}<AccountMenu {user} {links} {theme} {onsignout} />{/snippet}
 {#snippet footer()}<a href="/privacy">Privacy</a>{/snippet}
 
-<AppShell {brand} {context} {actions} {account} {nav} {pathname} width="wide" footer={withFooter ? footer : undefined}>
+<AppShell {brand} {context} {actions} {account} {nav} {pathname} {bare} width="wide" footer={withFooter ? footer : undefined}>
 	<h1>Page</h1>
 </AppShell>

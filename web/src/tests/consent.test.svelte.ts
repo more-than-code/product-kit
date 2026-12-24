@@ -2,6 +2,7 @@
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ConsentUnavailable, consentRedirect } from "../lib/components/consent/index.js";
+import type { Who } from "../lib/components/approval/index.js";
 import ConsentFixture from "./ConsentFixture.svelte";
 
 beforeAll(() => {
@@ -83,21 +84,26 @@ describe("consentRedirect", () => {
 });
 
 describe("ConsentCard", () => {
-	it("shows the title, lead, return address and who it acts as, Allow first", () => {
-		app = mount(ConsentFixture, { target: document.body, props: { actsAs: "ann@example.com" } });
+	it("shows the title, lead, return address and who the answer is for, Allow first", () => {
+		app = mount(ConsentFixture, { target: document.body, props: {} });
 		flushSync();
 		expect(q("h1#consent-title")!.textContent).toBe("Connect Claude");
 		expect(q("#lead")!.textContent).toContain("Example");
 		expect(q("[data-slot=consent-returns-to]")!.textContent).toBe("https://claude.ai/api/mcp/auth_callback");
-		expect(q("[data-slot=consent-acts-as]")!.textContent).toBe("ann@example.com");
+		expect([...document.querySelectorAll("[data-slot=approval-who] dt")].map((d) => d.textContent)).toEqual(["Approving for", "Who it affects", "You approve as"]);
+		expect(q("[data-slot=approval-who]")!.textContent).toContain("Signed in as ann@example.com");
 		const buttons = [...document.querySelectorAll("[data-consent]")].map((b) => b.textContent?.trim());
 		expect(buttons).toEqual(["Allow", "Deny"]);
 	});
 
-	it("leaves out the acts-as line when empty", () => {
-		app = mount(ConsentFixture, { target: document.body, props: {} });
+	it("follows what is picked on the card", () => {
+		const props = $state({ who: { scope: "organization", owner: "Example", affects: "Its members.", role: "Owner of Example", account: "ann" } as Who });
+		app = mount(ConsentFixture, { target: document.body, props });
 		flushSync();
-		expect(q("[data-slot=consent-acts-as]")).toBeNull();
+		props.who = { ...props.who, scope: "project", owner: "Web in Acme", role: "Admin of Acme" };
+		flushSync();
+		const lines = [...document.querySelectorAll("[data-slot=approval-who] dd")].map((d) => d.textContent?.replace(/\s+/g, " ").trim());
+		expect(lines).toEqual(["Web in Acme Project", "Its members.", "Admin of Acme Signed in as ann"]);
 	});
 
 	it("shows the warning only for an unverified app", () => {

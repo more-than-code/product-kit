@@ -195,6 +195,22 @@ describe("AppShell and AppNav", () => {
 		expect(document.querySelector("main")!.className).not.toContain("5rem");
 		expect(document.querySelector("footer")!.className).toContain("max-sm:pb-[calc(5rem+env(safe-area-inset-bottom))]");
 	});
+
+	it("leaves only the brand and the page when bare, and comes back", () => {
+		const props = $state({ nav: nav(7), withFooter: true, bare: true });
+		app = mount(FrameFixture, { target: document.body, props });
+		flushSync();
+		const shell = document.querySelector("[data-slot=app-shell]")!;
+		expect(shell.querySelector("[data-brand]")).not.toBeNull();
+		expect(shell.querySelector("main#content h1")).not.toBeNull();
+		expect(shell.querySelectorAll("nav, footer, button, [data-context]")).toHaveLength(0);
+		expect(shell.querySelector("main")!.className).not.toContain("safe-area");
+		props.bare = false;
+		flushSync();
+		expect(shell.querySelector("[data-context]")).not.toBeNull();
+		expect(shell.querySelector("nav")).not.toBeNull();
+		expect(shell.querySelector("footer")).not.toBeNull();
+	});
 });
 
 describe("AccountMenu", () => {

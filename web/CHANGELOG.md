@@ -4,6 +4,14 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## Unreleased
+
+- Breaking: `ApprovalCard` and `ConsentCard` need `who`: who the decision is for, who it affects, and in what role the person decides, shown as three lines above the buttons (README, "Approve pages"; Product Kit w8u5). To move: pass `who` on each card. On `ConsentCard` it replaces `actsAs` and `actsAsLabel`, whose value goes in `who.account`.
+- Breaking: the guard has a new rule, `decision-page`, on by default: a page that shows either card, or `ApprovalWho`, stands alone. To move: write one function that names those pages, have the layout draw them without the app around them, and pass it to `checkKitGuard` as `bareRoutes`.
+- `app-shell`: `bare` leaves only the brand and the page.
+- `approval`: new `ApprovalWho`, the three lines on their own, for a decision page with a form of its own. `ApprovalCard` takes a `note` to bind (with `noteLabel` and `noteMaxLength`), so a review needs no dialog.
+- The kit's own text has 6 new texts for this (`approval_affects`, `approval_as`, `approval_for`, `approval_not_for`, `note_optional`, `project`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.
+
 ## v0.51.1 — 2026-12-24
 
 - `clamp-text`: from 640 px a `ClampText` column in a table with many columns stays readable: as wide as its longest text, up to 224 px. It could shrink to about the width of its heading (Product Kit erjk).

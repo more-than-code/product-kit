@@ -1,7 +1,7 @@
 // Approval page pieces (Product Kit g2ic): ApprovalCard, ApprovalFields, ApprovalRecords, ApprovalSwitches.
 import { flushSync, mount, unmount, type Component } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApprovalRecords, ApprovalSwitches } from "../lib/components/approval/index.js";
+import { ApprovalRecords, ApprovalSwitches, ApprovalWho, type Who } from "../lib/components/approval/index.js";
 import ApprovalFixture from "./ApprovalFixture.svelte";
 
 let app: Record<string, unknown> | undefined;
@@ -136,6 +136,9 @@ describe("ApprovalCard", () => {
 			statusText: hostile,
 			hint: hostile,
 			error: hostile,
+			who: { scope: "organization", owner: hostile, note: hostile, affects: hostile, role: hostile, account: hostile },
+			note: "",
+			noteLabel: hostile,
 			approveLabel: hostile,
 			declineLabel: hostile,
 			unverified: true,
@@ -144,16 +147,78 @@ describe("ApprovalCard", () => {
 			fields: [{ key: "a", label: hostile, after: hostile }],
 		});
 		expect(document.querySelector("script, img, a")).toBeNull();
-		expect(document.body.textContent!.split(hostile)).toHaveLength(12);
+		expect(document.body.textContent!.split(hostile)).toHaveLength(18);
+	});
+});
+
+describe("ApprovalCard: who and note", () => {
+	it("says who it is for above the buttons, while it waits only", () => {
+		const props = show(ApprovalFixture, { status: "pending" });
+		const who = q("[data-slot=approval-who]")!;
+		expect(who.compareDocumentPosition(approve()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+		props.status = "approved";
+		flushSync();
+		expect(q("[data-slot=approval-who]")).toBeNull();
+	});
+
+	it("has a note field only when the product binds one, and gives back what is typed", () => {
+		show(ApprovalFixture, {});
+		expect(q("[data-approval=note]")).toBeNull();
+		unmount(app!);
+		const props = show(ApprovalFixture, { note: "", noteMaxLength: 500, busy: false, status: "pending" });
+		const field = q<HTMLInputElement>("[data-approval=note]")!;
+		expect(q(`label[for="${field.id}"]`)!.textContent).toBe("Note (optional)");
+		expect(field.maxLength).toBe(500);
+		field.value = "Looks safe";
+		field.dispatchEvent(new Event("input", { bubbles: true }));
+		flushSync();
+		expect(q("#typed")!.textContent).toBe("Looks safe");
+		props.busy = true;
+		flushSync();
+		expect(field.disabled).toBe(true);
+		props.status = "approved";
+		flushSync();
+		expect(q("[data-approval=note]")).toBeNull();
+	});
+});
+
+describe("ApprovalWho", () => {
+	const lines = (who: Who) => {
+		show(ApprovalWho, { who });
+		return [...document.querySelectorAll("dl > div")].map((row) => [...row.querySelectorAll("dt, dd > span")].map((e) => e.textContent));
+	};
+	const rest = { affects: "Everyone can install it.", role: "Example operator", account: "joe" };
+
+	it("names the selected organization a product-wide approval is not for", () => {
+		expect(lines({ scope: "product", owner: "Example, the public catalog", notFor: "Acme", ...rest })).toEqual([
+			["Approving for", "Example, the public catalog", "Not for Acme or any other organization."],
+			["Who it affects", "Everyone can install it."],
+			["You approve as", "Example operator", "Signed in as joe"],
+		]);
+	});
+
+	it.each<[string, Who, string[]]>([
+		["a product with no organization selected", { scope: "product", owner: "Example", notFor: null, ...rest }, ["Example"]],
+		["an organization", { scope: "organization", owner: "Acme", ...rest }, ["Acme", "Organization"]],
+		["a project", { scope: "project", owner: "web", ...rest }, ["web", "Project"]],
+		["a project with the product's note", { scope: "project", owner: "web", note: "Project in Acme", ...rest }, ["web", "Project in Acme"]],
+		["several, with no note", { scope: "organization", owner: "Acme, Beta", note: "", ...rest }, ["Acme, Beta"]],
+		["an account", { scope: "account", owner: "Your Example account", ...rest }, ["Your Example account"]],
+	])("%s", (_, who, first) => {
+		expect(lines(who)[0].slice(1)).toEqual(first);
+	});
+
+	it("leaves out the signed-in line when the name is empty", () => {
+		expect(lines({ scope: "account", owner: "You", ...rest, account: "" })[2]).toEqual(["You approve as", "Example operator"]);
 	});
 });
 
 describe("ApprovalFields", () => {
 	it("shows the new text with its line breaks", () => {
 		show(ApprovalFixture, { fields: [{ key: "content", label: "Text", before: "old", after: "one\n\n  two" }] });
-		expect(q("dt")!.textContent).toBe("Text");
-		expect(q("dd")!.textContent).toBe("one\n\n  two");
-		expect(q("dd")!.className).toContain("whitespace-pre-wrap");
+		expect(q("[data-slot=approval-fields] dt")!.textContent).toBe("Text");
+		expect(q("[data-slot=approval-fields] dd")!.textContent).toBe("one\n\n  two");
+		expect(q("[data-slot=approval-fields] dd")!.className).toContain("whitespace-pre-wrap");
 	});
 
 	it("draws each value with the product's snippet", () => {

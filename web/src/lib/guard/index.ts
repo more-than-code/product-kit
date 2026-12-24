@@ -13,6 +13,8 @@
  *   `settings-page.ts`; README, "Settings pages"), or
  * - sets a page's width itself instead of with `PageBody` or `AppShell` (`page-width`, `page-width.ts`;
  *   README, "Page width"), or
+ * - shows an approval or a consent card on a page that has the app around it (`decision-page`,
+ *   `decision-page.ts`; README, "Approve pages"), or
  * - lacks a translation, or has English typed into a page it has translated (`i18n`, `i18n.ts`;
  *   README, "Translation"). Only for a product that passes its tables as `i18n`.
  *
@@ -23,7 +25,7 @@
  *
  * ```ts
  * import { checkKitGuard, formatViolations } from '@more-than-code/product-kit-web/guard';
- * const violations = checkKitGuard({ root: new URL('..', import.meta.url), allow: {
+ * const violations = checkKitGuard({ root: new URL('..', import.meta.url), bareRoutes: isBareRoute, allow: {
  *   'ui/command': 'not in the kit yet (DD j0db)',
  *   'action-below-list:src/routes/members/+page.svelte': 'moves to the header (DD 12ab)',
  *   'settings-page:src/routes/settings/+page.svelte': 'groups come with DD 34cd',
@@ -35,6 +37,7 @@
 import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { decisionCards, routePath } from "./decision-page.js";
 import { findKitTextProblems, findTableProblems, findUntranslated, type GuardI18n } from "./i18n.js";
 import { findActionsBelowLists, type ActionBelowList } from "./page-actions.js";
 import { findOwnPageWidths } from "./page-width.js";
@@ -45,13 +48,13 @@ export { findActionsBelowLists, type ActionBelowList } from "./page-actions.js";
 export { findOwnPageWidths, type OwnPageWidth } from "./page-width.js";
 export { findSettingsPageProblems, type SettingsPageProblem } from "./settings-page.js";
 
-export type GuardRule = "local-copy" | "colour" | "action-below-list" | "settings-page" | "page-width" | "i18n" | "unused-allow" | "bad-allow";
+export type GuardRule = "local-copy" | "colour" | "action-below-list" | "settings-page" | "page-width" | "decision-page" | "i18n" | "unused-allow" | "bad-allow";
 
 export type GuardViolation = {
 	rule: GuardRule;
 	/** Relative to `root`, with `/` separators; for a text a language lacks, the language's id. */
 	file: string;
-	/** 1-based, for `colour`, `action-below-list`, `settings-page`, `page-width` and typed-in English. */
+	/** 1-based, for `colour`, `action-below-list`, `settings-page`, `page-width`, `decision-page` and typed-in English. */
 	line?: number;
 	detail: string;
 };
@@ -62,7 +65,7 @@ export type GuardOptions = {
 	/**
 	 * Exceptions, each with its reason: `ui/<name>` allows that local copy, a file path relative to
 	 * `root` (such as `src/routes/brand/+page.svelte`) allows colour literals in that file,
-	 * and `action-below-list:`, `settings-page:`, `page-width:` or `i18n:` before a file path allows what that rule reports in that file.
+	 * and `action-below-list:`, `settings-page:`, `page-width:`, `decision-page:` or `i18n:` before a file path allows what that rule reports in that file.
 	 */
 	allow?: Record<string, string>;
 	/**
@@ -70,6 +73,12 @@ export type GuardOptions = {
 	 * `src/routes/**\/settings/+page.svelte`: an organization's settings page, for one.
 	 */
 	settingsPages?: readonly string[];
+	/**
+	 * Whether the product draws a page alone, with nothing of the app around it: the same function its
+	 * layout asks (`AppShell`'s `bare`). It gets the address as the route's folders spell it, without
+	 * groups: `/approvals/[id]`. A product with an approval or a consent page must pass it.
+	 */
+	bareRoutes?: (path: string) => boolean;
 	/** The product's translations: turns the `i18n` rule on. */
 	i18n?: GuardI18n;
 	/** The kit's component names; defaults to those of the installed package (`kitComponents()`). */
@@ -218,6 +227,7 @@ export function checkKitGuard(options: GuardOptions): GuardViolation[] {
 		if (!existsSync(join(root, folder))) throw new Error(`kit guard: no ${folder}, listed in i18n.folders`);
 	}
 	const translated = (file: string) => folders.some((folder) => file === folder || file.startsWith(`${folder.replace(/\/$/, "")}/`));
+	const decision = decisionCards(root);
 	for (const path of files) {
 		const file = rel(path);
 		if (file.startsWith(`${UI_DIR}/`)) continue;
@@ -254,6 +264,19 @@ export function checkKitGuard(options: GuardOptions): GuardViolation[] {
 				detail: `${hit.match} is a page width of its own: use PageBody, or AppShell's wide or full`,
 			})),
 		);
+		const route = routePath(file);
+		const card = route === null || options.bareRoutes?.(route) ? null : decision(path);
+		if (card) {
+			const shown = `shows ${card.card}${card.via ? ` (in ${rel(card.via)})` : ""}`;
+			report(`decision-page:${file}`, [
+				{
+					rule: "decision-page",
+					file,
+					line: card.line,
+					detail: `${shown} with the app around it: ${route} must be a bare route, which the layout draws alone and bareRoutes knows`,
+				},
+			]);
+		}
 		if (SETTINGS_PAGE.test(file) || settingsPages.has(file)) {
 			report(
 				`settings-page:${file}`,

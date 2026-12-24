@@ -12,7 +12,7 @@
 	 * brand, then the product's org and project menus (`context`), then on the right the bell
 	 * (`actions`) and the account menu (`account`); below 640 px it is one row that sticks to the
 	 * top. The page navigation is `AppNav` (SKF's tabs, a bottom tab bar on phones); without `nav`
-	 * there is none. Start-up logic (who is signed in, which project) stays in the product's layout.
+	 * there is none. `bare` leaves only the brand, for a page that asks for one decision. Start-up logic (who is signed in, which project) stays in the product's layout.
 	 */
 	let {
 		brand,
@@ -27,6 +27,7 @@
 		barMax = BAR_MAX,
 		navLabel,
 		width = "wide",
+		bare = false,
 		skipLabel,
 	}: {
 		/** The logo or the product's name, usually a link home. */
@@ -50,12 +51,17 @@
 		 * `6xl` is the older name of `wide`; `5xl`, 1024 px, is no longer a page width.
 		 */
 		width?: "wide" | "full" | "6xl" | "5xl";
+		/**
+		 * Only the brand and the page: no menus, bell, account menu, navigation or footer. The product's
+		 * layout sets it on its decision pages (README, "Approve pages").
+		 */
+		bare?: boolean;
 		skipLabel?: string;
 	} = $props();
 
 	setInFrame();
 	const WIDTH = { wide: "max-w-6xl", "5xl": "max-w-5xl", "6xl": "max-w-6xl", full: "max-w-none" } as const;
-	const hasNav = $derived(nav.length > 0);
+	const hasNav = $derived(!bare && nav.length > 0);
 </script>
 
 <a
@@ -68,17 +74,17 @@
 		data-slot="app-shell-header"
 	>
 		<div class="flex shrink-0 items-center max-sm:min-h-11">{@render brand()}</div>
-		{#if context}
+		{#if context && !bare}
 			<div class="flex min-w-0 items-center gap-x-1" data-slot="app-shell-context">{@render context()}</div>
 		{/if}
-		{#if actions || account}
+		{#if (actions || account) && !bare}
 			<div class="ml-auto flex shrink-0 items-center gap-x-1">
 				{@render actions?.()}
 				{@render account?.()}
 			</div>
 		{/if}
 	</header>
-	<AppNav items={nav} {pathname} {isCurrent} {barMax} label={navLabel} />
+	{#if !bare}<AppNav items={nav} {pathname} {isCurrent} {barMax} label={navLabel} />{/if}
 	<main
 		id="content"
 		tabindex="-1"
@@ -86,7 +92,7 @@
 	>
 		{@render children()}
 	</main>
-	{#if footer}
+	{#if footer && !bare}
 		<footer class={cn("text-muted-foreground border-t py-4 text-sm", hasNav && "max-sm:pb-[calc(5rem+env(safe-area-inset-bottom))]")}>
 			{@render footer()}
 		</footer>
