@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
-## Unreleased
+## v0.49.0 — 2026-12-24
 
 - `sign-in`: `SignInCard` has a "Continue with GitHub" button (`methods.github` with `githubHref` or `ongithub`), and `refusal`, the code a sign-in was refused with: by invitation, closed, today's places taken, and blocked with your `contact` address (README, "Email accounts"; Product Kit sx0m). `accountErrorText` has the sentences of `server/signup` and `server/standing` too.
 - New `account-deletion` entry, the web half of `server/standing`: `DeleteAccount`, the page behind Settings' "Delete account" row (what goes, which organizations are in the way, a typed confirmation, the date), and `AccountDeletionWait`, the page with "Keep my account" (README, "Deleting an account").

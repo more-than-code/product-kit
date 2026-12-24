@@ -1070,7 +1070,8 @@ run, err := svc.EraseDue(ctx, 30*time.Second) // the product's own schedule, at 
   who may act stops the deletion (`organizations_need_owner`, with their names).
 - The erase job takes each due account in one transaction: locks, files, then rows. A failure leaves that
   account for a later run, behind the accounts not tried since, and one account may take a quarter of the
-  budget: give the job over four times what the largest account needs. `Failed` has the date the person was promised: log a late one as an error.
+  budget: give the job over four times what the largest account needs. `Failed` has the date the person
+  was promised: log a late one as an error.
 - A block outlives the account: the provider's id and the date stay, and that id cannot sign up again. An
   operator who lifts such a block deletes that row.
 

@@ -262,8 +262,8 @@ type Tx interface {
 	Files(ctx context.Context, personID string, orgIDs []string) ([]string, error)
 
 	// KeepBlock remembers the block of a person about to be erased: the id each of their sign-in
-	// providers knows them by and the date, nothing else. A later sign-in with that id is ErrBlocked. One that is remembered already is no
-	// error.
+	// providers knows them by and the date, nothing else. A later sign-in with that id is ErrBlocked.
+	// One that is remembered already is no error.
 	//
 	// The sign-in is one transaction at read committed, that of a sign-up included: it makes or finds the
 	// account first, then reads the remembered blocks in a statement of its own, and rolls back.
