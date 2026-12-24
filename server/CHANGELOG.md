@@ -4,6 +4,11 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## v0.45.0 — 2026-12-24
+
+- New `standing`: block a person, and delete an account with some days to undo (Product Kit sx0m; README, "How products use it"). `State.Act`, `State.SignIn` and `OrgActs` are the gate for every session, agent connection, token and sign-in. `Service` has `Block`, `Unblock`, `Plan`, `Delete`, `DeleteFor`, `Keep` and the erase job `EraseDue`. `standingtest.Run` checks a product's Store and its doors.
+- Not breaking: additions only. No new dependency.
+
 ## v0.44.0 — 2026-12-24
 
 - New `signup`: who may make a new account, by invitation, open with an optional cap a day, or closed (Product Kit sx0m; README, "How products use it"). The rule lives in the product's database and holds from the next sign-up. `signuptest.Run` checks a product's sign-in.
