@@ -54,6 +54,16 @@ describe("OrgSwitch", () => {
 		expect(select().value).toBe("2");
 	});
 
+	it("shows the badge of the current organization only", () => {
+		const verified = { kind: "github", name: "acme" };
+		const props = $state({ orgs: [{ ...orgs[0], verified }, orgs[1]], value: "2", onswitch: () => {} });
+		show(OrgSwitch, props);
+		expect(document.querySelector("[data-slot=verified-badge]")).toBeNull();
+		props.value = "1";
+		flushSync();
+		expect(document.querySelector("[data-slot=help-tip]")!.getAttribute("aria-description")).toBe("Verified: owns github.com/acme");
+	});
+
 	it("shows nothing for one organization", () => {
 		show(OrgSwitch, { orgs: [orgs[1]], value: "2", onswitch: () => {} });
 		expect(document.querySelector("select")).toBeNull();
@@ -83,6 +93,11 @@ describe("HandleField", () => {
 		expect(document.body.textContent).toContain("A GitHub account's name goes only to its owner.");
 	});
 
+	it("warns that a rename leaves the badge behind", () => {
+		show(HandleField, { value: "", current: "acme", verified: true });
+		expect(document.body.textContent).toContain("The Verified badge belongs to acme.");
+	});
+
 	it("shows a refusal, tied to the box, and clears it", () => {
 		const props = $state<{ value: string; error: unknown }>({ value: "x", error: { error: "name_unavailable" } });
 		show(HandleField, props);
@@ -100,7 +115,8 @@ describe("HandleField", () => {
 describe("orgErrorText", () => {
 	it("has a sentence of its own for each code of server/handle and server/org", () => {
 		const general = orgErrorText({ error: "something_else" });
-		const codes = ["invalid_input", "name_unavailable", "name_on_github", "unavailable", "forbidden", "rename_too_soon", "org_limit", "last_owner", "personal_org", "rate_limited"];
+		const codes = ["invalid_input", "name_unavailable", "name_on_github", "unavailable", "forbidden", "rename_too_soon", "org_limit", "last_owner", "personal_org", "rate_limited",
+			"name_verified", "name_not_proved", "name_not_own", "name_not_taken", "takeover_pending", "takeover_not_due"];
 		const texts = codes.map((error) => orgErrorText({ error }));
 		expect(new Set([...texts, general]).size).toBe(codes.length + 1);
 	});

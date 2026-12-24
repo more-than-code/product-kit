@@ -110,6 +110,7 @@ describe("package layout", () => {
 				"handle-field",
 				"move-project",
 				"org-switch",
+				"verified-badge",
 				"pager",
 				"record-header",
 				"row-action",

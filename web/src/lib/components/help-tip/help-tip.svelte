@@ -16,6 +16,7 @@
 		label,
 		text = "",
 		children,
+		icon,
 		class: className,
 	}: {
 		/** The icon's accessible name, such as "About Installed in". */
@@ -24,6 +25,8 @@
 		text?: string;
 		/** Instead of `text`, when it needs a link or a list. */
 		children?: Snippet;
+		/** Instead of the question mark, a 16 px icon with `aria-hidden`. */
+		icon?: Snippet;
 		class?: string;
 	} = $props();
 
@@ -59,6 +62,6 @@
 	onfocus={tip.focus}
 	onblur={tip.blur}
 >
-	<CircleHelp class="size-4" aria-hidden="true" />
+	{#if icon}{@render icon()}{:else}<CircleHelp class="size-4" aria-hidden="true" />{/if}
 </span>
 <TipPanel {tip} {anchor} id="{id}-help" {label} {text} {children} slot="help-tip-content" />

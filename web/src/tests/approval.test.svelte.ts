@@ -208,6 +208,18 @@ describe("ApprovalWho", () => {
 		expect(lines(who)[0].slice(1)).toEqual(first);
 	});
 
+	it("shows the badge after a verified organization, and none for another", () => {
+		const who = { scope: "organization" as const, owner: "acme", ...rest };
+		show(ApprovalWho, { who: { ...who, verified: { kind: "operator", by: "Example" } } });
+		const badge = document.querySelector("[data-slot=help-tip]")!;
+		expect(badge.closest("dd")!.querySelector("span")!.textContent).toBe("acme");
+		expect(badge.getAttribute("aria-label")).toBe("Verified");
+		expect(badge.getAttribute("aria-description")).toBe("Verified by Example");
+		document.body.innerHTML = "";
+		show(ApprovalWho, { who: { ...who, verified: null } });
+		expect(document.querySelector("[data-slot=help-tip]")).toBeNull();
+	});
+
 	it("leaves out the signed-in line when the name is empty", () => {
 		expect(lines({ scope: "account", owner: "You", ...rest, account: "" })[2]).toEqual(["You approve as", "Example operator"]);
 	});

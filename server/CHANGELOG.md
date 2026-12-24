@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## Unreleased
+
+- `handle`: new `Verifier`, for verified organizations (Product Kit ksap; README, "How products use it"). `Verify` keeps the proof that a name is an organization's own, by GitHub or by an operator's hand, and locks the name. `StartTakeover` and `FinishTakeover` give a verified organization a name that an unverified one holds: an operator says yes, the holder has 14 days to pick another name, and then it becomes `name-` and four random characters.
+- `handle`: new `VerifyStore`, what a product's store adds for it, and `handletest.RunVerified`, which checks it. `Status` knows the new refusals.
+- Not breaking: a product that does not use `Verifier` keeps its `Store` as it is, and `handletest.Run` has not changed. No new dependency.
+
 ## v0.47.0 — 2026-12-24
 
 - `account`: new `RegisterWithoutPassword`, for a sign-up page that asks only for an address (Product Kit rb7b; README, "How products use it"). The person chooses the password on the page the emailed link opens (`ConfirmRegistration`). With `SkipVerification` it refuses with `ErrWeakPassword`, and `Register` is the call.

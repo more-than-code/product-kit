@@ -518,10 +518,12 @@ describe("the kit's own text", () => {
 		const afterSending = /^signin_(agreement|error|mail|link_dead|reset_done|unverified)_|^signin_(forgot_sent|get_link|new_password|password_for|password_hint|link_checking|reset_submit|reset_title|signup_sent|verify_sent|verify_submit|verify_title)$/;
 		// What stands in the way of a deletion, and what comes after it: account-deletion.test.svelte.ts.
 		const deletion = /^deletion_(check|checking|confirm|lead_day|leaving|mismatch|need_\w+|scheduled_lead|started|try_again)$|^signin_contact$/;
+		// What a badge's tip says was proved: verified-badge.test.svelte.ts.
+		const badges = /^verified_/;
 		const matches = (text: string) => {
 			const pattern = new RegExp(`^${text.replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace(/\{\w+\}/g, ".*")}`);
 			return [...seen].some((s) => pattern.test(s));
 		};
-		expect(Object.entries(kitEnglish).filter(([key, text]) => !pressed.includes(key) && !afterSending.test(key) && !orgs.test(key) && !moves.test(key) && !deletion.test(key) && !matches(text)).map(([key]) => key)).toEqual([]);
+		expect(Object.entries(kitEnglish).filter(([key, text]) => !pressed.includes(key) && !afterSending.test(key) && !orgs.test(key) && !moves.test(key) && !deletion.test(key) && !badges.test(key) && !matches(text)).map(([key]) => key)).toEqual([]);
 	});
 });

@@ -150,8 +150,8 @@ type Store interface {
 	// is one. A refusal changes nothing.
 	Rename(ctx context.Context, personID, orgID, name string) error
 
-	// Hold keeps a name from every organization, for good. It changes nothing when the name is an
-	// organization's own or held already.
+	// Hold keeps a name from every organization, for good: only a Verifier gives it away. It changes
+	// nothing when the name is an organization's own or held already.
 	Hold(ctx context.Context, name string) error
 }
 
