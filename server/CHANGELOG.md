@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
-## Unreleased
+## v0.56.0 — 2026-12-25
 
 - New `owner`: which one account owns the product itself, the only one who sees its Users page (Product Kit axxt; README, "How products use it"). It is one row in the product's own database, set by hand in SQL. `Lookup` wraps the product's query: `Check` answers anyone else 404 `not_found`, `CheckNotOwner` keeps the owner's account from being blocked or deleted (409 `account_owns_product`), and `ListMax` is how many accounts a list holds.
 - New `owner/ownertest`: `Run` checks a product's query and its real migrations, and fails when the database takes a second owner. `Mem` is an in-memory product.

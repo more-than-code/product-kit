@@ -1157,8 +1157,9 @@ ALTER TABLE users ADD COLUMN is_owner boolean NOT NULL DEFAULT false;
 CREATE UNIQUE INDEX users_one_owner ON users (is_owner) WHERE is_owner;
 ```
 
-It is set once, by hand, with the account's id. The same statements move it later. If the second UPDATE
-does not say one row, end with `ROLLBACK` instead:
+It is set once, by hand, with the id of an account that is neither blocked nor waiting to be deleted: the
+database would take one that is. The same statements move it later. If the second UPDATE does not say one
+row, end with `ROLLBACK` instead:
 
 ```sql
 BEGIN;
