@@ -55,7 +55,7 @@ its own.
 | `server/session` | Personal-account sessions behind a product `Store`: one opaque prefixed token for the web cookie and the mobile bearer, only its SHA-256 stored; `Manager` with `Issue`, `Start`, `End`, `Resolve`, `List` (the devices list), `Revoke`, `RevokeOthers`, `CrossSiteWrite`; `sessiontest` has an in-memory store and `Run`, the Store contract suite | `server/v0.7.0` |
 | `server/account` | Personal-account sign-in rules as flows over a product `Store`: `Register`, `RegisterWithoutPassword`, `InspectVerify`, `ConfirmRegistration`, `ConfirmLink`, `ConfirmEmailChange`, `ResendVerification`, `SignIn`, `Forgot`, `InspectReset`, `Reset`, `ChangePassword`, `ChangeEmail`, `CancelEmailChange`, `ConfirmOwner` (the check before an account deletion), `SignInWithIdentity` (the linking rule); typed `Refusal`s and `*RateLimited`; `Limiter` (fixed windows, HMAC keys) over a `LimitStore`; `NormalEmail`; `accounttest` has an in-memory store and `Run`, the Store contract suite | `server/v0.7.0`; `RegisterWithoutPassword` and `InspectVerify` `server/v0.47.0` |
 | `server/signin/google` | The Google sign-in handshake (go-oidc, x/oauth2): `Handshake.Start` (state, nonce and PKCE S256 in a signed, ten-minute state cookie; `prompt=select_account`) and `Callback` (state, code exchange, ID token signature, issuer, audience, expiry and nonce checked), returning an `account.Identity`, `Next` and `Data`; typed `Error`s. With `Scopes` or `Offline` set it also returns the OAuth token (`Result.Token`), with `Refresh` and `Revoke` (from `server/v0.28.0`). `Verifier.Verify` checks the ID token a product's own iPhone or Android app gets from Google's SDK and returns the same identity (from `server/v0.29.0`) | `server/v0.7.0` |
-| `server/signin/github` | The GitHub sign-in handshake (x/oauth2): `Handshake.Start` (signed state cookie, PKCE S256, returns GitHub's URL) and `Callback` (the person's `ID` and `Login`; the access token is used once and dropped). No permission and no email are asked for. Know people by `ID`: a login can pass to someone else. GitHub's addresses can be set, for GitHub Enterprise. `githubtest` has a fake GitHub for a product's tests | `server/v0.43.0` |
+| `server/signin/github` | The GitHub sign-in handshake (x/oauth2): `Handshake.Start` (signed state cookie, PKCE S256, returns GitHub's URL) and `Callback` (the person's `ID` and `Login`; the access token is used once and dropped). No permission and no email are asked for, unless `Email` is set: then `Result.Email` is the verified primary address (from `server/v0.57.0`). Know people by `ID`: a login can pass to someone else. GitHub's addresses can be set, for GitHub Enterprise. `githubtest` has a fake GitHub for a product's tests | `server/v0.43.0` |
 | `server/mail` | One account mail through a provider: `Message`, the one-method `Sender`, `NewResend(Config)` (Resend over net/http, 10 s timeout, `ErrNotConfigured` when the key or sender is missing, `*StatusError` with the status only, no retry, never logs); `mailtest.Recorder` for tests. The mail text stays in the product | `server/v0.8.0` |
 | `server/release` | Release notes from one Markdown changelog format (`## vX.Y.Z — YYYY-MM-DD` or `## name — YYYY-MM-DD`, `## Unreleased` first, `- ` changes): `Release`, `Parse`, `ParseSet` (one file per language, same releases), `Latest`, `Released`, `Highlights` (the MCP instructions line), `IsUnseen`, `Anchor` | `server/v0.10.0` |
 | `server/clientip` | The caller's address behind proxies: `Resolver{Trusted, Header}.Addr(r)` (the peer, or the nearest `X-Forwarded-For` hop that is not a trusted proxy; `Header` for a platform that sets the address itself, such as Vercel), `Key(addr)` (the address, or the /64 for IPv6) and `ParsePrefixes` | `server/v0.9.0` |
@@ -1061,9 +1061,25 @@ their GitHub account keeps their account here, and someone who takes over the ol
 An invitation to a login has the same weakness, so look its id up when the invitation is made (`id` in
 `https://api.github.com/users/<login>`), and match on that.
 
+A product whose accounts have an address sets `Email: true`. GitHub's consent page then says that the
+address is read. `who.Email` is the person's primary address if GitHub has verified it. It is empty when
+GitHub has not, or when the person withheld the permission: that is no error, so someone the product
+already knows by `who.ID` still gets in. With `account`, hand the person over as one identity:
+
+```go
+in, err := accounts.SignInWithIdentity(ctx, who.Identity(), allowCreate)
+```
+
+It signs in a person it knows, and refuses a new one without an address (`account.ErrIdentityUnverified`):
+say that GitHub gave no verified address, and offer the other ways in.
+
+Do not offer GitHub yet on accounts that also have a password or another sign-in: today an address that
+GitHub verified joins an account that proved the same address, and GitHub may have checked it years ago.
+A later release narrows that rule.
+
 In tests, `githubtest.New(t)` is a GitHub that checks the client secret, the redirect address and PKCE:
 give its `URL` as `WebURL` and `APIURL`, with `githubtest.ClientID` and `ClientSecret`, and
-`Approve(t, startURL, id, login)` returns the callback URL of a person who said yes.
+`Approve(t, startURL, id, login)` returns the callback URL of a person who said yes. `SetEmails(id, ...)` gives an account its addresses.
 
 `signup` decides who may make a new account. The rule is one row in the product's database, so an
 operator changes it on a page or with a command and it holds from the next sign-up:

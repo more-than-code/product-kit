@@ -23,14 +23,22 @@ const (
 )
 
 // GitHub is a fake GitHub: the code exchange, with the client secret, the redirect address and PKCE
-// checked as GitHub does, and GET /user. A code works once. Give the product's github.Config its URL
+// checked as GitHub does, GET /user and GET /user/emails. A code works once. Give the product's github.Config its URL
 // as WebURL and as APIURL. Close it to test a GitHub that is down.
 type GitHub struct {
 	*httptest.Server
 
 	mu     sync.Mutex
 	codes  map[string]approval
-	tokens map[string]user
+	tokens map[string]approval
+	emails map[int64][]Email
+}
+
+// Email is one address of a GitHub account.
+type Email struct {
+	Email    string `json:"email"`
+	Primary  bool   `json:"primary"`
+	Verified bool   `json:"verified"`
 }
 
 type user struct {
@@ -40,18 +48,26 @@ type user struct {
 
 type approval struct {
 	user
-	redirect, challenge string
+	redirect, challenge, scope string
 }
 
 // New starts a fake GitHub that ends with the test.
 func New(t testing.TB) *GitHub {
-	g := &GitHub{codes: map[string]approval{}, tokens: map[string]user{}}
+	g := &GitHub{codes: map[string]approval{}, tokens: map[string]approval{}, emails: map[int64][]Email{}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /login/oauth/access_token", g.exchange)
 	mux.HandleFunc("GET /user", g.user)
+	mux.HandleFunc("GET /user/emails", g.userEmails)
 	g.Server = httptest.NewServer(mux)
 	t.Cleanup(g.Close)
 	return g
+}
+
+// SetEmails gives the account id its addresses; until then it has none.
+func (g *GitHub) SetEmails(id int64, emails ...Email) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.emails[id] = emails
 }
 
 // Approve is a person saying yes on GitHub's page: startURL is where the product sent the browser,
@@ -72,14 +88,14 @@ func (g *GitHub) Approve(t testing.TB, startURL string, id int64, login string) 
 		t.Fatalf("githubtest: client_id %q, want ClientID", q.Get("client_id"))
 	case err != nil || back.Host == "" || q.Get("state") == "":
 		t.Fatal("githubtest: no redirect_uri or no state")
-	case q.Get("scope") != "":
-		t.Fatalf("githubtest: sign-in asks for the scope %q, want none", q.Get("scope"))
+	case q.Get("scope") != "" && q.Get("scope") != "user:email":
+		t.Fatalf("githubtest: sign-in asks for the scope %q, want none or user:email", q.Get("scope"))
 	case q.Get("code_challenge") == "" || q.Get("code_challenge_method") != "S256":
 		t.Fatal("githubtest: no PKCE S256 challenge")
 	}
 	code := token.New("")
 	g.mu.Lock()
-	g.codes[code] = approval{user{id, login}, q.Get("redirect_uri"), q.Get("code_challenge")}
+	g.codes[code] = approval{user{id, login}, q.Get("redirect_uri"), q.Get("code_challenge"), q.Get("scope")}
 	g.mu.Unlock()
 	back.RawQuery = url.Values{"code": {code}, "state": {q.Get("state")}}.Encode()
 	return back.String()
@@ -106,20 +122,41 @@ func (g *GitHub) exchange(w http.ResponseWriter, r *http.Request) {
 	}
 	access := token.New("gho_")
 	g.mu.Lock()
-	g.tokens[access] = a.user
+	g.tokens[access] = a
 	g.mu.Unlock()
-	exchanged(w, r, url.Values{"access_token": {access}, "token_type": {"bearer"}, "scope": {""}})
+	exchanged(w, r, url.Values{"access_token": {access}, "token_type": {"bearer"}, "scope": {a.scope}})
 }
 
 func (g *GitHub) user(w http.ResponseWriter, r *http.Request) {
+	if a, ok := g.approved(w, r); ok {
+		answer(w, a.user)
+	}
+}
+
+func (g *GitHub) userEmails(w http.ResponseWriter, r *http.Request) {
+	a, ok := g.approved(w, r)
+	if !ok {
+		return
+	}
+	if a.scope != "user:email" {
+		http.Error(w, `{"message":"Not Found"}`, http.StatusNotFound)
+		return
+	}
 	g.mu.Lock()
-	u, ok := g.tokens[strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")]
+	emails := append([]Email{}, g.emails[a.ID]...)
+	g.mu.Unlock()
+	answer(w, emails)
+}
+
+// approved is what the request's token stands for; it answers 401 to an unknown one.
+func (g *GitHub) approved(w http.ResponseWriter, r *http.Request) (approval, bool) {
+	g.mu.Lock()
+	a, ok := g.tokens[strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")]
 	g.mu.Unlock()
 	if !ok {
 		http.Error(w, `{"message":"Bad credentials"}`, http.StatusUnauthorized)
-		return
 	}
-	answer(w, u)
+	return a, ok
 }
 
 // exchanged answers as a form, as GitHub does unless the request asks for JSON.
