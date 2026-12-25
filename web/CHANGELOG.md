@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
-## Unreleased
+## v0.63.0 — 2026-12-25
 
 - New `version-history` entry: `VersionList`, a record's saved versions with who saved each, when and why, with Compare and Restore on the row, and `VersionCompare`, what changed between two of them, which the person picks (README, "A record's versions"; Product Kit svqn). They show what `versions` of the Go module answers.
 - The kit's own text has 22 new texts for this (`agent`, `by_agent`, and those that start with `version`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.
