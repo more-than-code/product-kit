@@ -92,7 +92,8 @@ type Config struct {
 	// back).
 	Cookie string
 	// Email asks for the permission user:email, which GitHub names on its consent page, and fills in
-	// Result.Email.
+	// Result.Email. It needs an OAuth app: the token of a GitHub App has no scopes, so there Email
+	// stays "" for everybody, with no error.
 	Email bool
 	// WebURL and APIURL are GitHub's addresses with no slash at the end; empty means github.com's. A
 	// GitHub Enterprise Server has "https://github.example.com" and
