@@ -1,7 +1,7 @@
 // The list of a record's versions and the comparison of two (Product Kit svqn, part 3).
 import { flushSync, mount, tick, unmount } from "svelte";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { VersionCompare } from "../lib/components/version-history/index.js";
+import { byText, VersionCompare } from "../lib/components/version-history/index.js";
 import VersionListFixture, { type Saved } from "./VersionListFixture.svelte";
 
 let app: Record<string, unknown> | undefined;
@@ -45,6 +45,14 @@ describe("VersionList", () => {
 	};
 	const rows = () => [...document.querySelectorAll("li")];
 
+	it("shows characters that turn a line around as their codes, in both names and the note", () => {
+		expect(byText({ name: "Jo\u200be\u2066", agent: "Claude\u202e" })).toBe("ClaudeU+202E, for JoU+200BeU+2066");
+		expect(byText({ name: "Zoë 李\u{1f469}\u{1f3fd}\u200d\u{1f4bb}" })).toBe("Zoë 李\u{1f469}\u{1f3fd}\u200d\u{1f4bb}");
+		app = mount(VersionListFixture, { target: document.body, props: { versions: [{ ...versions[1], by: { name: "Joe", agent: "Claude\u202e" }, note: "a\u202eb\nc" }] } });
+		flushSync();
+		expect(document.querySelector("bdi")?.textContent).toBe("ClaudeU+202E, for Joe");
+		expect(document.querySelector("li p")?.textContent).toBe("aU+202Eb\nc");
+	});
 	it("shows each version with who, when, the note, where it came from and the product's marks", () => {
 		show();
 		expect(rows().map(text)).toEqual([

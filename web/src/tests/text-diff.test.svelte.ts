@@ -82,7 +82,7 @@ describe("visibleParts", () => {
 		expect(shown("a\ufe0f\u200d 1\ufe0f \u{1f600}\ufe0f\ufe0f\u{e0101}")).toBe("a[U+FE0F U+200D] 1[U+FE0F] \u{1f600}\ufe0f[U+FE0F U+E0101]");
 	});
 	it("leaves plain text, tabs, other scripts and emoji alone", () => {
-		for (const text of ["", "a\tb  c", "é 中文，日本語 עברית", "\u2764\ufe0f 1\ufe0f\u20e3 \u{1f469}\u{1f3fd}\u200d\u{1f4bb} \u{1f3f3}\ufe0f\u200d\u{1f308} \u{1f1f3}\u{1f1ff}"]) expect(shown(text)).toBe(text);
+		for (const text of ["", "a\tb  c\nd", "é 中文，日本語 עברית", "\u2764\ufe0f 1\ufe0f\u20e3 \u{1f469}\u{1f3fd}\u200d\u{1f4bb} \u{1f3f3}\ufe0f\u200d\u{1f308} \u{1f1f3}\u{1f1ff}"]) expect(shown(text)).toBe(text);
 	});
 });
 

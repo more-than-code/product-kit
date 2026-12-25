@@ -1,5 +1,6 @@
 import { readAnswer } from "../i18n/error-text.js";
 import { kitText } from "../i18n/kit-text.svelte.js";
+import { visibleParts } from "../text-diff/text-diff.js";
 
 /** One version as `server/versions` answers it (`Item`), without its document. */
 export type VersionItem = {
@@ -14,9 +15,13 @@ export type VersionItem = {
 /** Who saved it: a person, or an agent for that person. */
 export type VersionBy = { name: string; agent?: string };
 
-/** "Joe", or "Claude, for Joe". */
+/**
+ * "Joe", or "Claude, for Joe". Names are what people and agents call themselves, so characters in them
+ * that show nothing or turn the line around are their codes.
+ */
 export function byText(by: VersionBy): string {
-	return by.agent ? kitText("by_agent", { agent: by.agent, name: by.name }) : by.name;
+	const [name, agent] = [by.name, by.agent ?? ""].map((text) => visibleParts(text).map((part) => part.text).join(""));
+	return agent ? kitText("by_agent", { agent, name }) : name;
 }
 
 /** What to tell a person whose restore was refused. `error` is the API's answer, or an error with its fields. */

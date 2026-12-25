@@ -64,11 +64,12 @@ export function lineEndingsDiffer(before: string, after: string): boolean {
 }
 
 /**
- * Characters that show nothing or reorder the line around them: controls but the tab, zero-width and
- * direction marks, tag characters, variation selectors. Those an emoji is made of are left out.
+ * Characters that show nothing or reorder the line around them: controls but the tab and the line
+ * break, zero-width and direction marks, tag characters, variation selectors. Those an emoji is made
+ * of are left out.
  */
 const HIDDEN =
-	/(?:(?!\t|(?<=\p{Extended_Pictographic}|[0-9#*](?=\uFE0F\u20E3))\uFE0F|(?<=[\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F])\u200D(?=\p{Extended_Pictographic}))[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u2028\u2029])+/gu;
+	/(?:(?![\t\n]|(?<=\p{Extended_Pictographic}|[0-9#*](?=\uFE0F\u20E3))\uFE0F|(?<=[\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F])\u200D(?=\p{Extended_Pictographic}))[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u2028\u2029])+/gu;
 
 /** The text in pieces, with each run of hidden characters as its codes, such as `U+202E`. */
 export function visibleParts(text: string): { text: string; codes: boolean }[] {

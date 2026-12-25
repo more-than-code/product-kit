@@ -6,6 +6,7 @@
 	import { Confirm } from "../confirm/index.js";
 	import { kitText } from "../i18n/kit-text.svelte.js";
 	import { Notice } from "../notice/index.js";
+	import VisibleText from "../text-diff/visible-text.svelte";
 	import { cn } from "../../utils.js";
 	import { byText, restoreErrorText, savedAt, type VersionItem } from "./versions.js";
 
@@ -95,7 +96,7 @@
 							<time datetime={version.at}>{formatDate(version.at)}</time>
 						</div>
 						{#if version.restoredFrom}<p class="text-muted-foreground">{kitText("version_restored_from", { number: version.restoredFrom })}</p>{/if}
-						{#if version.note}<p dir="auto" class="wrap-anywhere whitespace-pre-wrap">{version.note}</p>{/if}
+						{#if version.note}<p dir="auto" class="wrap-anywhere whitespace-pre-wrap"><VisibleText text={version.note} /></p>{/if}
 					</div>
 					<div class="flex shrink-0 flex-wrap gap-2 empty:hidden">
 						{#if oncompare && (i < versions.length - 1 || more)}
