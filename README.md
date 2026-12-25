@@ -1266,15 +1266,15 @@ history := &versions.Service[DB]{Store: versionStore{}} // MaxBytes: 1 MiB
 
 // PUT /packs/{id}, after the product's own check that this person may edit this pack
 err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-	v, _, err := history.Save(ctx, tx, versions.Save{
+	v, saved, err := history.Save(ctx, tx, versions.Save{
 		Record:   versions.Record{Kind: "pack", ID: pack.ID},
 		Base:     body.Version, // the number the editor read; 0 for the first save
 		Document: document,
 		Author:   versions.Author{UserID: user.ID}, // an MCP tool adds ClientID and Client, from its token
 		Note:     body.Note,
 	})
-	if err != nil {
-		return err // rolls the product's own write back too
+	if err != nil || !saved {
+		return err // an error rolls everything back; when nothing was saved there is nothing to write
 	}
 	return packs.SetCurrent(ctx, tx, pack.ID, v.Number, document)
 })
@@ -1289,15 +1289,18 @@ if status, code, ok := versions.Status(err); ok {
 }
 ```
 
-- **The same document again** keeps no version and answers the newest one, so a retried request is no conflict.
+- **The same document again** keeps no version and answers the newest one, with `saved` false, so a retried
+  request or a double press is no conflict. Write the product's own row only when `saved` is true: the save that
+  kept the version wrote it, and a second write could put an old text over a newer save.
   A product that saves JSON writes it the same way each time (the same key order), or every save is a change.
 - **Restore** (`history.Restore`) needs the newest number too, and answers the document for the product to write
-  to its own row. Check it with the product's rules as they are today first, as for any save. An agent gets
+  to its own row when `saved` is true. Check it with the product's rules as they are today first, as for any save. An agent gets
   403 `person_required`; it reads the old version and saves it with the product's own save tool.
 - **Approving one exact version.** The page sends the `ref` (number and hash) it showed. `history.Check` answers
   that version, or 409 `version_changed`. Store the `Ref` with the approval, and at publishing call `Check` again
   and publish the document it answers, never the current draft. Whether an older version may be approved, and
-  who may, is the product's rule.
+  who may, is the product's rule: `Check` refuses nobody, so the approve route takes a signed-in person's
+  session and never an agent's token.
 - **For agents**: `list_versions` and `get_version` have their names, texts, input schemas and answers in the
   package (`Page.Answer`, `AnswerOf`), the same ones the page's routes answer. Each call checks that this
   person may read this record, and an answer for one they may not see is the product's 404. `versions.Parity`

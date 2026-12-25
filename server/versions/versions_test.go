@@ -1,6 +1,7 @@
 package versions_test
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -70,6 +71,37 @@ func TestSaveThatChangesNothing(t *testing.T) {
 	// The text of an older version is a change.
 	if v := must(t, s, db, save(2, "one")); v.Number != 3 || v.RestoredFrom != 0 {
 		t.Errorf("= %+v", v)
+	}
+}
+
+// late is a store whose first Newest answers before another save commits.
+type late struct {
+	versionstest.MemStore
+	before func()
+}
+
+func (l *late) Newest(ctx context.Context, m *versionstest.Mem, r versions.Record) (*versions.Version, error) {
+	v, err := l.MemStore.Newest(ctx, m, r)
+	if f := l.before; f != nil {
+		l.before = nil
+		f()
+	}
+	return v, err
+}
+
+func TestSaveBesideAnother(t *testing.T) {
+	for _, c := range []struct {
+		other    string
+		conflict bool
+	}{{"two", false}, {"other", true}} {
+		s, db := setup()
+		must(t, s, db, save(0, "one"))
+		beside := versions.Service[*versionstest.Mem]{Store: &late{before: func() { must(t, s, db, save(1, c.other)) }}}
+		v, saved, err := beside.Save(t.Context(), db, save(1, "two"))
+		var conflict *versions.Conflict
+		if errors.As(err, &conflict) != c.conflict || saved || (!c.conflict && (err != nil || v.Number != 2)) || (c.conflict && conflict.Newest != 2) {
+			t.Errorf("beside a save of %q = %d, saved %v, %v", c.other, v.Number, saved, err)
+		}
 	}
 }
 

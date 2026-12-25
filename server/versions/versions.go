@@ -166,7 +166,11 @@ type Save struct {
 //
 // A document that is the newest one byte for byte keeps no version: the answer is that newest
 // version, and saved is false. That holds from any Base, so a retry of a save that went through is
-// no conflict. When the newest is not s.Base, the answer is a *Conflict and the caller rolls back.
+// no conflict, nor is the same save sent twice at once. When the newest is not s.Base, the answer
+// is a *Conflict and the caller rolls back.
+//
+// Write the product's own row only when saved is true. Otherwise the save that kept the version
+// wrote it, and nothing holds other saves back: a write here could undo a newer one.
 func (s *Service[DB]) Save(ctx context.Context, db DB, n Save) (v Version, saved bool, err error) {
 	return s.save(ctx, db, n, 0)
 }
@@ -210,6 +214,9 @@ func (s *Service[DB]) save(ctx context.Context, db DB, n Save, restoredFrom int)
 		if newest, err = s.Store.Newest(ctx, db, n.Record); err != nil {
 			return Version{}, false, err
 		}
+		if newest != nil && newest.Hash == hash { // the same save sent twice at once
+			return *newest, false, nil
+		}
 		return Version{}, false, &Conflict{Newest: number(newest)}
 	}
 	if err != nil {
@@ -228,7 +235,7 @@ type Restore struct {
 }
 
 // Restore saves the document of an old version as a new one, with Save's rules, and answers it with
-// its document, for the product to write to its own row. Only a person restores: an agent gets
+// its document, for the product to write to its own row when saved is true. Only a person restores: an agent gets
 // ErrAgent, and saves old text back through the product's own save tool.
 func (s *Service[DB]) Restore(ctx context.Context, db DB, r Restore) (v Version, saved bool, err error) {
 	if r.Author.Agent() {

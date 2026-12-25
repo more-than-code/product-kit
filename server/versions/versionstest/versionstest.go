@@ -48,6 +48,7 @@ func Run[DB any](t *testing.T, h Harness[DB]) {
 	run("a rolled back save leaves nothing", (*suite[DB]).rollback)
 	run("a stale save and a restore", (*suite[DB]).stale)
 	run("several saves at once from one version", (*suite[DB]).race)
+	run("the same save several times at once", (*suite[DB]).twice)
 	run("a record that already had saves starts at its own number", (*suite[DB]).later)
 }
 
@@ -292,6 +293,38 @@ func (s *suite[DB]) race() {
 		}
 		if landed != 1 {
 			s.t.Fatalf("%d of %d saves from version %d landed, want 1", landed, n, base)
+		}
+	}
+}
+
+// twice: a double press. One save keeps the version, and the others answer that same one.
+func (s *suite[DB]) twice() {
+	r := s.Record(s.t)
+	for base := range 5 {
+		const n = 4
+		errs, saves, got := make([]error, n), make([]bool, n), make([]versions.Version, n)
+		var wg sync.WaitGroup
+		for i := range n {
+			wg.Go(func() {
+				errs[i] = s.InTx(s.ctx, func(db DB) (err error) {
+					got[i], saves[i], err = s.service.Save(s.ctx, db, versions.Save{
+						Record: r, Base: base, Document: fmt.Appendf(nil, "text %d", base), Author: versions.Author{UserID: s.user}})
+					return err
+				})
+			})
+		}
+		wg.Wait()
+		landed := 0
+		for i, err := range errs {
+			if err != nil || got[i].Number != base+1 {
+				s.t.Fatalf("the same save beside itself = number %d, %v, want %d and no error", got[i].Number, err, base+1)
+			}
+			if saves[i] {
+				landed++
+			}
+		}
+		if landed != 1 {
+			s.t.Fatalf("%d of %d saves of one text from version %d kept a version, want 1", landed, n, base)
 		}
 	}
 }
