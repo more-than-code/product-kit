@@ -141,3 +141,13 @@ func TestDatabaseSize(t *testing.T) {
 		t.Errorf("database: %+v", got)
 	}
 }
+
+// A product that has not set the size has no stop, so nothing may be refused.
+func TestDatabaseWithoutStop(t *testing.T) {
+	for _, most := range []int64{0, -1} {
+		s := server(t, &clock{now}, &bytes.Buffer{}, limits.Database(most, "x", func(context.Context) (int64, error) { return 5 << 30, nil }))
+		if got := s.Summary(t.Context()); got[0].Max != nil || got[0].Level != limits.Fine || s.Full(t.Context(), "database_bytes") {
+			t.Errorf("a stop at %d: %+v", most, got)
+		}
+	}
+}

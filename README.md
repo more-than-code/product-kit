@@ -2507,6 +2507,9 @@ if serverLimits.Full(ctx, "database_bytes") { /* refuse uploads; reads and delet
   limit has none; its refusal says when it starts again.
 - Each measure is read at most once a minute, by one caller, with a 5-second timeout. One that cannot be
   read is logged and keeps its last answer, and never fails a request.
+- `Database` with a size of 0 has no stop, so it is never full: a product can pass a setting that is not set.
+- A connection that covers only part of an account, such as some of its projects, gets none of this, since the
+  numbers add up all of it: leave `Request.By` empty for it and refuse it `get_limits`.
 - `Answer.Server` is for operators only. Leave it nil for everyone else.
 
 ### Files in Supabase Storage

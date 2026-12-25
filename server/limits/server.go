@@ -34,8 +34,11 @@ type Measure struct {
 const DatabaseSizeSQL = `SELECT pg_database_size(current_database())`
 
 // Database measures the product's database against most, the size at which the product stops taking
-// data. size runs DatabaseSizeSQL.
+// data; 0 or less means it never does. size runs DatabaseSizeSQL.
 func Database(most int64, help string, size func(ctx context.Context) (int64, error)) Measure {
+	if most <= 0 {
+		most = None
+	}
 	return Measure{Code: "database_bytes", What: "database space", Help: help,
 		Read: func(ctx context.Context, _ time.Time) (int64, int64, error) {
 			n, err := size(ctx)

@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
-## Unreleased
+## v0.54.0 — 2026-12-25
 
 - `limits`: new `Added.Warning`, a sentence for the call that takes an account to 80 % or to its limit, and `ToolGetLimits` with `ToolDescription`, `ToolInput`, `ToolOutput` and `Answer`, the tool with which an agent reads the limits (Product Kit gj39; README, "Warnings for agents, and the server's own limits").
 - `limits`: new `Server`, what a product measures of itself, for its operators: `Database` (its size against the size at which it stops taking data), `SignUps` (the day's cap of `signup`) or any `Measure`, each read at most once a minute.

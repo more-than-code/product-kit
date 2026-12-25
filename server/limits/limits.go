@@ -131,7 +131,8 @@ type Request struct {
 	Allowance Allowance
 	// By is the account that asks. Only when it is Account does a refusal say how much is used: a
 	// member of an organization, or a token that speaks for one ("" here), must not learn what its
-	// owner has elsewhere.
+	// owner has elsewhere. So leave it empty too for a connection that covers only part of the
+	// account, such as some of its projects: the numbers add up all of it.
 	By string
 	// Code is the limit, and Add how much more of it: 0 always fits. For a replacement it is the
 	// difference, or 0 when the new one is smaller.
