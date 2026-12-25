@@ -66,7 +66,7 @@ its own.
 | `server/usage/price` | What an AI call cost, from dated price rows: `Row` (tokens, characters or minutes; an optional long-prompt tier), `Counts`, `New(lists...)` (a model in a later list replaces the earlier list's rows), `Lookup`, `Cost` (reports: an unknown model is unpriced), `Meter` (allowances: an unknown model is charged at the row that makes the call dearest, from its line such as `claude-haiku`, else its family, else the table), `Normalize` (drops a dated suffix and a `[1m]` marker), and `Claude()`, Anthropic's list prices. Whole micro-USD, rounded up | `server/v0.13.0` |
 | `server/usage` | Metered AI usage over the product's own table: `Row`, the three-method `Store`, `Meter` with `Record` (prices from `usage/price`, never fails the request), `TurnRows` and `RecordTurn` (a chat turn call by call; a cut-off call's output estimated at one token per 3 bytes streamed, marked `Estimated`), `Check` (`Allowed`, `AllowanceUsed`, `Busy` for the plan group's UTC-day budget; no reservation) and `Summary`; windows `Cycle` (30 days from the anchor), `Window` (with a reset) and `Day`; `usagetest` has an in-memory store and `Run`, the Store contract suite | `server/v0.13.0` |
 | `server/jsjson` | JSON as Node's JavaScript holds and writes it, for a Go server that replaces a Node one and must answer byte for byte: `*Object` (keys in JS order: array indexes ascending, then first-set order; `NewObject(kv...)`, `Set`, `Get`, `Value`, `Has`, `Delete`, `Keys`, `Len`, `Clone`), `Parse` (JSON.parse), `ParseBody` (Fastify's parser: BOM dropped, `__proto__` and `constructor.prototype` refused with `ErrForbidden`), `Marshal`, `MustMarshal` and `MarshalIndent(v, indent)` (JSON.stringify, compact or indented), `Raw`, `Number` (Number#toString), `Quote`, deep `Clone`, and `String`, `Truthy`, `Trim`, `ToLower`, `IsSpace`, `Len16`. Lone UTF-16 surrogates are kept as WTF-8 and written as `\uXXXX` | `server/v0.14.0` |
-| `server/pgdb` | Postgres rules every product must get the same (pgx/v5): `Pooler(cc)` (exec mode `PoolerMode` and no statement caches, for Supabase's transaction pooler or PgBouncer) and `JSON(v)`, the json/jsonb argument that works in every exec mode (raw JSON bytes or text checked, anything else marshalled; never bind a `[]byte` to jsonb). `pgtest` for database tests: `Config(t, envVar, open)` builds the test pool with the product's own production config function (nil: `Pooler`), so tests run in production's exec mode; skips without the variable; `Schema(t, cfg)` is a fresh schema dropped after the test | `server/v0.21.0` |
+| `server/pgdb` | Postgres rules every product must get the same (pgx/v5): `PoolConfig(url, PoolOptions{Pooler, Serverless, KeepJIT})`, a pgxpool config with limits for a small shared host (4 connections, closed after 30 s idle, replaced after 5 min, jit off) that the database URL's `pool_*` settings override; `SQLLimits` and `Apply`, the same for `database/sql`; `Check`, a warning at start when the pool may open more than its role is allowed; `Stat`, the pool's numbers; see [Database connections](#database-connections-one-pool-with-small-host-limits); `Pooler(cc)` (exec mode `PoolerMode` and no statement caches, for Supabase's transaction pooler or PgBouncer) and `JSON(v)`, the json/jsonb argument that works in every exec mode (raw JSON bytes or text checked, anything else marshalled; never bind a `[]byte` to jsonb). `pgtest` for database tests: `Config(t, envVar, open)` builds the test pool with the product's own production config function (nil: `Pooler`), so tests run in production's exec mode; skips without the variable; `Schema(t, cfg)` is a fresh schema dropped after the test | `server/v0.21.0`; the pool functions `server/v0.50.0` |
 | `server/skillstore` | Versioned skill and system-prompt text in the product's own database, loaded live: `Version` (skill, version, source, content, extra files, SHA-256; `NewVersion`, `Digest`, `Verify`), the four-method `Store` (`Put`, never overwriting; `Pin`; `Pinned`; `Versions`), `Loader.Get` (the pinned version with its hash checked, kept per instance for a minute, else the product's embedded copy, logged with the reason) and `FromRegistry` (files fetched from the Skill Forge registry checked against its `registry-lock.json`); `skillstoretest` has an in-memory store and `Run`, the Store contract suite | `server/v0.22.0` |
 | `server/approval` | A write an assistant asks for waits until the signed-in person approves or declines it: `Gate` (a product's write tools by kind; `Decide` holds a call, also one of an unlisted write tool; `Check` is the write check for a test), `Settings` (which kinds wait), and `Service` over the product's own table (`Hold`, `Get`, `List`, `Approve`, `Decline`). Approving runs the product's code and writes the change's status in one transaction, once. The names every product gives assistants: `CodeApprovalRequired` (`approval_required`) and `ToolGetChange` (`get_change`); `approvaltest` has an in-memory store and `Run`, the Store contract suite | `server/v0.25.0` |
 | `server/toolparity` | `Check(rows, agent, mcp)`: every tool of a product's in-app agent and of its MCP server is matched to the other side in a `Row`, or has the reason it has no counterpart | `server/v0.25.0` |
@@ -2266,6 +2266,73 @@ What the kit cannot check, for each product's adoption:
   `X-Accel-Buffering`.
 - Something that ends without a write (a turn that died) sends no signal. A page that shows
   "running" also needs its own timer for that.
+
+### Database connections: one pool with small-host limits
+
+An idle Postgres connection keeps the memory of its last heavy read until it closes, and several products
+share one small host. So `server/pgdb` builds every product's pool with the same limits. The product adds
+its own settings and opens the pool.
+
+```go
+cfg, err := pgdb.PoolConfig(databaseURL, pgdb.PoolOptions{}) // the error never holds the URL
+cfg.ConnConfig.RuntimeParams["search_path"] = "example"
+pool, err := pgxpool.NewWithConfig(ctx, cfg)
+
+// At start, on a direct connection: may the pool open more than its database role is allowed?
+if warning, err := pgdb.Check(ctx, pool); err != nil || warning != "" { /* log it */ }
+
+s := pgdb.Stat(pool) // Max, Open, InUse, Idle, Waits, WaitTime, for logs or an operator's health page
+```
+
+With `database/sql`, for pgx's own driver or one that wraps it:
+
+```go
+limits, err := pgdb.SQLLimits(databaseURL, pgdb.PoolOptions{})
+db, err := sql.Open("pgx", limits.DSN) // a name that stands for the URL's connection settings
+limits.Apply(db)                       // then CheckSQL and StatSQL
+```
+
+| Setting | Name in the database URL | Default | With `Serverless` |
+|---|---|---|---|
+| Most connections | `pool_max_conns` | 4 | 1 |
+| Idle connection closed after | `pool_max_conn_idle_time` | 30 s | 1 s |
+| Connection replaced after | `pool_max_conn_lifetime` | 5 min | 5 min |
+| Idle check runs every | `pool_health_check_period` | 30 s | 30 s |
+| Just-in-time compilation | `jit` | off | off |
+
+- **The URL wins.** `postgres://…/example?pool_max_conns=3` changes one number without a release. A time must
+  be above zero. `database/sql` has no minimum, so `SQLLimits` refuses `pool_min_conns`.
+- **`Pooler`** is for a transaction pooler such as Supabase's: it applies `pgdb.Pooler` and sends no `jit`
+  setting. Skip `Check` there, because the role's limit is not the one that applies. A function on Vercel
+  sets `Pooler` and `Serverless`.
+- **`KeepJIT`** is for a product with long report queries. The others run short ones, where compiling a query
+  costs more than it saves.
+- **`Waits`** counts requests that found every connection in use. Above zero, the pool is too small or
+  something holds connections too long.
+
+**The rule**, for every product with a database:
+
+1. Build the pool with the kit's `pgdb` functions. No product sets its own pool numbers in code.
+2. Change a number only through the database URL's pool settings, and write the reason where the product
+   documents its hosting.
+3. One pool per process. A connection held for the process's whole life counts inside the maximum, and the
+   maximum is at least one more than the connections held.
+4. No code takes a second connection while it holds one. With a small pool that can lock the service up.
+5. On a shared host every database role has a connection limit (`ALTER ROLE … CONNECTION LIMIT`), and the
+   host's budget table lists each product's pool and job numbers. The total stays under the server's limit.
+6. A change that raises a pool, adds a role or adds a product to a host updates the budget table first and
+   checks free memory after.
+7. Tests build their pool with the same function production uses (`pgtest`).
+
+**The shared host's budget.** Its Postgres allows 30 connections in all. Each product's project confirms its
+own row; the numbers marked "proposed" are not set anywhere yet.
+
+| Product | App pool | Job role | Role limits today |
+|---|---|---|---|
+| SKF Cloud | 3 | 3 (proposed) | not confirmed |
+| Deploybot | 4 | 3 (proposed) | not confirmed |
+| Defect Drainer | 5 (proposed) | 5 | app 12, jobs 5 |
+| Left for administration | 7 | | |
 
 ### Files in Supabase Storage
 
