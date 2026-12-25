@@ -6,6 +6,7 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/pem"
 	"net/http"
 	"net/http/httptest"
@@ -148,7 +149,12 @@ func TestCallbackRefusals(t *testing.T) {
 		"another state":          {form: func(f url.Values) { f.Set("state", "x") }, want: apple.ErrState},
 		"an error with no state": {form: func(f url.Values) { f.Del("state"); f.Set("error", "x") }, want: apple.ErrState},
 		"no state cookie":        {jar: func(b browser) { delete(b, cookieName) }, want: apple.ErrState},
-		"a changed state cookie": {jar: func(b browser) { b[cookieName].Value = "e30" + b[cookieName].Value }, want: apple.ErrState},
+		"a changed state cookie": {jar: func(b browser) {
+			p, sig, _ := strings.Cut(b[cookieName].Value, ".")
+			raw, _ := base64.RawURLEncoding.DecodeString(p)
+			p = base64.RawURLEncoding.EncodeToString([]byte(strings.Replace(string(raw), `"x":"/"`, `"x":"/evil"`, 1)))
+			b[cookieName].Value = p + "." + sig
+		}, want: apple.ErrState},
 		"no form cookie":         {jar: func(b browser) { delete(b, cookieName+"_return") }, want: apple.ErrState},
 		"a broken form cookie":   {jar: func(b browser) { b[cookieName+"_return"].Value = "%" }, want: apple.ErrState},
 		"a form that is too big": {form: func(f url.Values) { f.Set("pad", strings.Repeat("x", 20<<10)) }, want: apple.ErrState},
