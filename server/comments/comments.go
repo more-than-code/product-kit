@@ -44,6 +44,7 @@ var (
 	ErrText       = fmt.Errorf("comments: a comment is plain text of 1 to %d characters", MaxText)
 	ErrQuote      = fmt.Errorf("comments: a quote is plain text of at most %d characters", MaxQuote)
 	ErrAnchor     = fmt.Errorf("comments: an anchor is one line of at most %d characters, with a version from 0", MaxAnchor)
+	ErrAnswer     = errors.New("comments: an answer goes to its thread's audience, and takes no anchor, version, quote or audience")
 	ErrAudience   = errors.New("comments: not an audience the caller may write to")
 	ErrClosed     = errors.New("comments: the thread is closed")
 	ErrFull       = fmt.Errorf("comments: the thread has %d comments", MaxComments)
@@ -58,6 +59,7 @@ const (
 	CodeText       = "invalid_comment"
 	CodeQuote      = "invalid_quote"
 	CodeAnchor     = "invalid_anchor"
+	CodeAnswer     = "invalid_answer"
 	CodeAudience   = "invalid_audience"
 	CodeClosed     = "thread_closed"
 	CodeFull       = "thread_full"
@@ -75,6 +77,7 @@ var statuses = []struct {
 	{ErrText, http.StatusBadRequest, CodeText},
 	{ErrQuote, http.StatusBadRequest, CodeQuote},
 	{ErrAnchor, http.StatusBadRequest, CodeAnchor},
+	{ErrAnswer, http.StatusBadRequest, CodeAnswer},
 	{ErrAudience, http.StatusBadRequest, CodeAudience},
 	{ErrClosed, http.StatusConflict, CodeClosed},
 	{ErrFull, http.StatusConflict, CodeFull},
@@ -178,6 +181,7 @@ const (
 )
 
 // Event is one thing that happened, for the product to tell people about or to log. By is who did it.
+// Tell only people who may see Thread.Audience: not everyone on the record may.
 type Event struct {
 	Kind   EventKind
 	Thread Thread // as it is afterwards
@@ -260,6 +264,21 @@ func (s *Service[DB]) Answer(ctx context.Context, db DB, c Caller, r Record, thr
 	return t, s.tell(ctx, db, EventAnswered, t, c)
 }
 
+// Add runs ToolAdd: it starts a thread, or with in.Thread answers that one. An answer that names an
+// audience, or what else belongs to a new thread, is ErrAnswer: whoever sends "team" with a client's
+// thread would write to the client. The product checks before that the caller may see the record and,
+// for a new thread, what Anchor and Version name.
+func (s *Service[DB]) Add(ctx context.Context, db DB, c Caller, in AddInput) (Thread, error) {
+	r := Record{Kind: in.Kind, ID: in.ID}
+	if in.Thread == "" {
+		return s.Start(ctx, db, c, Start{Record: r, Anchor: in.Anchor, Version: in.Version, Quote: in.Quote, Audience: in.Audience, Text: in.Text})
+	}
+	if in.Anchor != "" || in.Version != 0 || in.Quote != "" || in.Audience != "" {
+		return Thread{}, ErrAnswer
+	}
+	return s.Answer(ctx, db, c, r, in.Thread, in.Text)
+}
+
 // Close closes a thread. An agent closes only one that it started itself, for the same person; any
 // other is ErrNotYours. Closing a closed thread changes nothing.
 func (s *Service[DB]) Close(ctx context.Context, db DB, c Caller, r Record, threadID string) (Thread, error) {
@@ -304,7 +323,7 @@ func (s *Service[DB]) Reopen(ctx context.Context, db DB, c Caller, r Record, thr
 }
 
 // Delete erases the text of a comment for good, for the person who wrote it or whose agent did. Its
-// place stays, so the answers to it keep their sense.
+// place stays, so the answers to it keep their sense, and so does the thread's Quote.
 func (s *Service[DB]) Delete(ctx context.Context, db DB, c Caller, r Record, threadID, commentID string) (Thread, error) {
 	if c.Author.Agent() {
 		return Thread{}, ErrAgent
@@ -328,7 +347,7 @@ func (s *Service[DB]) Delete(ctx context.Context, db DB, c Caller, r Record, thr
 }
 
 // EraseUser erases the text of every comment a person or their agents wrote, on all records. Call it
-// where the product deletes the account.
+// where the product deletes the account. The quotes stay: they are the record's words.
 func (s *Service[DB]) EraseUser(ctx context.Context, db DB, userID string) error {
 	if userID == "" {
 		return errors.New("comments: no user")
@@ -345,7 +364,8 @@ func (s *Service[DB]) Get(ctx context.Context, db DB, c Caller, r Record, thread
 	if err != nil {
 		return Thread{}, err
 	}
-	if t == nil || !c.sees(t.Audience) {
+	// A record deleted while the store read it can leave a thread without comments.
+	if t == nil || len(t.Comments) == 0 || !c.sees(t.Audience) {
 		return Thread{}, ErrNotFound
 	}
 	return *t, nil
@@ -378,10 +398,13 @@ func (s *Service[DB]) List(ctx context.Context, db DB, c Caller, l List) (Page, 
 	if err != nil {
 		return Page{}, err
 	}
-	if len(found) <= limit {
-		return Page{Threads: found}, nil
+	var p Page
+	if len(found) > limit {
+		found, p.Next = found[:limit], found[limit-1].ID
 	}
-	return Page{Threads: found[:limit], Next: found[limit-1].ID}, nil
+	// As in Get.
+	p.Threads = slices.DeleteFunc(found, func(t Thread) bool { return len(t.Comments) == 0 })
+	return p, nil
 }
 
 // OpenCounts is the number of open threads the caller may see on each of these records of one kind,

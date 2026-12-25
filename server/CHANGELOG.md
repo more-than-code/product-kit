@@ -6,7 +6,7 @@ whether it breaks anything; a breaking change starts with `Breaking:` and says h
 
 ## v0.61.0 — 2026-12-25
 
-- New `comments`: comment threads on a record or one line of it, with the version and a quote of what was read, for people and agents (Product Kit svqn; README, "How products use it"). Start, answer, close, reopen, delete one's own, open counts, and an audience label so that a client never sees the team's threads. The MCP tools' contract is in it too: `list_comments`, `add_comment` and `close_comment`; an agent closes only a thread it started, and none reopens, deletes or approves. The product owns the tables and their SQL.
+- New `comments`: comment threads on a record or one line of it, with the version and a quote of what was read, for people and agents (Product Kit svqn; README, "How products use it"). Start, answer, close, reopen, delete one's own, open counts, and an audience label so that a client never sees the team's threads. The MCP tools' contract is in it too: `list_comments`, `add_comment` and `close_comment`; an agent closes only a thread it started, and none reopens, deletes or approves. `Service.Add` runs `add_comment`, and refuses an answer that names an audience of its own. The product owns the tables and their SQL.
 - New `comments/commentstest`: `Run` checks a product's store, and `Mem` is an in-memory database for tests.
 - Not breaking: additions only. No new dependency.
 

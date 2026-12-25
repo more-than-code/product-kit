@@ -225,6 +225,57 @@ func TestCloseAndReopen(t *testing.T) {
 	}
 }
 
+// gone is a store that reads a thread and then its comments, when the record was deleted between.
+type gone struct{ commentstest.MemStore }
+
+func (gone) Get(_ context.Context, _ *mem, r comments.Record, id string) (*comments.Thread, error) {
+	return &comments.Thread{ID: id, Record: r, Audience: "team"}, nil
+}
+
+func (gone) List(context.Context, *mem, comments.Record, []string, bool, string, int) ([]comments.Thread, error) {
+	return []comments.Thread{{ID: "thr_1"}, {ID: "thr_2", Comments: []comments.Comment{{ID: "cmt_1"}}}}, nil
+}
+
+func TestThreadDeletedWhileRead(t *testing.T) {
+	s := comments.Service[*mem]{Store: gone{}}
+	_, err := s.Answer(t.Context(), &mem{}, joe, pack, "thr_1", "a")
+	wantCode(t, "answering it", err, 404, "comment_not_found")
+	p, err := s.List(t.Context(), &mem{}, joe, comments.List{Record: pack})
+	if err != nil || len(p.Threads) != 1 || p.Threads[0].ID != "thr_2" {
+		t.Errorf("List = %+v, %v, want the thread that has comments", p.Threads, err)
+	}
+}
+
+func TestAdd(t *testing.T) {
+	f := setup(t)
+	in := comments.AddInput{Kind: "pack", ID: "p1", Text: "a", Anchor: "title", Version: 3, Quote: "Hello", Audience: "client"}
+	started, err := f.Add(t.Context(), f.db, claude, in)
+	if err != nil || started.Record != pack || started.Anchor != "title" || started.Version != 3 || started.Quote != "Hello" ||
+		started.Audience != "client" || started.Comments[0].Text != "a" || started.Comments[0].Author != claude.Author {
+		t.Fatalf("a new thread = %+v, %v", started, err)
+	}
+	in = comments.AddInput{Kind: "pack", ID: "p1", Text: "b", Thread: started.ID}
+	if got, err := f.Add(t.Context(), f.db, claude, in); err != nil || got.ID != started.ID || len(got.Comments) != 2 {
+		t.Errorf("an answer = %+v, %v", got, err)
+	}
+	// "team" in an answer to the client's thread must not reach the client.
+	for name, change := range map[string]func(*comments.AddInput){
+		"another audience": func(in *comments.AddInput) { in.Audience = "team" },
+		"its own audience": func(in *comments.AddInput) { in.Audience = "client" },
+		"an anchor":        func(in *comments.AddInput) { in.Anchor = "title" },
+		"a version":        func(in *comments.AddInput) { in.Version = 3 },
+		"a quote":          func(in *comments.AddInput) { in.Quote = "Hello" },
+	} {
+		in := in
+		change(&in)
+		_, err := f.Add(t.Context(), f.db, claude, in)
+		wantCode(t, "an answer with "+name, err, 400, "invalid_answer")
+	}
+	if got, _ := f.Get(t.Context(), f.db, claude, pack, started.ID); len(got.Comments) != 2 {
+		t.Errorf("the thread has %d comments after refused answers, want 2", len(got.Comments))
+	}
+}
+
 func TestAgents(t *testing.T) {
 	f := setup(t)
 	persons, own, others := f.start(joe, "team", "a"), f.start(claude, "team", "b"), f.start(other, "team", "c")
