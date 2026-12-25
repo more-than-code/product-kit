@@ -1862,6 +1862,7 @@ Page pieces (`web/v0.13.0`), each its own entry; every word is a prop with an En
 | `/verified-badge` (`web/v0.56.0`) | `VerifiedBadge` (`verified`: `{ kind: 'github', name }`, `{ kind: 'operator', by }` or `null`; `class`): the check mark after the name of a verified organization, with a tip that says what was proved. Its colour is `--color-info`. See "Organizations" below |
 | `/help-tip` (`web/v0.50.0`) | `HelpTip` (`label`, its accessible name; `text` or children; `icon`, a snippet in place of the question mark; `class`): a help icon beside a title, a field or a table heading. Hover or keyboard focus shows the text; a click, a tap, Enter or Space keeps it open until a second press, Escape or a press outside. Use it where a person has to be able to read the explanation on a phone: `Tooltip` does not open by tap. It stays usable in a disabled fieldset, and one tip is open at a time. The Tab key reaches a link in children last on the page, so prefer plain text. `ColumnTips` (`tips` of `{ label, text }`, `label`, `class`): one button, below 640 px only, that opens a table's heading tips in a bottom sheet (see "Heading tips" above) |
 | `/clamp-text` (`web/v0.51.0`) | `ClampText` (`text`; `class` for its size and colour, `text-sm` by default, and `sm:min-h-0` to drop the room kept for a second line): a text cut to two lines, with the whole of it by hover, tap or keyboard when it is cut (see "Long text in rows" above). One tip is open at a time, together with `HelpTip` |
+| `/text-diff` | `TextDiff` (`before`, `after`, `label`, `words`, `context`, `class`): what changed between two versions of a text, line by line in one column, with long unchanged runs folded. Also `lineDiff`, `diffHunks`, `diffChanged` and `lineEndingsDiffer` for a view of your own. See "What changed between two texts" below |
 | `/tip-card` | `TipCard`: one tip about the product, where `Notice` reports a state. `icon` (required, a snippet), `text` or children, `onrollup` with `rollUpLabel` (required together: the double up arrow), `onclose` with `closeLabel`, and `compact` for a header bar of fixed height (no border or background, small text, at most two lines; at least 44 px tall on a phone, for the buttons). Other attributes, `class` and `style` go on the card. The text is `card-foreground`, or `foreground` when compact; the icon and arrow are `warning`. With a `title` (`web/v0.47.0`) it introduces a feature the first time: the title is a heading (`level` 2, the default, or 3), the text sits under it in `muted-foreground`, and `actions` is a snippet with one or two kit `Button`s, the main one and then a `variant="outline"` one. That card is a region named by its title, not a live message, and is never `compact`. The product keeps which tip shows, for how long, whether it was closed, and any fade or roll |
 | `/state` | `LoadingState` (`label`), `ErrorState` (`message`, `title`, `onretry`, `retryLabel`; from `web/v0.18.0` `details` behind a closed disclosure named by `detailsLabel`, and `variant="default"` for a calm card instead of the red one), `EmptyState` (`title`, `description`, `icon`, `action`, a dashed card) |
 | `/row-menu` | `RowMenu` (`id`, `label`, `items`, `subject`, `drop`, `disabled`, `keepSlot`): a row's ⋯ menu, a dropdown from 640 px up and a bottom sheet on phones; an item is `{ key, label, icon, onselect, href, destructive, disabledReason, phoneOnly }` or `"separator"`; the action runs after the menu closes, `href` items are links, and a click never reaches the row |
@@ -2938,6 +2939,40 @@ that protects it. `UserList` is what the page shows:
 - **`note`** is one short line under a person, such as why they are blocked.
 - The words are the kit's own text (see "Translation"), so a product adds them to its `kit` file for a language
   the kit does not have.
+
+### What changed between two texts
+
+`TextDiff` shows an old and a new text as one column of lines: removed, added and unchanged. Use it wherever a
+person has to see a change before they approve it, or look back at one.
+
+```svelte
+<script lang="ts">
+	import { TextDiff } from '@more-than-code/product-kit-web/text-diff';
+</script>
+
+<TextDiff label="SKILL.md" before={current.text} after={proposed.text} />
+<!-- Prose: mark the changed words inside a line too, in the page's own font. -->
+<TextDiff label="Summary" before={cv.old} after={cv.new} words class="font-sans text-sm leading-6" />
+```
+
+- **`label`** names what is compared, for a screen reader. A heading above it is the page's own.
+- **Added and removed** have a plus or minus sign, and the word for a screen reader; the colour comes on top. It
+  needs `--color-success` in your `app.css`, as the `Badge` tones do.
+- **Unchanged lines** further than `context` (3) from a change fold into a row that opens and closes them.
+- **Text only.** Neither text is ever read as HTML or Markdown, and there are no inline styles, so it works under
+  a strict Content-Security-Policy.
+- **A new file** is `before=""`, and a deleted one is `after=""`. Two equal texts say "No changes."
+- **Hidden characters** show as their codes, such as `U+200B`: zero-width and text-direction characters, tag
+  characters and controls, which could hide words from the person who approves, or reorder a line. The few that
+  emoji are made of stay as they are. It needs `--color-warning` in your `app.css`.
+- **Line endings.** Windows and Unix line endings count as the same line. A note above says when only they
+  changed, or when one text uses an ending the other does not. Two texts that each mix both, with other changes
+  too, get no note.
+- **Size.** It is made for texts up to 256 KB each. Past 2,000 changed lines it stops looking for lines in common
+  and shows the rest as removed, then added; `words` stops marking when the changed parts are too long. It draws
+  2,000 rows at a time, with "Show more lines" after them.
+- **A long diff in a dialog**: `class="max-h-96 overflow-y-auto"`. While the box scrolls, it is a Tab stop, so the
+  arrow keys can scroll it.
 
 ### Approve pages: one decision, and who it is for
 

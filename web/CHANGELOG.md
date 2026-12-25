@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## v0.61.0 — 2026-12-25
+
+- New `text-diff` entry: `TextDiff`, what changed between two versions of a text, line by line in one column, with long unchanged runs folded and, with `words`, the changed words marked (README, "What changed between two texts"; Product Kit hjkd). The text is only ever shown as text, with characters that show nothing (zero-width, text-direction, tag characters) as their codes. It needs `--color-success` and `--color-warning` in your `app.css`, as the `Badge` tones do.
+- The kit's own text has 6 new texts for this (those that start with `diff_`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.
+- Not breaking.
+
 ## v0.60.0 — 2026-12-25
 
 - New `users` entry: `UserList`, the list on a product's Users page, which only the product's owner sees: everyone with an account, newest first, with search and sorting in the browser, and badges for the owner, you, a blocked account and one about to be deleted (README, "The Users page"; Product Kit axxt). A product adds its own columns, a note under a name and row actions. The owner check on the server is `server/owner` (`server/v0.56.0`).
