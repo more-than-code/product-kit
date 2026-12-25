@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
-## Unreleased
+## v0.53.0 — 2026-12-25
 
 - New `limits`: how much an account may keep (Product Kit ygat; README, "Limits per account"). A product lists its limits (normal amount, operator's amount, words) and counts its own tables; the kit gives the check under a lock (`Room`), the check without one for a busy path (`Check`), one refusal (409 `limit_reached`, or 429 `rate_limited` for a daily limit) and `Summary`, each limit with used, allowed, percent and a level: `fine`, `near` from 80 %, `full`.
 - New `limits/limitstest`: `Run` checks a product's counting and additions, two at once for the last place included, and `Mem` is an in-memory product.

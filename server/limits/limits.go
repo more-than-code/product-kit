@@ -139,9 +139,14 @@ type Request struct {
 	Add  int64
 }
 
-// Added is an account's use of one limit before and after an addition that fits. Both are zero when
-// the account has no such limit.
-type Added struct{ Before, After Use }
+// Added is an account's use of one limit before and after an addition that fits. It is zero when the
+// account has no such limit.
+type Added struct {
+	Before, After Use
+	// Own: the account itself asked. When false, show Before and After to nobody: they add up everything
+	// on the account's allowance.
+	Own bool
+}
 
 // Room locks the account's allowance, counts, and refuses with a *Refusal when Add does not fit. Call
 // it in the transaction that adds, after every other lock and before the addition. With no limit for
@@ -187,15 +192,19 @@ func (s *Limits) ask(r Request) (int64, error) {
 
 func (s *Limits) fits(r Request, used, most int64, now time.Time) (Added, error) {
 	l := s.byCode[r.Code]
+	if used < 0 {
+		return Added{}, fmt.Errorf("limits: a use of %q below 0", r.Code)
+	}
+	own := r.By == r.Account
 	if r.Add > 0 && used > most-r.Add {
-		f := &Refusal{Limit: l, Own: r.By == r.Account, Used: used, Max: most, across: s.across}
+		f := &Refusal{Limit: l, Own: own, Used: used, Max: most, across: s.across}
 		if l.Daily {
 			f.ResetsAt = nextDay(now)
 			f.RetryAfter = f.ResetsAt.Sub(now)
 		}
 		return Added{}, f
 	}
-	return Added{use(l, used, most, now), use(l, used+r.Add, most, now)}, nil
+	return Added{Before: use(l, used, most, now), After: use(l, used+r.Add, most, now), Own: own}, nil
 }
 
 // used is the product's count, with every limit in it.
@@ -205,7 +214,7 @@ func (s *Limits) used(ctx context.Context, c Counter, account string, now time.T
 		return nil, err
 	}
 	for _, l := range s.list {
-		if n, ok := used[l.Code]; !ok || n < 0 {
+		if _, ok := used[l.Code]; !ok {
 			return nil, fmt.Errorf("limits: the product did not count %q", l.Code)
 		}
 	}
@@ -314,14 +323,17 @@ type Refusal struct {
 
 // Error is the refusal as a sentence for a person or an agent. It holds no numbers.
 func (r *Refusal) Error() string {
-	if !r.Own {
-		return "this organization is at its limit of " + r.Limit.What + "; " + r.Limit.Help
+	start, whose, what := "this organization is at its limit of ", "this organization's", r.Limit.What
+	if r.Own {
+		start, whose = "you are at your limit of ", "your"
+		if r.across != "" {
+			what += ", " + r.across
+		}
 	}
-	what := r.Limit.What
-	if r.across != "" {
-		what += ", " + r.across
+	if r.Used < r.Max { // some room, but too little
+		return "this does not fit in what is left of " + whose + " limit of " + what + "; " + r.Limit.Help
 	}
-	return "you are at your limit of " + what + "; " + r.Limit.Help
+	return start + what + "; " + r.Limit.Help
 }
 
 // Fields is what the answer says beside the error code: "limit"; "used" and "max" when the account

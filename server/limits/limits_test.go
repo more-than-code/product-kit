@@ -131,7 +131,7 @@ func TestRoom(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b, a := got.Before, got.After; b.Used != 14 || b.Level != limits.Fine || a.Used != 16 || a.Percent != 80 || a.Level != limits.Near || *a.Max != 20 {
+	if b, a := got.Before, got.After; b.Used != 14 || b.Level != limits.Fine || a.Used != 16 || a.Percent != 80 || a.Level != limits.Near || *a.Max != 20 || !got.Own {
 		t.Errorf("added %+v", got)
 	}
 	if strings.Join(st.calls, " ") != "lock count" || !st.day.Equal(time.Date(2026, 12, 25, 0, 0, 0, 0, time.UTC)) {
@@ -139,7 +139,10 @@ func TestRoom(t *testing.T) {
 	}
 
 	room := func(used, add int64) error {
-		_, err := l.Room(t.Context(), counts(0, used, 0), limits.Request{Account: "ann", Code: "projects", Add: add})
+		got, err := l.Room(t.Context(), counts(0, used, 0), limits.Request{Account: "ann", Code: "projects", Add: add})
+		if got.Own {
+			t.Error("a request by nobody is the account's own")
+		}
 		return err
 	}
 	for _, c := range []struct {
@@ -188,6 +191,9 @@ func TestRoomErrors(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
+	if _, err := l.Check(ask, -5); err == nil {
+		t.Error("Check with a use below 0: no error")
+	}
 	if _, err := l.Room(t.Context(), &store{err: down}, ask); !errors.Is(err, down) {
 		t.Errorf("lock fails: %v", err)
 	}
@@ -199,18 +205,22 @@ func TestRefusal(t *testing.T) {
 	l := must(t, c)
 	for _, c := range []struct {
 		name, by, code string
-		used           int64
+		used, add      int64
 		status         int
 		want, message  string
 	}{
-		{"her own", "ann", "projects", 20, 409, `{"limit":"projects","max":20,"used":20}`,
+		{"her own", "ann", "projects", 20, 1, 409, `{"limit":"projects","max":20,"used":20}`,
 			"you are at your limit of projects, all your organizations together; delete one first"},
-		{"a member's", "bob", "projects", 20, 409, `{"limit":"projects"}`,
+		{"a member's", "bob", "projects", 20, 1, 409, `{"limit":"projects"}`,
 			"this organization is at its limit of projects; delete one first"},
-		{"a token's", "", "records", 100, 429, `{"limit":"records","resetsAt":"2026-12-26T00:00:00Z"}`,
+		{"her own, too big", "ann", "projects", 17, 5, 409, `{"limit":"projects","max":20,"used":17}`,
+			"this does not fit in what is left of your limit of projects, all your organizations together; delete one first"},
+		{"a member's, too big", "bob", "projects", 17, 5, 409, `{"limit":"projects"}`,
+			"this does not fit in what is left of this organization's limit of projects; delete one first"},
+		{"a token's", "", "records", 100, 1, 429, `{"limit":"records","resetsAt":"2026-12-26T00:00:00Z"}`,
 			"this organization is at its limit of records a day; send them again after midnight UTC"},
 	} {
-		_, err := l.Check(limits.Request{Account: "ann", By: c.by, Code: c.code, Add: 1}, c.used)
+		_, err := l.Check(limits.Request{Account: "ann", By: c.by, Code: c.code, Add: c.add}, c.used)
 		var r *limits.Refusal
 		if !errors.As(err, &r) {
 			t.Fatalf("%s: %v", c.name, err)
