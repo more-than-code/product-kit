@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## v0.60.0 — 2026-12-25
+
+- New `users` entry: `UserList`, the list on a product's Users page, which only the product's owner sees: everyone with an account, newest first, with search and sorting in the browser, and badges for the owner, you, a blocked account and one about to be deleted (README, "The Users page"; Product Kit axxt). A product adds its own columns, a note under a name and row actions. The owner check on the server is `server/owner` (`server/v0.56.0`).
+- The kit's own text has 18 new texts for this (`actions`, `more_actions`, and those that start with `user_` or `users`, with `user` and `users`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.
+- Not breaking.
+
 ## v0.59.0 — 2026-12-25
 
 - New `limits-card` entry: `LimitsCard`, how much a person has used of what they may have, one bar for each limit, amber from 80 % and red when full, with what helps under it (README, "The limits card"; Product Kit gj39). It shows what `limits` of the Go module answers, for the person, or for operators about the server. It needs `--color-warning` in your `app.css`, as the `Badge` tones do.

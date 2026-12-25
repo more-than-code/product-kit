@@ -1853,6 +1853,7 @@ Page pieces (`web/v0.13.0`), each its own entry; every word is a prop with an En
 | `/page-header` | `PageHeader` (`title`, `headingId`, `level`, `subtitle`, `meta`; snippets `before` for breadcrumbs, `help` beside the title, `actions` on the right, `children` for a filter row under it). `level={2}` makes it one section's header: an `h2` in smaller type with the same slots. The page's actions go in `actions`: see "Page layout" below |
 | `/refresh-button` (`web/v0.55.0`) | `RefreshButton` (`onrefresh`, `label`, `refreshingLabel`, `refreshedLabel`, `failedLabel`, `class`): reads an open page again in place, for `PageHeader`'s `actions`. It shows that the read runs until the promise `onrefresh` returns ends, then "Refreshed" for 3 seconds, or "Not refreshed. Try again" until the next press. See "A Refresh button" below |
 | `/app-footer` (`web/v0.58.0`) | `AppFooter` (`email`, `links`, `class`): the line at the foot of an app's pages: the product's links (`{ href, label }`, such as Privacy and Terms), then its contact email. See "The contact email in the footer" below |
+| `/users` (`web/v0.60.0`) | `UserList` (`users` of `ListedUser`, `total`, `columns`, snippets `cell` and `note`, `actions(user)`, `userLabel`, `searchLabel`, `formatDate`, `class`): the list on a product's Users page, which only the product's owner sees: everyone with an account, newest first, with search, badges and the product's own columns and row actions. See "The Users page" below |
 | `/limits-card` (`web/v0.59.0`) | `LimitsCard` (`limits`, `title`, `description`, `words(limit)`, `format(value, use)`, `formatTime(iso)`): how much a person has used of what they may have, one bar for each limit, amber from 80 % and red when full. See "The limits card" below |
 | `/page-body` (`web/v0.44.0`) | `PageBody` (`width`, `class`, children; other attributes go on the element): a page's content column, with its width and the space around it. `page` (768 px, the default), `wide` (1152 px) or `narrow` (448 px). See "Page width" below |
 | `/form-dialog` | `FormDialog`: a button that opens a dialog holding one form, for "Add member" or "Create project" in a header's `actions`. `label`, `icon` (default a plus, `null` for none), `variant` and `id` for the button; `title`, `description`, `bind:open`, `failed`, `holdOutside`, `cancelLabel`, `onCloseComplete`. Its children snippet gets `settle(result)` and the `cancel` button: `"success"` or `"redirect"` closes it, `"failure"` or `"error"` keeps it open with what was typed. `Confirm` stays for yes-or-no questions |
@@ -2877,6 +2878,50 @@ one place that every page of that app has:
 - A landing site writes its own footer, without this component. Where Cloudflare serves the site, its Email Address
   Obfuscation setting replaces each address in the HTML with `[email protected]` and adds a script that puts it
   back, so a reader without scripts, a search engine or an AI agent never sees it. Turn it off for the zone.
+
+### The Users page: who has an account
+
+Every product with accounts has a page called **Users** that lists them, and only the product's owner sees it
+(Joe, 2026-12-25). Never "People"; the people of an organization stay "Members". `server/owner` is the check
+that protects it. `UserList` is what the page shows:
+
+```svelte
+<script lang="ts">
+	import { ErrorState } from '@more-than-code/product-kit-web/state';
+	import { PageHeader } from '@more-than-code/product-kit-web/page-header';
+	import { UserList, type ListedUser } from '@more-than-code/product-kit-web/users';
+	import type { Column } from '@more-than-code/product-kit-web/data-table';
+
+	type Account = ListedUser & { plan: string }; // the product's own values beside the fixed ones
+	const columns: Column<Account>[] = [{ key: 'plan', label: 'Plan', value: (u) => u.plan, sortable: true }];
+</script>
+
+<PageHeader title="Users" subtitle="Everyone with an account. Only you, the product's owner, see this page." />
+{#if data.list}
+	<UserList users={data.list.users} total={data.list.total} {columns} />
+{:else}
+	<ErrorState message="The users could not be loaded." onretry={reload} />
+{/if}
+```
+
+- **Where the entry goes.** In a product with tabs across the top, the last tab, at `/users`. In one whose own
+  things are in Settings, a row there that opens `/settings/users`. It is not on the page at all for anyone but
+  the owner (`owner: true` in the answer about the signed-in person), and the address answers them the product's
+  404 page.
+- **What a row holds.** `name` with `email` under it; a product that knows people by a login puts it in `name` and
+  sets `userLabel` and `searchLabel`. `joinedAt`. `lastUsedAt`, where `null` reads "Signed out"; leave it out in
+  every row and the column is not there. The badges are `owner`, `you`, `verified: false`, `blocked` and
+  `deletionAt`: pass the ones the product has.
+- **Never what someone wrote or did**, in a column or a note.
+- **Search and sorting run in the browser** over the rows it got, so no name or email lands in an address or a
+  log. When `total` is above the rows (the route sends the newest 1,000), the page says so. A product's column is
+  searched only with `searchable: true`.
+- **Actions** are for a product that has them on its server (`standing`'s block and delete). `actions(user)`
+  gives the row's menu, and an empty list shows none: give none for the owner's own row. The dialog that asks
+  "Block Sam?" is the product's.
+- **`note`** is one short line under a person, such as why they are blocked.
+- The words are the kit's own text (see "Translation"), so a product adds them to its `kit` file for a language
+  the kit does not have.
 
 ### Approve pages: one decision, and who it is for
 
