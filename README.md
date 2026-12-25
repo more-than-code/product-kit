@@ -3081,8 +3081,11 @@ goatcounter: 'example', // counted at https://example.goatcounter.com
 - A site with `javascript: 'sveltekit'` also needs `<body data-sveltekit-reload>` in `src/app.html`. GoatCounter
   counts a page when it loads, and SvelteKit's links otherwise change the page without loading one.
 - It counts page visits only: the page's path is its name in GoatCounter on every site, so there are no event
-  names to agree on. The browser also sends the referring site, screen width and the address's query; GoatCounter
-  sets no cookie. Name it in the site's privacy policy.
+  names to agree on.
+- Name GoatCounter in the site's privacy policy. The browser sends the page's address with its query, its title,
+  the referring site and the screen size. GoatCounter works out the browser, system and country, and by default the
+  region for visitors in the US, Russia and China. It sets no cookie and does not store the IP address. What a site
+  collects is set in its GoatCounter settings.
 - `localhost` is not counted, preview addresses are. To leave out your own visits, open the site once with
   `#toggle-goatcounter` at the end of its address, in each browser.
 
