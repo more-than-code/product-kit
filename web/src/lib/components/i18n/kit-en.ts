@@ -205,6 +205,7 @@ export const en = {
 	signin_get_link: "Get a new link",
 	signin_github: "Continue with GitHub",
 	signin_google: "Continue with Google",
+	signin_apple: "Continue with Apple",
 	signin_have_account: "I already have an account",
 	signin_link_checking: "Checking your link…",
 	signin_link_dead_reset: "It was used, has expired or was not copied in full.",

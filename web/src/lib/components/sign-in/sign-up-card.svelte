@@ -8,7 +8,7 @@
 	import EmailForm from "./email-form.svelte";
 	import Field from "./field.svelte";
 	import ProviderButtons from "./provider-buttons.svelte";
-	import { offered, type SignInMethods } from "./providers.js";
+	import { offered, type AppleSignIn, type SignInMethods } from "./providers.js";
 	import RefusalNotice from "./refusal-notice.svelte";
 	import TextLink from "./text-link.svelte";
 
@@ -17,7 +17,7 @@
 	 * password: the person chooses it on the page the mailed link opens (`SetPasswordCard`). The
 	 * text after sending is the same for a new and a taken address.
 	 *
-	 * With `methods` it also has `SignInCard`'s GitHub and Google buttons. With `agreement` it has a box to
+	 * With `methods` it also has `SignInCard`'s GitHub, Google and Apple buttons. With `agreement` it has a box to
 	 * tick, and until then nothing here makes an account: neither the form nor a button calls the product.
 	 */
 	let {
@@ -34,6 +34,7 @@
 		ongithub,
 		googleHref,
 		ongoogle,
+		apple,
 		onsubmit,
 		onresend,
 		signInHref,
@@ -65,6 +66,8 @@
 		googleHref?: string;
 		/** Or the call that starts it. */
 		ongoogle?: () => Promise<unknown> | void;
+		/** Apple's button, with the logo files the product has from Apple. */
+		apple?: AppleSignIn;
 		/** Registers the address; rejects with the refusal. An empty name is the server's to fill in. */
 		onsubmit: (values: { name: string; email: string }) => Promise<unknown>;
 		onresend: (email: string) => Promise<unknown>;
@@ -84,8 +87,8 @@
 	let missing = $state(untrack(() => agreementMissing));
 	let box = $state<HTMLElement | null>(null);
 
-	const links = $derived({ methods, githubHref, ongithub, googleHref, ongoogle });
-	const others = $derived(offered(links).google || offered(links).github);
+	const links = $derived({ methods, githubHref, ongithub, googleHref, ongoogle, apple });
+	const others = $derived(Object.values(offered(links)).includes(true));
 	const held = $derived(!!agreement && !agreed);
 
 	async function onheld() {

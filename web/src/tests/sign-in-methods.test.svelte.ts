@@ -180,6 +180,7 @@ describe("signInMethodsText", () => {
 
 	it("names each method once, in the page's language", () => {
 		expect(signInMethodsText(methods)).toBe("Password, Google, acme");
+		expect(signInMethodsText({ ...methods, identities: [{ provider: "apple", label: "" }] })).toBe("Password, Apple");
 		expect(signInMethodsText({ ...methods, password: false })).toBe("Google, acme");
 		setKitTable(zhCN);
 		expect(signInMethodsText(methods)).toBe("密码、Google、acme");

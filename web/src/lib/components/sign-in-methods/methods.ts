@@ -3,7 +3,7 @@ import { kitText } from "../i18n/kit-text.svelte.js";
 /** An outside sign-in on the account: `server/account`'s `LinkedIdentity`. */
 export type LinkedIdentity = {
 	provider: string;
-	/** The Google address or the GitHub login; "" when the server does not know it. */
+	/** The Google or Apple address, or the GitHub login; "" when the server does not know it. */
 	label: string;
 };
 
@@ -15,7 +15,7 @@ export type AccountMethods = {
 	fresh: boolean;
 };
 
-const NAMES: Record<string, string> = { google: "Google", github: "GitHub" };
+const NAMES: Record<string, string> = { google: "Google", github: "GitHub", apple: "Apple" };
 
 export function providerName(provider: string): string {
 	return NAMES[provider] ?? provider;
