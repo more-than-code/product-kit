@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
-## Unreleased
+## v0.50.0 — 2026-12-25
 
 - `pgdb`: new `PoolConfig`, one way to build a Postgres pool with limits for a small shared host (Product Kit 8195; README, "Database connections"): at most 4 connections, closed after 30 idle seconds, replaced after 5 minutes, and jit off on a direct connection. The `pool_*` settings in the database URL override them. `PoolOptions` has `Pooler`, `Serverless` and `KeepJIT`.
 - `pgdb`: new `SQLLimits` and `Limits.Apply`, the same limits and URL settings for `database/sql`.

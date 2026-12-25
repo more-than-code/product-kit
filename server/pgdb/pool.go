@@ -136,7 +136,7 @@ func (l Limits) Apply(db *sql.DB) {
 }
 
 // Check compares the pool's maximum with what Postgres lets its role open: the role's own
-// connection limit, and max_connections less the connections kept for superusers. The warning is
+// connection limit, and max_connections less the connections Postgres keeps back. The warning is
 // "" when the pool fits; otherwise log it at start, because past the limit a request gets an error
 // where it should wait. It is for direct connections: through a pooler the role's limit is not the
 // one that applies.
@@ -154,10 +154,11 @@ func CheckSQL(ctx context.Context, db *sql.DB) (warning string, err error) {
 }
 
 // session_user is the role that signed in, which is the one Postgres counts. Its limit does not
-// hold for a superuser.
+// hold for a superuser. reserved_connections is from Postgres 16 on.
 const limitsQuery = `SELECT CASE WHEN rolsuper THEN -1 ELSE rolconnlimit END,
 	current_setting('max_connections')::int -
-		CASE WHEN rolsuper THEN 0 ELSE current_setting('superuser_reserved_connections')::int END
+		CASE WHEN rolsuper THEN 0 ELSE current_setting('superuser_reserved_connections')::int +
+			coalesce(current_setting('reserved_connections', true), '0')::int END
 	FROM pg_catalog.pg_roles WHERE rolname = session_user`
 
 func check(maxConns int, scan func(dst ...any) error) (string, error) {

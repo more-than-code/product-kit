@@ -2320,6 +2320,7 @@ limits.Apply(db)                       // then CheckSQL and StatSQL
 4. No code takes a second connection while it holds one. With a small pool that can lock the service up.
 5. On a shared host every database role has a connection limit (`ALTER ROLE … CONNECTION LIMIT`), and the
    host's budget table lists each product's pool and job numbers. The total stays under the server's limit.
+   If a new version starts while the old one still runs, the role's limit has to fit both pools.
 6. A change that raises a pool, adds a role or adds a product to a host updates the budget table first and
    checks free memory after.
 7. Tests build their pool with the same function production uses (`pgtest`).

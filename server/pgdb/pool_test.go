@@ -320,7 +320,7 @@ func TestCheck(t *testing.T) {
 	exec(fmt.Sprintf(`CREATE ROLE %s LOGIN PASSWORD '%s' CONNECTION LIMIT 4`, role, role))
 	t.Cleanup(func() { _, _ = conn.Exec(context.Background(), `DROP ROLE `+role) })
 	var server int
-	if err := conn.QueryRow(ctx, `SELECT current_setting('max_connections')::int - current_setting('superuser_reserved_connections')::int`).Scan(&server); err != nil {
+	if err := conn.QueryRow(ctx, `SELECT current_setting('max_connections')::int - current_setting('superuser_reserved_connections')::int - current_setting('reserved_connections')::int`).Scan(&server); err != nil {
 		t.Fatal(err)
 	}
 
