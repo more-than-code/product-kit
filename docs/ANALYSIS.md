@@ -2520,3 +2520,13 @@ Read at each `dev` on 2026-12-25 (Marketing OS at its open pull request 20):
 
 What stays in each product: the table and its SQL, the routes and who may use them, what a document holds and
 whether it is valid, its states, and who approves.
+
+### `web/`: a record's versions (`/version-history`, DD svqn, part 3)
+
+Marketing OS (ab15109, its open pull request 20) has the one version page there is: a list, and what changed
+from the version before the one shown. Tutored Ops (ab8baac) keeps only the newest text and is the next product that needs one.
+
+- From Marketing OS: the list with who and when, its marks, and the change from the version before as the default.
+- New: a note, the choice of any two versions, Restore with its question, the agent beside the person, a slot for the product's marks, older versions a
+  page at a time, and that a version is read once.
+- What stays in each product: the route, turning a document into text, its states and the button that approves.

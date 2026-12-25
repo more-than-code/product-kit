@@ -168,6 +168,7 @@ describe("package layout", () => {
 				"tooltip",
 				"url-filters",
 				"users",
+				"version-history",
 			].sort()
 		);
 	});
