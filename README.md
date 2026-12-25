@@ -1787,6 +1787,7 @@ Page pieces (`web/v0.13.0`), each its own entry; every word is a prop with an En
 | `/page-header` | `PageHeader` (`title`, `headingId`, `level`, `subtitle`, `meta`; snippets `before` for breadcrumbs, `help` beside the title, `actions` on the right, `children` for a filter row under it). `level={2}` makes it one section's header: an `h2` in smaller type with the same slots. The page's actions go in `actions`: see "Page layout" below |
 | `/refresh-button` (`web/v0.55.0`) | `RefreshButton` (`onrefresh`, `label`, `refreshingLabel`, `refreshedLabel`, `failedLabel`, `class`): reads an open page again in place, for `PageHeader`'s `actions`. It shows that the read runs until the promise `onrefresh` returns ends, then "Refreshed" for 3 seconds, or "Not refreshed. Try again" until the next press. See "A Refresh button" below |
 | `/app-footer` (`web/v0.58.0`) | `AppFooter` (`email`, `links`, `class`): the line at the foot of an app's pages: the product's links (`{ href, label }`, such as Privacy and Terms), then its contact email. See "The contact email in the footer" below |
+| `/limits-card` (`web/v0.59.0`) | `LimitsCard` (`limits`, `title`, `description`, `words(limit)`, `format(value, use)`, `formatTime(iso)`): how much a person has used of what they may have, one bar for each limit, amber from 80 % and red when full. See "The limits card" below |
 | `/page-body` (`web/v0.44.0`) | `PageBody` (`width`, `class`, children; other attributes go on the element): a page's content column, with its width and the space around it. `page` (768 px, the default), `wide` (1152 px) or `narrow` (448 px). See "Page width" below |
 | `/form-dialog` | `FormDialog`: a button that opens a dialog holding one form, for "Add member" or "Create project" in a header's `actions`. `label`, `icon` (default a plus, `null` for none), `variant` and `id` for the button; `title`, `description`, `bind:open`, `failed`, `holdOutside`, `cancelLabel`, `onCloseComplete`. Its children snippet gets `settle(result)` and the `cancel` button: `"success"` or `"redirect"` closes it, `"failure"` or `"error"` keeps it open with what was typed. `Confirm` stays for yes-or-no questions |
 | `/settings` (`web/v0.28.0`) | `SettingsGroup` (`title`, `kind`, `description`, `id` for an anchor) and `SettingsRow` (`title`, `description`, `error`; snippets `leading`, `trailing`): the only two pieces a Settings page needs. A row with `href` is one link with a chevron; one with a `control` snippet holds a switch, select or toggle group; with neither it is a line of information. `control` gets the `id` and `aria-*` that name the control by the row's text and make a press on the text work it: spread them on a switch or select, and leave them off a button, which keeps its own name. See "Settings pages" below |
@@ -2552,6 +2553,29 @@ err = mails.Server(ctx, operatorsAddress, serverLimits.Summary(ctx))
   writes in the person's language.
 - Use only an address the person has confirmed. Delete a person's rows with the account.
 - `limitstest.RunMails` checks the product's `MailStore` on a real database.
+
+### The limits card
+
+`/limits-card` shows what `Summary` answers, on the person's page with their account or plan. For operators, a
+second card shows `Server.Summary`:
+
+```svelte
+<script lang="ts">
+	import { LimitsCard } from '@more-than-code/product-kit-web/limits-card';
+	let { answer } = $props(); // limits.Answer, from the product's own route
+</script>
+
+<LimitsCard limits={answer.limits} description="Your account and the organizations you own, together." />
+{#if answer.server}<LimitsCard limits={answer.server} title="This server" />{/if}
+```
+
+- A limit that is near or full says so in words, with its `help` under the bar. A daily one also says
+  when it starts again, at any level. One with no maximum shows the use alone.
+- A code that ends in `_bytes` shows as a size, any other as a number, in the page's language. `format`
+  replaces both.
+- The names and the help are the server's, in English. For another language `words` gives them by code.
+- The bars take the product's `--primary`, `--color-warning` and `--destructive`, as `BarList` does.
+- An AI allowance stays on the product's usage meter: it is money over a month, not something to delete.
 
 ### Files in Supabase Storage
 
