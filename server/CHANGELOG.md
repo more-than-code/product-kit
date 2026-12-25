@@ -4,6 +4,14 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## Unreleased
+
+- Breaking: `account.SignInWithIdentity` joins an account that proved its address only when the provider runs that mailbox (new `Identity.HostsMailbox`: Google, for Gmail and Google Workspace). Otherwise it answers the new `ErrSignInFirst` and stores nothing (Product Kit xi9a; README, "How products use it"). To move: show the refusal on the sign-in page (`sign_in_first`), and mail `IdentitySignIn.NoticeTo` when it is set. A product that fills in an `Identity` itself sets `HostsMailbox` by Google's rule, or nobody is joined any more. Sign-ins already on an account keep working.
+- Breaking: `account.Store.LinkIdentity` takes a `Join` and answers three more results, and the `Store` has three new methods: `Identities`, `UnlinkIdentity` and `LabelIdentity`. To move: add a nullable text column for the label to the identities table, write the four methods, and run `accounttest.Run`, which checks them, races included.
+- `account`: people see, add and remove their ways to sign in, with `Methods`, `ProveOwner`, `AddIdentity` and `RemoveIdentity`. A change needs the password or a session at most 10 minutes old (`Proof`), the last way in stays, and a removal signs the other devices out. New refusals `ErrIdentityTaken`, `ErrProofNeeded` and `ErrLastMethod`, and `Limits.Methods`, 10 proofs an hour when unset.
+- `signin/google`: `Callback` and `Verifier.Verify` fill in `HostsMailbox` and `Label`.
+- No new dependency.
+
 ## v0.56.0 — 2026-12-25
 
 - New `owner`: which one account owns the product itself, the only one who sees its Users page (Product Kit axxt; README, "How products use it"). It is one row in the product's own database, set by hand in SQL. `Lookup` wraps the product's query: `Check` answers anyone else 404 `not_found`, `CheckNotOwner` keeps the owner's account from being blocked or deleted (409 `account_owns_product`), and `ListMax` is how many accounts a list holds.

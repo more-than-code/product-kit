@@ -726,7 +726,8 @@ Changes from the sources:
 - `SignInWithIdentity` replaces Better Auth's linking: an identity is found by provider and
   subject; a new one needs the provider's verified-address claim both to create and to link. New
   rule: an account already linked to another subject of the same provider is not linked again
-  (`ErrIdentityConflict`), since an address can pass to another person at the provider.
+  (`ErrIdentityConflict`), since an address can pass to another person at the provider. From
+  `server/v0.58.0` a proven account is joined only by the provider that runs the mailbox (xi9a below).
 - Not lifted: the age box, mail sending and its text, "mail is not configured" (the app refuses
   before calling), Tutored's MCP disconnect on reset (its store does it inside `ResetPassword`),
   and running without a limiter salt in development (the limiter needs one; tests use
@@ -797,7 +798,7 @@ its own cutover item.
 - Not built: Google sign-in in the mobile app, which would be a second entry that accepts an ID
   token from the phone.
 
-### `server/` and `web/`: several sign-in methods on one account (planned, Product Kit DD xi9a)
+### `server/` and `web/`: several sign-in methods on one account (Product Kit DD xi9a, `server/v0.58.0`, `web/v0.62.0`)
 
 Joe approved the plan on 2026-12-25: every product offers email plus two outside sign-ins (Google and
 Apple for learners and job seekers, GitHub and Google for developers). Read on 2026-12-25 from the
@@ -816,6 +817,12 @@ ttd-ops-backend 538c2b0.
 - Whether Google runs a mailbox is Google's own rule: the address ends in `@gmail.com`, or it is verified
   and the ID token has `hd`. For any other address Google "is not authoritative"
   (https://developers.google.com/identity/gsi/web/guides/verify-google-id-token, read 2026-12-25).
+
+New, not lifted, since no product has it: the joining rule on `Identity.HostsMailbox`, `Methods`,
+`ProveOwner`, `AddIdentity` and `RemoveIdentity`, and the web `SignInMethodsCard`. `Store.LinkIdentity` keeps
+what the three stores already do in one transaction and gets the decision too, so an account proven a moment
+ago is not joined by mistake. Tutored has accounts with two Google identities from before: they are listed in
+one row and removed together. The products keep their routes, their mail and its text.
 
 ### `server/`: request safety, `clientip` and `ratelimit` (`server/v0.9.0`)
 

@@ -4,6 +4,13 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## Unreleased
+
+- New `sign-in-methods` entry: `SignInMethodsCard`, the ways to sign in to an account, with Add and Remove, and `signInMethodsText` for the Settings row that opens its page (README, "Sign-in methods"; Product Kit xi9a). It needs `server/v0.58.0`. The Settings rule puts the row after Password in the Account group.
+- `sign-in`: `accountErrorText`, and so `SignInCard`'s `refusal`, has a sentence for `sign_in_first`, `identity_unverified`, `identity_conflict`, `identity_taken`, `wrong_account`, `proof_needed` and `last_method`, which read "Something went wrong" before.
+- The kit's own text has 26 new texts for this (those that start with `methods_`, and seven `signin_error_…`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.
+- Not breaking.
+
 ## v0.60.0 — 2026-12-25
 
 - New `users` entry: `UserList`, the list on a product's Users page, which only the product's owner sees: everyone with an account, newest first, with search and sorting in the browser, and badges for the owner, you, a blocked account and one about to be deleted (README, "The Users page"; Product Kit axxt). A product adds its own columns, a note under a name and row actions. The owner check on the server is `server/owner` (`server/v0.56.0`).
