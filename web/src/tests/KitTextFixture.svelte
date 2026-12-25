@@ -3,7 +3,7 @@
 	export const PARTS = [
 		"account", "activity", "shell", "approval", "bell", "bell-empty", "bell-loading", "breadcrumbs", "command", "confirm", "consent", "consent-unavailable",
 		"copy", "dialog", "filters", "form-dialog", "limits", "load-more", "markdown", "notice", "pager", "orgs", "pager-empty", "refresh", "release-list",
-		"release-list-empty", "resize", "secret", "section-nav", "set-password", "sheet", "bottom-sheet", "sidebar", "sign-in", "sign-in-methods", "sign-in-methods-one", "sign-up", "forgot-password", "delete-account", "deletion-wait", "states", "table", "text-diff", "toaster", "users", "users-empty",
+		"release-list-empty", "resize", "secret", "section-nav", "set-password", "sheet", "bottom-sheet", "sidebar", "sign-in", "sign-in-methods", "sign-in-methods-one", "sign-up", "forgot-password", "delete-account", "deletion-wait", "states", "table", "text-diff", "toaster", "users", "users-empty", "versions", "version-compare",
 	] as const;
 	export type Part = (typeof PARTS)[number];
 </script>
@@ -50,6 +50,7 @@
 	import { SignInMethodsCard } from "../lib/components/sign-in-methods/index.js";
 	import { UserList } from "../lib/components/users/index.js";
 	import { TextDiff } from "../lib/components/text-diff/index.js";
+	import { VersionCompare, VersionList } from "../lib/components/version-history/index.js";
 	import type { Theme } from "../lib/components/theme/index.js";
 
 	let { part, i18n, theme }: { part: Part; i18n: LanguageChoice; theme: Theme } = $props();
@@ -58,6 +59,10 @@
 	const rows: Row[] = [{ id: "1", name: "甲" }, { id: "2", name: "乙" }, { id: "3", name: "丙" }];
 	const columns: Column<Row>[] = [{ key: "name", label: "名称", value: (r) => r.name, sortable: true, srLabel: true, tip: "字" }];
 	const nav = [1, 2, 3, 4, 5, 6, 7].map((n) => ({ href: `/${n}`, label: `页${n}`, icon: Bell }));
+	const saved = [
+		{ number: 3, hash: "3", at: "2026-12-03T10:00:00Z", by: { name: "甲", agent: "乙" }, restoredFrom: 1 },
+		{ number: 2, hash: "2", at: "2026-12-02T10:00:00Z", by: { name: "甲" } },
+	];
 	const open = true;
 	const nothing = () => {};
 	const later = () => new Promise<void>(() => {});
@@ -180,4 +185,10 @@
 	/>
 {:else if part === "users-empty"}
 	<UserList users={[]} />
+{:else if part === "versions"}
+	<VersionList versions={saved} more onmore={later} oncompare={nothing} onrestore={later} formatDate={() => "31"} />
+	<VersionList versions={[]} />
+{:else if part === "version-compare"}
+	<VersionCompare versions={saved} label="文" text={async () => "1"} formatDate={() => "31"} />
+	<VersionCompare versions={saved} label="文" text={() => Promise.reject(new Error("1"))} formatDate={() => "31"} />
 {/if}

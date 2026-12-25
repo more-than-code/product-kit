@@ -4,10 +4,16 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
-## Unreleased
+## v0.64.0 — 2026-12-25
 
-- `sign-in`: `SignInCard` and `SignUpCard` have Apple's button, "Continue with Apple", when `methods.apple` is on and the product passes `apple`: its two logo files from Apple, and `href` or `onstart` (README, "Email accounts: the sign-in pages"; Product Kit xi9a). It goes with `server/signin/apple`. `SignInMethodsCard` names Apple.
+- `sign-in`: `SignInCard` and `SignUpCard` have Apple's button, "Continue with Apple", when `methods.apple` is on and the product passes `apple`: its two logo files from Apple, and `href` or `onstart` (README, "Email accounts: the sign-in pages"; Product Kit xi9a). It goes with `server/signin/apple` (`server/v0.60.0`). `SignInMethodsCard` names Apple.
 - The kit's own text has one new text, `signin_apple`, in English and Simplified Chinese. A product with another language adds it to its `kit` file; until then it shows in English there, and the guard's `i18n` rule lists it if the product passes `kit`.
+- Not breaking.
+
+## v0.63.0 — 2026-12-25
+
+- New `version-history` entry: `VersionList`, a record's saved versions with who saved each, when and why, with Compare and Restore on the row, and `VersionCompare`, what changed between two of them, which the person picks (README, "A record's versions"; Product Kit svqn). They show what `versions` of the Go module answers.
+- The kit's own text has 22 new texts for this (`agent`, `by_agent`, and those that start with `version`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.
 - Not breaking.
 
 ## v0.62.0 — 2026-12-25

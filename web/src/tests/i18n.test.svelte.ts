@@ -522,10 +522,12 @@ describe("the kit's own text", () => {
 		const badges = /^verified_/;
 		// The dialogs of the sign-in methods, and the lists' separator: sign-in-methods.test.svelte.ts.
 		const methods = /^methods_(add_lead|again_\w+|comma|continue|remove_lead|remove_title|removed)$/;
+		// A restore's question and refusals, older versions that did not load, and the options, which words() leaves out: version-history.test.svelte.ts.
+		const versions = /^version_(conflict|empty|option|restore_(failed|message|title))$|^versions_older_failed$/;
 		const matches = (text: string) => {
 			const pattern = new RegExp(`^${text.replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace(/\{\w+\}/g, ".*")}`);
 			return [...seen].some((s) => pattern.test(s));
 		};
-		expect(Object.entries(kitEnglish).filter(([key, text]) => !pressed.includes(key) && !afterSending.test(key) && !orgs.test(key) && !moves.test(key) && !deletion.test(key) && !badges.test(key) && !methods.test(key) && !matches(text)).map(([key]) => key)).toEqual([]);
+		expect(Object.entries(kitEnglish).filter(([key, text]) => !pressed.includes(key) && !afterSending.test(key) && !orgs.test(key) && !moves.test(key) && !deletion.test(key) && !badges.test(key) && !methods.test(key) && !versions.test(key) && !matches(text)).map(([key]) => key)).toEqual([]);
 	});
 });

@@ -3,7 +3,8 @@
 	import { SvelteSet } from "svelte/reactivity";
 	import { cn } from "../../utils.js";
 	import { kitText } from "../i18n/kit-text.svelte.js";
-	import { diffChanged, diffHunks, lineDiff, lineEndingsDiffer, visibleParts, type DiffItem, type DiffLine } from "./text-diff.js";
+	import { diffChanged, diffHunks, lineDiff, lineEndingsDiffer, type DiffItem, type DiffLine } from "./text-diff.js";
+	import VisibleText from "./visible-text.svelte";
 
 	/**
 	 * What changed between two versions of a text, line by line, in one column. Long unchanged runs fold
@@ -76,14 +77,12 @@
 		"text-muted-foreground hover:text-foreground focus-visible:outline-ring flex w-full items-center gap-1 px-2 py-1 text-left font-sans focus-visible:outline-2 focus-visible:-outline-offset-2 max-sm:min-h-11";
 </script>
 
-{#snippet shown(text: string)}{#each visibleParts(text) as part, i (i)}{#if part.codes}<span data-hidden class="bg-warning/20 text-foreground rounded-xs border px-0.5 font-mono text-[0.85em]">{part.text}</span>{:else}{part.text}{/if}{/each}{/snippet}
-
 {#snippet row(line: DiffLine)}
 	{@const look = LOOK[line.op]}
 	<div data-op={line.op} class={cn("flex gap-2 px-2", look.row)}>
 		<span class="w-[1ch] shrink-0 select-none font-semibold" aria-hidden="true">{look.sign}</span>
 		<!-- One line without breaks: the box keeps the spaces of the text, so it would show ours too. -->
-		<div class="min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere">{#if line.op !== "same"}<span class="sr-only select-none">{kitText(line.op === "add" ? "diff_added" : "diff_removed")}{" "}</span>{/if}{#if line.words}{#each line.words as word, i (i)}{#if word.changed}<span data-changed class={cn("rounded-xs underline underline-offset-2", look.mark)}>{@render shown(word.text)}</span>{:else}{@render shown(word.text)}{/if}{/each}{:else}{#if line.text}{@render shown(line.text)}{:else}{"\u200b"}{/if}{/if}</div>
+		<div class="min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere">{#if line.op !== "same"}<span class="sr-only select-none">{kitText(line.op === "add" ? "diff_added" : "diff_removed")}{" "}</span>{/if}{#if line.words}{#each line.words as word, i (i)}{#if word.changed}<span data-changed class={cn("rounded-xs underline underline-offset-2", look.mark)}><VisibleText text={word.text} /></span>{:else}<VisibleText text={word.text} />{/if}{/each}{:else}{#if line.text}<VisibleText text={line.text} />{:else}{"\u200b"}{/if}{/if}</div>
 	</div>
 {/snippet}
 
