@@ -131,6 +131,7 @@ describe("package layout", () => {
 				"release-notes",
 				"report-card",
 				"report-panel",
+				"text-diff",
 				"textarea",
 				"data-table",
 				"dropdown-menu",

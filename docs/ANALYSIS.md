@@ -2079,6 +2079,27 @@ Two products had built the page, read at each `dev` on 2026-12-25:
 - Not taken: Skill Forge Cloud's sign-up card and invitations, its dialog for the actions, and how a page waits
   for its data or says that it failed. Those stay in each product, as do the route and the tab or Settings row.
 
+### `web/`: what changed between two texts (`/text-diff`, DD hjkd, part 1 of svqn)
+
+A line diff had been written four times, read at each `dev` on 2026-12-25 (Marketing OS at its open pull request 20):
+
+| Product | Today | Fate |
+|---|---|---|
+| Deploybot (`bot-control-plane` 2259637) | `console/src/lib/host-files.ts`: lines, folds, a cap; `FileDiff.svelte` scrolls sideways | the shape of the lines and folds is lifted; the kit view replaces it |
+| Briefed (`bfd-backend` 29520dd) | `web/src/lib/text-diff.ts`: lines, then words; `DiffText.svelte` shows one run of text | its line search and word marks are lifted; the kit view replaces it where a whole text is compared |
+| SKF Cloud | a line diff in Go for official skills; none on the organization skill review page, which asked for this | that page adopts it; the Go one stays |
+| Marketing OS (ab15109) | its own view for a deliverable's versions | the kit view replaces it |
+
+Defect Drainer and Tutored Ops have none. Tutored compares a learner's answer word by word and letter by
+letter, which is teaching code and stays.
+
+- Briefed's line search (Myers) and not Deploybot's table: two edits far apart in a file of 5,000 lines went over
+  Deploybot's cap, and everything between them showed as changed.
+- Briefed's word marks are an option, shown inside whole lines and not as one run of text.
+- New: folds that open, lines that wrap, a note when only the line endings differ (Briefed left that out without a
+  word), and 2,000 rows at a time.
+- Left out: a Go diff for MCP tools, until a product's tool needs one.
+
 ### `server/signin/github`: the GitHub handshake (DD sx0m, step 2)
 
 One product has GitHub sign-in: Skill Forge Cloud (`skill-forge-cloud` 4ed3020, `httpapi/console.go`

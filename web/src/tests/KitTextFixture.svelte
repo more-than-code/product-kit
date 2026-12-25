@@ -3,7 +3,7 @@
 	export const PARTS = [
 		"account", "activity", "shell", "approval", "bell", "bell-empty", "bell-loading", "breadcrumbs", "command", "confirm", "consent", "consent-unavailable",
 		"copy", "dialog", "filters", "form-dialog", "limits", "load-more", "markdown", "notice", "pager", "orgs", "pager-empty", "refresh", "release-list",
-		"release-list-empty", "resize", "secret", "section-nav", "set-password", "sheet", "bottom-sheet", "sidebar", "sign-in", "sign-in-methods", "sign-in-methods-one", "sign-up", "forgot-password", "delete-account", "deletion-wait", "states", "table", "toaster", "users", "users-empty",
+		"release-list-empty", "resize", "secret", "section-nav", "set-password", "sheet", "bottom-sheet", "sidebar", "sign-in", "sign-in-methods", "sign-in-methods-one", "sign-up", "forgot-password", "delete-account", "deletion-wait", "states", "table", "text-diff", "toaster", "users", "users-empty",
 	] as const;
 	export type Part = (typeof PARTS)[number];
 </script>
@@ -49,6 +49,7 @@
 	import { ErrorState, LoadingState } from "../lib/components/state/index.js";
 	import { SignInMethodsCard } from "../lib/components/sign-in-methods/index.js";
 	import { UserList } from "../lib/components/users/index.js";
+	import { TextDiff } from "../lib/components/text-diff/index.js";
 	import type { Theme } from "../lib/components/theme/index.js";
 
 	let { part, i18n, theme }: { part: Part; i18n: LanguageChoice; theme: Theme } = $props();
@@ -162,6 +163,10 @@
 	<LoadingState /><ErrorState title="标题" message="字" details="1" onretry={later} /><StarToggle /><StarToggle pressed />
 {:else if part === "table"}
 	<DataTable {rows} {columns} {cell} detail={cell} rowKey={(r) => r.id} rowLabel={(r) => r.name} label="表" empty="无" selectable selected={new Set(["1"])} sort={{ key: "name", dir: "asc" }} />
+{:else if part === "text-diff"}
+	<TextDiff label="文" before="1" after="1" />
+	<TextDiff label="文" before={"1\r\n"} after={"1\n"} />
+	<TextDiff label="文" before={"1\n2\n3\n4\n5\n6"} after={`1\n2\n3\n4\n5\n${"7\n".repeat(2001)}`} />
 {:else if part === "toaster"}
 	<Toaster closeButton />
 {:else if part === "users"}
