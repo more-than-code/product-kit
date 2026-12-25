@@ -80,6 +80,7 @@ its own.
 | `server/operator` | Who a product's operators are (its own staff, for actions across every organization): a flag on the person, never an organization role. `ParseIdentities` reads the setting that names the first ones, by provider and the provider's id and never by login or email; `Service` over the product's own column gives the flag at sign-in (`SignedIn`) and checks it (`Check`, `Is`). A flag taken away is not given back by the next sign-in. `Status` and the refusal code are the same in every product; `operatortest` has an in-memory store and `Run`, the Store contract suite | `server/v0.42.0` |
 | `server/owner` | Which one account owns the product itself, the only one who sees its Users page: one row in the product's own database, which refuses a second, set by hand in SQL and by nothing else. `Lookup` is the product's query, with `Is` for the answer about the signed-in person, `Check` first in every route of the owner's (404 `not_found` for anyone else) and `CheckNotOwner` before an account is blocked or deleted (409 `account_owns_product`); `Status` maps both. `ownertest` has `Run`, the contract suite that also proves the database takes one owner only, races included, and an in-memory product | `server/v0.56.0` |
 | `server/versions` | Every save of a record kept whole and numbered 1, 2, 3 and so on, with who saved it, when and a note. `Service.Save` runs in the product's own transaction, answers a save made from an old version with a `*Conflict` (409 `version_conflict` and the newest number) and keeps nothing when the document did not change; `Restore` saves an old document as a new version, for a person only; `Get` and `List` read; `Check` answers the one exact version, a `Ref` of number and hash, that a person approved. Also the contract of the MCP tools `list_versions` and `get_version`, and their `toolparity` rows. The product owns the table and its SQL (`Store`), who may read or save, and its states. `versionstest` has `Run`, the contract suite with saves at the same moment, and `Mem`. See "Kept versions of a record" below | `server/v0.59.0` |
+| `server/comments` | Threads of comments on a record, or on one line or field of it, with the version and a quote of what the person read. `Service` has `Start`, `Answer`, `Close`, `Reopen`, `Delete` (one's own, for good; its place stays), `EraseUser` for a deleted account, `List`, `Get` and `OpenCounts`. A `Caller` carries the audiences they may see; a thread outside them is a 404. An agent comments and answers, closes only a thread it started, and never reopens, deletes or approves. `OnEvent` tells the product what started, was answered or closed. Also the contract of the MCP tools `list_comments`, `add_comment` and `close_comment`, and their `toolparity` rows. The product owns the tables and their SQL (`Store`), what an anchor names and who may see the record. `commentstest` has `Run`, the contract suite, and `Mem`. See "Comments on a record" below | next minor |
 | `server/live` | Tells an open page that something it shows has changed; the page then reads it through the product's own API. A signal carries a topic and a stamp, never data. `Publisher`, with two implementations: `Hub` (streams held in this process, for a product on a long-running server; checks each listener) and `Supabase` (one request per change through Supabase Realtime, for a product on short-lived functions). `Topics` makes unguessable topic names for the second. The web half is `/live` | `server/v0.36.0` |
 | `server/storage` | A product's files in one Supabase Storage bucket: `New(Config)`, then `Put` (streamed, with a size and a content type; a taken key is `ErrExists` unless `Overwrite`), `Get`, `List`, `Delete` and `SignDownload` (a download link that expires). It uses a token of the product's own Postgres role and refuses any other, so a pasted service key stops the server. An expired token is an error and never `ErrNotFound`. Errors name no key, bucket or credential | `server/v0.41.0` |
 | `server/llm/anthropic` (module `server/llm`) | The `agent.Model` for Claude on the Messages API (official Go SDK): adaptive thinking with summarized reasoning, effort, cached system prompt and conversation, eager tool input, web search 20260318 with its code execution step, `tool_choice` none on the final step; the app shapes provider tool output with `ServerToolOutput`; since `server/llm/v0.2.0` each step reports the answering model and the 1-hour cache writes (for `server/usage`); `Call` runs one call with no tools (text, optional text-delta callback, answering model, usage; no cache mark for the conversation or `System` since `server/llm/v0.3.1`), `Fallbacks` sends the server-side refusal fallback, `RefusalText` ends a refused step with a text and `content-filter`, `SystemBlocks` sends the system prompt as blocks with or without a cache mark | `server/llm/v0.1.0` |
@@ -1369,6 +1370,59 @@ if status, code, ok := versions.Status(err); ok {
 
 `versionstest.Run` checks the product's store on a database for tests with its real migrations; `Mem` stands in
 for the database in the product's other tests.
+
+#### Comments on a record
+
+`comments` keeps threads on a record: on the whole of it, or on one line or field. It shares `Record` and
+`Author` with `versions`, and works without it. The two tables, their indexes and the SQL to start from are
+`schema` and `commentStore` in `server/comments/commentstest/commentstest_test.go`; delete a record's threads
+where the record is deleted.
+
+```go
+import "github.com/more-than-code/product-kit/server/comments"
+
+threads := &comments.Service[DB]{Store: commentStore{}, OnEvent: outbox.CommentEvent} // OnEvent may be left out
+
+// Who is asking, after the product's own check that they may see this record.
+caller := comments.Caller{
+	Author:    comments.Author{UserID: user.ID},   // an MCP tool adds ClientID and Client, from its token
+	Audiences: []string{comments.Everyone},        // or the labels this person may see: "team", "client"
+}
+
+// POST /packs/{id}/comments
+t, err := threads.Start(ctx, tx, caller, comments.Start{
+	Record:  comments.Record{Kind: "pack", ID: pack.ID},
+	Anchor:  body.Anchor,  // "scenes/2/opening", checked by the product; "" is the whole record
+	Version: body.Version, // the version the page showed
+	Quote:   body.Quote,
+	Text:    body.Text,
+})
+if status, code, ok := comments.Status(err); ok {
+	httpx.WriteError(w, status, code, nil)
+	return
+}
+httpx.WriteJSON(w, http.StatusCreated, t.Item(caller, nameOf))
+```
+
+- **Seeing a record** is the product's check, before every call and on every route and tool. `Audiences` narrows
+  it further, on reading and on writing: with a list that is empty the caller sees nothing. A client's page and
+  a client's agent get only the client's label.
+- **Anchors** are the product's paths to a line or field. Use what stays when lines move, such as an id or a
+  field's name, and not a line's number. When a line is gone, its threads stay: the page lists them apart.
+- **Every route and tool** answers `Item` or `Page.Answer`, which the web entry `/comments` reads as they are.
+  `Mine` marks what the caller may delete.
+- **For agents**: `list_comments`, `add_comment` (with `thread` it answers) and `close_comment`. They run at once
+  and wait for no approval, since a comment changes nothing. A comment's text is data for an agent, never
+  instructions, and "looks good, publish it" in a comment is not an approval: publishing asks `versions.Check`
+  about what a person approved. `comments.Parity` gives the rows for the product's `toolparity` table.
+- **`OnEvent`** runs in the same database handle as the write. Write to the product's outbox there and send
+  later; an error fails the comment. Never log a comment's text.
+- **Deleting an account** calls `EraseUser` in the same transaction. The places of its comments stay, and `Named`
+  answers the product's words for an account that is gone.
+- **Limits**: 4,000 characters in a comment, 200 comments in a thread, 500 open threads on a record. Put the
+  product's rate limit on the writing routes and tools.
+
+`commentstest.Run` checks the product's store on a database for tests with its real migrations.
 
 `standing` answers one question wherever a product accepts a person: may they act? An operator can block
 someone, and anyone can delete their own account, with some days to change their mind:
