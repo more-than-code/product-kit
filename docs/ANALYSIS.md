@@ -2240,6 +2240,13 @@ kinds, and a stored record, so that a restart or a second instance sends nothing
 it in memory). What stays in each product: the table, the timer, the
 address and, where it wants other words, the text.
 
+`/limits-card` in `web/` is the fourth part (DD gj39). From Skill Forge Cloud (`console/src/routes/organization/+page.svelte`,
+`lib/limits.ts`): the card, one row for each limit with its use and its maximum, sizes for `_bytes`, and an
+unknown limit that still shows. From the meters of Briefed (`UsageMeter.svelte`, `usageTone` in `lib/usage.ts`)
+and Tutored (`ttd-webapp` `main` 56f9fea, the same two files): the bar, amber from 80 % and red at 100 %,
+which each wrote for itself. The card goes by the server's level. The rows are `BarList`'s. The meters in the
+side menus stay in the products: they show a plan's AI allowance, with its credits and resets.
+
 ## Tutored Ops, the sixth product
 
 Tutored Ops is Tutored's operator tool for authoring course packs: pack lists and previews, an

@@ -140,6 +140,7 @@ describe("package layout", () => {
 				"i18n",
 				"input",
 				"label",
+				"limits-card",
 				"live",
 				"live-supabase",
 				"native-select",

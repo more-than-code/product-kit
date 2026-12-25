@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## v0.59.0 — 2026-12-25
+
+- New `limits-card` entry: `LimitsCard`, how much a person has used of what they may have, one bar for each limit, amber from 80 % and red when full, with what helps under it (README, "The limits card"; Product Kit gj39). It shows what `limits` of the Go module answers, for the person, or for operators about the server. It needs `--color-warning` in your `app.css`, as the `Badge` tones do.
+- The kit's own text has 5 new texts for this (`limits_full`, `limits_near`, `limits_no_max`, `limits_resets`, `limits_title`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.
+- Not breaking.
+
 ## v0.58.0 — 2026-12-25
 
 - New `app-footer` entry: `AppFooter`, the line at the foot of an app's pages with the product's links and its contact email (README, "The contact email in the footer"; Product Kit mxg9). It goes in `AppShell`'s `footer`, in a side menu's `Sidebar.Footer`, or under a sign-in card. The address is the product's own.
