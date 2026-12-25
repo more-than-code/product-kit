@@ -273,6 +273,33 @@ func TestAddIdentity(t *testing.T) {
 	wantErr(t, err, account.ErrIdentityConflict)
 }
 
+// Whoever opened an account without confirming its address may not own the
+// address. A method they added would outlive the owner's takeover, which
+// clears the password, the sessions and the links, and still sign them in.
+func TestAddIdentityNeedsAProvenAddress(t *testing.T) {
+	e := setup(t, nil)
+	if _, err := e.svc.Register(ctx, "ada@example.com", goodPass, "", ip); err != nil {
+		t.Fatal(err)
+	}
+	id := e.user("ada@example.com").ID
+	theirs := octocat("7", "someone@example.com")
+	_, err := e.svc.AddIdentity(ctx, id, account.AddData(id), theirs)
+	wantErr(t, err, account.ErrEmailUnverified)
+	if n := len(e.methods(id, e.now).Identities); n != 0 {
+		t.Fatalf("the refused add stored %d identities", n)
+	}
+
+	// The owner proves the address. The other sign-in still opens nothing.
+	if in, err := e.svc.SignInWithIdentity(ctx, gmail("1", "ada@example.com"), false); err != nil || in.UserID != id {
+		t.Fatalf("the owner's sign-in = %+v, %v", in, err)
+	}
+	if u, err := e.store.UserByIdentity(ctx, "github", "7"); err != nil || u != nil {
+		t.Errorf("the other sign-in belongs to %+v, %v", u, err)
+	}
+	// Proven now, so the owner can add their own.
+	e.add(id, octocat("8", "ada@example.com"))
+}
+
 func TestIsAdd(t *testing.T) {
 	if !account.IsAdd(account.AddData("42")) || !account.IsAdd(account.AddData("")) || account.IsAdd("age=1") || account.IsAdd("") {
 		t.Error("IsAdd does not tell an add from a sign-in")

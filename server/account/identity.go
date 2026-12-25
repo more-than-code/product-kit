@@ -225,8 +225,14 @@ func IsAdd(data string) bool { return strings.HasPrefix(data, addPrefix) }
 // session's user ("" for none), and data the handshake's note; a phone app's
 // route, which has no handshake, passes AddData(userID) after ProveOwner.
 // Refusals: ErrWrongAccount (the handshake was started by another account, or
-// to sign in), ErrInvalid, ErrNoAccount, ErrIdentityTaken, ErrIdentityConflict
-// (the account has another identity of that provider: remove it first).
+// to sign in), ErrInvalid, ErrNoAccount, ErrEmailUnverified, ErrIdentityTaken,
+// ErrIdentityConflict (the account has another identity of that provider:
+// remove it first).
+//
+// An account whose own address is not proven gets no new way in
+// (ErrEmailUnverified): it would stay when the address's owner takes the
+// account over. This matters to a product that opens a session before the
+// address is confirmed.
 //
 // The provider's address need not be the account's, nor be verified: the
 // person proved both ends. The account's address stays as it is, and no
@@ -247,6 +253,9 @@ func (s *Service) AddIdentity(ctx context.Context, userID, data string, id Ident
 	}
 	if u == nil {
 		return "", ErrNoAccount
+	}
+	if !u.Verified {
+		return "", ErrEmailUnverified
 	}
 	prior, err := s.c.Store.UserByIdentity(ctx, id.Provider, id.Subject)
 	if err != nil {

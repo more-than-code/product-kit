@@ -74,7 +74,7 @@ const (
 	// wrong password. One answer for all three.
 	ErrInvalidCredentials Refusal = "invalid_credentials"
 	// ErrEmailUnverified: the password matched an account whose address is
-	// not proven yet.
+	// not proven yet, or such an account asked for one more way to sign in.
 	ErrEmailUnverified Refusal = "email_unverified"
 	// ErrEmailTaken: the address belongs to a verified account.
 	ErrEmailTaken Refusal = "email_taken"

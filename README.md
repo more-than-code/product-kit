@@ -646,6 +646,7 @@ notice, err := accounts.RemoveIdentity(ctx, current.UserID, "google", current.ID
 
 - An add never goes on to `SignInWithIdentity`, also when `AddIdentity` refuses it: that would sign the
   person in to another account. It opens no session.
+- An account whose address is not confirmed yet gets no new way in (`ErrEmailUnverified`): confirm it first.
 - `SignedInAt` is when the person signed in. A product that swaps an old session for a new one without asking
   passes the first one's time.
 - The provider's address need not be the account's. The account's own address never follows the provider's.
