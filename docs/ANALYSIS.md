@@ -2207,6 +2207,28 @@ Skill Forge Cloud, Tutored Ops and marketing-os-kit have none (2026-12-25).
 `streamedText` (`internal/routes/pipchats.go`), but puts a blank line between two text parts where that
 puts a line end, because the reply is Markdown.
 
+### `server/limits`: how much an account may keep (DD ygat)
+
+Joe approved the plan on 2026-12-25. Read the same day at Skill Forge Cloud (`skill-forge-cloud` `dev`
+90bc1a7), Briefed (`bfd-backend` `dev` 2259637) and Tutored (`ttd-backend` `dev` 3a62640):
+
+| Part | Skill Forge Cloud | Briefed | Tutored |
+|---|---|---|---|
+| Limits | ten, `api/internal/httpapi/account_limits.go` | Library 50 MB, chat attachments, `internal/routes/library.go`, `uploads.go` | 100 practice drafts, `internal/routes/mcppractice.go`, `studydrill.go` |
+| Who has more | operators, and a factor per person | nobody | nobody |
+| Check | lock, count, compare | lock, count, compare (three copies) | count and compare in eight places, one of them under a lock |
+| Refusal | 409 `limit_reached`, 429 `rate_limited` for a day | 413 `storage_quota_exceeded` | 409 `draft_limit` |
+| Summary | `used` and `max` for each | none | none |
+
+What moved: Skill Forge Cloud's list, allowance (`accountLimit`), check (`personRoom`, `usageRoom`), refusal
+words and answer (`actLimits`). New: the percent and the levels, `Unlimited` in place of its switch, and a
+refusal to a token that no longer says how much the owner has used. What stays in each product: its numbers,
+its counting and lock, its routes, and in Skill Forge Cloud the check when an organization changes owner or a
+project moves (`arrivalRoom`), until a second product has organizations with limits.
+
+Defect Drainer has one limit, three organizations a person (`org_limit`), and Deploybot, Tutored Ops and
+marketing-os-kit have none, so they take nothing now.
+
 ## Tutored Ops, the sixth product
 
 Tutored Ops is Tutored's operator tool for authoring course packs: pack lists and previews, an
