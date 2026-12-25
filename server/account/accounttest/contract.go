@@ -2,6 +2,7 @@ package accounttest
 
 import (
 	"context"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -42,8 +43,12 @@ type Fixture struct {
 // device but the kept one out; a reset deletes
 // every session and link; a password change voids reset links and signs the
 // other devices out only when asked; linking an identity takes an
-// unverified account over, leaves a verified one alone, and refuses a
-// second subject of one provider; and the limit counts to its limit, per
+// unverified account over, joins a verified one only when allowed and leaves
+// the rest of it alone, refuses a second subject of one provider, an identity
+// of another account and an account that moved to another address, and puts an
+// identity on one account only, also under concurrency; identities are listed
+// with their labels, and removing one signs the other devices out and never
+// takes the last way in, also of two concurrent removals; and the limit counts to its limit, per
 // bucket and window, also under concurrency.
 //
 // With Fixture.WithoutPassword one more subtest runs, on a registration that
@@ -110,6 +115,15 @@ func Run(t *testing.T, newFixture func(t *testing.T) Fixture) {
 			t.Fatalf("Sessions.ByTokenHash: %v", err)
 		}
 		return s != nil
+	}
+
+	identities := func(t *testing.T, f Fixture, userID string) []account.LinkedIdentity {
+		t.Helper()
+		ids, err := f.Store.Identities(ctx, userID)
+		if err != nil {
+			t.Fatalf("Identities: %v", err)
+		}
+		return ids
 	}
 
 	// Asked once outside the subtests: one that does not apply is not run,
@@ -475,11 +489,25 @@ func Run(t *testing.T, newFixture func(t *testing.T) Fixture) {
 	t.Run("link an identity", func(t *testing.T) {
 		f := newFixture(t)
 
+		join := func(userID, email, subject string) account.Join {
+			return account.Join{UserID: userID, Provider: "google", Subject: subject, Label: subject + "@label.example", Email: email, AllowProven: true}
+		}
 		// A verified account keeps its password, sessions and links.
 		v := mkUser(t, f, "v@example.com", true)
 		_, vSess := mkSession(t, f, v)
 		vLink := mkLink(t, f, v, account.PurposeChangeEmail, "new@example.com", nil)
-		res, err := f.Store.LinkIdentity(ctx, v, "google", "sub-v")
+		refused := join(v, "v@example.com", "sub-v")
+		refused.AllowProven = false
+		if res, err := f.Store.LinkIdentity(ctx, refused); err != nil || res != account.IdentityProven {
+			t.Fatalf("joining a verified account without AllowProven = %v, %v; want IdentityProven", res, err)
+		}
+		if res, err := f.Store.LinkIdentity(ctx, join(v, "old@example.com", "sub-v")); err != nil || res != account.IdentityMoved {
+			t.Fatalf("joining by an address the account does not have = %v, %v; want IdentityMoved", res, err)
+		}
+		if by, _ := f.Store.UserByIdentity(ctx, "google", "sub-v"); by != nil {
+			t.Fatal("a refused identity was linked")
+		}
+		res, err := f.Store.LinkIdentity(ctx, join(v, "v@example.com", "sub-v"))
 		if err != nil || res != account.IdentityLinked {
 			t.Fatalf("LinkIdentity = %v, %v", res, err)
 		}
@@ -489,10 +517,10 @@ func Run(t *testing.T, newFixture func(t *testing.T) Fixture) {
 		if by, _ := f.Store.UserByIdentity(ctx, "google", "sub-v"); by == nil || by.ID != v {
 			t.Errorf("the linked identity finds %+v", by)
 		}
-		if res, err := f.Store.LinkIdentity(ctx, v, "google", "sub-v"); err != nil || res != account.IdentityLinked {
+		if res, err := f.Store.LinkIdentity(ctx, join(v, "v@example.com", "sub-v")); err != nil || res != account.IdentityLinked {
 			t.Errorf("linking the same identity again = %v, %v", res, err)
 		}
-		if res, err := f.Store.LinkIdentity(ctx, v, "google", "sub-other"); err != nil || res != account.IdentityConflict {
+		if res, err := f.Store.LinkIdentity(ctx, join(v, "v@example.com", "sub-other")); err != nil || res != account.IdentityConflict {
 			t.Errorf("a second subject of one provider = %v, %v; want IdentityConflict", res, err)
 		}
 		if by, _ := f.Store.UserByIdentity(ctx, "google", "sub-other"); by != nil {
@@ -503,7 +531,7 @@ func Run(t *testing.T, newFixture func(t *testing.T) Fixture) {
 		u := mkUser(t, f, "u@example.com", false)
 		_, uSess := mkSession(t, f, u)
 		uLink := mkLink(t, f, u, account.PurposeVerify, "u@example.com", &account.Pending{PasswordHash: "stranger"})
-		res, err = f.Store.LinkIdentity(ctx, u, "google", "sub-u")
+		res, err = f.Store.LinkIdentity(ctx, account.Join{UserID: u, Provider: "google", Subject: "sub-u", Email: "u@example.com"})
 		if err != nil || res != account.IdentityLinked {
 			t.Fatalf("LinkIdentity = %v, %v", res, err)
 		}
@@ -515,6 +543,191 @@ func Run(t *testing.T, newFixture func(t *testing.T) Fixture) {
 		}
 		if !liveSession(t, f, vSess) {
 			t.Error("another user's session went")
+		}
+		if ids := identities(t, f, u); len(ids) != 1 || ids[0] != (account.LinkedIdentity{Provider: "google"}) {
+			t.Errorf("an identity stored without a label is listed as %+v", ids)
+		}
+
+		if res, err := f.Store.LinkIdentity(ctx, join(u, "u@example.com", "sub-v")); err != nil || res != account.IdentityTaken {
+			t.Errorf("another account's identity = %v, %v; want IdentityTaken", res, err)
+		}
+		if by, _ := f.Store.UserByIdentity(ctx, "google", "sub-v"); by == nil || by.ID != v {
+			t.Errorf("another account's identity now finds %+v", by)
+		}
+	})
+
+	t.Run("a signed-in person adds an identity", func(t *testing.T) {
+		f := newFixture(t)
+		// No address: nothing was proved about it, so nothing is taken over,
+		// whatever the account's state.
+		for _, verified := range []bool{true, false} {
+			name := map[bool]string{true: "v", false: "u"}[verified]
+			id := mkUser(t, f, name+"@example.com", verified)
+			_, sess := mkSession(t, f, id)
+			reset := mkLink(t, f, id, account.PurposeReset, name+"@example.com", nil)
+			res, err := f.Store.LinkIdentity(ctx, account.Join{UserID: id, Provider: "github", Subject: "7" + name, Label: "octo-" + name, AllowProven: true})
+			if err != nil || res != account.IdentityLinked {
+				t.Fatalf("LinkIdentity = %v, %v", res, err)
+			}
+			if u := user(t, f, id); u.PasswordHash == "" || u.Verified != verified || !liveSession(t, f, sess) || !liveLink(t, f, reset) {
+				t.Errorf("adding an identity changed the account (verified %v): %+v", verified, u)
+			}
+		}
+	})
+
+	t.Run("list and label identities", func(t *testing.T) {
+		f := newFixture(t)
+		id, created, err := f.Store.CreateUser(ctx, account.NewUser{Email: "a@example.com", Verified: true, Identity: &account.Identity{Provider: "google", Subject: "s", Label: "a@gmail.example"}})
+		if err != nil || !created {
+			t.Fatalf("CreateUser = %v, %v", created, err)
+		}
+		if res, err := f.Store.LinkIdentity(ctx, account.Join{UserID: id, Provider: "github", Subject: "s", Label: "octocat", AllowProven: true}); err != nil || res != account.IdentityLinked {
+			t.Fatalf("LinkIdentity = %v, %v", res, err)
+		}
+		if other := mkUser(t, f, "b@example.com", true); len(identities(t, f, other)) != 0 {
+			t.Error("an account with a password only lists an identity")
+		}
+		want := map[string]string{"google": "a@gmail.example", "github": "octocat"}
+		check := func() {
+			t.Helper()
+			ids := identities(t, f, id)
+			if len(ids) != len(want) {
+				t.Fatalf("Identities = %+v", ids)
+			}
+			for _, got := range ids {
+				if want[got.Provider] != got.Label {
+					t.Errorf("Identities = %+v, want labels %v", ids, want)
+				}
+			}
+		}
+		check()
+		if err := f.Store.LabelIdentity(ctx, "github", "s", "octocat-2"); err != nil {
+			t.Fatal(err)
+		}
+		want["github"] = "octocat-2"
+		check()
+		// Linking what is linked already sets the label too.
+		if res, err := f.Store.LinkIdentity(ctx, account.Join{UserID: id, Provider: "google", Subject: "s", Label: "new@gmail.example", AllowProven: true}); err != nil || res != account.IdentityLinked {
+			t.Fatalf("LinkIdentity again = %v, %v", res, err)
+		}
+		want["google"] = "new@gmail.example"
+		check()
+		if err := f.Store.LabelIdentity(ctx, "github", "nobody", "x"); err != nil {
+			t.Errorf("labelling an unknown identity: %v", err)
+		}
+		check()
+	})
+
+	t.Run("remove an identity", func(t *testing.T) {
+		f := newFixture(t)
+		add := func(id, provider, subject string) {
+			t.Helper()
+			if res, err := f.Store.LinkIdentity(ctx, account.Join{UserID: id, Provider: provider, Subject: subject, AllowProven: true}); err != nil || res != account.IdentityLinked {
+				t.Fatalf("LinkIdentity = %v, %v", res, err)
+			}
+		}
+		unlink := func(id, provider, keep string, want account.IdentityUnlink) {
+			t.Helper()
+			if got, err := f.Store.UnlinkIdentity(ctx, id, provider, keep); err != nil || got != want {
+				t.Fatalf("UnlinkIdentity(%s) = %v, %v; want %v", provider, got, err, want)
+			}
+		}
+		// With a password, the only identity may go.
+		id := mkUser(t, f, "a@example.com", true)
+		other := mkUser(t, f, "b@example.com", true)
+		add(id, "google", "a")
+		add(other, "google", "b")
+		keep, keepHash := mkSession(t, f, id)
+		_, device := mkSession(t, f, id)
+		_, otherSess := mkSession(t, f, other)
+
+		unlink(id, "github", keep, account.IdentityMissing)
+		if !liveSession(t, f, device) {
+			t.Error("removing nothing signed a device out")
+		}
+		unlink(id, "google", keep, account.IdentityUnlinked)
+		if by, _ := f.Store.UserByIdentity(ctx, "google", "a"); by != nil {
+			t.Error("the removed identity still signs in")
+		}
+		if by, _ := f.Store.UserByIdentity(ctx, "google", "b"); by == nil || by.ID != other || !liveSession(t, f, otherSess) {
+			t.Error("another user lost an identity or a session")
+		}
+		if !liveSession(t, f, keepHash) || liveSession(t, f, device) {
+			t.Error("only the kept session must survive")
+		}
+		if u := user(t, f, id); u.PasswordHash == "" || !u.Verified {
+			t.Errorf("removing an identity changed the account: %+v", u)
+		}
+		// Removed, it can go on another account.
+		unlink(other, "google", "", account.IdentityUnlinked)
+		add(other, "google", "a")
+
+		// Without one, the last identity stays.
+		p, created, err := f.Store.CreateUser(ctx, account.NewUser{Email: "p@example.com", Verified: true, Identity: &account.Identity{Provider: "google", Subject: "p"}})
+		if err != nil || !created {
+			t.Fatalf("CreateUser = %v, %v", created, err)
+		}
+		_, pSess := mkSession(t, f, p)
+		unlink(p, "google", "", account.IdentityLast)
+		if by, _ := f.Store.UserByIdentity(ctx, "google", "p"); by == nil || !liveSession(t, f, pSess) {
+			t.Error("the refused removal changed something")
+		}
+		add(p, "github", "p")
+		unlink(p, "google", "", account.IdentityUnlinked)
+		if liveSession(t, f, pSess) {
+			t.Error("with no session to keep, every session must go")
+		}
+		unlink(p, "github", "", account.IdentityLast)
+	})
+
+	t.Run("two removals at once leave a way in", func(t *testing.T) {
+		f := newFixture(t)
+		for i := range 20 {
+			n := strconv.Itoa(i)
+			id, created, err := f.Store.CreateUser(ctx, account.NewUser{Email: n + "@example.com", Verified: true, Identity: &account.Identity{Provider: "google", Subject: n}})
+			if err != nil || !created {
+				t.Fatalf("CreateUser = %v, %v", created, err)
+			}
+			if res, err := f.Store.LinkIdentity(ctx, account.Join{UserID: id, Provider: "github", Subject: n, AllowProven: true}); err != nil || res != account.IdentityLinked {
+				t.Fatalf("LinkIdentity = %v, %v", res, err)
+			}
+			got := make([]account.IdentityUnlink, 2)
+			errs := make([]error, 2)
+			var wg sync.WaitGroup
+			for i, p := range []string{"google", "github"} {
+				wg.Go(func() { got[i], errs[i] = f.Store.UnlinkIdentity(ctx, id, p, "") })
+			}
+			wg.Wait()
+			if errs[0] != nil || errs[1] != nil {
+				t.Fatalf("UnlinkIdentity: %v", errs)
+			}
+			if left := identities(t, f, id); len(left) != 1 || got[0] == got[1] {
+				t.Fatalf("two removals at once = %v, left %+v", got, left)
+			}
+		}
+	})
+
+	t.Run("one identity joins one account", func(t *testing.T) {
+		f := newFixture(t)
+		a, b := mkUser(t, f, "a@example.com", true), mkUser(t, f, "b@example.com", true)
+		for i := range 20 {
+			subject := strconv.Itoa(i)
+			got := make([]account.IdentityLink, 2)
+			errs := make([]error, 2)
+			var wg sync.WaitGroup
+			for i, id := range []string{a, b} {
+				wg.Go(func() {
+					// A provider each time, so no earlier round conflicts.
+					got[i], errs[i] = f.Store.LinkIdentity(ctx, account.Join{UserID: id, Provider: "p" + subject, Subject: subject, AllowProven: true})
+				})
+			}
+			wg.Wait()
+			if errs[0] != nil || errs[1] != nil {
+				t.Fatalf("LinkIdentity: %v", errs)
+			}
+			if min(got[0], got[1]) != account.IdentityLinked || max(got[0], got[1]) != account.IdentityTaken {
+				t.Fatalf("two accounts adding one identity = %v", got)
+			}
 		}
 	})
 

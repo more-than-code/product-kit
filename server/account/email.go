@@ -10,6 +10,7 @@ import (
 const (
 	maxEmail = 320
 	maxName  = 200
+	maxLabel = 320
 )
 
 // Plain addresses only: no quotes, angle brackets, commas or spaces, which a
