@@ -51,3 +51,81 @@ func TestCheck(t *testing.T) {
 		}
 	}
 }
+
+func TestCheckRefusesAppRows(t *testing.T) {
+	rows := []Row{
+		{Action: "Read", Agent: []string{"readNote"}, MCP: []string{"get_note"}, App: []string{"GET /api/notes/:id"}},
+		{Action: "Find", Agent: []string{"readNote"}, MCP: []string{"get_note"}, NoApp: "each list has its own search"},
+	}
+	want := []string{
+		`"Find": has App or NoApp, which only CheckAll compares`,
+		`"Read": has App or NoApp, which only CheckAll compares`,
+	}
+	if got := Check(rows, []string{"readNote"}, []string{"get_note"}); !slices.Equal(got, want) {
+		t.Errorf("Check =\n%q\nwant\n%q", got, want)
+	}
+}
+
+func TestCheckAll(t *testing.T) {
+	have := Channels{Agent: []string{"readNote"}, MCP: []string{"get_note"}, App: []string{"GET /api/notes/:id"}}
+	read := Row{Action: "Read a note", Agent: have.Agent, MCP: have.MCP, App: have.App}
+	with := func(change func(*Row)) []Row {
+		r := read
+		change(&r)
+		return []Row{r}
+	}
+	for name, c := range map[string]struct {
+		rows []Row
+		have Channels
+		want []string
+	}{
+		"clean": {
+			[]Row{
+				read,
+				{Action: "Search", Agent: []string{"search"}, MCP: []string{"search_notes"}, NoApp: "Each list has its own search."},
+				{Action: "Ask the person", Agent: []string{"askUser"}, Gap: "An MCP client asks in its own chat.", NoApp: "It is the agent's question."},
+				{Action: "Star a note", MCP: []string{"star_note"}, App: []string{"PUT /api/notes/:id/star"}, Gap: "Missing in the agent: DEF-1."},
+				{Action: "Sign in", App: []string{"POST /api/login", "POST /api/logout"}, Gap: "The person's own step."},
+			},
+			Channels{
+				Agent: []string{"readNote", "search", "askUser"},
+				MCP:   []string{"get_note", "search_notes", "star_note"},
+				App:   []string{"GET /api/notes/:id", "PUT /api/notes/:id/star", "POST /api/login", "POST /api/logout"},
+			}, nil,
+		},
+		"nothing": {nil, Channels{}, nil},
+		"no in-app agent": {
+			[]Row{
+				{Action: "Read a note", MCP: have.MCP, App: have.App},
+				{Action: "Sign in", App: []string{"POST /api/login"}, Gap: "The person's own step."},
+			},
+			Channels{MCP: have.MCP, App: []string{"GET /api/notes/:id", "POST /api/login"}}, nil,
+		},
+		"no in-app agent, but a row names its tool": {[]Row{read}, Channels{MCP: have.MCP, App: have.App},
+			[]string{`"Read a note": readNote is not an agent tool`}},
+		// What Check cannot see: an action of the app that neither the agent nor MCP has.
+		"a route no tool does": {[]Row{read}, Channels{have.Agent, have.MCP, []string{"GET /api/notes/:id", "POST /api/chat"}},
+			[]string{"app route POST /api/chat: is in no row; add it to the row of its action, or a row with the reason no tool does it"}},
+		"only a route, no reason": {[]Row{read, {Action: "Chat", App: have.App}}, have,
+			[]string{`"Chat": has no agent tool and no MCP tool, and no reason (Gap)`}},
+		"no MCP tool, no reason": {[]Row{read, {Action: "Chat", Agent: have.Agent, App: have.App, Gap: " "}}, have,
+			[]string{`"Chat": has no MCP tool, and no reason (Gap)`}},
+		"a Gap does not excuse the missing route": {[]Row{read, {Action: "Star", MCP: have.MCP, Gap: "Missing in the agent: DEF-1."}}, have,
+			[]string{`"Star": has no app route, and no reason (NoApp)`}},
+		"a Gap with nothing missing": {with(func(r *Row) { r.Gap = "x" }), have,
+			[]string{`"Read a note": lacks no tool, so its Gap belongs in Note`}},
+		"a NoApp with a route": {with(func(r *Row) { r.NoApp = "x" }), have,
+			[]string{`"Read a note": has an app route, so its NoApp belongs in Note`}},
+		"names nothing": {[]Row{read, {Action: "Dream", Gap: "x", NoApp: "x"}}, have,
+			[]string{`"Dream": names no tool and no route`}},
+		"no such route": {with(func(r *Row) { r.App = []string{"GET /api/notes/:id", "GET /api/gone"} }), have,
+			[]string{`"Read a note": GET /api/gone is not an app route`}},
+		"action and names listed twice": {[]Row{read, read},
+			Channels{have.Agent, have.MCP, []string{"GET /api/notes/:id", "GET /api/notes/:id"}},
+			[]string{`"Read a note": listed twice`, "app route GET /api/notes/:id: listed twice"}},
+	} {
+		if got := CheckAll(c.rows, c.have); !slices.Equal(got, c.want) {
+			t.Errorf("%s: CheckAll =\n%q\nwant\n%q", name, got, c.want)
+		}
+	}
+}

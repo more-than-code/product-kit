@@ -69,7 +69,7 @@ its own.
 | `server/pgdb` | Postgres rules every product must get the same (pgx/v5): `PoolConfig(url, PoolOptions{Pooler, Serverless, KeepJIT})`, a pgxpool config with limits for a small shared host (4 connections, closed after 30 s idle, replaced after 5 min, jit off) that the database URL's `pool_*` settings override; `SQLLimits` and `Apply`, the same for `database/sql`; `Check`, a warning at start when the pool may open more than its role is allowed; `Stat`, the pool's numbers; see [Database connections](#database-connections-one-pool-with-small-host-limits); `Pooler(cc)` (exec mode `PoolerMode` and no statement caches, for Supabase's transaction pooler or PgBouncer) and `JSON(v)`, the json/jsonb argument that works in every exec mode (raw JSON bytes or text checked, anything else marshalled; never bind a `[]byte` to jsonb). `pgtest` for database tests: `Config(t, envVar, open)` builds the test pool with the product's own production config function (nil: `Pooler`), so tests run in production's exec mode; skips without the variable; `Schema(t, cfg)` is a fresh schema dropped after the test | `server/v0.21.0`; the pool functions `server/v0.50.0` |
 | `server/skillstore` | Versioned skill and system-prompt text in the product's own database, loaded live: `Version` (skill, version, source, content, extra files, SHA-256; `NewVersion`, `Digest`, `Verify`), the four-method `Store` (`Put`, never overwriting; `Pin`; `Pinned`; `Versions`), `Loader.Get` (the pinned version with its hash checked, kept per instance for a minute, else the product's embedded copy, logged with the reason) and `FromRegistry` (files fetched from the Skill Forge registry checked against its `registry-lock.json`); `skillstoretest` has an in-memory store and `Run`, the Store contract suite | `server/v0.22.0` |
 | `server/approval` | A write an assistant asks for waits until the signed-in person approves or declines it: `Gate` (a product's write tools by kind; `Decide` holds a call, also one of an unlisted write tool; `Check` is the write check for a test), `Settings` (which kinds wait), and `Service` over the product's own table (`Hold`, `Get`, `List`, `Approve`, `Decline`). Approving runs the product's code and writes the change's status in one transaction, once. The names every product gives assistants: `CodeApprovalRequired` (`approval_required`) and `ToolGetChange` (`get_change`); `approvaltest` has an in-memory store and `Run`, the Store contract suite | `server/v0.25.0` |
-| `server/toolparity` | `Check(rows, agent, mcp)`: every tool of a product's in-app agent and of its MCP server is matched to the other side in a `Row`, or has the reason it has no counterpart | `server/v0.25.0` |
+| `server/toolparity` | `Check(rows, agent, mcp)`: every tool of a product's in-app agent and of its MCP server is matched to the other side in a `Row`, or has the reason it has no counterpart. `CheckAll(rows, Channels{Agent, MCP, App})` adds the app's own screens, by the routes they call | `server/v0.25.0`; `CheckAll` `server/v0.51.0` |
 | `server/feedback` | A signed-in person's report (a problem or an idea) filed in the product's Defect Drainer project through its intake push v1: `ReadReport` and `ReadDraft` (fields, limits, error codes), `New(Config)` and `Sender.Send` over the product's own table (a daily limit per user, a daily cap for the product, push, store once; sending again files nothing new), `Sender.SendWithPictures` (the same with up to 4 PNG, JPEG or WebP pictures, sent without their metadata), `Sender.Add` and `Sender.Delete` for a report the person sent, `Sender.Check` ("may already be reported") with `Report.MatchID` ("Me too"), `Sender.Summaries` (the approved lines of what others reported), `Status` (error to HTTP status and code), `Key` and `DraftID`. The reporter is one of the product's declared role labels and no user id leaves the product; `Row.Reference` keeps the code Defect Drainer makes for each report, which only the product can match to a person. `ToolPropose` (`propose_report`) with `ProposeTool`, and `ToolSend` (`send_report`), are the names every product uses; `feedbacktest` has `Run`, the Store contract suite, an in-memory store and a stand-in for Defect Drainer | `server/v0.27.0` |
 | `server/handle` | Unique GitHub-style names for accounts and organizations, one set per product: `Clean` (the form of a name), `Reserved` (the shared reserved names and their look-alikes; a product adds its own), and `Service` over the product's own table (`Check` for a new organization, `Rename`, `Hold`). A name never passes to another organization except through a `Verifier`, a GitHub account's name goes only to the person who proved that login, and an organization is renamed once in 30 days. `CheckRule` (10 names an hour per person), `Status` and the refusal codes are the same in every product; `handletest` has an in-memory store and `Run`, the Store contract suite. `Verifier` marks an organization as verified, locks its name, and gives it a name that an unverified one holds after 14 days' notice; `handletest.RunVerified` checks the product's `VerifyStore`, races included | `server/v0.33.0`; `Verifier` `server/v0.48.0` |
 | `server/org` | Accounts, organizations and members. One kind of owner, the organization: `SignUp` gives each person one marked `personal` ("Your account"), `Create` makes more (20 owned at most), `SetRole` and `Remove` change members, and an organization always keeps an owner. Names come from `server/handle`; the rules for a member change are `Facts`, which the product's `Store` asks inside its transaction. Refusal codes (`Status`) and MCP tool names are the same in every product. `Mover` moves a project between two organizations one person owns, over the product's `MoveStore`. `orgtest` has an in-memory store and the contract suites `Run` and `RunMove`, races included | `server/v0.34.0`; `Mover` `server/v0.35.0` |
@@ -878,20 +878,35 @@ What the kit cannot check, for each product's adoption:
 - An assistant that drives the person's own signed-in browser can open the page and press Approve. No
   session rule stops that, so each product decides whether approving asks for a fresh confirmation.
 
-`toolparity` is a test for a product with both an in-app agent and MCP tools. Each action is a row with
-the tools of both sides, or a `Gap` that says why one side has none:
+`toolparity` is a test that a person can do the same things in every place a product offers them: the
+app's own screens, the in-app agent and MCP (connected apps). Each action is a row with the routes and
+tools that do it. A missing agent or MCP tool needs a reason in `Gap`, and a missing route one in `NoApp`:
 
 ```go
 import "github.com/more-than-code/product-kit/server/toolparity"
 
 rows := []toolparity.Row{
-	{Action: "Read a note", Agent: []string{"readNote"}, MCP: []string{"get_note"}},
-	{Action: "Ask the person a question", Agent: []string{"askUser"}, Gap: "An MCP client asks in its own chat."},
+	{Action: "Read a note", Agent: []string{"readNote"}, MCP: []string{"get_note"}, App: []string{"GET /api/notes/:id"}},
+	{Action: "Ask the person a question", Agent: []string{"askUser"},
+		Gap: "An MCP client asks in its own chat.", NoApp: "It is the agent's question."},
+	{Action: "Sign in", App: []string{"POST /api/login", "POST /api/logout"}, Gap: "The person's own step."},
 }
-for _, p := range toolparity.Check(rows, agentToolNames, mcpToolNames) {
+have := toolparity.Channels{Agent: agentToolNames, MCP: mcpToolNames, App: appRoutes}
+for _, p := range toolparity.CheckAll(rows, have) {
 	t.Error(p)
 }
 ```
+
+- Read `appRoutes` from the product's own route table, so a new route fails the test until it has a row.
+  Leave out what is not the app's, such as `/health` and `/mcp`.
+- A route no tool does gets a row with only `App` and a `Gap`. When it is still to build, the `Gap` names
+  its work item. Routes with the same reason can share a row.
+- A product with no in-app agent leaves `Agent` empty, and no row needs a reason for that.
+- It compares names. It does not see an option that a tool lacks and the route's body has, an action that
+  runs in the browser with no route, or whether a tool works.
+
+`Check(rows, agentToolNames, mcpToolNames)` compares the two sets of tools alone, so it misses an action
+that neither has. To move from it, call `CheckAll` and add `App` or `NoApp` to each row.
 
 `handle` decides who gets which name. An account is the organization a person gets at sign-up, so
 both share one set of names:

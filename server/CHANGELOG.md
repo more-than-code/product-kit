@@ -4,6 +4,11 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## Unreleased
+
+- `toolparity`: new `CheckAll`, which also covers the app's own screens (Product Kit 7rnn; README, "How products use it"). A `Row` has `App`, the app's routes for the action, and `NoApp`, why there is none; `Channels` holds the names of all three sides. An action of the app that neither the in-app agent nor MCP has now fails the test until a row gives the reason. A product with no in-app agent leaves that side empty.
+- Not breaking: `Check` answers as before for every row there is today. It refuses a row with `App` or `NoApp`, which only `CheckAll` compares. No new dependency.
+
 ## v0.50.0 — 2026-12-25
 
 - `pgdb`: new `PoolConfig`, one way to build a Postgres pool with limits for a small shared host (Product Kit 8195; README, "Database connections"): at most 4 connections, closed after 30 idle seconds, replaced after 5 minutes, and jit off on a direct connection. The `pool_*` settings in the database URL override them. `PoolOptions` has `Pooler`, `Serverless` and `KeepJIT`.
