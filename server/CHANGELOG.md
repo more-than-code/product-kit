@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## Unreleased
+
+- New `owner`: which one account owns the product itself, the only one who sees its Users page (Product Kit axxt; README, "How products use it"). It is one row in the product's own database, set by hand in SQL. `Lookup` wraps the product's query: `Check` answers anyone else 404 `not_found`, `CheckNotOwner` keeps the owner's account from being blocked or deleted (409 `account_owns_product`), and `ListMax` is how many accounts a list holds.
+- New `owner/ownertest`: `Run` checks a product's query and its real migrations, and fails when the database takes a second owner. `Mem` is an in-memory product.
+- Not breaking: additions only. No new dependency.
+
 ## v0.54.0 — 2026-12-25
 
 - `limits`: new `Added.Warning`, a sentence for the call that takes an account to 80 % or to its limit, and `ToolGetLimits` with `ToolDescription`, `ToolInput`, `ToolOutput` and `Answer`, the tool with which an agent reads the limits (Product Kit gj39; README, "Warnings for agents, and the server's own limits").

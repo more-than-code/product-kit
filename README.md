@@ -78,6 +78,7 @@ its own.
 | `server/limits` | How much an account may keep: `New(Config{Limits, Across})`, a named list with the normal and the operator's amount of each; `Room`, the check under the account's lock in the transaction that adds; `Check`, the same for a use already counted; one `*Refusal` with `Status` (409 `limit_reached`, 429 `rate_limited` for a daily limit) and `Fields`; `Summary`, each limit with used, max, percent and level (`fine`, `near` from 80 %, `full`); `Added.Warning`, the sentence for the call that crosses 80 % or reaches the limit; `ToolGetLimits` with its description and schemas, the agents' tool; `Server`, the product's own database size (`Database`), sign-up cap (`SignUps`) or any `Measure`, for operators. The product counts its own tables; `limitstest` has `Run`, the contract suite for its counting and additions, races included, and an in-memory product; see [Limits per account](#limits-per-account) | `server/v0.53.0` |
 | `server/standing` | Whether a person may act: blocked by an operator, or leaving (they asked to delete the account and can still keep it). `State.Act`, `State.SignIn` and `OrgActs` are the one gate for sessions, agent connections, tokens and sign-in; `Service` over the product's tables has `Block`, `Unblock`, `Plan`, `Delete`, `DeleteFor`, `Keep` and `EraseDue`, the job that erases accounts once their date has passed, files before rows. Refusal codes (`Status`) are the same in every product. `standingtest` has `Run`, the contract suite for a product's Store and its doors, races included, and an in-memory product | `server/v0.45.0` |
 | `server/operator` | Who a product's operators are (its own staff, for actions across every organization): a flag on the person, never an organization role. `ParseIdentities` reads the setting that names the first ones, by provider and the provider's id and never by login or email; `Service` over the product's own column gives the flag at sign-in (`SignedIn`) and checks it (`Check`, `Is`). A flag taken away is not given back by the next sign-in. `Status` and the refusal code are the same in every product; `operatortest` has an in-memory store and `Run`, the Store contract suite | `server/v0.42.0` |
+| `server/owner` | Which one account owns the product itself, the only one who sees its Users page: one row in the product's own database, which refuses a second, set by hand in SQL and by nothing else. `Lookup` is the product's query, with `Is` for the answer about the signed-in person, `Check` first in every route of the owner's (404 `not_found` for anyone else) and `CheckNotOwner` before an account is blocked or deleted (409 `account_owns_product`); `Status` maps both. `ownertest` has `Run`, the contract suite that also proves the database takes one owner only, races included, and an in-memory product | `server/v0.56.0` |
 | `server/live` | Tells an open page that something it shows has changed; the page then reads it through the product's own API. A signal carries a topic and a stamp, never data. `Publisher`, with two implementations: `Hub` (streams held in this process, for a product on a long-running server; checks each listener) and `Supabase` (one request per change through Supabase Realtime, for a product on short-lived functions). `Topics` makes unguessable topic names for the second. The web half is `/live` | `server/v0.36.0` |
 | `server/storage` | A product's files in one Supabase Storage bucket: `New(Config)`, then `Put` (streamed, with a size and a content type; a taken key is `ErrExists` unless `Overwrite`), `Get`, `List`, `Delete` and `SignDownload` (a download link that expires). It uses a token of the product's own Postgres role and refuses any other, so a pasted service key stops the server. An expired token is an error and never `ErrNotFound`. Errors name no key, bucket or credential | `server/v0.41.0` |
 | `server/llm/anthropic` (module `server/llm`) | The `agent.Model` for Claude on the Messages API (official Go SDK): adaptive thinking with summarized reasoning, effort, cached system prompt and conversation, eager tool input, web search 20260318 with its code execution step, `tool_choice` none on the final step; the app shapes provider tool output with `ServerToolOutput`; since `server/llm/v0.2.0` each step reports the answering model and the 1-hour cache writes (for `server/usage`); `Call` runs one call with no tools (text, optional text-delta callback, answering model, usage; no cache mark for the conversation or `System` since `server/llm/v0.3.1`), `Fallbacks` sends the server-side refusal fallback, `RefusalText` ends a refused step with a text and `content-filter`, `SystemBlocks` sends the system prompt as blocks with or without a cache mark | `server/llm/v0.1.0` |
@@ -1145,6 +1146,70 @@ What the kit cannot check, for each product's adoption:
 
 `operatortest.Run` checks the product's Store. A column and Store to start from are in
 `server/operator/operatortest/operatortest_test.go`, which runs the suite on Postgres.
+
+`owner` says which one account owns the product itself: the person who runs it, and the only one who sees
+its Users page, the list of everyone with an account. The owner is a row in the product's database, and the
+database refuses a second one:
+
+```sql
+-- the product's migration, on its accounts table; Postgres and SQLite read the same
+ALTER TABLE users ADD COLUMN is_owner boolean NOT NULL DEFAULT false;
+CREATE UNIQUE INDEX users_one_owner ON users (is_owner) WHERE is_owner;
+```
+
+It is set once, by hand, with the account's id. The same statements move it later. If the second UPDATE
+does not say one row, end with `ROLLBACK` instead:
+
+```sql
+BEGIN;
+UPDATE users SET is_owner = false WHERE is_owner;
+UPDATE users SET is_owner = true WHERE id = '<account id>';
+COMMIT;
+```
+
+```go
+import "github.com/more-than-code/product-kit/server/owner"
+
+// SELECT EXISTS (SELECT 1 FROM users WHERE id = $1 AND is_owner)
+own := owner.Lookup(db.IsOwner)
+
+// GET /users, or the product's own path: a signed-in person (else its usual 401), then before any read
+if err := own.Check(ctx, user.ID); err != nil {
+	if status, code, ok := owner.Status(err); ok {
+		httpx.WriteError(w, status, code, nil) // 404 not_found, as for an address that is not there
+		return
+	}
+	// else a 500
+}
+// the newest owner.ListMax accounts and how many there are in all, then the record that the owner looked
+log.Info("owner: users listed", "found", len(users))
+
+// Before an account is blocked or deleted, the owner's own request included
+err := own.CheckNotOwner(ctx, personID) // 409 account_owns_product: the ownership moves first
+```
+
+The answer about the signed-in person (`/me`) carries `owner: true` for the owner and nothing for anyone
+else, and the entry to the page shows by it. Hiding the entry is a courtesy; `Check` is what protects the
+list.
+
+The owner is not an organization role and not an operator (`operator`, above). Operators are staff, there
+can be several, and a setting names the first ones. A route of the owner's that also calls `standing` needs
+the owner to have the operator's flag too, since `Block`, `Unblock` and `DeleteFor` ask for it.
+
+What the kit cannot check, for each product's adoption:
+
+- No route, page, MCP tool, setting or sign-in writes `is_owner`. The account's id, email or login is in no
+  repository, pull request or log.
+- The list holds who has an account and when they joined and last used it, never what they wrote or did. The
+  log line has the count, never whose accounts. The product's privacy text says that whoever runs the
+  service can see account details.
+- The answer is not cached (`Cache-Control: no-store`), and no MCP tool gives the list unless the product
+  decides so and checks the owner there too.
+- `CheckNotOwner` is asked by every way to block or delete an account.
+
+`ownertest.Run` checks the product's query and its real migrations. Run it on a database for tests only: it
+takes the ownership from whoever has it. A column, index and query to start from are in
+`server/owner/ownertest/ownertest_test.go`, which runs the suite on Postgres.
 
 `standing` answers one question wherever a product accepts a person: may they act? An operator can block
 someone, and anyone can delete their own account, with some days to change their mind:

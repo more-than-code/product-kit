@@ -2004,6 +2004,33 @@ sign-in.
 What stays in each product: the column and its name, the pages and what an operator may do there, and
 giving or taking the flag later, for which no product has a page yet.
 
+### `server/owner`: the one account that owns the product (DD axxt, step 1)
+
+Joe, 2026-12-25: every product gets a page that lists its accounts, "only showed to the owner", and "owner just
+one, the product owner", specified in the database. Read at each `dev`, 2026-12-25:
+
+| Product | A list of all accounts | Who may see it, and how that is set |
+|---|---|---|
+| Skill Forge Cloud (500c1d3) | `/people`, with actions | Operators (`server/operator`); there can be several |
+| Tutored (`ttd-backend` 3a62640) | `/settings/users`, view only | `users.is_owner`, set in SQL; nothing stops two |
+| Defect Drainer (ce340f7) | none | `users.is_platform_admin`, the first person to sign in; not used for a list |
+| Deploybot (57ce1a8) | none | nobody: only organization roles |
+| Briefed (2259637) | none | a setting with user ids, for the Defect Drainer connection only |
+| Tutored Ops (538c2b0) | none | no accounts table, so nothing to list |
+| Marketing OS (f7fb1c4) | none | no code yet |
+
+The base is Tutored's: the column, the query and the 404 (`internal/routes/ddconnect.go` `isOwner`,
+`ownerOnly`). New are the index that makes the database refuse a second owner, the suite that proves it, and
+the refusal to block or delete the owner's account. The limit of 1,000 accounts and the log line with only a
+count are from Tutored's `internal/routes/ownerusers.go`.
+
+It is not a flag of `server/operator`, because that one is given by a setting at sign-in and to several
+people. A setting cannot promise there is one, and one that names a login or an email follows the name, not
+the account.
+
+What stays in each product: the column, its migration and the statement that sets it, the list route with
+its SQL and its answer, and the page's own columns and actions. The page itself is step 2, in `web/`.
+
 ### `server/signin/github`: the GitHub handshake (DD sx0m, step 2)
 
 One product has GitHub sign-in: Skill Forge Cloud (`skill-forge-cloud` 4ed3020, `httpapi/console.go`
