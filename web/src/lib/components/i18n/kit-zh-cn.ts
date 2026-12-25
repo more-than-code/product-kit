@@ -243,6 +243,7 @@ export const zhCN: KitTable = {
 	signin_get_link: "获取新链接",
 	signin_github: "使用 GitHub 继续",
 	signin_google: "使用 Google 继续",
+	signin_apple: "通过 Apple 继续",
 	signin_have_account: "我已有账户",
 	signin_link_checking: "正在检查链接…",
 	signin_link_dead_reset: "链接已使用、已过期，或复制不完整。",

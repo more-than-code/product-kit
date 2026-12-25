@@ -158,7 +158,7 @@
 {:else if part === "sidebar"}
 	<Sidebar.Provider><Sidebar.Root menuLabel="菜单"><Sidebar.Rail /></Sidebar.Root><Sidebar.Trigger /></Sidebar.Provider>
 {:else if part === "sign-in"}
-	<SignInCard methods={{ email: true, google: true, github: true }} googleHref="/g" githubHref="/h" onsubmit={later} onresend={later} signUpHref="/u" forgotHref="/f" />
+	<SignInCard methods={{ email: true, google: true, github: true, apple: true }} apple={{ logo: { black: "/b.svg", white: "/w.svg" }, href: "/a" }} googleHref="/g" githubHref="/h" onsubmit={later} onresend={later} signUpHref="/u" forgotHref="/f" />
 {:else if part === "sign-in-methods"}
 	<SignInMethodsCard methods={{ password: true, identities: [{ provider: "google", label: "@" }], fresh: true }} providers={["google", "github"]} passwordHref="/p" onadd={later} onremove={later} onsigninagain={later} />
 {:else if part === "sign-in-methods-one"}
