@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## Unreleased
+
+- New `versions`: every save of a record kept whole and numbered, with who saved it, when and a note (Product Kit svqn; README, "How products use it"). `Save` writes in the product's own transaction, refuses a save made from an old version (409 `version_conflict` with the newest number) and keeps no version when nothing changed; `Restore` saves an old document as a new version; `Check` answers the exact version, by number and hash, that a person approved. The MCP tools' contract is in it too: `list_versions` and `get_version`, and none to restore or approve. The product owns the table and its SQL.
+- New `versions/versionstest`: `Run` checks a product's store, saves at the same moment included, and `Mem` is an in-memory database for tests.
+- Not breaking: additions only. No new dependency.
+
 ## v0.56.0 — 2026-12-25
 
 - New `owner`: which one account owns the product itself, the only one who sees its Users page (Product Kit axxt; README, "How products use it"). It is one row in the product's own database, set by hand in SQL. `Lookup` wraps the product's query: `Check` answers anyone else 404 `not_found`, `CheckNotOwner` keeps the owner's account from being blocked or deleted (409 `account_owns_product`), and `ListMax` is how many accounts a list holds.
