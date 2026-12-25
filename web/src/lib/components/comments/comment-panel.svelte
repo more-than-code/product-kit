@@ -75,6 +75,7 @@
 	async function start(text: string) {
 		const on = anchor && here ? { anchor, quote: quoteOf(here.text ?? "") || undefined } : {};
 		const thread = await comments.start({ text, version, audience: seenBy?.value || undefined, ...on });
+		audience = undefined; // one comment for more people must not make the next one so
 		await tick();
 		root?.querySelector<HTMLElement>(`[data-thread="${thread.id}"]`)?.focus();
 	}

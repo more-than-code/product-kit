@@ -183,6 +183,8 @@ describe("CommentPanel", () => {
 		await write("Nice");
 		await press("Comment");
 		expect(api.start).toHaveBeenCalledWith({ text: "Nice", anchor: "title", version: 7, quote: "At the café", audience: "client" });
+		// The next one is for the narrowest again: a choice that stayed would tell the client by accident.
+		expect(select.value).toBe("team");
 		expect(document.activeElement).toBe(card("new"));
 		expect(text(card("new"))).toContain("Client too");
 		expect(document.querySelector("textarea")!.value).toBe("");
