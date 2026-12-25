@@ -3212,9 +3212,11 @@ goatcounter: 'example', // counted at https://example.goatcounter.com
   the referring site and the screen size. GoatCounter works out the browser, system and country, and by default the
   region for visitors in the US, Russia and China. It sets no cookie. What a site collects is set in its GoatCounter
   settings.
-- Do not write that GoatCounter never stores the IP address. To tell visitors apart it holds the IP address and the
-  browser's name string in memory until 8 hours after the last visit. When its server shuts down it saves them to
-  its database, and deletes them from there at the next start (checked in its v2.7.0 source, `memstore.go`).
+- Do not write that GoatCounter never stores the IP address, although its own help pages say so. It holds the IP
+  address and the browser's name string in memory for less than a day after the last visit: up to 8 hours to tell
+  visitors apart, and up to about 18 to limit requests. When its server shuts down it saves the first of these to
+  its database, and deletes them from there at the next start (checked in its v2.7.0 source: `memstore.go`,
+  `handlers/mw.go`, and the cleanup defaults of `go-limiter` v1.1.0).
 - `localhost` is not counted, preview addresses are. To leave out your own visits, open the site once with
   `#toggle-goatcounter` at the end of its address, in each browser.
 
