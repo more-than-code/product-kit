@@ -2,10 +2,10 @@
 // folder as Cloudflare Pages serves it (/docs is docs.html) and never touch the network. What is
 // particular to one site (its header, sections, wording, video) stays in that site's own tests.
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 
-const SETTINGS = ['origin', 'javascript', 'scripts', 'urls', 'llms'];
+const SETTINGS = ['origin', 'javascript', 'scripts', 'goatcounter', 'urls', 'llms'];
 const TEXT = /(^|\/)(_redirects|[^/]+\.(html|css|js|mjs|json|webmanifest|svg|xml|txt|vtt|md))$/;
 /** Names in SVG and sitemap files, not addresses anything loads. */
 const NAMESPACES = [
@@ -19,6 +19,9 @@ const NAMESPACES = [
 /** Text inside Svelte's and SvelteKit's bundle that names their sites. */
 const BUNDLE_URLS = ['https://svelte.dev', 'https://kit.svelte.dev'];
 
+/** Where GoatCounter serves its script. */
+const COUNT_HOST = 'https://gc.zgo.at';
+
 /** Attributes that hold an address. The `srcset` ones hold a list and are split first. */
 const ADDRESS = new Set(['background', 'href', 'src', 'srcset', 'imagesrcset', 'poster', 'action', 'formaction', 'data', 'ping', 'xlink:href']);
 /** Of `<link>`, the kinds that only name an address and load nothing. */
@@ -31,6 +34,7 @@ export function checkSite(dir, settings) {
 	const problems = [
 		...site.html.flatMap((page) => page.unread.map((text) => `${page.file}: a tag this check cannot read: ${text}`)),
 		...scriptProblems(site),
+		...policyProblems(site),
 		...addressProblems(site),
 		...linkProblems(site),
 		...previewProblems(site),
@@ -51,6 +55,30 @@ export function pruneSite(dir, settings) {
 	return deleted;
 }
 
+export function countSite(dir, settings) {
+	checkSettings(settings);
+	if (settings.goatcounter === undefined) throw new Error('count needs "goatcounter", the site\'s GoatCounter code, in the settings');
+	const tag = goatcounterTag(settings.goatcounter);
+	const site = readSite(dir, listFiles(dir), settings);
+	const pages = site.html.filter(carriesScripts);
+	for (const { file, scripts } of pages) {
+		if (scripts.some((script) => script.source === tag)) continue;
+		const html = site.texts.get(file);
+		const end = html.search(/<\/head>/i);
+		if (end === -1) throw new Error(`${file} has no </head> to put the GoatCounter script before`);
+		writeFileSync(join(dir, file), html.slice(0, end) + tag + html.slice(end));
+	}
+	return pages.map((page) => page.file);
+}
+
+/**
+ * GoatCounter's page view script for one site. The version is pinned: the browser refuses a file that
+ * does not match the hash. Both come from GoatCounter's own list (/help/countjs-versions, v5).
+ */
+function goatcounterTag(code) {
+	return `<script data-goatcounter="https://${code}.goatcounter.com/count" async src="${COUNT_HOST}/count.v5.js" crossorigin="anonymous" integrity="sha384-atnOLvQb9t+jTSipvd75X2yginT4PjVbqDdlJAmxMm+wYElFmeR6EmLP5bYeoRVQ"></script>`;
+}
+
 // --- settings and files ---
 
 function checkSettings(settings) {
@@ -59,11 +87,14 @@ function checkSettings(settings) {
 		throw new Error(`settings: ${message}`);
 	};
 	for (const key of Object.keys(settings)) if (!SETTINGS.includes(key)) fail(`unknown "${key}" (known: ${SETTINGS.join(', ')})`);
-	const { origin, javascript = 'none', scripts = [], urls = [], llms = true } = settings;
+	const { origin, javascript = 'none', scripts = [], goatcounter, urls = [], llms = true } = settings;
 	if (typeof origin !== 'string' || !origin.startsWith('https://') || !URL.canParse(origin) || new URL(origin).origin !== origin) {
 		fail('"origin" must be https with no path, such as https://example.com');
 	}
 	if (javascript !== 'none' && javascript !== 'sveltekit') fail('"javascript" must be "none" or "sveltekit"');
+	if (goatcounter !== undefined && !(typeof goatcounter === 'string' && /^[a-z0-9][a-z0-9-]{1,49}$/.test(goatcounter))) {
+		fail('"goatcounter" is the site\'s code alone, such as "example" for example.goatcounter.com');
+	}
 	if (typeof llms !== 'boolean') fail('"llms" must be true or false');
 	if (!Array.isArray(scripts) || !Array.isArray(urls)) fail('"scripts" and "urls" must be lists');
 	for (const script of scripts) {
@@ -127,8 +158,14 @@ function readSite(dir, files, settings) {
 		html,
 		pages: html.filter((page) => page.file !== '404.html' && !page.noindex),
 		redirects: readRedirects(texts.get('_redirects') ?? ''),
-		...settings
+		...settings,
+		scripts: [...(settings.scripts ?? []), ...(settings.goatcounter === undefined ? [] : [{ tag: goatcounterTag(settings.goatcounter) }])]
 	};
+}
+
+/** Whether a page carries the scripts that are not for named pages only. */
+function carriesScripts(page) {
+	return !page.noindex || page.file === '404.html';
 }
 
 /** The path a built page is served at: index.html is /, docs.html is /docs, a/index.html is /a/. */
@@ -263,9 +300,9 @@ function loads(tag, attribute) {
 // --- 1. scripts ---
 
 function scriptProblems(site) {
-	const { html, texts, javascript = 'none', scripts = [] } = site;
+	const { html, texts, javascript = 'none', scripts, goatcounter } = site;
 	const problems = [];
-	const everyPage = html.filter((page) => !page.noindex || page.file === '404.html').map((page) => page.file);
+	const everyPage = html.filter(carriesScripts).map((page) => page.file);
 	for (const page of html) {
 		const expected = scripts.filter((script) => (script.pages ?? everyPage).includes(page.file));
 		const found = page.scripts.map((script) => expected.find((want) => isScript(script, want)));
@@ -275,7 +312,13 @@ function scriptProblems(site) {
 		});
 		for (const want of expected) {
 			const count = found.filter((script) => script === want).length;
-			if (count !== 1) problems.push(`${page.file}: has ${want.tag ?? want.inline} ${count} times, not once`);
+			const hint = count === 0 && goatcounter !== undefined && want.tag === goatcounterTag(goatcounter) ? ' (run "site-check count" after the build)' : '';
+			if (count !== 1) problems.push(`${page.file}: has ${want.tag ?? want.inline} ${count} times, not once${hint}`);
+		}
+		// GoatCounter counts a page when it loads, and SvelteKit's own links change the page without loading one.
+		if (goatcounter !== undefined && page.scripts.some(isSvelteKitStart)) {
+			const reload = page.tags.find((tag) => tag.name === 'body')?.attrs['data-sveltekit-reload'];
+			if (reload === undefined || reload === 'off' || reload === 'false') problems.push(`${page.file}: <body> needs data-sveltekit-reload, or GoatCounter misses the pages opened from this one`);
 		}
 		for (const tag of page.tags) {
 			for (const name of Object.keys(tag.attrs)) {
@@ -303,6 +346,35 @@ function scriptProblems(site) {
 		else if (/\.(xml|txt|css|webmanifest)$/.test(file) && /<script/i.test(text)) problems.push(`${file}: holds a <script>`);
 	}
 	return problems;
+}
+
+/** A content security policy that stops GoatCounter's script or its count: the browser does so without a word on the page. */
+function policyProblems({ html, files, dir, goatcounter }) {
+	if (goatcounter === undefined) return [];
+	const policies = html.filter(carriesScripts).flatMap((page) =>
+		page.tags
+			.filter((tag) => tag.name === 'meta' && /^content-security-policy$/i.test(tag.attrs['http-equiv'] ?? ''))
+			.map((tag) => ({ file: page.file, policy: tag.attrs.content ?? '' }))
+	);
+	let path;
+	const headers = files.has('_headers') ? readFileSync(join(dir, '_headers'), 'utf8') : '';
+	for (const line of headers.split('\n')) {
+		if (/^\S/.test(line)) path = line.trim();
+		const [, policy] = line.match(/^\s+content-security-policy:(.*)/i) ?? [];
+		if (policy && path === '/*') policies.push({ file: '_headers', policy });
+	}
+	const needs = [
+		[['script-src-elem', 'script-src', 'default-src'], COUNT_HOST, '/count.v5.js'],
+		[['connect-src', 'default-src'], `https://${goatcounter}.goatcounter.com`, '/count']
+	];
+	return policies.flatMap(({ file, policy }) => {
+		const directives = policy.split(';').map((directive) => directive.trim().split(/\s+/));
+		return needs.flatMap(([names, host, path]) => {
+			const [name, ...sources] = names.map((want) => directives.find(([name]) => name.toLowerCase() === want)).find(Boolean) ?? [];
+			if (!name || sources.some((source) => source === '*' || source === 'https:' || isUnder(host + path, source))) return [];
+			return [`${file}: the content security policy stops GoatCounter: ${names.at(-2)} must allow ${host}`];
+		});
+	});
 }
 
 /** An SVG animation that writes a link, which could be a script. */
@@ -355,7 +427,7 @@ function describe(script) {
 // --- 2. addresses ---
 
 function addressProblems(site) {
-	const { html, texts, origin, urls = [], scripts = [] } = site;
+	const { html, texts, origin, urls = [], scripts, goatcounter } = site;
 	const problems = [];
 	const allowed = (url, extra = []) => {
 		// Read as a browser does, so https://a.com/x/../../y and https://a.com\@evil.com count as where they go.
@@ -388,7 +460,8 @@ function addressProblems(site) {
 		const css = file.endsWith('.css') ? readCss(text) : undefined;
 		if (css) problems.push(...cssProblems(file, css, `${origin}/${file}`, site));
 		// Anywhere else an address is only text, but text a visitor or an agent may follow.
-		const extra = [...NAMESPACES, ...(/^_app\/.*\.js$/.test(file) ? BUNDLE_URLS : [])];
+		const counter = goatcounter === undefined ? [] : [COUNT_HOST, `https://${goatcounter}.goatcounter.com`]; // named in a page's policy
+		const extra = [...NAMESPACES, ...counter, ...(/^_app\/.*\.js$/.test(file) ? BUNDLE_URLS : [])];
 		const plain = css ? css.text : listed.reduce((rest, tag) => rest.replaceAll(tag, ''), text);
 		for (const url of urlsIn(file.endsWith('.html') ? decode(plain) : plain)) {
 			if (!checked.get(file)?.has(url) && !css?.addresses.includes(url) && !allowed(url, extra)) problems.push(`${file}: ${url} is not in "urls"`);

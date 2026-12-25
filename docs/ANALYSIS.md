@@ -2260,6 +2260,20 @@ It is a package of its own, not part of `web`, because two of the sites use neit
 Tailwind, and a tarball rather than a file fetched by `curl`, because Cloudflare Pages runs it inside the
 site's build.
 
+### Visit counting (2026-12-25)
+
+Joe asked for one way to count page visits on the five sites, with GoatCounter (Product Kit 8j1p). What each had:
+
+| | Deploybot 19cc58a | DD 3c2c969 | Skill Forge f1f16ef | Briefed 94aeb19 | Tutored dd33cca |
+|---|---|---|---|---|---|
+| GoatCounter | `count.v5.js` with its hash, in `app.html` | none (its work item is open) | `count.js`, not pinned, in the layout | none | none |
+| Links load a new page | yes | yes | yes | no | no |
+| Policy that limits scripts | none | none | `_headers` | none | in each page |
+
+`site-check count` adds Deploybot's tag after the build, because the sites share no template to put it in: a site
+gives only its code. The last two rows are why the check looks at `<body>` and at the policies. In a browser, the
+tag alone missed every page opened by a link on Briefed, and counted nothing at all on Tutored.
+
 ## Open questions for Joe
 
 1. ~~**UI distribution.**~~ Decided (Joe, 2026-12-06, in the project's standing rules): products

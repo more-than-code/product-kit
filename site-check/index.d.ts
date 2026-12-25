@@ -10,6 +10,11 @@ export interface Settings {
 	/** Every other script the pages may carry. Each must be on its pages exactly once. */
 	scripts?: Script[];
 	/**
+	 * The site's GoatCounter code, such as `example` for `example.goatcounter.com`. `site-check count` puts
+	 * GoatCounter's script on every page and `404.html`, and the check wants it there. Not in `scripts` too.
+	 */
+	goatcounter?: string;
+	/**
 	 * Addresses the built files may name beside the site's own. A string allows that address and
 	 * everything below it (`https://github.com/more-than-code`); a RegExp must match the whole address.
 	 */
@@ -48,3 +53,10 @@ export function checkSite(dir: string, settings: Settings): Result;
  * deleted files. Throws when `settings.javascript` is `sveltekit`.
  */
 export function pruneSite(dir: string, settings: Settings): string[];
+
+/**
+ * Puts GoatCounter's page view script, for the code in `settings.goatcounter`, before `</head>` on every
+ * page and `404.html`; `noindex` pages get none, and a page that has it stays as it is. Returns the files
+ * that carry it.
+ */
+export function countSite(dir: string, settings: Settings): string[];

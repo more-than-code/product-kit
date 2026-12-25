@@ -3083,7 +3083,7 @@ Install the release's tarball (its hash lands in the site's lockfile), so the bu
 its own:
 
 ```bash
-pnpm add -D https://github.com/more-than-code/product-kit/releases/download/site-check/v0.1.0/more-than-code-product-kit-site-check-0.1.0.tgz
+pnpm add -D https://github.com/more-than-code/product-kit/releases/download/site-check/v0.2.0/more-than-code-product-kit-site-check-0.2.0.tgz
 ```
 
 The settings are `site-check.config.mjs` at the site's root:
@@ -3126,6 +3126,36 @@ export default {
   new `urls` or `scripts` entry as you would code.
 - What one site promises (its header, sections, wording, video, languages, `_headers`) stays in that
   site's own tests.
+
+### Counting visits
+
+Landing pages count page visits with [GoatCounter](https://www.goatcounter.com), one site code per
+product (since `site-check/v0.2.0`). Add the code to the settings and `count` to the build, after `prune` where the
+site has it:
+
+```js
+goatcounter: 'example', // counted at https://example.goatcounter.com
+```
+
+```json
+"build": "vite build && site-check prune && site-check count"
+```
+
+- `count` puts GoatCounter's script on every page and `404.html`, pinned to one version by its hash; the
+  browser refuses any other file. Remove a script tag the site added by hand, and its entry in `scripts`.
+- With `goatcounter` set, `site-check` fails when a page lacks the script, or when a content security policy
+  (a page's own, or `/*` in `_headers`) would stop it. Such a policy needs `https://gc.zgo.at` in `script-src` and
+  `https://example.goatcounter.com` in `connect-src`.
+- A site with `javascript: 'sveltekit'` also needs `<body data-sveltekit-reload>` in `src/app.html`. GoatCounter
+  counts a page when it loads, and SvelteKit's links otherwise change the page without loading one.
+- It counts page visits only: the page's path is its name in GoatCounter on every site, so there are no event
+  names to agree on.
+- Name GoatCounter in the site's privacy policy. The browser sends the page's address with its query, its title,
+  the referring site and the screen size. GoatCounter works out the browser, system and country, and by default the
+  region for visitors in the US, Russia and China. It sets no cookie and does not store the IP address. What a site
+  collects is set in its GoatCounter settings.
+- `localhost` is not counted, preview addresses are. To leave out your own visits, open the site once with
+  `#toggle-goatcounter` at the end of its address, in each browser.
 
 ## CI path gates (`actions/path-gates`)
 
