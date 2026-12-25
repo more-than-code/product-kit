@@ -2121,6 +2121,7 @@ Page pieces (`web/v0.13.0`), each its own entry; every word is a prop with an En
 | `/clamp-text` (`web/v0.51.0`) | `ClampText` (`text`; `class` for its size and colour, `text-sm` by default, and `sm:min-h-0` to drop the room kept for a second line): a text cut to two lines, with the whole of it by hover, tap or keyboard when it is cut (see "Long text in rows" above). One tip is open at a time, together with `HelpTip` |
 | `/text-diff` | `TextDiff` (`before`, `after`, `label`, `words`, `context`, `class`): what changed between two versions of a text, line by line in one column, with long unchanged runs folded. Also `lineDiff`, `diffHunks`, `diffChanged` and `lineEndingsDiffer` for a view of your own. See "What changed between two texts" below |
 | `/version-history` (`web/v0.63.0`) | `VersionList` (`versions`, `more`, `onmore`, `oncompare`, `onrestore`, snippet `badges`, `formatDate`, `class`): a record's saved versions, newest first, with Compare and Restore on the row; Restore asks first. `VersionCompare` (`versions`, `more`, `text(number)`, bindable `from` and `to`, `label`, `words`, `formatDate`, `class`, `diffClass`): what changed between two of them. Also `byText` and `restoreErrorText`. See "A record's versions" below |
+| `/comments` | `createComments(api)`: one record's comments over the product's six routes, with `load()`, `open`, `closed` and `openOn(anchor)`. `CommentPanel` (`comments`, `line(anchor)`, bindable `anchor`, `version`, `audiences`, `onshow`, `oncompare`, `formatDate`, `class`): a box for a new comment, the open threads, those on lines that are gone, and the closed ones on a press. `CommentButton` (`line`, `count`, `pressed`, `onclick`, `class`): the button beside a line, with its open count. Also `quoteOf` and `commentErrorText`. See "Comments beside a record" below |
 | `/tip-card` | `TipCard`: one tip about the product, where `Notice` reports a state. `icon` (required, a snippet), `text` or children, `onrollup` with `rollUpLabel` (required together: the double up arrow), `onclose` with `closeLabel`, and `compact` for a header bar of fixed height (no border or background, small text, at most two lines; at least 44 px tall on a phone, for the buttons). Other attributes, `class` and `style` go on the card. The text is `card-foreground`, or `foreground` when compact; the icon and arrow are `warning`. With a `title` (`web/v0.47.0`) it introduces a feature the first time: the title is a heading (`level` 2, the default, or 3), the text sits under it in `muted-foreground`, and `actions` is a snippet with one or two kit `Button`s, the main one and then a `variant="outline"` one. That card is a region named by its title, not a live message, and is never `compact`. The product keeps which tip shows, for how long, whether it was closed, and any fade or roll |
 | `/state` | `LoadingState` (`label`), `ErrorState` (`message`, `title`, `onretry`, `retryLabel`; from `web/v0.18.0` `details` behind a closed disclosure named by `detailsLabel`, and `variant="default"` for a calm card instead of the red one), `EmptyState` (`title`, `description`, `icon`, `action`, a dashed card) |
 | `/row-menu` | `RowMenu` (`id`, `label`, `items`, `subject`, `drop`, `disabled`, `keepSlot`): a row's ⋯ menu, a dropdown from 640 px up and a bottom sheet on phones; an item is `{ key, label, icon, onselect, href, destructive, disabledReason, phoneOnly }` or `"separator"`; the action runs after the menu closes, `href` items are links, and a click never reaches the row |
@@ -3272,6 +3273,46 @@ route's answer goes in as it is.
   picks its own name, so characters in a name that show nothing or turn the line around appear as their codes
   (`U+202E`), as they do in a note.
 - Approving a version is the product's own button, with the version's `number` and `hash` (`Ref`).
+
+### Comments beside a record
+
+`CommentPanel` and `CommentButton` show what `server/comments` keeps ("Comments on a record" above). Both read one
+`createComments`, which holds the threads and calls the product's routes:
+
+```svelte
+<script lang="ts">
+	import { CommentButton, CommentPanel, createComments } from '@more-than-code/product-kit-web/comments';
+	import { onMount } from 'svelte';
+
+	// Each call answers what the route answers, and rejects with its refusal.
+	const comments = createComments({
+		list: ({ closed, before }) => api.get(`/packs/${pack.id}/comments`, { closed, before }),
+		start: (thread) => api.post(`/packs/${pack.id}/comments`, thread),
+		answer: (id, text) => api.post(`/packs/${pack.id}/comments/${id}`, { text }),
+		close: (id) => api.post(`/packs/${pack.id}/comments/${id}/close`),
+		reopen: (id) => api.post(`/packs/${pack.id}/comments/${id}/reopen`),
+		remove: (id, comment) => api.delete(`/packs/${pack.id}/comments/${id}/${comment}`),
+	});
+	onMount(() => void comments.load());
+	let anchor = $state('');
+	// The line an anchor names today, or null when it is gone.
+	const line = (a: string) => { const scene = sceneOf(a); return scene && { label: scene.title, text: scene.opening }; };
+</script>
+
+<CommentButton line={scene.title} count={comments.openOn(a)} pressed={anchor === a} onclick={() => (anchor = a)} />
+
+<CommentPanel {comments} {line} bind:anchor version={pack.version} oncompare={(from) => showChange(from)} />
+```
+
+- **`anchor`** is the line whose comments show, and which a new one is about. The panel shows all of them when it is
+  empty. On a phone the panel goes under the record or in a sheet that the button opens.
+- **`line(anchor)`** gives the line's name and its text. The text is quoted in a new comment; when an old quote
+  differs from it, the thread says that the line has changed, and `oncompare` gets the version it was written on
+  for a `VersionCompare`. For `null` the thread moves under "On lines that are no longer there" and is never hidden.
+- **`audiences`** are the labels this person may write to, in the product's words, and the first is the default: put
+  the narrowest first. With one or none there is no choice, and the one is sent. The server decides who sees what.
+- **Call `load()` again** when the page learns that the record or its comments changed (`/live`).
+- Everything is shown as text, never as HTML or Markdown, with hidden characters as their codes.
 
 ### Approve pages: one decision, and who it is for
 

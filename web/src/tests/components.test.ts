@@ -120,6 +120,7 @@ describe("package layout", () => {
 				"sheet-resize",
 				"secret-once",
 				"state",
+				"comments",
 				"confirm",
 				"consent",
 				"connection",

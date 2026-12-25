@@ -3,7 +3,7 @@
 	export const PARTS = [
 		"account", "activity", "shell", "approval", "bell", "bell-empty", "bell-loading", "breadcrumbs", "command", "confirm", "consent", "consent-unavailable",
 		"copy", "dialog", "filters", "form-dialog", "limits", "load-more", "markdown", "notice", "pager", "orgs", "pager-empty", "refresh", "release-list",
-		"release-list-empty", "resize", "secret", "section-nav", "set-password", "sheet", "bottom-sheet", "sidebar", "sign-in", "sign-in-methods", "sign-in-methods-one", "sign-up", "forgot-password", "delete-account", "deletion-wait", "states", "table", "text-diff", "toaster", "users", "users-empty", "versions", "version-compare",
+		"release-list-empty", "resize", "secret", "section-nav", "set-password", "sheet", "bottom-sheet", "sidebar", "sign-in", "sign-in-methods", "sign-in-methods-one", "sign-up", "forgot-password", "delete-account", "deletion-wait", "states", "table", "text-diff", "toaster", "users", "users-empty", "versions", "version-compare", "comments", "comments-failed", "comments-line",
 	] as const;
 	export type Part = (typeof PARTS)[number];
 </script>
@@ -51,6 +51,7 @@
 	import { UserList } from "../lib/components/users/index.js";
 	import { TextDiff } from "../lib/components/text-diff/index.js";
 	import { VersionCompare, VersionList } from "../lib/components/version-history/index.js";
+	import { CommentButton, CommentPanel, createComments, type ThreadItem } from "../lib/components/comments/index.js";
 	import type { Theme } from "../lib/components/theme/index.js";
 
 	let { part, i18n, theme }: { part: Part; i18n: LanguageChoice; theme: Theme } = $props();
@@ -63,6 +64,19 @@
 		{ number: 3, hash: "3", at: "2026-12-03T10:00:00Z", by: { name: "甲", agent: "乙" }, restoredFrom: 1 },
 		{ number: 2, hash: "2", at: "2026-12-02T10:00:00Z", by: { name: "甲" } },
 	];
+	const by = { name: "甲" };
+	const at = "2026-12-01T10:00:00Z";
+	const talk: ThreadItem[] = [
+		{ id: "1", anchor: "1", version: 1, quote: "1", comments: [{ id: "1", by, at, text: "字", mine: true }, { id: "2", by, at, text: "", deleted: true }] },
+		{ id: "2", anchor: "2", version: 1, comments: [{ id: "3", by, at, text: "字" }] },
+		{ id: "3", version: 1, comments: [{ id: "4", by, at, text: "字" }] },
+	];
+	const talks = (threads: () => Promise<{ threads: ThreadItem[]; next?: string }>) => {
+		const api = createComments({ list: threads, start: later as never, answer: later as never, close: later as never, reopen: later as never, remove: later as never });
+		void api.load();
+		return api;
+	};
+	const labels = [{ value: "1", label: "一" }, { value: "2", label: "二" }];
 	const open = true;
 	const nothing = () => {};
 	const later = () => new Promise<void>(() => {});
@@ -188,6 +202,14 @@
 {:else if part === "versions"}
 	<VersionList versions={saved} more onmore={later} oncompare={nothing} onrestore={later} formatDate={() => "31"} />
 	<VersionList versions={[]} />
+{:else if part === "comments"}
+	<CommentButton line="文" onclick={nothing} /><CommentButton line="文" count={2} onclick={nothing} />
+	<CommentPanel comments={talks(async () => ({ threads: talk }))} line={(a) => (a === "1" ? { label: "行", text: "2" } : null)} audiences={labels} oncompare={nothing} formatDate={() => "31"} />
+	<CommentPanel comments={talks(async () => ({ threads: [] }))} line={() => null} />
+{:else if part === "comments-failed"}
+	<CommentPanel comments={talks(() => Promise.reject(new Error("1")))} line={() => null} />
+{:else if part === "comments-line"}
+	<CommentPanel comments={talks(async () => ({ threads: [] }))} anchor="1" line={() => ({ label: "行" })} />
 {:else if part === "version-compare"}
 	<VersionCompare versions={saved} label="文" text={async () => "1"} formatDate={() => "31"} />
 	<VersionCompare versions={saved} label="文" text={() => Promise.reject(new Error("1"))} formatDate={() => "31"} />
