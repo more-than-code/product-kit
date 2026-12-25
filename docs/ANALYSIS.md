@@ -2575,3 +2575,14 @@ a talk about a line, and stay.
 
 What stays in each product: the tables and their SQL, the routes, what an anchor names, the audiences, who may
 see a record, and telling people.
+
+### `web/`: comments beside a record (`/comments`, DD svqn, part 5)
+
+Marketing OS (ab15109, its open pull request 20) shows a flat list under a deliverable, with a box and the choice
+whether the client sees it. No other product has comments on a page.
+
+- From Marketing OS: the box with that choice, which became `audiences`.
+- New: threads with answers under them, Close and Reopen, the button with a count beside a line, the quote with
+  a note when the line changed, lines that are gone, closed threads a page at a time, and deleting one's own.
+- The state is one object and not the panel's own, since the buttons beside the lines need its counts.
+- What stays in each product: the six routes, what an anchor names, and where the panel stands on the page.

@@ -169,6 +169,10 @@ describe("checkKitGuard", () => {
 				"Show older brings more of the list; its words are the product's, so the check can't read them",
 			"action-below-list:src/lib/components/notice/notice-list.svelte":
 				"Show details opens the lines under its own summary; it does nothing to the items above it",
+			"action-below-list:src/lib/components/comments/comment-panel.svelte":
+				"Show closed comments opens the closed ones under it; it does nothing to the threads above it",
+			"action-below-list:src/lib/components/comments/comment-thread.svelte":
+				"Answer opens the answer box under its thread, which the rule allows; the thread's Close is in its header",
 		};
 		expect(formatViolations(checkKitGuard({ root, allow }))).toBe("");
 	});
