@@ -2157,6 +2157,35 @@ schema, time zone and TLS, and per-transaction settings. The kit warns about a p
 only: a process cannot see another product's pool, so the host's total is held by the roles' limits and the
 budget table in the README. Free memory is the host's to measure.
 
+### `server/agentchat`: tools for talking to a product's agent (DD uzz2)
+
+Joe approved the narrower design on 2026-12-25: the kit holds the contract and a check, and each product
+keeps its tools. Read at Briefed `bfd-backend` `dev` d288cd2 and Tutored `ttd-backend` `dev` 3fdf139,
+2026-12-25. Tutored has no such tools yet, so its column is its approved plan (DD cxi8) and its chat code:
+
+| Part | Briefed | Tutored | Same? |
+|---|---|---|---|
+| Tool names, arguments, core answer fields | `internal/mcpserver/tools-list.json` | the same, by plan | yes |
+| Wait of about 100 seconds, then `finished: false` | `internal/routes/mcptools_agentchat.go` | the same, by plan | yes |
+| Chat storage | a row per message; the turn stores itself | one JSON list per chat, saved by the app | no |
+| Running a turn | calls its own chat route in the process, reads the reply back from the database | writes to the response, stores nothing | no |
+| Permission | scopes `agent:chat` and `chats:manage` | a switch in Settings (`pip_off`) | no |
+| What waits | cards in the chat (`proposals`) | changes held by `server/approval` (`changes`) | no |
+| Longest message | 32,000 characters | 8,000 | no |
+| Answer schema | `outputSchema` and `structuredContent` | text only today; the check asks for both on these tools | no |
+
+What moved: the contract, with Briefed's live shape as it is and its own fields optional, so Briefed's
+recorded tool list passes unchanged (`testdata/briefed.json` has the schemas). Two things are new:
+`changes`, named as both products' `approval_required` answers name a held change, and the code
+`chat_busy`, which Briefed can add later. A shared function that runs the tools was left out: with a
+store, a runner, a permission and a list of waiting changes behind callbacks it would hold almost no
+logic. A third product with an in-app agent is the time to look again; Deploybot, Defect Drainer,
+Skill Forge Cloud, Tutored Ops and marketing-os-kit have none (2026-12-25).
+
+`uistream.NewRecorder` and `Text` are for a turn with no browser. `Text` comes from Tutored's
+`streamedText` (`internal/routes/pipchats.go`), but puts a blank line between two text parts where that
+puts a line end, because the reply is Markdown.
+
 ## Tutored Ops, the sixth product
 
 Tutored Ops is Tutored's operator tool for authoring course packs: pack lists and previews, an

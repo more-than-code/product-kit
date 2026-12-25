@@ -48,7 +48,7 @@ its own.
 | `server/oauth/authserver` | The MCP host's OAuth 2.1 server behind a product `Store[R]`: metadata, client registration, authorize, token (PKCE S256, rotation, reuse revokes), `Bearer`, `AccessHash`, `SetChallenge`; revocation with an optional `Revoker` store; options to keep a ported server's clients; another protected path and a single token, with no expiry or a fixed lifetime (`ResourcePath`, `SingleToken`, `TokenTTL`); `authservertest` has an in-memory store and `Run`, the Store contract suite | `server/v0.5.0`; revocation and options `server/v0.19.0`; `ResourcePath`, `SingleToken`, `Result.Extra` `server/v0.26.0`; `TokenTTL` `server/v0.46.0` |
 | `server/oauth/connect` | One connection from a product's server to a service that runs `oauth/authserver` in single-token mode (Defect Drainer's Connect): `Start`, `Callback`, `Status`, `Disconnect`, `Token` and `MarkEnded` behind a product `Store`; discovery, client registration, PKCE S256, state tied to the owner's session, revocation; the token stored sealed. `connecttest` has an in-memory store, a stand-in service and `Run`, the Store contract suite | `server/v0.27.0` |
 | `server/seal` | A stored secret the product must read back (another service's token), sealed with AES-256-GCM: `Parse("id:key,...")`, `Seal(secret, binding)`, `Open(sealed, binding)`; the key id lets the key change. Standard library only | `server/v0.27.0` |
-| `server/uistream` | Writer for the AI SDK UI message stream v1: headers, typed chunks, `[DONE]`, and every chunk written (`Chunks`), so a turn whose client left can still be stored | `server/v0.6.0` |
+| `server/uistream` | Writer for the AI SDK UI message stream v1: headers, typed chunks, `[DONE]`, and every chunk written (`Chunks`), so a turn whose client left can still be stored. `NewRecorder()` is a writer for a turn with no browser, and `Text()` is what the turn said | `server/v0.6.0`; `NewRecorder` and `Text` `server/v0.52.0` |
 | `server/agent` | One chat turn: the `Model` interface, `Tool`, `Run` with a step cap, a 780 s deadline, an `abort` part on Stop or deadline, a last step that may not call tools, tools in order, and an `Outcome` with token usage; since `server/v0.13.0` `Outcome.Calls` lists each model call (answering model, usage with 1-hour cache writes apart, cut off or not, bytes streamed); `Tool.ModelOutput` gives the model its own text for a tool's result while the stream keeps the result, and `Options.MessageID` sets the start part's `messageId`; since `server/v0.20.0` `Tool.EndsTurn` ends the turn after a tool, `Options.PrepareStep` locks the tools for a step with a note for the model (`Request.Note`), and `Options.StepTimeout` bounds each step | `server/v0.6.0` |
 | `server/turns` | Stop for a chat turn on any instance: `IsTurnID`, `Registry` (`Start`, `Stop`) over the product's two-method stop-flag `Store`, polled once a second; `MemoryStore` for tests | `server/v0.6.0` |
 | `server/password` | Personal-account passwords in the apps' stored scrypt format (`saltHex:hashHex`, N=16384, r=8, p=1, 64-byte key): `Hash`, `Verify` (one scrypt whatever is stored, constant-time compare), `DummyHash`, `MinLength`, `MaxLength`, `Len` | `server/v0.7.0` |
@@ -70,6 +70,7 @@ its own.
 | `server/skillstore` | Versioned skill and system-prompt text in the product's own database, loaded live: `Version` (skill, version, source, content, extra files, SHA-256; `NewVersion`, `Digest`, `Verify`), the four-method `Store` (`Put`, never overwriting; `Pin`; `Pinned`; `Versions`), `Loader.Get` (the pinned version with its hash checked, kept per instance for a minute, else the product's embedded copy, logged with the reason) and `FromRegistry` (files fetched from the Skill Forge registry checked against its `registry-lock.json`); `skillstoretest` has an in-memory store and `Run`, the Store contract suite | `server/v0.22.0` |
 | `server/approval` | A write an assistant asks for waits until the signed-in person approves or declines it: `Gate` (a product's write tools by kind; `Decide` holds a call, also one of an unlisted write tool; `Check` is the write check for a test), `Settings` (which kinds wait), and `Service` over the product's own table (`Hold`, `Get`, `List`, `Approve`, `Decline`). Approving runs the product's code and writes the change's status in one transaction, once. The names every product gives assistants: `CodeApprovalRequired` (`approval_required`) and `ToolGetChange` (`get_change`); `approvaltest` has an in-memory store and `Run`, the Store contract suite | `server/v0.25.0` |
 | `server/toolparity` | `Check(rows, agent, mcp)`: every tool of a product's in-app agent and of its MCP server is matched to the other side in a `Row`, or has the reason it has no counterpart. `CheckAll(rows, Channels{Agent, MCP, App})` adds the app's own screens, by the routes they call | `server/v0.25.0`; `CheckAll` `server/v0.51.0` |
+| `server/agentchat` | The contract of the MCP tools with which a connected app talks to a product's own in-app agent (`send_agent_message`, `get_agent_chat`, `list_agent_chats`, `update_agent_chat`): their names, shared error codes and `Check(toolList, Options{MaxMessage, Fields})`, which holds a product's own tools to it in a test. The product writes the tools | `server/v0.52.0` |
 | `server/feedback` | A signed-in person's report (a problem or an idea) filed in the product's Defect Drainer project through its intake push v1: `ReadReport` and `ReadDraft` (fields, limits, error codes), `New(Config)` and `Sender.Send` over the product's own table (a daily limit per user, a daily cap for the product, push, store once; sending again files nothing new), `Sender.SendWithPictures` (the same with up to 4 PNG, JPEG or WebP pictures, sent without their metadata), `Sender.Add` and `Sender.Delete` for a report the person sent, `Sender.Check` ("may already be reported") with `Report.MatchID` ("Me too"), `Sender.Summaries` (the approved lines of what others reported), `Status` (error to HTTP status and code), `Key` and `DraftID`. The reporter is one of the product's declared role labels and no user id leaves the product; `Row.Reference` keeps the code Defect Drainer makes for each report, which only the product can match to a person. `ToolPropose` (`propose_report`) with `ProposeTool`, and `ToolSend` (`send_report`), are the names every product uses; `feedbacktest` has `Run`, the Store contract suite, an in-memory store and a stand-in for Defect Drainer | `server/v0.27.0` |
 | `server/handle` | Unique GitHub-style names for accounts and organizations, one set per product: `Clean` (the form of a name), `Reserved` (the shared reserved names and their look-alikes; a product adds its own), and `Service` over the product's own table (`Check` for a new organization, `Rename`, `Hold`). A name never passes to another organization except through a `Verifier`, a GitHub account's name goes only to the person who proved that login, and an organization is renamed once in 30 days. `CheckRule` (10 names an hour per person), `Status` and the refusal codes are the same in every product; `handletest` has an in-memory store and `Run`, the Store contract suite. `Verifier` marks an organization as verified, locks its name, and gives it a name that an unverified one holds after 14 days' notice; `handletest.RunVerified` checks the product's `VerifyStore`, races included | `server/v0.33.0`; `Verifier` `server/v0.48.0` |
 | `server/org` | Accounts, organizations and members. One kind of owner, the organization: `SignUp` gives each person one marked `personal` ("Your account"), `Create` makes more (20 owned at most), `SetRole` and `Remove` change members, and an organization always keeps an owner. Names come from `server/handle`; the rules for a member change are `Facts`, which the product's `Store` asks inside its transaction. Refusal codes (`Status`) and MCP tool names are the same in every product. `Mover` moves a project between two organizations one person owns, over the product's `MoveStore`. `orgtest` has an in-memory store and the contract suites `Run` and `RunMove`, races included | `server/v0.34.0`; `Mover` `server/v0.35.0` |
@@ -909,6 +910,44 @@ for _, p := range toolparity.CheckAll(rows, have) {
 
 `Check(rows, agentToolNames, mcpToolNames)` compares the two sets of tools alone, so it misses an action
 that neither has. To move from it, call `CheckAll` and add `App` or `NoApp` to each row.
+
+`agentchat` is for a product whose in-app agent a connected app can talk to. The product writes the four
+tools itself and holds them to the shared contract in a test, with its whole tool list as `tools/list`
+gives it:
+
+```go
+import "github.com/more-than-code/product-kit/server/agentchat"
+
+for _, p := range agentchat.Check(toolsListJSON, agentchat.Options{
+	MaxMessage: 8000, // the product's own longest message, in characters
+	Fields: []string{ // every answer field beside the required ones
+		"send_agent_message.changes",      // in the contract, optional
+		"list_agent_chats.chats.readOnly", // the product's own
+	},
+}) {
+	t.Error(p)
+}
+```
+
+- A missing tool, an argument that differs or a required answer field that is gone fails the test, and
+  so does an answer field that is not in `Fields`. The arguments and fields are in
+  `server/agentchat/contract.go`.
+- Each of the four tools has an `outputSchema`, written out with no `$ref`. MCP then wants the answer in
+  `structuredContent` too, beside the text.
+- What waits for the person is listed as `proposals` (cards in the chat: `kind`, `summary`), as `changes`
+  (held by `approval`: `changeId`, `approveUrl`, `expiresAt`, as `approval_required` names them), or both.
+- `Check` reads schemas only. The rules it cannot see, such as saving a reply that was cut off before
+  answering `finished: false`, are in the package's documentation, and the product tests them.
+- Use the constants for the tool names and for `not_found`, `chat_busy`, `rate_limited`, `agent_failed`
+  and `unavailable`. Refusals about credits and permission keep the product's own codes.
+
+Such a turn has no browser to stream to, so it runs on a recorder:
+
+```go
+sw := uistream.NewRecorder()
+out := agent.Run(ctx, model, tools, sw, agent.Options{Deadline: 100 * time.Second})
+reply, finished := sw.Text(), out.End == agent.EndFinish // save both before answering
+```
 
 `handle` decides who gets which name. An account is the organization a person gets at sign-up, so
 both share one set of names:

@@ -13,7 +13,10 @@ import (
 	"bytes"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"sync"
+
+	"github.com/more-than-code/product-kit/server/jsjson"
 )
 
 // Headers are the response headers the AI SDK sends with a UI message stream.
@@ -39,7 +42,7 @@ const (
 // whose client has gone keeps running to its end.
 type Writer struct {
 	mu     sync.Mutex
-	w      http.ResponseWriter
+	w      http.ResponseWriter // nil in a recorder
 	f      http.Flusher
 	err    error
 	record []any
@@ -57,6 +60,11 @@ func New(w http.ResponseWriter) *Writer {
 	return sw
 }
 
+// NewRecorder returns a Writer that keeps the turn and sends it nowhere, for a
+// turn with no browser: one a connected app asked for, say. Chunks has the turn
+// and Text its reply.
+func NewRecorder() *Writer { return &Writer{} }
+
 // Err is the first write error, if any: the client has gone. Writing
 // stops after it, and Chunks still keeps what follows.
 func (s *Writer) Err() error {
@@ -73,7 +81,7 @@ func (s *Writer) flush() {
 
 // write sends one line; s.mu must be held.
 func (s *Writer) write(line string) {
-	if s.err != nil {
+	if s.w == nil || s.err != nil {
 		return
 	}
 	if _, err := s.w.Write([]byte(line)); err != nil {
@@ -110,6 +118,44 @@ func (s *Writer) Chunks() []any {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append([]any(nil), s.record...)
+}
+
+// Text is what the turn has said so far, without reasoning, tool calls or error
+// texts: each text part trimmed, with a blank line between two, so that Markdown
+// keeps them apart. It reads the parts written with TextStart and TextDelta, or
+// as Part and Delta values.
+func (s *Writer) Text() string {
+	var parts []*strings.Builder
+	open := map[string]int{} // part id to its index; a later step may use an id again
+	begin := func(id string) int {
+		open[id] = len(parts)
+		parts = append(parts, &strings.Builder{})
+		return open[id]
+	}
+	for _, c := range s.Chunks() {
+		switch c := c.(type) {
+		case Part:
+			if c.Type == "text-start" {
+				begin(c.ID)
+			}
+		case Delta:
+			if c.Type != "text-delta" {
+				continue
+			}
+			i, ok := open[c.ID]
+			if !ok {
+				i = begin(c.ID)
+			}
+			parts[i].WriteString(c.Delta)
+		}
+	}
+	var said []string
+	for _, p := range parts {
+		if text := jsjson.Trim(p.String()); text != "" {
+			said = append(said, text)
+		}
+	}
+	return strings.Join(said, "\n\n")
 }
 
 // Done writes the closing [DONE] line.

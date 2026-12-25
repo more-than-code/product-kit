@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## v0.52.0 — 2026-12-25
+
+- New `agentchat`: the contract of the MCP tools with which a connected app talks to a product's in-app agent (`send_agent_message`, `get_agent_chat`, `list_agent_chats`, `update_agent_chat`), their names and shared error codes, and `Check`, which holds a product's own tools to it in a test (Product Kit uzz2; README, "How products use it").
+- `uistream`: new `NewRecorder`, a writer that keeps a turn and sends it nowhere, and `Writer.Text`, what the turn said.
+- Not breaking: additions only. No new dependency.
+
 ## v0.51.0 — 2026-12-25
 
 - `toolparity`: new `CheckAll`, which also covers the app's own screens (Product Kit 7rnn; README, "How products use it"). A `Row` has `App`, the app's routes for the action, and `NoApp`, why there is none; `Channels` holds the names of all three sides. An action of the app that neither the in-app agent nor MCP has now fails the test until a row gives the reason. A product with no in-app agent leaves that side empty.
