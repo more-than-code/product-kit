@@ -2229,6 +2229,11 @@ project moves (`arrivalRoom`), until a second product has organizations with lim
 Defect Drainer has one limit, three organizations a person (`org_limit`), and Deploybot, Tutored Ops and
 marketing-os-kit have none, so they take nothing now.
 
+`Server`, `Warning` and the `get_limits` definition followed (DD gj39). `Database` is Skill Forge Cloud's
+`databaseGuard` (`capacity.go`), with one difference: a size that was never read is left out, where it read
+as 0. `SignUps` is new, over `signup.Rule`; Skill Forge Cloud and any product with an open sign-up have the
+cap. The tool's name is Skill Forge Cloud's. Briefed and Tutored keep `get_usage` for the AI allowance beside it.
+
 ## Tutored Ops, the sixth product
 
 Tutored Ops is Tutored's operator tool for authoring course packs: pack lists and previews, an

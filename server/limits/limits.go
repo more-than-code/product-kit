@@ -146,6 +146,8 @@ type Added struct {
 	// Own: the account itself asked. When false, show Before and After to nobody: they add up everything
 	// on the account's allowance.
 	Own bool
+
+	across string
 }
 
 // Room locks the account's allowance, counts, and refuses with a *Refusal when Add does not fit. Call
@@ -204,7 +206,7 @@ func (s *Limits) fits(r Request, used, most int64, now time.Time) (Added, error)
 		}
 		return Added{}, f
 	}
-	return Added{Before: use(l, used, most, now), After: use(l, used+r.Add, most, now), Own: own}, nil
+	return Added{Before: use(l, used, most, now), After: use(l, used+r.Add, most, now), Own: own, across: s.across}, nil
 }
 
 // used is the product's count, with every limit in it.
@@ -325,15 +327,20 @@ type Refusal struct {
 func (r *Refusal) Error() string {
 	start, whose, what := "this organization is at its limit of ", "this organization's", r.Limit.What
 	if r.Own {
-		start, whose = "you are at your limit of ", "your"
-		if r.across != "" {
-			what += ", " + r.across
-		}
+		start, whose, what = "you are at your limit of ", "your", whole(what, r.across)
 	}
 	if r.Used < r.Max { // some room, but too little
 		return "this does not fit in what is left of " + whose + " limit of " + what + "; " + r.Limit.Help
 	}
 	return start + what + "; " + r.Limit.Help
+}
+
+// whole is what a limit counts, and over what.
+func whole(what, across string) string {
+	if across != "" {
+		what += ", " + across
+	}
+	return what
 }
 
 // Fields is what the answer says beside the error code: "limit"; "used" and "max" when the account

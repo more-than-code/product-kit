@@ -75,7 +75,7 @@ its own.
 | `server/handle` | Unique GitHub-style names for accounts and organizations, one set per product: `Clean` (the form of a name), `Reserved` (the shared reserved names and their look-alikes; a product adds its own), and `Service` over the product's own table (`Check` for a new organization, `Rename`, `Hold`). A name never passes to another organization except through a `Verifier`, a GitHub account's name goes only to the person who proved that login, and an organization is renamed once in 30 days. `CheckRule` (10 names an hour per person), `Status` and the refusal codes are the same in every product; `handletest` has an in-memory store and `Run`, the Store contract suite. `Verifier` marks an organization as verified, locks its name, and gives it a name that an unverified one holds after 14 days' notice; `handletest.RunVerified` checks the product's `VerifyStore`, races included | `server/v0.33.0`; `Verifier` `server/v0.48.0` |
 | `server/org` | Accounts, organizations and members. One kind of owner, the organization: `SignUp` gives each person one marked `personal` ("Your account"), `Create` makes more (20 owned at most), `SetRole` and `Remove` change members, and an organization always keeps an owner. Names come from `server/handle`; the rules for a member change are `Facts`, which the product's `Store` asks inside its transaction. Refusal codes (`Status`) and MCP tool names are the same in every product. `Mover` moves a project between two organizations one person owns, over the product's `MoveStore`. `orgtest` has an in-memory store and the contract suites `Run` and `RunMove`, races included | `server/v0.34.0`; `Mover` `server/v0.35.0` |
 | `server/signup` | Who may make a new account: `Rule` (`Invited`, `Open` with an optional cap on new accounts a UTC day, `Closed`), kept in the product's database and changed with no restart; `Facts.Check` gives the answer inside the product's sign-in transaction, with `Status` and the refusal codes `signup_invite_only`, `signup_closed` and `signup_full`. People with an account always get in. Not tied to a provider. `signuptest` has `Run`, the contract suite for a product's sign-in, races included, and an in-memory product | `server/v0.44.0` |
-| `server/limits` | How much an account may keep: `New(Config{Limits, Across})`, a named list with the normal and the operator's amount of each; `Room`, the check under the account's lock in the transaction that adds; `Check`, the same for a use already counted; one `*Refusal` with `Status` (409 `limit_reached`, 429 `rate_limited` for a daily limit) and `Fields`; `Summary`, each limit with used, max, percent and level (`fine`, `near` from 80 %, `full`). The product counts its own tables; `limitstest` has `Run`, the contract suite for its counting and additions, races included, and an in-memory product; see [Limits per account](#limits-per-account) | `server/v0.53.0` |
+| `server/limits` | How much an account may keep: `New(Config{Limits, Across})`, a named list with the normal and the operator's amount of each; `Room`, the check under the account's lock in the transaction that adds; `Check`, the same for a use already counted; one `*Refusal` with `Status` (409 `limit_reached`, 429 `rate_limited` for a daily limit) and `Fields`; `Summary`, each limit with used, max, percent and level (`fine`, `near` from 80 %, `full`); `Added.Warning`, the sentence for the call that crosses 80 % or reaches the limit; `ToolGetLimits` with its description and schemas, the agents' tool; `Server`, the product's own database size (`Database`), sign-up cap (`SignUps`) or any `Measure`, for operators. The product counts its own tables; `limitstest` has `Run`, the contract suite for its counting and additions, races included, and an in-memory product; see [Limits per account](#limits-per-account) | `server/v0.53.0` |
 | `server/standing` | Whether a person may act: blocked by an operator, or leaving (they asked to delete the account and can still keep it). `State.Act`, `State.SignIn` and `OrgActs` are the one gate for sessions, agent connections, tokens and sign-in; `Service` over the product's tables has `Block`, `Unblock`, `Plan`, `Delete`, `DeleteFor`, `Keep` and `EraseDue`, the job that erases accounts once their date has passed, files before rows. Refusal codes (`Status`) are the same in every product. `standingtest` has `Run`, the contract suite for a product's Store and its doors, races included, and an in-memory product | `server/v0.45.0` |
 | `server/operator` | Who a product's operators are (its own staff, for actions across every organization): a flag on the person, never an organization role. `ParseIdentities` reads the setting that names the first ones, by provider and the provider's id and never by login or email; `Service` over the product's own column gives the flag at sign-in (`SignedIn`) and checks it (`Check`, `Is`). A flag taken away is not given back by the next sign-in. `Status` and the refusal code are the same in every product; `operatortest` has an in-memory store and `Run`, the Store contract suite | `server/v0.42.0` |
 | `server/live` | Tells an open page that something it shows has changed; the page then reads it through the product's own API. A signal carries a topic and a stamp, never data. `Publisher`, with two implementations: `Hub` (streams held in this process, for a product on a long-running server; checks each listener) and `Supabase` (one request per change through Supabase Realtime, for a product on short-lived functions). `Topics` makes unguessable topic names for the second. The web half is `/live` | `server/v0.36.0` |
@@ -2465,6 +2465,49 @@ if errors.As(err, &full) {
   and call `Check`: with `Add: 1` the addition that crosses the limit is still taken.
 - `Allowance.Unlimited` turns every limit off, for a server that runs without them.
 - `limitstest.Run` checks the product's counting and its own code that adds, on a real database.
+
+### Warnings for agents, and the server's own limits
+
+An agent learns of a limit in two ways: the tool call that takes the person to 80 % or to the limit says
+so beside its result, and the tool `get_limits` lists everything. The product registers the tool with the
+kit's name, description and schemas:
+
+```go
+// In a tool that adds something, after the transaction:
+if w := added.Warning(); w != "" { // added is what Room returned
+	answer["warning"] = w
+}
+
+// The tool limits.ToolGetLimits, input schema limits.ToolInput(), output schema limits.ToolOutput(),
+// description limits.ToolDescription + " projects are yours in every organization; ...":
+use, err := accountLimits.Summary(ctx, accountCounter{pool}, person.ID, allowance)
+out := limits.Answer{Limits: use}
+if person.Operator {
+	out.Server = serverLimits.Summary(ctx)
+}
+```
+
+`Server` holds what the product can measure about itself. Memory, disk and CPU of the host are Deploybot's
+(`list_problems` there), not the product's:
+
+```go
+serverLimits, err := limits.NewServer(logger, nil,
+	limits.Database(maxBytes, "delete usage nobody needs, or raise the number if the disk has space",
+		func(ctx context.Context) (n int64, err error) {
+			err = pool.QueryRow(ctx, limits.DatabaseSizeSQL).Scan(&n)
+			return n, err
+		}),
+	limits.SignUps("raise the number on the People page", readSignupFacts),
+)
+
+if serverLimits.Full(ctx, "database_bytes") { /* refuse uploads; reads and deletes go on */ }
+```
+
+- A `Warning` goes only to the account itself: a member of an organization, or a token, gets none. A daily
+  limit has none; its refusal says when it starts again.
+- Each measure is read at most once a minute, by one caller, with a 5-second timeout. One that cannot be
+  read is logged and keeps its last answer, and never fails a request.
+- `Answer.Server` is for operators only. Leave it nil for everyone else.
 
 ### Files in Supabase Storage
 
