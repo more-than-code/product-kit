@@ -194,6 +194,9 @@ func TestRoomErrors(t *testing.T) {
 	if _, err := l.Check(ask, -5); err == nil {
 		t.Error("Check with a use below 0: no error")
 	}
+	if got, err := l.Summary(t.Context(), counts(0, -1, 0), "ann", limits.Allowance{}); err == nil {
+		t.Errorf("Summary with a use below 0: %+v", got)
+	}
 	if _, err := l.Room(t.Context(), &store{err: down}, ask); !errors.Is(err, down) {
 		t.Errorf("lock fails: %v", err)
 	}

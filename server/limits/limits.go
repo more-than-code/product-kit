@@ -214,7 +214,7 @@ func (s *Limits) used(ctx context.Context, c Counter, account string, now time.T
 		return nil, err
 	}
 	for _, l := range s.list {
-		if _, ok := used[l.Code]; !ok {
+		if n, ok := used[l.Code]; !ok || n < 0 {
 			return nil, fmt.Errorf("limits: the product did not count %q", l.Code)
 		}
 	}
