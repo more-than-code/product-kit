@@ -2051,6 +2051,27 @@ the account.
 What stays in each product: the column, its migration and the statement that sets it, the list route with
 its SQL and its answer, and the page's own columns and actions. The page itself is step 2, in `web/`.
 
+### `web/`: the Users page's list (`/users`, DD axxt, step 2)
+
+Two products had built the page, read at each `dev` on 2026-12-25:
+
+| | Skill Forge Cloud `/people` (500c1d3) | Tutored `/settings/users` (`ttd-webapp` 84e323c) |
+|---|---|---|
+| Table | the plain one, the newest 200 | `DataTable`, the newest 1,000 |
+| Search | on the server, by the start of a GitHub login | in the browser, name and email |
+| Fixed | login, joined | name, email, joined, last used |
+| Marks | operator, blocked, deleted on a date | you, email not confirmed, being deleted |
+| Its own | organizations, limits, the reason of a block | plan |
+| Actions | block, unblock, delete, limits | none |
+
+- Lifted from Tutored: `DataTable` with `FilterBar`, search and sorting in the browser, newest first, 50 a page,
+  Load more on a phone, the line that says only the newest are here.
+- From Skill Forge Cloud: the row's menu, `blocked`, the date of a deletion, and the line under a name (`note`).
+- New: the `owner` badge, and sorting dates by the moment and not by their text.
+- The words are kit text, not label props: both products already translate the kit's text that way.
+- Not taken: Skill Forge Cloud's sign-up card and invitations, its dialog for the actions, and how a page waits
+  for its data or says that it failed. Those stay in each product, as do the route and the tab or Settings row.
+
 ### `server/signin/github`: the GitHub handshake (DD sx0m, step 2)
 
 One product has GitHub sign-in: Skill Forge Cloud (`skill-forge-cloud` 4ed3020, `httpapi/console.go`
@@ -2106,7 +2127,7 @@ finds nobody, which gives the same result without a second kind of lock in the c
 The web half is `/account-deletion` (step 5): `AccountDeletionWait` and `DeleteAccount` are lifted from
 Tutored (`ttd-webapp` 7b406f5, `AccountDeletionWait.svelte` and `routes/settings/delete-account`), with
 the organizations added. The GitHub button and the sign-up notices are in the `sign-in` entry. The
-operator's People page stays in Skill Forge Cloud until a second product needs one.
+operator's People page stayed in Skill Forge Cloud until a second product needed one: `/users`, below.
 
 What stays in each product: tables, routes, pages, mail, the schedule and the length of the wait (7 days
 in Skill Forge Cloud, 14 in Tutored).
