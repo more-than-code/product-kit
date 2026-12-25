@@ -1785,6 +1785,7 @@ Page pieces (`web/v0.13.0`), each its own entry; every word is a prop with an En
 | `/row-action` | `RowAction` (`label`, `icon`, `tip`, `destructive`, `onclick`, `href`, `blockedReason`, `trigger`, `type`, `name`, `value`): an icon button with a tooltip; a blocked action stays focusable and says why; a click, on a `disabled` action too, never reaches the row |
 | `/page-header` | `PageHeader` (`title`, `headingId`, `level`, `subtitle`, `meta`; snippets `before` for breadcrumbs, `help` beside the title, `actions` on the right, `children` for a filter row under it). `level={2}` makes it one section's header: an `h2` in smaller type with the same slots. The page's actions go in `actions`: see "Page layout" below |
 | `/refresh-button` (`web/v0.55.0`) | `RefreshButton` (`onrefresh`, `label`, `refreshingLabel`, `refreshedLabel`, `failedLabel`, `class`): reads an open page again in place, for `PageHeader`'s `actions`. It shows that the read runs until the promise `onrefresh` returns ends, then "Refreshed" for 3 seconds, or "Not refreshed. Try again" until the next press. See "A Refresh button" below |
+| `/app-footer` (`web/v0.58.0`) | `AppFooter` (`email`, `links`, `class`): the line at the foot of an app's pages: the product's links (`{ href, label }`, such as Privacy and Terms), then its contact email. See "The contact email in the footer" below |
 | `/page-body` (`web/v0.44.0`) | `PageBody` (`width`, `class`, children; other attributes go on the element): a page's content column, with its width and the space around it. `page` (768 px, the default), `wide` (1152 px) or `narrow` (448 px). See "Page width" below |
 | `/form-dialog` | `FormDialog`: a button that opens a dialog holding one form, for "Add member" or "Create project" in a header's `actions`. `label`, `icon` (default a plus, `null` for none), `variant` and `id` for the button; `title`, `description`, `bind:open`, `failed`, `holdOutside`, `cancelLabel`, `onCloseComplete`. Its children snippet gets `settle(result)` and the `cancel` button: `"success"` or `"redirect"` closes it, `"failure"` or `"error"` keeps it open with what was typed. `Confirm` stays for yes-or-no questions |
 | `/settings` (`web/v0.28.0`) | `SettingsGroup` (`title`, `kind`, `description`, `id` for an anchor) and `SettingsRow` (`title`, `description`, `error`; snippets `leading`, `trailing`): the only two pieces a Settings page needs. A row with `href` is one link with a chevron; one with a `control` snippet holds a switch, select or toggle group; with neither it is a line of information. `control` gets the `id` and `aria-*` that name the control by the row's text and make a press on the text work it: spread them on a switch or select, and leave them off a button, which keeps its own name. See "Settings pages" below |
@@ -2595,6 +2596,38 @@ stays short enough not to need one ("Settings pages" below).
 - Its content sits in a size container. Some browsers place an element with `position: fixed` in there by
   the container, not the screen: put it outside, or in a dialog, as the kit's are.
 - It needs a SvelteKit product (`$app/navigation`, `$app/state`), as `/url-filters` does.
+
+### The contact email in the footer
+
+Every product shows its own contact email at the foot of its landing site and of its app (Joe, 2026-12-25), so a
+person who is stuck can write without looking for the address. In an app that line is `AppFooter`, in the
+one place that every page of that app has:
+
+| The app's frame | Where `AppFooter` goes |
+|---|---|
+| `AppShell` (a console) | Its `footer` snippet |
+| `/sidebar` | The last line of `Sidebar.Footer`, under what is there today. On a phone it is at the foot of the menu. The pages get none of their own: a chat page has no foot |
+| A page with neither, such as sign-in | Under the card |
+
+```svelte
+<AppShell {brand} {account} nav={pages} pathname={page.url.pathname}>
+	{#snippet footer()}
+		<AppFooter email={SUPPORT_EMAIL} links={[{ href: `${SITE_URL}/privacy`, label: 'Privacy' }, { href: `${SITE_URL}/terms`, label: 'Terms' }]} />
+	{/snippet}
+	{@render children()}
+</AppShell>
+
+<Sidebar.Footer>
+	…
+	<AppFooter email={SUPPORT_EMAIL} class="text-xs" />
+</Sidebar.Footer>
+```
+
+- The address is the product's: one constant in its code, the same as on its site, and one that receives mail.
+- An approve page has no footer ("Approve pages" below); `AppShell`'s `bare` leaves it out.
+- A landing site writes its own footer, without this component. Where Cloudflare serves the site, its Email Address
+  Obfuscation setting replaces each address in the HTML with `[email protected]` and adds a script that puts it
+  back, so a reader without scripts, a search engine or an AI agent never sees it. Turn it off for the zone.
 
 ### Approve pages: one decision, and who it is for
 

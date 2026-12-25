@@ -4,6 +4,11 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## v0.58.0 — 2026-12-25
+
+- New `app-footer` entry: `AppFooter`, the line at the foot of an app's pages with the product's links and its contact email (README, "The contact email in the footer"; Product Kit mxg9). It goes in `AppShell`'s `footer`, in a side menu's `Sidebar.Footer`, or under a sign-in card. The address is the product's own.
+- Not breaking.
+
 ## v0.57.0 — 2026-12-24
 
 - `native-select`: `selectClass` puts classes on the select itself, so it can match the height and background of the input beside it (README, `/native-select`; Product Kit 8h7k). `class` stays on the wrapper. The arrow's room, and the 44 px height and 16 px text below 640 px, hold when it is an input's class.
