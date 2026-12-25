@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## v0.60.0 — 2026-12-25
+
+- New `signin/apple`: Sign in with Apple for a website (`Start`, `Return`, `Callback`) and for the product's iPhone app (`App`), and `Revoke` for when a person deletes their account (Product Kit xi9a; README, "How products use it"). The callback route takes a POST, which is Apple's form, and a GET. The product keeps each sign-in's `Grant`, sealed.
+- New `signin/apple/appletest`: a fake Apple for a product's tests.
+- Not breaking: additions only. No new dependency.
+
 ## v0.59.0 — 2026-12-25
 
 - New `versions`: every save of a record kept whole and numbered, with who saved it, when and a note (Product Kit svqn; README, "How products use it"). `Save` writes in the product's own transaction, refuses a save made from an old version (409 `version_conflict` with the newest number) and keeps no version when nothing changed; `Restore` saves an old document as a new version; `Check` answers the exact version, by number and hash, that a person approved. The MCP tools' contract is in it too: `list_versions` and `get_version`, and none to restore or approve. The product owns the table and its SQL.

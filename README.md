@@ -56,6 +56,7 @@ its own.
 | `server/account` | Personal-account sign-in rules as flows over a product `Store`: `Register`, `RegisterWithoutPassword`, `InspectVerify`, `ConfirmRegistration`, `ConfirmLink`, `ConfirmEmailChange`, `ResendVerification`, `SignIn`, `Forgot`, `InspectReset`, `Reset`, `ChangePassword`, `ChangeEmail`, `CancelEmailChange`, `ConfirmOwner` (the check before an account deletion), `SignInWithIdentity` (the rule for joining an account), `Methods`, `ProveOwner`, `AddIdentity` and `RemoveIdentity` (the ways to sign in, listed and changed); typed `Refusal`s and `*RateLimited`; `Limiter` (fixed windows, HMAC keys) over a `LimitStore`; `NormalEmail`; `accounttest` has an in-memory store and `Run`, the Store contract suite | `server/v0.7.0`; `RegisterWithoutPassword` and `InspectVerify` `server/v0.47.0`; the four for sign-in methods `server/v0.58.0` |
 | `server/signin/google` | The Google sign-in handshake (go-oidc, x/oauth2): `Handshake.Start` (state, nonce and PKCE S256 in a signed, ten-minute state cookie; `prompt=select_account`) and `Callback` (state, code exchange, ID token signature, issuer, audience, expiry and nonce checked), returning an `account.Identity`, `Next` and `Data`; typed `Error`s. With `Scopes` or `Offline` set it also returns the OAuth token (`Result.Token`), with `Refresh` and `Revoke` (from `server/v0.28.0`). `Verifier.Verify` checks the ID token a product's own iPhone or Android app gets from Google's SDK and returns the same identity (from `server/v0.29.0`) | `server/v0.7.0` |
 | `server/signin/github` | The GitHub sign-in handshake (x/oauth2): `Handshake.Start` (signed state cookie, PKCE S256, returns GitHub's URL) and `Callback` (the person's `ID` and `Login`; the access token is used once and dropped). No permission and no email are asked for, unless `Email` is set: then `Result.Email` is the verified primary address (from `server/v0.57.0`). Know people by `ID`: a login can pass to someone else. GitHub's addresses can be set, for GitHub Enterprise. `githubtest` has a fake GitHub for a product's tests | `server/v0.43.0` |
+| `server/signin/apple` | Sign in with Apple. For a website: `Start`, `Return` (the form Apple posts back) and `Callback`, returning an `account.Identity`, `Next` and `Data`. For the product's iPhone app: `App` trades the authorization code. `Revoke` ends the sign-in when the person deletes their account, from the `Grant` each sign-in returns. The client secret is made fresh from the team's key for every call, so nothing has to be renewed. `appletest` has a fake Apple for a product's tests | `server/v0.60.0` |
 | `server/mail` | One account mail through a provider: `Message`, the one-method `Sender`, `NewResend(Config)` (Resend over net/http, 10 s timeout, `ErrNotConfigured` when the key or sender is missing, `*StatusError` with the status only, no retry, never logs); `mailtest.Recorder` for tests. The mail text stays in the product | `server/v0.8.0` |
 | `server/release` | Release notes from one Markdown changelog format (`## vX.Y.Z — YYYY-MM-DD` or `## name — YYYY-MM-DD`, `## Unreleased` first, `- ` changes): `Release`, `Parse`, `ParseSet` (one file per language, same releases), `Latest`, `Released`, `Highlights` (the MCP instructions line), `IsUnseen`, `Anchor` | `server/v0.10.0` |
 | `server/clientip` | The caller's address behind proxies: `Resolver{Trusted, Header}.Addr(r)` (the peer, or the nearest `X-Forwarded-For` hop that is not a trusted proxy; `Header` for a platform that sets the address itself, such as Vercel), `Key(addr)` (the address, or the /64 for IPv6) and `ParsePrefixes` | `server/v0.9.0` |
@@ -1135,6 +1136,61 @@ GitHub on the sign-in methods page.
 In tests, `githubtest.New(t)` is a GitHub that checks the client secret, the redirect address and PKCE:
 give its `URL` as `WebURL` and `APIURL`, with `githubtest.ClientID` and `ClientSecret`, and
 `Approve(t, startURL, id, login)` returns the callback URL of a person who said yes. `SetEmails(id, ...)` gives an account its addresses.
+
+`signin/apple` is Sign in with Apple, for a website, an iPhone app or both:
+
+```go
+import "github.com/more-than-code/product-kit/server/signin/apple"
+
+siwa, err := apple.New(apple.Config{
+	TeamID: cfg.AppleTeamID, KeyID: cfg.AppleKeyID, PrivateKey: cfg.ApplePrivateKey, // the .p8 file's text
+	AppID: "com.example.app", // the iPhone app; leave out without one
+
+	// The website; leave all four out until Apple accepts the site.
+	ServicesID:  "com.example.web",
+	RedirectURL: "https://app.example.com/api/auth/callback/apple",
+	Key:         cfg.SessionKey, // at least 32 bytes
+	Cookie:      "__Host-app_apple",
+})
+
+// GET /api/auth/apple
+to, err := siwa.Start(w, apple.StartOptions{Next: r.URL.Query().Get("next")})
+http.Redirect(w, r, to, http.StatusFound)
+
+// POST /api/auth/callback/apple: Apple's form, posted from Apple's own page
+siwa.Return(w, r)
+
+// GET /api/auth/callback/apple: where Return sends the browser
+res, err := siwa.Callback(ctx, w, r) // apple.ErrState, ErrDenied, ErrExchange, ErrToken, ...
+
+// POST /api/auth/apple/token: the iPhone app's {"code": ..., "name": ...}
+res, err := siwa.App(ctx, in.Code, in.Name)
+```
+
+After either one it is as with Google: `account.IsAdd(res.Data)` first, then
+`accounts.SignInWithIdentity(ctx, res.Identity, allowCreate)`.
+
+- **The callback route takes a POST and a GET.** The browser sends no `SameSite=Lax` cookie with Apple's post,
+  so nobody looks signed in there and the state is missing; it sends them with the GET. A check against posts
+  from other sites must let the POST through, for this path only.
+- **The app** sends `credential.authorizationCode` as text, right away: it works once and for five minutes. Its
+  identity token is not needed. Limit the route per address.
+- **Keep `res.Grant`** with the account, one per `ClientID`, the refresh token sealed (`server/seal`). Replace it
+  at each sign-in that brings a refresh token. When the person deletes their account, or removes Apple from it, call `siwa.Revoke` with
+  each one. Apple [asks for this](https://developer.apple.com/documentation/technotes/tn3194-handling-account-deletions-and-revoking-tokens-for-sign-in-with-apple)
+  of an app that offers account deletion. Delete the account also when `Revoke` fails.
+- **The name comes once**, at the person's first sign-in, and is what they typed. A later one leaves it empty:
+  do not overwrite the stored name with it.
+- **The address** can be one that Apple forwards ("Hide My Email"). Mail to it arrives only when the product's
+  sending domain is registered with Apple and signed (SPF, DKIM). Some school accounts have none: a new person
+  is then refused with `account.ErrIdentityUnverified`.
+- Apple runs nobody's mailbox by the kit's rule: its address never joins an account that proved the same one
+  (`account.ErrSignInFirst`). Such a person signs in as before and adds Apple on the sign-in methods page.
+- `apple.ErrCredentials` means that Apple refused the product and not the person. Alert on it.
+
+In tests, `appletest.New(t)` is an Apple that checks the client secret: give its `URL` as `Issuer` and its
+`PrivateKey`, with `appletest.TeamID`, `KeyID`, `AppID` and `ServicesID`. `Approve(t, startURL, person)` returns
+the form that the browser posts, and `AppCode(person)` a code from the app.
 
 `signup` decides who may make a new account. The rule is one row in the product's database, so an
 operator changes it on a page or with a command and it holds from the next sign-up:

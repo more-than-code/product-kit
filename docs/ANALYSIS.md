@@ -2123,6 +2123,31 @@ and a person can [grant less than was asked](https://docs.github.com/en/apps/oau
 What stays in Skill Forge Cloud: the routes and their limits, the session, the remembered consent page
 (`rememberNext`), and who may sign in (step 3, `server/signup`).
 
+### `server/signin/apple`: Sign in with Apple (DD xi9a, the last step)
+
+No product has it. Tutored needs it first, for its iPhone app and later its website. It is in the kit by Joe's
+choice on the plan (2026-12-25), beside the Google and GitHub handshakes.
+
+Read in Apple's documentation on 2026-12-25, since no product's code could be lifted:
+
+| Fact | What the package does |
+|---|---|
+| When the name or address is asked for, Apple [answers with a form post](https://developer.apple.com/documentation/signinwithapplerestapi/request-an-authorization-to-the-sign-in-with-apple-server.) | `Return` keeps the form in a two-minute cookie and redirects to a GET, which carries the `SameSite=Lax` cookies. Tried in Chromium with two sites over https on 2026-12-25 |
+| The [client secret](https://developer.apple.com/documentation/accountorganizationaldatasharing/creating-a-client-secret) is an ES256 token, six months at most | A fresh one for each call, good for five minutes |
+| A [code](https://developer.apple.com/documentation/signinwithapplerestapi/generate-and-validate-tokens) works once, for five minutes, and its answer holds the ID token | The app sends only the code; the identity comes from Apple directly |
+| Apple sends the name once, through the browser, and never vouches for it | `Identity.Name`, bounded, on the first sign-in |
+| [`email_verified`](https://developer.apple.com/documentation/signinwithapplejs/authorizationi/id_token) is a boolean or a text, and some school accounts have no address | Both are read; no address is not verified |
+| An app that offers account deletion [revokes the sign-in](https://developer.apple.com/documentation/technotes/tn3194-handling-account-deletions-and-revoking-tokens-for-sign-in-with-apple), as the client that got it | `Grant` holds the client and the refresh token; `Revoke` |
+
+Considered and not chosen: a `SameSite=None` state cookie. It would reach Apple's post, but the session cookie
+still would not, so a signed-in person could not add Apple. Its documentation does not mention PKCE, so none is
+sent. The endpoints are the documented addresses, not a discovery document, which its documentation does not
+mention either.
+
+Left out until a product needs it: Apple's
+[notifications](https://developer.apple.com/documentation/signinwithapple/processing-changes-for-sign-in-with-apple-accounts)
+to the server when a person stops using Apple with the app or turns off mail forwarding.
+
 ### `server/signup`: who may make a new account (DD sx0m, step 3)
 
 Skill Forge Cloud (`skill-forge-cloud` 4ed3020) lets in the GitHub logins of
