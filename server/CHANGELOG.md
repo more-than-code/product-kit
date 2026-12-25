@@ -4,6 +4,14 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## v0.57.0 — 2026-12-25
+
+- `signin/github`: new `Config.Email`, which asks GitHub for `user:email` and returns the person's verified primary address as `Result.Email` (Product Kit xi9a; README, "How products use it"). It is empty when GitHub has not verified the address or the person withheld the permission; the sign-in still works.
+- `signin/github`: new `Result.Identity`, the person for `account.SignInWithIdentity`.
+- Do not offer GitHub yet on accounts that also sign in another way (`account.SignInWithIdentity`): in this release an address GitHub verified still joins an account that proved the same address. A later release narrows that rule.
+- `signin/github/githubtest`: new `SetEmails`, and `Approve` takes a sign-in that asks for `user:email`.
+- Not breaking: without `Email` the handshake asks for nothing, as before. No new dependency.
+
 ## v0.56.0 — 2026-12-25
 
 - New `owner`: which one account owns the product itself, the only one who sees its Users page (Product Kit axxt; README, "How products use it"). It is one row in the product's own database, set by hand in SQL. `Lookup` wraps the product's query: `Check` answers anyone else 404 `not_found`, `CheckNotOwner` keeps the owner's account from being blocked or deleted (409 `account_owns_product`), and `ListMax` is how many accounts a list holds.

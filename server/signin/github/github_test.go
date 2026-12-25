@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/more-than-code/product-kit/server/account"
 	"github.com/more-than-code/product-kit/server/signin/github"
 	"github.com/more-than-code/product-kit/server/signin/github/githubtest"
 )
@@ -99,6 +100,98 @@ func TestSignIn(t *testing.T) {
 	to, c = start(t, h, github.StartOptions{Next: "https://evil.example/"})
 	if res, err := finish(t, h, gh.Approve(t, to, 101, "alice_acme"), c); err != nil || res.ID != 101 || res.Login != "alice_acme" || res.Next != "/" {
 		t.Errorf("after a rename: %+v, %v", res, err)
+	}
+}
+
+func TestEmail(t *testing.T) {
+	gh := githubtest.New(t)
+	cfg := config(gh.URL)
+	cfg.Email = true
+	h := handshake(t, cfg)
+	signIn := func(h *github.Handshake) *github.Result {
+		t.Helper()
+		to, c := start(t, h, github.StartOptions{})
+		res, err := finish(t, h, gh.Approve(t, to, 101, "Alice-1"), c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	to, _ := start(t, h, github.StartOptions{})
+	if u, _ := url.Parse(to); u.Query().Get("scope") != "user:email" {
+		t.Errorf("GitHub's URL: %s", to)
+	}
+
+	other := githubtest.Email{Email: "old@example.com", Verified: true}
+	gh.SetEmails(101, other, githubtest.Email{Email: "Alice@example.com", Primary: true, Verified: true})
+	res := signIn(h)
+	if res.Email != "Alice@example.com" {
+		t.Errorf("Email = %q", res.Email)
+	}
+	if want := (account.Identity{Provider: "github", Subject: "101", Email: "Alice@example.com", EmailVerified: true, Name: "Alice-1"}); res.Identity() != want {
+		t.Errorf("Identity = %+v", res.Identity())
+	}
+	// Not asked for: not read.
+	if res := signIn(handshake(t, config(gh.URL))); res.Email != "" {
+		t.Errorf("without Config.Email the address is %q", res.Email)
+	}
+
+	// Another verified address never stands in for a primary one GitHub has not verified.
+	for name, emails := range map[string][]githubtest.Email{
+		"primary not verified": {other, {Email: "alice@example.com", Primary: true}},
+		"no primary":           {other},
+		"no address":           nil,
+	} {
+		gh.SetEmails(101, emails...)
+		if res := signIn(h); res.Email != "" || res.ID != 101 || res.Identity().EmailVerified {
+			t.Errorf("%s: %+v", name, res)
+		}
+	}
+}
+
+// TestEmailAnswers: what GitHub grants and answers decides, not what was asked.
+func TestEmailAnswers(t *testing.T) {
+	const alice = `[{"email":"alice@example.com","primary":true,"verified":true}]`
+	for name, a := range map[string]struct {
+		scope  string
+		status int
+		emails string
+		want   string
+		err    error
+	}{
+		"granted":            {"user:email", 200, alice, "alice@example.com", nil},
+		"wider":              {"repo,user", 200, alice, "alice@example.com", nil},
+		"withheld":           {"", 200, alice, "", nil},
+		"another permission": {"user:follow", 200, alice, "", nil},
+		"rate limited":       {"user:email", 403, `{"message":"limit"}`, "", github.ErrUnavailable},
+		"down":               {"user:email", 500, ``, "", github.ErrUnavailable},
+		"not a list":         {"user:email", 200, `{"email":"alice@example.com"}`, "", github.ErrUnavailable},
+		"endless":            {"user:email", 200, `[{"email":"` + strings.Repeat("a", 70<<10) + `"}]`, "", github.ErrUnavailable},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				switch r.URL.Path {
+				case "/user":
+					w.Write([]byte(`{"id":4,"login":"alice"}`)) //nolint:errcheck
+				case "/user/emails":
+					w.WriteHeader(a.status)
+					w.Write([]byte(a.emails)) //nolint:errcheck
+				default:
+					w.Write([]byte(`{"access_token":"gho_x","token_type":"bearer","scope":"` + a.scope + `"}`)) //nolint:errcheck
+				}
+			}))
+			defer srv.Close()
+			cfg := config(srv.URL)
+			cfg.Email = true
+			h := handshake(t, cfg)
+			to, c := start(t, h, github.StartOptions{})
+			u, _ := url.Parse(to)
+			res, err := finish(t, h, callback+"?code=x&state="+u.Query().Get("state"), c)
+			if !errors.Is(err, a.err) || (err == nil && (res.Email != a.want || res.ID != 4)) {
+				t.Errorf("Callback = %+v, %v", res, err)
+			}
+		})
 	}
 }
 
