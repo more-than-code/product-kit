@@ -4,6 +4,13 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## v0.62.0 — 2026-12-25
+
+- New `sign-in-methods` entry: `SignInMethodsCard`, the ways to sign in to an account, with Add and Remove, and `signInMethodsText` for the Settings row that opens its page (README, "Sign-in methods"; Product Kit xi9a). It needs `server/v0.58.0`. The Settings rule puts the row after Password in the Account group.
+- `sign-in`: `accountErrorText`, and so `SignInCard`'s `refusal`, has a sentence for `sign_in_first`, `identity_unverified`, `identity_conflict`, `identity_taken`, `wrong_account`, `proof_needed` and `last_method`, which read "Something went wrong" before.
+- The kit's own text has 26 new texts for this (those that start with `methods_`, and seven `signin_error_…`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.
+- Not breaking.
+
 ## v0.61.0 — 2026-12-25
 
 - New `text-diff` entry: `TextDiff`, what changed between two versions of a text, line by line in one column, with long unchanged runs folded and, with `words`, the changed words marked (README, "What changed between two texts"; Product Kit hjkd). The text is only ever shown as text, with characters that show nothing (zero-width, text-direction, tag characters) as their codes. It needs `--color-success` and `--color-warning` in your `app.css`, as the `Badge` tones do.

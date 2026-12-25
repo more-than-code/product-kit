@@ -2,8 +2,9 @@
 // learners, Briefed job seekers) as functions over the product's Store:
 // register, confirm an emailed link, sign in, forgot and reset, change
 // password, change email, confirm the owner before a destructive step
-// (an account deletion), and sign in with an identity a provider proved (Google), with the
-// rule for linking it to an existing account.
+// (an account deletion), sign in with an identity a provider proved (Google,
+// GitHub), with the rule for joining it to an existing account, and list, add
+// and remove the ways to sign in to an account.
 //
 // The product keeps its routes, request bodies, error and status codes, its
 // tables, the mail it sends and its text, the age box and terms, and the
@@ -35,6 +36,13 @@
 //     and when it is done.
 //   - A provider's proof of an address takes an unverified account over: its
 //     password, sessions and pending links go.
+//   - A person is known by the provider's number, never by the address. A new
+//     identity joins an account that proved its address only when the provider
+//     runs that mailbox (Identity.HostsMailbox); otherwise the person signs in
+//     as before and adds it (AddIdentity).
+//   - Adding or removing a way in needs a fresh proof (Proof), the last way in
+//     is never removed, and the account's address is told. Accounts are never
+//     merged.
 //
 // The kit ships no schema. Package accounttest has an in-memory Store and
 // Run, the contract a product's Store must pass.
@@ -66,7 +74,7 @@ const (
 	// wrong password. One answer for all three.
 	ErrInvalidCredentials Refusal = "invalid_credentials"
 	// ErrEmailUnverified: the password matched an account whose address is
-	// not proven yet.
+	// not proven yet, or such an account asked for one more way to sign in.
 	ErrEmailUnverified Refusal = "email_unverified"
 	// ErrEmailTaken: the address belongs to a verified account.
 	ErrEmailTaken Refusal = "email_taken"
@@ -94,6 +102,18 @@ const (
 	// ErrIdentityConflict: the account with this address is already linked
 	// to another identity of the same provider.
 	ErrIdentityConflict Refusal = "identity_conflict"
+	// ErrSignInFirst: a proven account has this address, and the provider
+	// does not run the mailbox, so its word does not open the account. The
+	// person signs in as before and adds the method. Nothing was stored.
+	ErrSignInFirst Refusal = "sign_in_first"
+	// ErrIdentityTaken: the identity to add signs in to another account.
+	ErrIdentityTaken Refusal = "identity_taken"
+	// ErrProofNeeded: the session is too old to change the ways in, and no
+	// password came with the request (or the account has none: the person
+	// signs in again).
+	ErrProofNeeded Refusal = "proof_needed"
+	// ErrLastMethod: it is the only way in to the account, so it stays.
+	ErrLastMethod Refusal = "last_method"
 )
 
 // RateLimited is the refusal of a request over a limit. It never depends on
@@ -137,13 +157,39 @@ type NewUser struct {
 // Identity is who a provider says the person is. Package signin/google
 // returns one after checking the ID token.
 type Identity struct {
-	Provider string // "google"
+	Provider string // "google", "github"
 	Subject  string // the provider's stable id for the person ("sub")
 	Email    string
 	// EmailVerified is the provider's own claim that the address is proven.
 	EmailVerified bool
-	Name          string
-	Picture       string
+	// HostsMailbox says that the provider runs the mailbox of Email, so its
+	// word is as good as a mail to it: Google, for Gmail and Google
+	// Workspace. Only then does a sign-in join an account that proved the
+	// address. A product that fills an Identity in itself leaves it false
+	// unless it checked.
+	HostsMailbox bool
+	// Label is what the list of sign-in methods shows for the identity: the
+	// Google address, the GitHub login. Empty means Email.
+	Label   string
+	Name    string
+	Picture string
+}
+
+// LinkedIdentity is an identity on an account, as the person sees it.
+type LinkedIdentity struct {
+	Provider string `json:"provider"`
+	// Label is "" for one linked before the store kept labels.
+	Label string `json:"label"`
+}
+
+// Join is an identity to put on an account.
+type Join struct {
+	UserID, Provider, Subject, Label string
+	// Email is the address by which a sign-in found the account; "" when the
+	// account's own signed-in user adds the identity.
+	Email string
+	// AllowProven lets the identity join an account that proved its address.
+	AllowProven bool
 }
 
 // Purpose is what an emailed link is for.
@@ -217,6 +263,27 @@ const (
 	// IdentityConflict: the account already has another identity of that
 	// provider; nothing changed.
 	IdentityConflict
+	// IdentityTaken: the identity is on another account; nothing changed.
+	IdentityTaken
+	// IdentityProven: the account proved its address and Join.AllowProven is
+	// false; nothing changed.
+	IdentityProven
+	// IdentityMoved: the account is gone, or no longer has Join.Email;
+	// nothing changed.
+	IdentityMoved
+)
+
+// IdentityUnlink is the outcome of Store.UnlinkIdentity.
+type IdentityUnlink int
+
+const (
+	// IdentityUnlinked: the provider no longer signs in to the account.
+	IdentityUnlinked IdentityUnlink = iota
+	// IdentityMissing: the account has no identity of that provider, or is
+	// gone; nothing changed.
+	IdentityMissing
+	// IdentityLast: it is the only way in; nothing changed.
+	IdentityLast
 )
 
 // Store is the product's storage: its user table, its link table, and its
@@ -288,14 +355,39 @@ type Store interface {
 	// links. With signOutOthers it also deletes every session of the user
 	// except keepSessionID and returns how many went.
 	ChangePassword(ctx context.Context, userID, passwordHash, keepSessionID string, signOutOthers bool) (signedOut int, err error)
-	// LinkIdentity lets the identity sign in to userID. If the account
-	// already has another subject of that provider it changes nothing and
-	// returns IdentityConflict. If the account is unverified, the provider
-	// just proved who owns its address: the password is cleared, the
-	// account marked verified, and every session and unused link of the
-	// user deleted, in the same step. A verified account keeps its
-	// password and sessions.
-	LinkIdentity(ctx context.Context, userID, provider, subject string) (IdentityLink, error)
+	// LinkIdentity puts j's identity on j.UserID, deciding under a lock on
+	// the account, in this order:
+	//
+	//   - the account is gone, or j.Email is set and is not its address:
+	//     IdentityMoved;
+	//   - the identity (provider and subject) is on another account:
+	//     IdentityTaken, also when that happens mid-step;
+	//   - it is on this account already: IdentityLinked, with the label set;
+	//   - the account has another subject of that provider: IdentityConflict;
+	//   - the account is verified and j.AllowProven is false: IdentityProven;
+	//   - otherwise it is stored: IdentityLinked.
+	//
+	// When the identity is stored on an unverified account and j.Email is set,
+	// the provider just proved who owns the address: in the same step the
+	// password is cleared, the account marked verified, and every session and
+	// unused link of the user deleted. In every other case the account keeps
+	// its password, sessions and links.
+	LinkIdentity(ctx context.Context, j Join) (IdentityLink, error)
+	// Identities returns the identities on userID's account in an order that
+	// does not change between calls; none for no such user. A password is not
+	// an identity, whatever table the product keeps it in.
+	Identities(ctx context.Context, userID string) ([]LinkedIdentity, error)
+	// UnlinkIdentity takes every identity of provider off userID's account
+	// (an older account may have two) and deletes every session of the user
+	// except keepSessionID ("" keeps none). When the account would have
+	// neither a password nor another identity left it changes nothing and
+	// returns IdentityLast: decided under a lock on the account, so two
+	// requests at once cannot remove the last two ways in.
+	UnlinkIdentity(ctx context.Context, userID, provider, keepSessionID string) (IdentityUnlink, error)
+	// LabelIdentity sets the label of an identity, since a person can rename
+	// their account at the provider. It runs at every sign-in with one, so a
+	// store writes only when the label differs. No such identity is no error.
+	LabelIdentity(ctx context.Context, provider, subject, label string) error
 }
 
 // Config is what a product sets.
@@ -339,6 +431,9 @@ func New(c Config) (*Service, error) {
 	}
 	if c.Limits.ConfirmOwner == (Rule{}) {
 		c.Limits.ConfirmOwner = DefaultLimits().ConfirmOwner
+	}
+	if c.Limits.Methods == (Rule{}) {
+		c.Limits.Methods = DefaultLimits().Methods
 	}
 	if c.Now == nil {
 		c.Now = time.Now

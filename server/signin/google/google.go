@@ -6,7 +6,8 @@
 // the state, exchanges the code with the PKCE verifier, and checks the ID
 // token's signature, issuer, audience, expiry and nonce (go-oidc). It
 // returns an account.Identity: Google's stable subject, the address and
-// whether Google says it is verified, the name and the picture.
+// whether Google says it is verified and runs its mailbox, the name and the
+// picture.
 //
 // What the identity may do (sign in, link to an account, create one) is
 // package account's decision (SignInWithIdentity), not this package's: an
@@ -322,6 +323,7 @@ func identity(idt *oidc.IDToken) (account.Identity, error) {
 		EmailVerified bool   `json:"email_verified"`
 		Name          string `json:"name"`
 		Picture       string `json:"picture"`
+		HostedDomain  string `json:"hd"`
 	}
 	if err := idt.Claims(&cl); err != nil || idt.Subject == "" {
 		return account.Identity{}, ErrToken
@@ -334,9 +336,20 @@ func identity(idt *oidc.IDToken) (account.Identity, error) {
 		Subject:       idt.Subject,
 		Email:         cl.Email,
 		EmailVerified: cl.EmailVerified,
+		HostsMailbox:  hostsMailbox(cl.Email, cl.EmailVerified, cl.HostedDomain),
+		Label:         bound(cl.Email),
 		Name:          bound(cl.Name),
 		Picture:       pictureURL(cl.Picture),
 	}, nil
+}
+
+// hostsMailbox is Google's own rule for when its word on an address is
+// authoritative: a Gmail address, or a verified one of a Google Workspace
+// organisation (the token names its domain). For any other address Google only
+// checked it once, and it may be someone else's by now.
+// https://developers.google.com/identity/gsi/web/guides/verify-google-id-token
+func hostsMailbox(email string, verified bool, hostedDomain string) bool {
+	return strings.HasSuffix(strings.ToLower(email), "@gmail.com") || (verified && hostedDomain != "")
 }
 
 // Refresh trades a refresh token from Result.Token for a new access token.

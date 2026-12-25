@@ -153,6 +153,7 @@ describe("package layout", () => {
 				"sheet",
 				"sidebar",
 				"sign-in",
+				"sign-in-methods",
 				"skeleton",
 				"sonner",
 				"star-toggle",

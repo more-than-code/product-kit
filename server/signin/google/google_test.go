@@ -338,7 +338,7 @@ func TestRoundTrip(t *testing.T) {
 	}
 	want := account.Identity{
 		Provider: "google", Subject: "google-sub-1", Email: "Ada@Example.com", EmailVerified: true,
-		Name: "Ada L.", Picture: "https://lh3.example.test/a/photo.png",
+		Label: "Ada@Example.com", Name: "Ada L.", Picture: "https://lh3.example.test/a/photo.png",
 	}
 	if res.Identity != want {
 		t.Errorf("identity = %+v", res.Identity)
@@ -368,6 +368,40 @@ func TestUnverifiedAddressIsReportedNotRefused(t *testing.T) {
 	res, err := e.callback(e.start(google.StartOptions{}))
 	if err != nil || res.Identity.EmailVerified || res.Identity.Email == "" {
 		t.Fatalf("Callback = %+v, %v", res, err)
+	}
+}
+
+// Only for a mailbox Google runs may its word open an existing account.
+func TestHostsMailbox(t *testing.T) {
+	for name, c := range map[string]struct {
+		email    string
+		verified bool
+		hd       string
+		want     bool
+	}{
+		"Gmail":                       {"Ada@Gmail.com", true, "", true},
+		"Google Workspace":            {"ada@corp.example", true, "corp.example", true},
+		"a second Workspace domain":   {"ada@brand.example", true, "corp.example", true},
+		"Workspace, not verified":     {"ada@corp.example", false, "corp.example", false},
+		"an outside address":          {"ada@example.com", true, "", false},
+		"Gmail in a longer domain":    {"ada@gmail.com.example", true, "", false},
+		"a domain that ends in Gmail": {"ada@notgmail.com", true, "", false},
+	} {
+		e, app := setup(t), newAppIssuer(t)
+		set := func(cl map[string]any) {
+			cl["email"], cl["email_verified"] = c.email, c.verified
+			if c.hd != "" {
+				cl["hd"] = c.hd
+			}
+		}
+		e.f.mutate = set
+		res, err := e.callback(e.start(google.StartOptions{}))
+		if err != nil || res.Identity.HostsMailbox != c.want || res.Identity.Label != c.email {
+			t.Errorf("%s: Callback = %+v, %v; want HostsMailbox %v", name, res, err, c.want)
+		}
+		if id, err := app.verifier().Verify(ctx, app.token(set)); err != nil || id.HostsMailbox != c.want || id.Label != c.email {
+			t.Errorf("%s: Verify = %+v, %v; want HostsMailbox %v", name, id, err, c.want)
+		}
 	}
 }
 

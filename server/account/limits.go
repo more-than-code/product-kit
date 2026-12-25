@@ -30,6 +30,9 @@ type Limits struct {
 	// ConfirmOwner is per signed-in user. New gives it the default when it
 	// is unset, so limits written before the flow existed still bound it.
 	ConfirmOwner Rule
+	// Methods bounds the proofs before adding or removing a sign-in method,
+	// per signed-in user. New gives it the default when it is unset.
+	Methods Rule
 }
 
 // DefaultLimits are Tutored's limits.
@@ -47,6 +50,7 @@ func DefaultLimits() Limits {
 		ChangePassword:    Rule{Kind: "auth-change-password", Window: time.Minute, Limit: 10},
 		ChangeEmail:       Rule{Kind: "auth-change-email", Window: time.Hour, Limit: 5},
 		ConfirmOwner:      Rule{Kind: "auth-confirm-owner", Window: time.Hour, Limit: 5},
+		Methods:           Rule{Kind: "auth-methods", Window: time.Hour, Limit: 10},
 	}
 }
 

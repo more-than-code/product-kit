@@ -18,7 +18,16 @@ import (
 type user struct {
 	account.User
 	name, picture string
-	identities    map[string]string // provider -> subject
+	identities    []account.Join // Provider, Subject and Label
+}
+
+func (u *user) identity(provider, subject string) *account.Join {
+	for i, id := range u.identities {
+		if id.Provider == provider && id.Subject == subject {
+			return &u.identities[i]
+		}
+	}
+	return nil
 }
 
 type link struct {
@@ -75,7 +84,7 @@ func (m *MemStore) byEmail(email string) *user {
 
 func (m *MemStore) byIdentity(provider, subject string) *user {
 	for _, u := range m.users {
-		if s, ok := u.identities[provider]; ok && s == subject {
+		if u.identity(provider, subject) != nil {
 			return u
 		}
 	}
@@ -114,12 +123,12 @@ func (m *MemStore) CreateUser(_ context.Context, n account.NewUser) (string, boo
 	if m.byEmail(n.Email) != nil {
 		return "", false, nil
 	}
-	u := &user{name: n.Name, picture: n.Picture, identities: map[string]string{}}
+	u := &user{name: n.Name, picture: n.Picture}
 	if n.Identity != nil {
 		if m.byIdentity(n.Identity.Provider, n.Identity.Subject) != nil {
 			return "", false, nil
 		}
-		u.identities[n.Identity.Provider] = n.Identity.Subject
+		u.identities = []account.Join{{Provider: n.Identity.Provider, Subject: n.Identity.Subject, Label: n.Identity.Label}}
 	}
 	m.seq++
 	u.User = account.User{ID: strconv.Itoa(m.seq), Email: n.Email, PasswordHash: n.PasswordHash, Verified: n.Verified}
@@ -267,31 +276,79 @@ func (m *MemStore) ChangePassword(ctx context.Context, userID, passwordHash, kee
 	return n, nil
 }
 
-func (m *MemStore) LinkIdentity(ctx context.Context, userID, provider, subject string) (account.IdentityLink, error) {
+func (m *MemStore) LinkIdentity(ctx context.Context, j account.Join) (account.IdentityLink, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	u := m.users[j.UserID]
+	if u == nil || (j.Email != "" && u.Email != j.Email) {
+		return account.IdentityMoved, nil
+	}
+	if other := m.byIdentity(j.Provider, j.Subject); other != nil && other.ID != j.UserID {
+		return account.IdentityTaken, nil
+	}
+	if own := u.identity(j.Provider, j.Subject); own != nil {
+		own.Label = j.Label
+		return account.IdentityLinked, nil
+	}
+	if slices.ContainsFunc(u.identities, func(id account.Join) bool { return id.Provider == j.Provider }) {
+		return account.IdentityConflict, nil
+	}
+	if u.Verified && !j.AllowProven {
+		return account.IdentityProven, nil
+	}
+	if !u.Verified && j.Email != "" {
+		if _, err := m.sessions.DeleteOthers(ctx, j.UserID, ""); err != nil {
+			return 0, err
+		}
+		u.PasswordHash, u.Verified = "", true
+		m.void(j.UserID, nil)
+	}
+	u.identities = append(u.identities, j)
+	return account.IdentityLinked, nil
+}
+
+func (m *MemStore) Identities(_ context.Context, userID string) ([]account.LinkedIdentity, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	u := m.users[userID]
 	if u == nil {
-		return 0, errors.New("accounttest: no such user")
+		return nil, nil
 	}
-	if other := m.byIdentity(provider, subject); other != nil && other.ID != userID {
-		return 0, errors.New("accounttest: identity already linked to another user")
+	var ids []account.LinkedIdentity
+	for _, id := range u.identities {
+		ids = append(ids, account.LinkedIdentity{Provider: id.Provider, Label: id.Label})
 	}
-	if s, ok := u.identities[provider]; ok {
-		if s != subject {
-			return account.IdentityConflict, nil
-		}
-		return account.IdentityLinked, nil
+	return ids, nil
+}
+
+func (m *MemStore) UnlinkIdentity(ctx context.Context, userID, provider, keepSessionID string) (account.IdentityUnlink, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	u := m.users[userID]
+	if u == nil {
+		return account.IdentityMissing, nil
 	}
-	if !u.Verified {
-		if _, err := m.sessions.DeleteOthers(ctx, userID, ""); err != nil {
-			return 0, err
-		}
-		u.PasswordHash, u.Verified = "", true
-		m.void(userID, nil)
+	left := slices.DeleteFunc(slices.Clone(u.identities), func(id account.Join) bool { return id.Provider == provider })
+	if len(left) == len(u.identities) {
+		return account.IdentityMissing, nil
 	}
-	u.identities[provider] = subject
-	return account.IdentityLinked, nil
+	if len(left) == 0 && u.PasswordHash == "" {
+		return account.IdentityLast, nil
+	}
+	if _, err := m.sessions.DeleteOthers(ctx, userID, keepSessionID); err != nil {
+		return 0, err
+	}
+	u.identities = left
+	return account.IdentityUnlinked, nil
+}
+
+func (m *MemStore) LabelIdentity(_ context.Context, provider, subject, label string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if u := m.byIdentity(provider, subject); u != nil {
+		u.identity(provider, subject).Label = label
+	}
+	return nil
 }
 
 // Take and Prune are the account.LimitStore.
