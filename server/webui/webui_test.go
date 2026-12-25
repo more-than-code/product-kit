@@ -174,6 +174,65 @@ func TestHeaderNotShared(t *testing.T) {
 	}
 }
 
+func TestNoIndex(t *testing.T) {
+	fsys := build()
+	fsys["robots.txt"] = &fstest.MapFile{Data: []byte("User-agent: *\nDisallow: /\nSitemap: https://example.com/sitemap.xml\n")}
+	fsys["sitemap.xml"] = &fstest.MapFile{Data: []byte("<urlset/>")}
+	hdr := policy.Clone()
+	hdr.Set("X-Robots-Tag", "all") // the option wins over the product's header
+	h := Handler(fsys, Options{Header: hdr, NoIndex: true})
+	for _, c := range []struct {
+		method, path string
+		code         int
+		body         string
+	}{
+		{"GET", "/", 200, indexHTML},
+		{"GET", "/jobs/42", 200, indexHTML},
+		{"GET", "/favicon.svg", 200, "<svg/>"},
+		{"GET", "/_app/gone.js", 404, "404 page not found\n"},
+		{"POST", "/", 405, "method not allowed\n"},
+		{"GET", "/robots.txt", 200, "User-agent: *\nAllow: /\n"},
+		{"HEAD", "/robots.txt", 200, ""},
+		{"POST", "/robots.txt", 405, "method not allowed\n"},
+		{"GET", "/sitemap.xml", 404, "404 page not found\n"},
+	} {
+		rec := serve(t, h, c.method, c.path)
+		if rec.Code != c.code || rec.Body.String() != c.body {
+			t.Errorf("%s %s: %d %q", c.method, c.path, rec.Code, rec.Body)
+		}
+		if got := rec.Header().Values("X-Robots-Tag"); len(got) != 1 || got[0] != "noindex" {
+			t.Errorf("%s %s: X-Robots-Tag %q", c.method, c.path, got)
+		}
+		wantPolicy(t, rec)
+	}
+	rec := serve(t, h, "GET", "/robots.txt")
+	if rec.Header().Get("Content-Type") != "text/plain; charset=utf-8" || rec.Header().Get("Cache-Control") != "no-cache" {
+		t.Errorf("robots.txt headers %v", rec.Header())
+	}
+
+	// A build with neither file: the page is never sent in their place.
+	bare := Handler(build(), Options{NoIndex: true})
+	if got := serve(t, bare, "GET", "/robots.txt").Body.String(); got != noIndexRobots {
+		t.Errorf("robots.txt without a file: %q", got)
+	}
+	if got := serve(t, bare, "GET", "/sitemap.xml").Code; got != 404 {
+		t.Errorf("sitemap.xml without a file: %d", got)
+	}
+}
+
+func TestNoIndexOffByDefault(t *testing.T) {
+	fsys := build()
+	fsys["robots.txt"] = &fstest.MapFile{Data: []byte("mine")}
+	fsys["sitemap.xml"] = &fstest.MapFile{Data: []byte("<urlset/>")}
+	h := Handler(fsys, Options{})
+	for path, body := range map[string]string{"/": indexHTML, "/robots.txt": "mine", "/sitemap.xml": "<urlset/>"} {
+		rec := serve(t, h, "GET", path)
+		if rec.Code != 200 || rec.Body.String() != body || rec.Header().Get("X-Robots-Tag") != "" {
+			t.Errorf("%s: %d %q %v", path, rec.Code, rec.Body, rec.Header())
+		}
+	}
+}
+
 // site is a build with pages written as HTML beside the app's fallback page.
 func site() fstest.MapFS {
 	fsys := build()

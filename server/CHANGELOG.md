@@ -4,6 +4,11 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## v0.49.0 — 2026-12-25
+
+- `webui`: new `Options.NoIndex`, which keeps a signed-in app out of search engines (Product Kit xz5h; README, "How products use it"). Every answer has `X-Robots-Tag: noindex`, `/robots.txt` lets crawlers read it and `/sitemap.xml` is 404. An app that closes itself with `Disallow: /` as well hides the noindex from Google: remove that when you turn this on.
+- Not breaking: additions only, off by default. No new dependency.
+
 ## v0.48.0 — 2026-12-24
 
 - `handle`: new `Verifier`, for verified organizations (Product Kit ksap; README, "How products use it"). `Verify` keeps the proof that a name is an organization's own, by GitHub or by an operator's hand, and locks the name. `StartTakeover` and `FinishTakeover` give a verified organization a name that an unverified one holds: an operator says yes, the holder has 14 days to pick another name, and then it becomes `name-` and four random characters.

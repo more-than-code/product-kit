@@ -42,7 +42,7 @@ its own.
 | `server/oauth/redirect` | MCP OAuth redirect-URI rules: `ClaudeCallback`, `Valid(uri)` for client registration, `Matches(registered, requested)` (loopback: any port); `Rule` with `Claude` (the same rule) and `AnyHTTPS` (any https, loopback http) | `server/v0.3.0`; `Rule` `server/v0.19.0` |
 | `server/signin` | Browser sign-in plumbing: `SetCookie` and `ClearCookie` (Path=/, Secure, HttpOnly, SameSite=Lax, for `__Host-` names), `SafeNext(next)` | `server/v0.3.0` |
 | `server/role` | Organization role names `Owner`, `Admin`, `Member`; `Rank`, `AtLeast(role, min)`, `Valid` | `server/v0.3.0` |
-| `server/webui` | The embedded web UI handler, for every product's front end: `Handler(fsys, Options{Header, Pages, PageCacheControl, Page})`; for a web app with public pages on its own host, `Options{Prerendered, NotFound, ImmutableCacheControl}`, `Redirect(origin)` and `ByHost(hosts, other)` | `server/v0.23.0` (was `server/console`, `server/v0.3.0`, host options `server/v0.11.0`) |
+| `server/webui` | The embedded web UI handler, for every product's front end: `Handler(fsys, Options{Header, Pages, PageCacheControl, Page})`; for a web app with public pages on its own host, `Options{Prerendered, NotFound, ImmutableCacheControl}`, `Redirect(origin)` and `ByHost(hosts, other)`; `Options{NoIndex}` (`server/v0.49.0`) keeps a signed-in app out of search engines | `server/v0.23.0` (was `server/console`, `server/v0.3.0`, host options `server/v0.11.0`) |
 | `server/console` | Deprecated: the old name of `server/webui`, the same identifiers forwarding to it. Removed in the next server minor after `v0.23.0`; change the import | `server/v0.3.0` |
 | `server/mcpkit` | The `/mcp` endpoint: `NewHandler(Options, Bind)` (go-sdk Streamable HTTP, stateless, JSON responses, a fresh server per request, one schema cache) and its call log, one `Call` record per request | `server/v0.4.0` |
 | `server/oauth/authserver` | The MCP host's OAuth 2.1 server behind a product `Store[R]`: metadata, client registration, authorize, token (PKCE S256, rotation, reuse revokes), `Bearer`, `AccessHash`, `SetChallenge`; revocation with an optional `Revoker` store; options to keep a ported server's clients; another protected path and a single token, with no expiry or a fixed lifetime (`ResourcePath`, `SingleToken`, `TokenTTL`); `authservertest` has an in-memory store and `Run`, the Store contract suite | `server/v0.5.0`; revocation and options `server/v0.19.0`; `ResourcePath`, `SingleToken`, `Result.Extra` `server/v0.26.0`; `TokenTTL` `server/v0.46.0` |
@@ -156,7 +156,8 @@ http.Redirect(w, r, signin.SafeNext(state.Next), http.StatusSeeOther)
 if !role.AtLeast(member.Role, role.Admin) { /* 403; the rule itself stays in the product */ }
 
 mux.Handle("/", webui.Handler(build, webui.Options{
-	Header: http.Header{"Content-Security-Policy": {csp}, "Referrer-Policy": {"no-referrer"}},
+	Header:  http.Header{"Content-Security-Policy": {csp}, "Referrer-Policy": {"no-referrer"}},
+	NoIndex: true, // a signed-in app; leave it off for a host with public pages
 }))
 ```
 
@@ -175,6 +176,14 @@ answers 404 for a missing file under `_app/`, never serves a dot file, and answe
 path with the page. Products pass their own policy headers; `Page` lets a product rewrite the page
 per request (Defect Drainer's link previews).
 
+`NoIndex` keeps a signed-in app out of search engines the way Google asks: `X-Robots-Tag: noindex`
+on every answer, and a `/robots.txt` that lets crawlers in to read it. A `Disallow: /` beside the
+noindex hides it, and the address can stay listed. `/sitemap.xml` is 404. The option replaces the
+build's own `robots.txt` and `sitemap.xml`, so a product deletes those files, any handler of its own
+for them and its own `X-Robots-Tag` on the pages. Search Console then reports the app's addresses as
+"Excluded by 'noindex' tag", which is the wanted result. Routes the product answers itself (`/api`,
+`/mcp`) do not get the header.
+
 Naming: "web UI" is the generic name for every product's front end, the same across all
 products; there is no separate console or app name.
 
@@ -183,7 +192,7 @@ the landing, plans, privacy and terms pages, built as HTML; the app is on `app.`
 hosts from one build:
 
 ```go
-app := webui.Handler(build, webui.Options{Pages: []string{"200.html"}, Header: appHeaders})
+app := webui.Handler(build, webui.Options{Pages: []string{"200.html"}, Header: appHeaders, NoIndex: true})
 toApp, err := webui.Redirect("https://app.example.com") // fixed origin, checked at start
 site := webui.Handler(build, webui.Options{Pages: []string{"200.html"}, Prerendered: true,
 	NotFound: toApp, Header: siteHeaders})

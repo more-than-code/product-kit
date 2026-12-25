@@ -1790,6 +1790,23 @@ in the next server minor. Users of `server/console` at their dev heads on 2026-1
 Ops `server/internal/app/console.go` (d7752a2); Tutored's `go/` does not use it yet.
 Earlier sections and the import lists above say `server/console` as it was when written.
 
+### `server/webui`: `NoIndex`, one way to stay out of search (DD xz5h)
+
+Read at each product's `dev` on 2026-12-24, after Search Console reported pages of four products:
+
+| Product | How the app stays out of search | Where |
+|---|---|---|
+| Tutored (ttd-backend 3fdf139) | `X-Robots-Tag: noindex`, and `Disallow: /`, which hides it | `internal/web/web.go` |
+| Briefed (bfd-backend 1b2f643) | The same two | `server/internal/webui/webui.go` |
+| Defect Drainer (39ad97d) | `X-Robots-Tag: noindex` on every host; `/robots.txt` gets the page | `internal/api/hosts.go` |
+| Deploybot (f46dd75) | A robots tag in `app.html`; the console also serves the public site's `robots.txt` and `sitemap.xml` | `console/src/app.html`, `console/static/` |
+| Skill Forge Cloud (10e8479) | A robots tag in `app.html`; `/robots.txt` gets the page | `console/src/app.html` |
+| Tutored Ops | Not needed: a local tool | |
+
+Off by default, because the same handler serves public pages on an apex host (`Prerendered`). Left
+out: canonical links, sitemaps and 404 pages of the landing sites, which each site has and
+`site-check` checks.
+
 ### `server/approval` and `server/toolparity`: writes that wait for the person (DD g2ic)
 
 Joe approved the design and build on 2026-12-22, once Tutored became the second product that needs it.
