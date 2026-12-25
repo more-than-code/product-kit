@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## v0.61.0 — 2026-12-25
+
+- New `comments`: comment threads on a record or one line of it, with the version and a quote of what was read, for people and agents (Product Kit svqn; README, "How products use it"). Start, answer, close, reopen, delete one's own, open counts, and an audience label so that a client never sees the team's threads. The MCP tools' contract is in it too: `list_comments`, `add_comment` and `close_comment`; an agent closes only a thread it started, and none reopens, deletes or approves. `Service.Add` runs `add_comment`, and refuses an answer that names an audience of its own. The product owns the tables and their SQL.
+- New `comments/commentstest`: `Run` checks a product's store, and `Mem` is an in-memory database for tests.
+- Not breaking: additions only. No new dependency.
+
 ## v0.60.0 — 2026-12-25
 
 - New `signin/apple`: Sign in with Apple for a website (`Start`, `Return`, `Callback`) and for the product's iPhone app (`App`), and `Revoke` for when a person deletes their account (Product Kit xi9a; README, "How products use it"). The callback route takes a POST, which is Apple's form, and a GET. The product keeps each sign-in's `Grant`, sealed.

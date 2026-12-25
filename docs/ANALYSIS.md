@@ -2555,3 +2555,20 @@ from the version before the one shown. Tutored Ops (ab8baac) keeps only the newe
 - New: a note, the choice of any two versions, Restore with its question, the agent beside the person, a slot for the product's marks, older versions a
   page at a time, and that a version is read once.
 - What stays in each product: the route, turning a document into text, its states and the button that approves.
+
+### `server/comments`: threads on a record (DD svqn, part 4)
+
+Read at each `dev` on 2026-12-25. Only Marketing OS (ab15109, its open pull request 20) has comments on a record:
+`deliverable_comments`, a flat list with `shared`, true when the client sees it too, and 4,000 characters each.
+Tutored Ops (ab8baac) needs them for its role-play packs. Defect Drainer's notes on an item are its history, not
+a talk about a line, and stay.
+
+- From Marketing OS: who sees a comment is a mark on it, which became an audience label on the thread; the
+  length; that a client's comment is always one the client sees (its `Caller` has only that label).
+- New: threads that open and close, anchors, the version and the quote, agents beside people, deleting one's
+  own, counts for a list page, limits, events, the tools' contract and the suite.
+- Left out: editing a comment, pictures, notifications (the product's, from `OnEvent`), and holding an agent's
+  comment for approval: Joe, 2026-12-25, "Yes, comment but never approve".
+
+What stays in each product: the tables and their SQL, the routes, what an anchor names, the audiences, who may
+see a record, and telling people.
