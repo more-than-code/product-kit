@@ -797,6 +797,26 @@ its own cutover item.
 - Not built: Google sign-in in the mobile app, which would be a second entry that accepts an ID
   token from the phone.
 
+### `server/` and `web/`: several sign-in methods on one account (planned, Product Kit DD xi9a)
+
+Joe approved the plan on 2026-12-25: every product offers email plus two outside sign-ins (Google and
+Apple for learners and job seekers, GitHub and Google for developers). Read on 2026-12-25 from the
+products' `dev` branches: bfd-backend 2259637, ttd-backend 7707ad6, bot-control-plane 57ce1a8,
+ttd-ops-backend 538c2b0.
+
+- Three products run `account` and call `SignInWithIdentity`: Briefed (`server/internal/routes/google.go`),
+  Tutored (`internal/routes/google.go`, for the web and for its app) and Deploybot
+  (`api/internal/account/account.go`). Briefed and Tutored pass on the identity of `signin/google`;
+  Deploybot runs its own handshake and fills the `Identity` in by hand.
+- Their stores agree: one table of identities, unique on provider and subject, and the takeover of an
+  unproven account in the same transaction as the link. Only Deploybot's table keeps the provider's
+  address; none keeps a name to show for an identity.
+- None lets a person see, add or remove a sign-in method. Tutored Ops takes only the handshake and its
+  own list of addresses. Defect Drainer and Skill Forge Cloud are not on `account` yet.
+- Whether Google runs a mailbox is Google's own rule: the address ends in `@gmail.com`, or it is verified
+  and the ID token has `hd`. For any other address Google "is not authoritative"
+  (https://developers.google.com/identity/gsi/web/guides/verify-google-id-token, read 2026-12-25).
+
 ### `server/`: request safety, `clientip` and `ratelimit` (`server/v0.9.0`)
 
 Phase 4 item 3, first of three parts (design approved by Joe on 2026-12-07; the write check, the
