@@ -1,5 +1,5 @@
 export { default as SignInCard } from "./sign-in-card.svelte";
-export type { SignInMethods } from "./providers.js";
+export type { AppleLogo, AppleSignIn, SignInMethods } from "./providers.js";
 export { default as SignUpCard } from "./sign-up-card.svelte";
 export { default as ForgotPasswordCard } from "./forgot-password-card.svelte";
 export { default as SetPasswordCard } from "./set-password-card.svelte";

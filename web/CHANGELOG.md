@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## Unreleased
+
+- `sign-in`: `SignInCard` and `SignUpCard` have Apple's button, "Continue with Apple", when `methods.apple` is on and the product passes `apple`: its two logo files from Apple, and `href` or `onstart` (README, "Email accounts: the sign-in pages"; Product Kit xi9a). It goes with `server/signin/apple`. `SignInMethodsCard` names Apple.
+- The kit's own text has one new text, `signin_apple`, in English and Simplified Chinese. A product with another language adds it to its `kit` file; until then it shows in English there, and the guard's `i18n` rule lists it if the product passes `kit`.
+- Not breaking.
+
 ## v0.62.0 — 2026-12-25
 
 - New `sign-in-methods` entry: `SignInMethodsCard`, the ways to sign in to an account, with Add and Remove, and `signInMethodsText` for the Settings row that opens its page (README, "Sign-in methods"; Product Kit xi9a). It needs `server/v0.58.0`. The Settings rule puts the row after Password in the Account group.

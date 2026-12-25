@@ -463,7 +463,7 @@ describe("the kit's own text", () => {
 	it("is complete in Chinese", () => {
 		expect(findTableProblems(kitEnglish, { "zh-CN": kitChinese })).toEqual([]);
 		expect(Object.keys(kitChinese).sort()).toEqual(Object.keys(kitEnglish).sort());
-		for (const [key, text] of Object.entries(kitChinese)) expect(text.replace(/Google|GitHub/g, "").replace(/\{\w+\}/g, ""), key).not.toMatch(/[A-Za-z]/);
+		for (const [key, text] of Object.entries(kitChinese)) expect(text.replace(/Google|GitHub|Apple/g, "").replace(/\{\w+\}/g, ""), key).not.toMatch(/[A-Za-z]/);
 	});
 
 	it("is English for a language the kit has no table for, and the notifications label follows the language", async () => {
@@ -502,8 +502,8 @@ describe("the kit's own text", () => {
 		await i18n.setLocale("zh-CN");
 		await settle();
 		const translated = words();
-		// The return address is an address, Google and GitHub are names; svelte-sonner adds its shortcut to the toasts' name.
-		expect(translated.filter((s) => /[A-Za-z]{2,}/.test(s.replace(/Google|GitHub/g, "")) && !/^http:/.test(s) && !/ alt\+T$/.test(s))).toEqual([]);
+		// The return address is an address, Google, GitHub and Apple are names; svelte-sonner adds its shortcut to the toasts' name.
+		expect(translated.filter((s) => /[A-Za-z]{2,}/.test(s.replace(/Google|GitHub|Apple/g, "")) && !/^http:/.test(s) && !/ alt\+T$/.test(s))).toEqual([]);
 		expect(translated).toHaveLength(english.length);
 		for (const s of [...english, ...translated]) seen.add(s);
 	});

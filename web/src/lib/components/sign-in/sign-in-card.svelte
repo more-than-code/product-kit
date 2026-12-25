@@ -6,17 +6,17 @@
 	import CheckMail from "./check-mail.svelte";
 	import Field from "./field.svelte";
 	import ProviderButtons from "./provider-buttons.svelte";
-	import type { SignInMethods } from "./providers.js";
+	import type { AppleSignIn, SignInMethods } from "./providers.js";
 	import RefusalNotice from "./refusal-notice.svelte";
 	import SubmitButton from "./submit-button.svelte";
 	import TextLink from "./text-link.svelte";
 
 	/**
-	 * The sign-in page's card: GitHub, Google, an email address and password, or several, as `methods` says. An
+	 * The sign-in page's card: GitHub, Google, Apple, an email address and password, or several, as `methods` says. An
 	 * account whose address is not confirmed yet gets "Confirm your email first" with a new link.
 	 *
 	 * Each callback makes the product's call and rejects with the refusal (`postAccount` does both).
-	 * After `onsubmit`, `ongithub` or `ongoogle` the product goes to the next page; the card stays busy until then.
+	 * After `onsubmit`, `ongithub`, `ongoogle` or `apple.onstart` the product goes to the next page; the card stays busy until then.
 	 */
 	let {
 		methods,
@@ -29,6 +29,7 @@
 		ongithub,
 		googleHref,
 		ongoogle,
+		apple,
 		onsubmit,
 		onresend,
 		signUpHref,
@@ -53,6 +54,8 @@
 		googleHref?: string;
 		/** Or the call that starts it. */
 		ongoogle?: () => Promise<unknown> | void;
+		/** Apple's button, with the logo files the product has from Apple. */
+		apple?: AppleSignIn;
 		onsubmit?: (values: { email: string; password: string }) => Promise<unknown>;
 		/** Sends a new confirmation link. */
 		onresend?: (email: string) => Promise<unknown>;
@@ -73,7 +76,7 @@
 	let emailField = $state<HTMLInputElement | null>(null);
 	let passwordField = $state<HTMLInputElement | null>(null);
 
-	const links = $derived({ methods, githubHref, ongithub, googleHref, ongoogle });
+	const links = $derived({ methods, githubHref, ongithub, googleHref, ongoogle, apple });
 
 	async function submit(event: SubmitEvent) {
 		event.preventDefault();

@@ -2144,6 +2144,9 @@ still would not, so a signed-in person could not add Apple. Its documentation do
 sent. The endpoints are the documented addresses, not a discovery document, which its documentation does not
 mention either.
 
+The button is `web/`'s, on `SignInCard` and `SignUpCard`. Apple allows no logo but its own files, which are not
+the kit's to pass on under its licence, so the product passes them in.
+
 Left out until a product needs it: Apple's
 [notifications](https://developer.apple.com/documentation/signinwithapple/processing-changes-for-sign-in-with-apple-accounts)
 to the server when a person stops using Apple with the app or turns off mail forwarding.

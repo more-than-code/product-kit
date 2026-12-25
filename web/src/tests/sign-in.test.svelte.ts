@@ -374,6 +374,61 @@ describe("Google's button", () => {
 	});
 });
 
+describe("Apple's button", () => {
+	const logo = { black: "/apple-black.svg", white: "/apple-white.svg" };
+	const base = { methods: { email: true, google: false, apple: true }, onsubmit: async () => {}, onresend: async () => {} };
+	const cards = [
+		["sign in", SignInCard, base],
+		["sign up", SignUpCard, { ...base, signInHref: "/signin" }],
+	] as const;
+
+	it.each(cards)("goes to Apple by a link, in Apple's colours and with the product's logo files: %s", async (_, card, props) => {
+		await show(card, { ...props, apple: { logo, href: "/auth/apple" } });
+		const button = press("Continue with Apple");
+		expect(button.getAttribute("href")).toBe("/auth/apple");
+		// The white logo shows on the black button of a light page, the black one on the white button of a dark page.
+		expect([...button.querySelectorAll("img")].map((i) => [i.getAttribute("src"), i.alt, i.classList.contains("dark:hidden"), i.classList.contains("dark:block")])).toEqual([
+			["/apple-white.svg", "", true, false],
+			["/apple-black.svg", "", false, true],
+		]);
+		const classes = button.className.split(" ");
+		expect(classes).toEqual(expect.arrayContaining(["bg-black", "text-white", "dark:bg-white", "dark:text-black", "border-0"]));
+		expect(classes.filter((c) => /(^|:)bg-(primary|background|muted|input)\b/.test(c) && !c.startsWith("aria-") && !c.startsWith("focus"))).toEqual([]);
+		expect(document.body.textContent).toContain("or");
+	});
+
+	it.each(cards)("starts Apple by a call, whose refusal it shows: %s", async (_, card, props) => {
+		const onstart = vi.fn(async () => Promise.reject(refuse("network")));
+		await show(card, { ...props, apple: { logo, onstart } });
+		press("Continue with Apple").click();
+		await settle();
+		expect(onstart).toHaveBeenCalledTimes(1);
+		expect(alert()).toBe(accountErrorText(refuse("network")));
+	});
+
+	it.each([
+		["the server has it off", { methods: { ...base.methods, apple: false }, apple: { logo, href: "/a" } }],
+		["the product gives nothing to start it with", { apple: { logo } }],
+		["the product gives no logo", {}],
+	])("is not there when %s", async (_, props) => {
+		await show(SignInCard, { ...base, ...props });
+		expect(press("Continue with Apple")).toBeUndefined();
+	});
+
+	it("waits for the agreement like the other buttons", async () => {
+		const agreement = createRawSnippet(() => ({ render: () => "<span>I am 16 or older</span>" }));
+		await show(SignUpCard, { ...base, signInHref: "/signin", agreement, agreementError: "Confirm.", apple: { logo, href: "/auth/apple" } });
+		const button = () => press("Continue with Apple");
+		expect([button().hasAttribute("href"), button().getAttribute("aria-disabled")]).toEqual([false, "true"]);
+		button().click();
+		await settle();
+		expect(document.activeElement).toBe(q("[role=checkbox]"));
+		q("[role=checkbox]")!.click();
+		await settle();
+		expect(button().getAttribute("href")).toBe("/auth/apple");
+	});
+});
+
 describe("ForgotPasswordCard", () => {
 	it("asks for the mail, and again with the same call, without saying whether there is an account", async () => {
 		const onsubmit = vi.fn(async () => {});
