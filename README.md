@@ -56,6 +56,7 @@ its own.
 | `server/account` | Personal-account sign-in rules as flows over a product `Store`: `Register`, `RegisterWithoutPassword`, `InspectVerify`, `ConfirmRegistration`, `ConfirmLink`, `ConfirmEmailChange`, `ResendVerification`, `SignIn`, `Forgot`, `InspectReset`, `Reset`, `ChangePassword`, `ChangeEmail`, `CancelEmailChange`, `ConfirmOwner` (the check before an account deletion), `SignInWithIdentity` (the rule for joining an account), `Methods`, `ProveOwner`, `AddIdentity` and `RemoveIdentity` (the ways to sign in, listed and changed); typed `Refusal`s and `*RateLimited`; `Limiter` (fixed windows, HMAC keys) over a `LimitStore`; `NormalEmail`; `accounttest` has an in-memory store and `Run`, the Store contract suite | `server/v0.7.0`; `RegisterWithoutPassword` and `InspectVerify` `server/v0.47.0`; the four for sign-in methods `server/v0.58.0` |
 | `server/signin/google` | The Google sign-in handshake (go-oidc, x/oauth2): `Handshake.Start` (state, nonce and PKCE S256 in a signed, ten-minute state cookie; `prompt=select_account`) and `Callback` (state, code exchange, ID token signature, issuer, audience, expiry and nonce checked), returning an `account.Identity`, `Next` and `Data`; typed `Error`s. With `Scopes` or `Offline` set it also returns the OAuth token (`Result.Token`), with `Refresh` and `Revoke` (from `server/v0.28.0`). `Verifier.Verify` checks the ID token a product's own iPhone or Android app gets from Google's SDK and returns the same identity (from `server/v0.29.0`) | `server/v0.7.0` |
 | `server/signin/github` | The GitHub sign-in handshake (x/oauth2): `Handshake.Start` (signed state cookie, PKCE S256, returns GitHub's URL) and `Callback` (the person's `ID` and `Login`; the access token is used once and dropped). No permission and no email are asked for, unless `Email` is set: then `Result.Email` is the verified primary address (from `server/v0.57.0`). Know people by `ID`: a login can pass to someone else. GitHub's addresses can be set, for GitHub Enterprise. `githubtest` has a fake GitHub for a product's tests | `server/v0.43.0` |
+| `server/signin/apple` | Sign in with Apple. For a website: `Start`, `Return` (the form Apple posts back) and `Callback`, returning an `account.Identity`, `Next` and `Data`. For the product's iPhone app: `App` trades the authorization code. `Revoke` ends the sign-in when the person deletes their account, from the `Grant` each sign-in returns. The client secret is made fresh from the team's key for every call, so nothing has to be renewed. `appletest` has a fake Apple for a product's tests | `server/v0.60.0` |
 | `server/mail` | One account mail through a provider: `Message`, the one-method `Sender`, `NewResend(Config)` (Resend over net/http, 10 s timeout, `ErrNotConfigured` when the key or sender is missing, `*StatusError` with the status only, no retry, never logs); `mailtest.Recorder` for tests. The mail text stays in the product | `server/v0.8.0` |
 | `server/release` | Release notes from one Markdown changelog format (`## vX.Y.Z — YYYY-MM-DD` or `## name — YYYY-MM-DD`, `## Unreleased` first, `- ` changes): `Release`, `Parse`, `ParseSet` (one file per language, same releases), `Latest`, `Released`, `Highlights` (the MCP instructions line), `IsUnseen`, `Anchor` | `server/v0.10.0` |
 | `server/clientip` | The caller's address behind proxies: `Resolver{Trusted, Header}.Addr(r)` (the peer, or the nearest `X-Forwarded-For` hop that is not a trusted proxy; `Header` for a platform that sets the address itself, such as Vercel), `Key(addr)` (the address, or the /64 for IPv6) and `ParsePrefixes` | `server/v0.9.0` |
@@ -80,7 +81,7 @@ its own.
 | `server/operator` | Who a product's operators are (its own staff, for actions across every organization): a flag on the person, never an organization role. `ParseIdentities` reads the setting that names the first ones, by provider and the provider's id and never by login or email; `Service` over the product's own column gives the flag at sign-in (`SignedIn`) and checks it (`Check`, `Is`). A flag taken away is not given back by the next sign-in. `Status` and the refusal code are the same in every product; `operatortest` has an in-memory store and `Run`, the Store contract suite | `server/v0.42.0` |
 | `server/owner` | Which one account owns the product itself, the only one who sees its Users page: one row in the product's own database, which refuses a second, set by hand in SQL and by nothing else. `Lookup` is the product's query, with `Is` for the answer about the signed-in person, `Check` first in every route of the owner's (404 `not_found` for anyone else) and `CheckNotOwner` before an account is blocked or deleted (409 `account_owns_product`); `Status` maps both. `ownertest` has `Run`, the contract suite that also proves the database takes one owner only, races included, and an in-memory product | `server/v0.56.0` |
 | `server/versions` | Every save of a record kept whole and numbered 1, 2, 3 and so on, with who saved it, when and a note. `Service.Save` runs in the product's own transaction, answers a save made from an old version with a `*Conflict` (409 `version_conflict` and the newest number) and keeps nothing when the document did not change; `Restore` saves an old document as a new version, for a person only; `Get` and `List` read; `Check` answers the one exact version, a `Ref` of number and hash, that a person approved. Also the contract of the MCP tools `list_versions` and `get_version`, and their `toolparity` rows. The product owns the table and its SQL (`Store`), who may read or save, and its states. `versionstest` has `Run`, the contract suite with saves at the same moment, and `Mem`. See "Kept versions of a record" below | `server/v0.59.0` |
-| `server/comments` | Threads of comments on a record, or on one line or field of it, with the version and a quote of what the person read. `Service` has `Start`, `Answer`, `Close`, `Reopen`, `Delete` (one's own, for good; its place stays), `EraseUser` for a deleted account, `List`, `Get` and `OpenCounts`. A `Caller` carries the audiences they may see; a thread outside them is a 404. An agent comments and answers, closes only a thread it started, and never reopens, deletes or approves. `OnEvent` tells the product what started, was answered or closed. Also the contract of the MCP tools `list_comments`, `add_comment` and `close_comment`, and their `toolparity` rows. The product owns the tables and their SQL (`Store`), what an anchor names and who may see the record. `commentstest` has `Run`, the contract suite, and `Mem`. See "Comments on a record" below | next minor |
+| `server/comments` | Threads of comments on a record, or on one line or field of it, with the version and a quote of what the person read. `Service` has `Start`, `Answer`, `Close`, `Reopen`, `Delete` (one's own, for good; its place stays), `EraseUser` for a deleted account, `List`, `Get` and `OpenCounts`. A `Caller` carries the audiences they may see; a thread outside them is a 404. An agent comments and answers, closes only a thread it started, and never reopens, deletes or approves. `OnEvent` tells the product what started, was answered or closed. Also the contract of the MCP tools `list_comments`, `add_comment` and `close_comment`, and their `toolparity` rows. The product owns the tables and their SQL (`Store`), what an anchor names and who may see the record. `commentstest` has `Run`, the contract suite, and `Mem`. See "Comments on a record" below | `server/v0.61.0` |
 | `server/live` | Tells an open page that something it shows has changed; the page then reads it through the product's own API. A signal carries a topic and a stamp, never data. `Publisher`, with two implementations: `Hub` (streams held in this process, for a product on a long-running server; checks each listener) and `Supabase` (one request per change through Supabase Realtime, for a product on short-lived functions). `Topics` makes unguessable topic names for the second. The web half is `/live` | `server/v0.36.0` |
 | `server/storage` | A product's files in one Supabase Storage bucket: `New(Config)`, then `Put` (streamed, with a size and a content type; a taken key is `ErrExists` unless `Overwrite`), `Get`, `List`, `Delete` and `SignDownload` (a download link that expires). It uses a token of the product's own Postgres role and refuses any other, so a pasted service key stops the server. An expired token is an error and never `ErrNotFound`. Errors name no key, bucket or credential | `server/v0.41.0` |
 | `server/llm/anthropic` (module `server/llm`) | The `agent.Model` for Claude on the Messages API (official Go SDK): adaptive thinking with summarized reasoning, effort, cached system prompt and conversation, eager tool input, web search 20260318 with its code execution step, `tool_choice` none on the final step; the app shapes provider tool output with `ServerToolOutput`; since `server/llm/v0.2.0` each step reports the answering model and the 1-hour cache writes (for `server/usage`); `Call` runs one call with no tools (text, optional text-delta callback, answering model, usage; no cache mark for the conversation or `System` since `server/llm/v0.3.1`), `Fallbacks` sends the server-side refusal fallback, `RefusalText` ends a refused step with a text and `content-filter`, `SystemBlocks` sends the system prompt as blocks with or without a cache mark | `server/llm/v0.1.0` |
@@ -1136,6 +1137,61 @@ GitHub on the sign-in methods page.
 In tests, `githubtest.New(t)` is a GitHub that checks the client secret, the redirect address and PKCE:
 give its `URL` as `WebURL` and `APIURL`, with `githubtest.ClientID` and `ClientSecret`, and
 `Approve(t, startURL, id, login)` returns the callback URL of a person who said yes. `SetEmails(id, ...)` gives an account its addresses.
+
+`signin/apple` is Sign in with Apple, for a website, an iPhone app or both:
+
+```go
+import "github.com/more-than-code/product-kit/server/signin/apple"
+
+siwa, err := apple.New(apple.Config{
+	TeamID: cfg.AppleTeamID, KeyID: cfg.AppleKeyID, PrivateKey: cfg.ApplePrivateKey, // the .p8 file's text
+	AppID: "com.example.app", // the iPhone app; leave out without one
+
+	// The website; leave all four out until Apple accepts the site.
+	ServicesID:  "com.example.web",
+	RedirectURL: "https://app.example.com/api/auth/callback/apple",
+	Key:         cfg.SessionKey, // at least 32 bytes
+	Cookie:      "__Host-app_apple",
+})
+
+// GET /api/auth/apple
+to, err := siwa.Start(w, apple.StartOptions{Next: r.URL.Query().Get("next")})
+http.Redirect(w, r, to, http.StatusFound)
+
+// POST /api/auth/callback/apple: Apple's form, posted from Apple's own page
+siwa.Return(w, r)
+
+// GET /api/auth/callback/apple: where Return sends the browser
+res, err := siwa.Callback(ctx, w, r) // apple.ErrState, ErrDenied, ErrExchange, ErrToken, ...
+
+// POST /api/auth/apple/token: the iPhone app's {"code": ..., "name": ...}
+res, err := siwa.App(ctx, in.Code, in.Name)
+```
+
+After either one it is as with Google: `account.IsAdd(res.Data)` first, then
+`accounts.SignInWithIdentity(ctx, res.Identity, allowCreate)`.
+
+- **The callback route takes a POST and a GET.** The browser sends no `SameSite=Lax` cookie with Apple's post,
+  so nobody looks signed in there and the state is missing; it sends them with the GET. A check against posts
+  from other sites must let the POST through, for this path only.
+- **The app** sends `credential.authorizationCode` as text, right away: it works once and for five minutes. Its
+  identity token is not needed. Limit the route per address.
+- **Keep `res.Grant`** with the account, one per `ClientID`, the refresh token sealed (`server/seal`). Replace it
+  at each sign-in that brings a refresh token. When the person deletes their account, or removes Apple from it, call `siwa.Revoke` with
+  each one. Apple [asks for this](https://developer.apple.com/documentation/technotes/tn3194-handling-account-deletions-and-revoking-tokens-for-sign-in-with-apple)
+  of an app that offers account deletion. Delete the account also when `Revoke` fails.
+- **The name comes once**, at the person's first sign-in, and is what they typed. A later one leaves it empty:
+  do not overwrite the stored name with it.
+- **The address** can be one that Apple forwards ("Hide My Email"). Mail to it arrives only when the product's
+  sending domain is registered with Apple and signed (SPF, DKIM). Some school accounts have none: a new person
+  is then refused with `account.ErrIdentityUnverified`.
+- Apple runs nobody's mailbox by the kit's rule: its address never joins an account that proved the same one
+  (`account.ErrSignInFirst`). Such a person signs in as before and adds Apple on the sign-in methods page.
+- `apple.ErrCredentials` means that Apple refused the product and not the person. Alert on it.
+
+In tests, `appletest.New(t)` is an Apple that checks the client secret: give its `URL` as `Issuer` and its
+`PrivateKey`, with `appletest.TeamID`, `KeyID`, `AppID` and `ServicesID`. `Approve(t, startURL, person)` returns
+the form that the browser posts, and `AppCode(person)` a code from the app.
 
 `signup` decides who may make a new account. The rule is one row in the product's database, so an
 operator changes it on a page or with a command and it holds from the next sign-up:
