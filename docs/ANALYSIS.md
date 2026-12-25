@@ -2104,6 +2104,27 @@ page. Three products already have a button that reads the page again, read at ea
 - No icon-only form: a header has room for the word, and an icon has no place to say how the read ended. Defect
   Drainer's icon on Defects and Tutored Ops' on an image stay local.
 
+### `web/`: the contact email in the footer (`/app-footer`, DD mxg9)
+
+Joe, 2026-12-25: "ensure all landing page sites having their email contact in the footer, and the app pages do as
+well". Read that day, sites at `main` (Briefed's and Skill Forge's also at `dev`) and apps at `dev`:
+
+| Product | Site's footer | App | App's frame |
+|---|---|---|---|
+| Deploybot (site 21b3f17, app e87a7d5) | has it | Privacy and Terms, no email | `AppShell` with `footer` |
+| Defect Drainer (78ec36f, ce340f7) | has it | no footer | `AppShell` |
+| Skill Forge Cloud (a742f46, feb4c83) | **no email** | no footer | `AppShell` |
+| Briefed (a75c6d9, 2259637) | **no email**; Privacy and Terms name one | none | `/sidebar`; sign-in stands alone |
+| Tutored (81432a8, 84e323c) | has it | public pages only | `/sidebar`; sign-in stands alone |
+| Tutored Ops (36863f8) | no site | no footer | `AppShell`; only the operator uses it, so it needs none |
+| Marketing OS (`claude/k05-shell-91lu`) | no site | language and theme only, signed out | `/sidebar`, `AppShell` for sign-in; no address yet |
+
+- Lifted from Deploybot's footer: a wrapping line of underlined links in the muted colour, 44 px tall on a phone.
+  New: the address, last. Deploybot's own copy goes when it adopts the entry.
+- `AppShell` did not get an `email` prop: its `footer` already has the place, and the two sidebar apps have no
+  `AppShell`.
+- The sites keep their own footers. They share no template, and two of them do not use the kit.
+
 ### `server/storage`: files in Supabase Storage (DD d95l)
 
 Three products wrote the same client for Supabase Storage's REST API, and Skill Forge Cloud needs a
