@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/pem"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -185,6 +186,21 @@ func TestCallbackRefusals(t *testing.T) {
 				t.Errorf("Callback = %+v, %v, want %v", res, err, c.want)
 			}
 		})
+	}
+}
+
+// An answer in the address is not Apple's form.
+func TestReturnReadsTheBodyOnly(t *testing.T) {
+	fake, a := setup(t, nil)
+	b := browser{}
+	form := fake.Approve(t, b.start(t, a, apple.StartOptions{}), ada)
+	r := httptest.NewRequest("POST", callback+"?"+form.Encode(), nil)
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	w := httptest.NewRecorder()
+	a.Return(w, r)
+	b.keep(t, w.Result())
+	if _, err := b.get(t, a); !errors.Is(err, apple.ErrState) {
+		t.Errorf("an answer in the address = %v", err)
 	}
 }
 

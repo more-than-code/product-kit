@@ -325,7 +325,9 @@ func bound(s string) string {
 type Grant struct {
 	// ClientID is the app or the website the person signed in to: AppID or
 	// ServicesID. Apple takes the token back only from that one.
-	ClientID     string
+	ClientID string
+	// RefreshToken is empty if Apple's answer had none. Keep the stored grant
+	// then: an empty one can't be revoked.
 	RefreshToken string
 }
 
