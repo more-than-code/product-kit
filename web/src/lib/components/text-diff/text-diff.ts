@@ -52,11 +52,36 @@ export function lineDiff(before: string, after: string, { words = false }: { wor
 	return out;
 }
 
-/** Whether the texts end their lines differently, which `lineDiff` leaves out. */
+/**
+ * Whether the texts end their lines differently, which `lineDiff` leaves out. When the text changed too,
+ * it is whether one text uses an ending that the other does not.
+ */
 export function lineEndingsDiffer(before: string, after: string): boolean {
-	if (before === "" || after === "") return false;
-	const same = unixLines(before) === unixLines(after);
-	return same ? before !== after : before.includes("\r\n") !== after.includes("\r\n");
+	if (unixLines(before) === unixLines(after)) return before !== after;
+	const [a, b] = [before, after].map((text) => ({ windows: text.includes("\r\n"), unix: /(?<!\r)\n/.test(text) }));
+	const known = (a.windows || a.unix) && (b.windows || b.unix);
+	return known && (a.windows !== b.windows || a.unix !== b.unix);
+}
+
+/**
+ * Characters that show nothing or reorder the line around them: controls but the tab, zero-width and
+ * direction marks, tag characters, variation selectors. Those an emoji is made of are left out.
+ */
+const HIDDEN =
+	/(?:(?!\t|(?<=\p{Extended_Pictographic}|[0-9#*](?=\uFE0F\u20E3))\uFE0F|(?<=[\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F])\u200D(?=\p{Extended_Pictographic}))[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u2028\u2029])+/gu;
+
+/** The text in pieces, with each run of hidden characters as its codes, such as `U+202E`. */
+export function visibleParts(text: string): { text: string; codes: boolean }[] {
+	const out: { text: string; codes: boolean }[] = [];
+	let end = 0;
+	for (const run of text.matchAll(HIDDEN)) {
+		if (run.index > end) out.push({ text: text.slice(end, run.index), codes: false });
+		const codes = Array.from(run[0], (c) => `U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}`);
+		out.push({ text: codes.join(" "), codes: true });
+		end = run.index + run[0].length;
+	}
+	if (end < text.length) out.push({ text: text.slice(end), codes: false });
+	return out;
 }
 
 export function diffChanged(lines: readonly DiffLine[]): boolean {

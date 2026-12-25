@@ -2946,12 +2946,17 @@ person has to see a change before they approve it, or look back at one.
 - **Text only.** Neither text is ever read as HTML or Markdown, and there are no inline styles, so it works under
   a strict Content-Security-Policy.
 - **A new file** is `before=""`, and a deleted one is `after=""`. Two equal texts say "No changes."
-- **Line endings.** Windows and Unix line endings count as the same line, and a note above says when the two
-  texts differ in them.
+- **Hidden characters** show as their codes, such as `U+200B`: zero-width and text-direction characters, tag
+  characters and controls, which could hide words from the person who approves, or reorder a line. The few that
+  emoji are made of stay as they are. It needs `--color-warning` in your `app.css`.
+- **Line endings.** Windows and Unix line endings count as the same line. A note above says when only they
+  changed, or when one text uses an ending the other does not. Two texts that each mix both, with other changes
+  too, get no note.
 - **Size.** It is made for texts up to 256 KB each. Past 2,000 changed lines it stops looking for lines in common
   and shows the rest as removed, then added; `words` stops marking when the changed parts are too long. It draws
   2,000 rows at a time, with "Show more lines" after them.
-- **A long diff in a dialog**: `class="max-h-96 overflow-y-auto"`.
+- **A long diff in a dialog**: `class="max-h-96 overflow-y-auto"`. While the box scrolls, it is a Tab stop, so the
+  arrow keys can scroll it.
 
 ### Approve pages: one decision, and who it is for
 

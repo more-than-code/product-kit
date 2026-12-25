@@ -1,7 +1,8 @@
 // The line diff and its view (Product Kit hjkd, part 1 of svqn).
 import { flushSync, mount, tick, unmount } from "svelte";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { diffChanged, diffHunks, lineDiff, lineEndingsDiffer, TextDiff, type DiffLine } from "../lib/components/text-diff/index.js";
+import { visibleParts } from "../lib/components/text-diff/text-diff.js";
 
 const ops = (lines: DiffLine[]) => lines.map((l) => ({ same: " ", add: "+", remove: "-" })[l.op] + l.text);
 const side = (lines: DiffLine[], other: "add" | "remove") => lines.filter((l) => l.op !== other).map((l) => l.text).join("\n");
@@ -45,6 +46,8 @@ describe("lineDiff", () => {
 		expect(lineEndingsDiffer("a\r\nb", "x\nb")).toBe(true);
 		expect(lineEndingsDiffer("a\nb", "a\nc")).toBe(false);
 		expect(lineEndingsDiffer("", "a\r\n")).toBe(false);
+		expect(lineEndingsDiffer("a\r\nb\n", "x\r\nb\r\n")).toBe(true);
+		expect(lineEndingsDiffer("a", "a\nb")).toBe(false);
 	});
 
 	it("marks the changed words of a line, and nothing in a line that changed as a whole", () => {
@@ -69,6 +72,20 @@ describe("lineDiff", () => {
 	});
 });
 
+describe("visibleParts", () => {
+	const shown = (text: string) => visibleParts(text).map((p) => (p.codes ? `[${p.text}]` : p.text)).join("");
+	it("shows what hides or reorders text as codes", () => {
+		expect(shown("a\u200bb")).toBe("a[U+200B]b");
+		expect(shown("x\u{e0061}\u{e007f}")).toBe("x[U+E0061 U+E007F]");
+		expect(shown(`${String.fromCodePoint(0x202e)}abc`)).toBe("[U+202E]abc");
+		expect(shown("\ufeffa\u00adb\u3164c\u2028d\re\0")).toBe("[U+FEFF]a[U+00AD]b[U+3164]c[U+2028]d[U+000D]e[U+0000]");
+		expect(shown("a\ufe0f\u200d 1\ufe0f \u{1f600}\ufe0f\ufe0f\u{e0101}")).toBe("a[U+FE0F U+200D] 1[U+FE0F] \u{1f600}\ufe0f[U+FE0F U+E0101]");
+	});
+	it("leaves plain text, tabs, other scripts and emoji alone", () => {
+		for (const text of ["", "a\tb  c", "é 中文，日本語 עברית", "\u2764\ufe0f 1\ufe0f\u20e3 \u{1f469}\u{1f3fd}\u200d\u{1f4bb} \u{1f3f3}\ufe0f\u200d\u{1f308} \u{1f1f3}\u{1f1ff}"]) expect(shown(text)).toBe(text);
+	});
+});
+
 describe("diffHunks", () => {
 	it("folds what is further than the context, and never a single line", () => {
 		const old = numbered(20);
@@ -80,6 +97,13 @@ describe("diffHunks", () => {
 });
 
 describe("TextDiff", () => {
+	beforeAll(() => {
+		window.ResizeObserver ??= class {
+			observe() {}
+			unobserve() {}
+			disconnect() {}
+		};
+	});
 	let app: Record<string, unknown> | undefined;
 	afterEach(async () => {
 		if (app) await unmount(app);
@@ -114,6 +138,33 @@ describe("TextDiff", () => {
 		expect(document.querySelector("img, script, strong")).toBeNull();
 		expect(rows("add")[0].textContent).toContain(evil);
 		expect(document.querySelector("[style]")).toBeNull();
+	});
+
+	it("shows hidden characters as codes, with and without word marks", () => {
+		const props = show({ before: "run it", after: "run \u{e0072}\u{e006d} it" });
+		const codes = () => [...document.querySelectorAll("[data-hidden]")].map((e) => e.textContent);
+		expect(codes()).toEqual(["U+E0072 U+E006D"]);
+		props.words = true;
+		flushSync();
+		expect(codes()).toEqual(["U+E0072 U+E006D"]);
+	});
+
+	it("is a Tab stop only while its box scrolls", () => {
+		const box = () => document.querySelector<HTMLElement>("[data-slot=text-diff]")!;
+		const height = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(500);
+		const props = show({ before: "a", after: "b" });
+		expect(box().tabIndex).toBe(-1);
+		const style = document.head.appendChild(document.createElement("style"));
+		style.textContent = "[data-slot=text-diff] { overflow-y: auto }";
+		props.after = "c";
+		flushSync();
+		expect(box().tabIndex).toBe(0);
+		height.mockReturnValue(0);
+		props.after = "d";
+		flushSync();
+		expect(box().tabIndex).toBe(-1);
+		style.remove();
+		height.mockRestore();
 	});
 
 	it("opens and closes a fold in place, and starts folded for a new text", async () => {
