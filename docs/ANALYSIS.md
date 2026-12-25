@@ -2234,6 +2234,12 @@ marketing-os-kit have none, so they take nothing now.
 as 0. `SignUps` is new, over `signup.Rule`; Skill Forge Cloud and any product with an open sign-up have the
 cap. The tool's name is Skill Forge Cloud's. Briefed and Tutored keep `get_usage` for the AI allowance beside it.
 
+`Mailer` is the third part (DD gj39), after Skill Forge Cloud's mail about its database and its sign-up cap
+(`alerts.go`, its item mu3q). New: mails to a person about their own limits, one rule for both
+kinds, and a stored record, so that a restart or a second instance sends nothing twice (Skill Forge Cloud keeps
+it in memory). What stays in each product: the table, the timer, the
+address and, where it wants other words, the text.
+
 ## Tutored Ops, the sixth product
 
 Tutored Ops is Tutored's operator tool for authoring course packs: pack lists and previews, an

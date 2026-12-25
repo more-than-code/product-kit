@@ -75,7 +75,7 @@ its own.
 | `server/handle` | Unique GitHub-style names for accounts and organizations, one set per product: `Clean` (the form of a name), `Reserved` (the shared reserved names and their look-alikes; a product adds its own), and `Service` over the product's own table (`Check` for a new organization, `Rename`, `Hold`). A name never passes to another organization except through a `Verifier`, a GitHub account's name goes only to the person who proved that login, and an organization is renamed once in 30 days. `CheckRule` (10 names an hour per person), `Status` and the refusal codes are the same in every product; `handletest` has an in-memory store and `Run`, the Store contract suite. `Verifier` marks an organization as verified, locks its name, and gives it a name that an unverified one holds after 14 days' notice; `handletest.RunVerified` checks the product's `VerifyStore`, races included | `server/v0.33.0`; `Verifier` `server/v0.48.0` |
 | `server/org` | Accounts, organizations and members. One kind of owner, the organization: `SignUp` gives each person one marked `personal` ("Your account"), `Create` makes more (20 owned at most), `SetRole` and `Remove` change members, and an organization always keeps an owner. Names come from `server/handle`; the rules for a member change are `Facts`, which the product's `Store` asks inside its transaction. Refusal codes (`Status`) and MCP tool names are the same in every product. `Mover` moves a project between two organizations one person owns, over the product's `MoveStore`. `orgtest` has an in-memory store and the contract suites `Run` and `RunMove`, races included | `server/v0.34.0`; `Mover` `server/v0.35.0` |
 | `server/signup` | Who may make a new account: `Rule` (`Invited`, `Open` with an optional cap on new accounts a UTC day, `Closed`), kept in the product's database and changed with no restart; `Facts.Check` gives the answer inside the product's sign-in transaction, with `Status` and the refusal codes `signup_invite_only`, `signup_closed` and `signup_full`. People with an account always get in. Not tied to a provider. `signuptest` has `Run`, the contract suite for a product's sign-in, races included, and an in-memory product | `server/v0.44.0` |
-| `server/limits` | How much an account may keep: `New(Config{Limits, Across})`, a named list with the normal and the operator's amount of each; `Room`, the check under the account's lock in the transaction that adds; `Check`, the same for a use already counted; one `*Refusal` with `Status` (409 `limit_reached`, 429 `rate_limited` for a daily limit) and `Fields`; `Summary`, each limit with used, max, percent and level (`fine`, `near` from 80 %, `full`); `Added.Warning`, the sentence for the call that crosses 80 % or reaches the limit; `ToolGetLimits` with its description and schemas, the agents' tool; `Server`, the product's own database size (`Database`), sign-up cap (`SignUps`) or any `Measure`, for operators. The product counts its own tables; `limitstest` has `Run`, the contract suite for its counting and additions, races included, and an in-memory product; see [Limits per account](#limits-per-account) | `server/v0.53.0` |
+| `server/limits` | How much an account may keep: `New(Config{Limits, Across})`, a named list with the normal and the operator's amount of each; `Room`, the check under the account's lock in the transaction that adds; `Check`, the same for a use already counted; one `*Refusal` with `Status` (409 `limit_reached`, 429 `rate_limited` for a daily limit) and `Fields`; `Summary`, each limit with used, max, percent and level (`fine`, `near` from 80 %, `full`); `Added.Warning`, the sentence for the call that crosses 80 % or reaches the limit; `ToolGetLimits` with its description and schemas, the agents' tool; `Server`, the product's own database size (`Database`), sign-up cap (`SignUps`) or any `Measure`, for operators; `NewMailer`, which mails a person once at 80 % and once at the limit, and operators about the server. The product counts its own tables; `limitstest` has `Run` and `RunMails`, the contract suites for its counting, its additions and its record of mails, races included, and in-memory stores; see [Limits per account](#limits-per-account) | `server/v0.53.0`; warnings, `get_limits` and `Server` `server/v0.54.0`; `NewMailer` `server/v0.55.0` |
 | `server/standing` | Whether a person may act: blocked by an operator, or leaving (they asked to delete the account and can still keep it). `State.Act`, `State.SignIn` and `OrgActs` are the one gate for sessions, agent connections, tokens and sign-in; `Service` over the product's tables has `Block`, `Unblock`, `Plan`, `Delete`, `DeleteFor`, `Keep` and `EraseDue`, the job that erases accounts once their date has passed, files before rows. Refusal codes (`Status`) are the same in every product. `standingtest` has `Run`, the contract suite for a product's Store and its doors, races included, and an in-memory product | `server/v0.45.0` |
 | `server/operator` | Who a product's operators are (its own staff, for actions across every organization): a flag on the person, never an organization role. `ParseIdentities` reads the setting that names the first ones, by provider and the provider's id and never by login or email; `Service` over the product's own column gives the flag at sign-in (`SignedIn`) and checks it (`Check`, `Is`). A flag taken away is not given back by the next sign-in. `Status` and the refusal code are the same in every product; `operatortest` has an in-memory store and `Run`, the Store contract suite | `server/v0.42.0` |
 | `server/live` | Tells an open page that something it shows has changed; the page then reads it through the product's own API. A signal carries a topic and a stamp, never data. `Publisher`, with two implementations: `Hub` (streams held in this process, for a product on a long-running server; checks each listener) and `Supabase` (one request per change through Supabase Realtime, for a product on short-lived functions). `Topics` makes unguessable topic names for the second. The web half is `/live` | `server/v0.36.0` |
@@ -2511,6 +2511,46 @@ if serverLimits.Full(ctx, "database_bytes") { /* refuse uploads; reads and delet
 - A connection that covers only part of an account, such as some of its projects, gets none of this, since the
   numbers add up all of it: leave `Request.By` empty for it and refuse it `get_limits`.
 - `Answer.Server` is for operators only. Leave it nil for everyone else.
+
+### Emails near a limit
+
+`Mailer` mails when a limit is near and again when it is full, with the product's `mail.Sender`. The product
+keeps the record of what was sent, one row for each account and limit, with no address in it:
+
+```sql
+CREATE TABLE limit_mails (
+  account text NOT NULL, -- '' for the server's own, so no foreign key
+  code    text NOT NULL,
+  level   text NOT NULL,
+  at      timestamptz NOT NULL,
+  sent    boolean NOT NULL,
+  PRIMARY KEY (account, code)
+);
+```
+
+```go
+mails, err := limits.NewMailer(limits.MailerConfig{
+	Store: limitMails{pool}, Sender: sender, Product: "Example",
+	Link: appURL + "/limits", ServerLink: appURL + "/operator",
+})
+
+// On the product's timer, such as once an hour:
+err = mails.Account(ctx, person.ID, person.Email, use) // use is the person's Summary
+err = mails.Server(ctx, operatorsAddress, serverLimits.Summary(ctx))
+```
+
+| Mail | When |
+|---|---|
+| to a person | once at 80 %, once at the limit; again only after use was under 75 %, a day after the last mail at the soonest; never for a daily limit |
+| to operators | the same, and again every 7 days while it lasts; a daily one, such as the sign-up cap, when it is full, at most once a day |
+
+- `Swap` replaces a record only when it is still the one that was read, so several instances send one mail.
+- A mail that did not go out is tried again after an hour. The error comes back too: log it, and go on with
+  the next person.
+- One look sends one mail, with everything that is due in it. `Text` replaces the words, for a product that
+  writes in the person's language.
+- Use only an address the person has confirmed. Delete a person's rows with the account.
+- `limitstest.RunMails` checks the product's `MailStore` on a real database.
 
 ### Files in Supabase Storage
 
