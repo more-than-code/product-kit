@@ -2066,6 +2066,12 @@ carries the PKCE verifier and `Next`, as in `signin/google`. GitHub has taken PK
 apps since [July 2025](https://github.blog/changelog/2025-07-14-pkce-support-for-oauth-and-github-app-authentication/).
 A login may hold an underscore, which GitHub's managed users have and Skill Forge Cloud's check refuses.
 
+The address (`Config.Email`, DD xi9a, planned with Joe on 2026-12-25) is not lifted: Skill Forge Cloud asks
+for none. Deploybot and Defect Drainer, which add GitHub sign-in next, key accounts and invitations on an
+address. Only a verified primary address counts: GitHub answers a placeholder for a managed user whose
+address is not verified ([its API description](https://github.com/github/rest-api-description), `/user/emails`),
+and a person can [grant less than was asked](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps).
+
 What stays in Skill Forge Cloud: the routes and their limits, the session, the remembered consent page
 (`rememberNext`), and who may sign in (step 3, `server/signup`).
 
