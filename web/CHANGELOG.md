@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
-## Unreleased
+## v0.58.0 — 2026-12-25
 
 - New `app-footer` entry: `AppFooter`, the line at the foot of an app's pages with the product's links and its contact email (README, "The contact email in the footer"; Product Kit mxg9). It goes in `AppShell`'s `footer`, in a side menu's `Sidebar.Footer`, or under a sign-in card. The address is the product's own.
 - Not breaking.

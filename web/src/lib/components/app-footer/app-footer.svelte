@@ -22,7 +22,8 @@
 		"hover:text-foreground focus-visible:outline-ring inline-flex items-center rounded-sm underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 max-sm:min-h-11";
 </script>
 
-<ul role="list" class={cn("text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 text-sm", className)} data-slot="app-footer">
+<!-- A side menu folded to its icons has no room for an address. -->
+<ul role="list" class={cn("text-muted-foreground flex flex-wrap gap-x-4 gap-y-2 text-sm group-data-[collapsible=icon]:hidden max-sm:gap-y-1", className)} data-slot="app-footer">
 	{#each links as link (link.href)}
 		<li><a href={link.href} class={LINK}>{link.label}</a></li>
 	{/each}
