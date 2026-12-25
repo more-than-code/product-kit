@@ -4,6 +4,13 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## v0.50.0 — 2026-12-25
+
+- `pgdb`: new `PoolConfig`, one way to build a Postgres pool with limits for a small shared host (Product Kit 8195; README, "Database connections"): at most 4 connections, closed after 30 idle seconds, replaced after 5 minutes, and jit off on a direct connection. The `pool_*` settings in the database URL override them. `PoolOptions` has `Pooler`, `Serverless` and `KeepJIT`.
+- `pgdb`: new `SQLLimits` and `Limits.Apply`, the same limits and URL settings for `database/sql`.
+- `pgdb`: new `Check` and `CheckSQL`, a warning at start when the pool may open more connections than its database role or the server allows, and `Stat` and `StatSQL`, the pool's numbers in one shape.
+- Not breaking: additions only. No new dependency.
+
 ## v0.49.0 — 2026-12-25
 
 - `webui`: new `Options.NoIndex`, which keeps a signed-in app out of search engines (Product Kit xz5h; README, "How products use it"). Every answer has `X-Robots-Tag: noindex`, `/robots.txt` lets crawlers read it and `/sitemap.xml` is 404. An app that closes itself with `Disallow: /` as well hides the noindex from Google: remove that when you turn this on.

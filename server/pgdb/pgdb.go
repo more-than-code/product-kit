@@ -1,8 +1,9 @@
-// Package pgdb holds the Postgres connection rules every product must get the same: the pgx
+// Package pgdb holds the Postgres connection rules every product must get the same: the pool's
+// limits (PoolConfig for pgxpool, SQLLimits for database/sql, Check and Stat for both), the pgx
 // exec mode a transaction pooler needs, and the one safe way to pass JSON to a json or jsonb
 // parameter in any exec mode.
 //
-// Why it matters: pgx's default mode (cache_statement) asks the server for each parameter's type,
+// Why the exec mode matters: pgx's default mode (cache_statement) asks the server for each parameter's type,
 // so a []byte bound to a jsonb column is sent as JSON. A transaction pooler (Supabase's pooler,
 // PgBouncer in transaction mode) needs Pooler's mode instead, where pgx takes the type from the Go
 // value, so the same []byte goes as bytea hex text and Postgres refuses it (22P02). Tests on a

@@ -2114,6 +2114,29 @@ links belong here is open for Joe; only Tutored has them. With them stay the cal
 speech cache use: an object's size and type, and whether it exists. Defect Drainer reaches its bucket
 through the S3 API (`internal/objstore/s3.go`), so this is not for it.
 
+### `server/pgdb`: one pool with small-host limits (DD 8195)
+
+Joe, 2026-12-25: build the pool approach that helped SKF Cloud in the kit first, then every product adopts
+it. SKF Cloud, Deploybot and Defect Drainer share one 768 MB host, and idle connections there kept the
+memory of their last heavy read. Read on each `dev`, 2026-12-25:
+
+| Product | Library | Most connections | Idle close | Replaced after | Where |
+|---|---|---|---|---|---|
+| Skill Forge Cloud (`skill-forge-cloud` 8b41996) | pgxpool | 3 live, 8 in code | 30 s | 5 min | the URL, `api/internal/store/store.go` |
+| Deploybot (`bot-control-plane` ebb134c) | pgxpool | 4, or the CPU count | 30 min | 1 h | pgx's defaults, `api/internal/db/db.go` |
+| Defect Drainer (`defect-drainer-control-plane` 39ad97d) | `database/sql` over pgx | no cap | never, 2 kept | never | `internal/db/configured.go` |
+| Briefed (`bfd-backend` 1b2f643) | pgxpool, pooler | 1 on Vercel, else 5 | 1 s, else 10 s | 1 h | `server/internal/db/db.go` |
+| Tutored (`ttd-backend` 3fdf139) | pgxpool, pooler | 1 on Vercel, else 10 | 1 s, else 10 s | 1 h | `internal/db/db.go` |
+| Tutored Ops (`ttd-ops-backend` bd820cd) | pgxpool | 4, or the CPU count | 30 min | 1 h | pgx's defaults, `internal/app/db.go` |
+| Marketing OS (`marketing-os-kit`) | none | | | | no database |
+
+What moved: Briefed's and Tutored's serverless numbers, the same code twice, are `PoolOptions.Serverless`,
+and SKF Cloud's live numbers, with one more connection, are the defaults. `SQLLimits` exists because Defect
+Drainer, the one product with no cap, is not on pgxpool. What stays in each product: opening the pool,
+schema, time zone and TLS, and per-transaction settings. The kit warns about a product's own role limit
+only: a process cannot see another product's pool, so the host's total is held by the roles' limits and the
+budget table in the README. Free memory is the host's to measure.
+
 ## Tutored Ops, the sixth product
 
 Tutored Ops is Tutored's operator tool for authoring course packs: pack lists and previews, an
