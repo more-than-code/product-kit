@@ -559,7 +559,8 @@ func Run(t *testing.T, newFixture func(t *testing.T) Fixture) {
 	t.Run("a signed-in person adds an identity", func(t *testing.T) {
 		f := newFixture(t)
 		// No address: nothing was proved about it, so nothing is taken over,
-		// whatever the account's state.
+		// whatever the account's state. (AddIdentity refuses an unproven
+		// account before it asks the store.)
 		for _, verified := range []bool{true, false} {
 			name := map[bool]string{true: "v", false: "u"}[verified]
 			id := mkUser(t, f, name+"@example.com", verified)
