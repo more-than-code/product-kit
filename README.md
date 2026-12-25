@@ -2325,15 +2325,17 @@ limits.Apply(db)                       // then CheckSQL and StatSQL
    checks free memory after.
 7. Tests build their pool with the same function production uses (`pgtest`).
 
-**The shared host's budget.** Its Postgres allows 30 connections in all. Each product's project confirms its
-own row; the numbers marked "proposed" are not set anywhere yet.
+**The shared host's budget.** Its Postgres allows 30 connections in all and reserves 3 of them, which leaves
+27 for the products. The numbers marked "proposed" are not set anywhere yet. Role limits are what
+each product's project or docs said on 2026-12-25; a limit marked "not confirmed" has not been read on the host
+(`rolconnlimit` in `pg_roles`).
 
 | Product | App pool | Job role | Role limits today |
 |---|---|---|---|
-| SKF Cloud | 3 | 3 (proposed) | not confirmed |
-| Deploybot | 4 | 3 (proposed) | not confirmed |
+| SKF Cloud | 3 | 3 (proposed); each job uses 1 | app 5, jobs 4 in its setup file; not confirmed |
+| Deploybot | 4 | 3 (proposed); migrations use 1 | none in its setup file; not confirmed |
 | Defect Drainer | 5 (proposed) | 5 | app 12, jobs 5 |
-| Left for administration | 7 | | |
+| Left for administration, the 3 reserved included | 7 | | |
 
 ### Files in Supabase Storage
 
