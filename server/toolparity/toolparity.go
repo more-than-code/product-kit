@@ -19,7 +19,7 @@ import (
 
 // Row is one thing a person can do or have done for them: the in-app agent's tools that do it, the
 // MCP tools that do it and the app's routes that do it. Gap says why the agent, MCP or both have no
-// tool. NoApp says why the app has no route. Note explains a row whose sides differ.
+// tool; when both have none it gives the reason for each. NoApp says why the app has no route. Note explains a row whose sides differ.
 //
 // App and NoApp are for CheckAll; Check refuses a row that has them.
 type Row struct {
@@ -70,8 +70,9 @@ func Check(rows []Row, agent, mcp []string) []string {
 // CheckAll is Check with the app's own screens as a third side. It returns one line per problem,
 // sorted, empty when there is none:
 //   - an action listed twice, or with no tool and no route
-//   - a row with no agent tool or no MCP tool, and no Gap; a row with both and a Gap (it belongs in Note)
-//   - a row with no route and no NoApp; a row with both
+//   - a row with no tool on a side have has, and no Gap; a row that lacks no tool and has a Gap (it
+//     belongs in Note)
+//   - a row with no route when have has some, and no NoApp; a row with a route and a NoApp
 //   - a row naming a tool or route that is not in have
 //   - a tool or route that is in no row
 //   - a duplicate name in one side of have

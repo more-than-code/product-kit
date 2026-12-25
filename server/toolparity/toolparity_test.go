@@ -101,6 +101,8 @@ func TestCheckAll(t *testing.T) {
 			},
 			Channels{MCP: have.MCP, App: []string{"GET /api/notes/:id", "POST /api/login"}}, nil,
 		},
+		"no MCP":         {[]Row{{Action: "Read a note", Agent: have.Agent, App: have.App}}, Channels{Agent: have.Agent, App: have.App}, nil},
+		"no app screens": {[]Row{{Action: "Read a note", Agent: have.Agent, MCP: have.MCP}}, Channels{Agent: have.Agent, MCP: have.MCP}, nil},
 		"no in-app agent, but a row names its tool": {[]Row{read}, Channels{MCP: have.MCP, App: have.App},
 			[]string{`"Read a note": readNote is not an agent tool`}},
 		// What Check cannot see: an action of the app that neither the agent nor MCP has.

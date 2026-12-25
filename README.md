@@ -898,9 +898,11 @@ for _, p := range toolparity.CheckAll(rows, have) {
 ```
 
 - Read `appRoutes` from the product's own route table, so a new route fails the test until it has a row.
-  Leave out what is not the app's, such as `/health` and `/mcp`.
+  Leave out what is not the app's, such as `/health` and `/mcp`, and fail the test when the list is empty:
+  an empty side counts as one the product does not have.
 - A route no tool does gets a row with only `App` and a `Gap`. When it is still to build, the `Gap` names
   its work item. Routes with the same reason can share a row.
+- When both the agent and MCP lack a tool, the one `Gap` gives the reason for each.
 - A product with no in-app agent leaves `Agent` empty, and no row needs a reason for that.
 - It compares names. It does not see an option that a tool lacks and the route's body has, an action that
   runs in the browser with no route, or whether a tool works.
