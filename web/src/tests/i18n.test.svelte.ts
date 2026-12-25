@@ -520,10 +520,12 @@ describe("the kit's own text", () => {
 		const deletion = /^deletion_(check|checking|confirm|lead_day|leaving|mismatch|need_\w+|scheduled_lead|started|try_again)$|^signin_contact$/;
 		// What a badge's tip says was proved: verified-badge.test.svelte.ts.
 		const badges = /^verified_/;
+		// The dialogs of the sign-in methods, and the lists' separator: sign-in-methods.test.svelte.ts.
+		const methods = /^methods_(add_lead|again_\w+|comma|continue|remove_lead|remove_title|removed)$/;
 		const matches = (text: string) => {
 			const pattern = new RegExp(`^${text.replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace(/\{\w+\}/g, ".*")}`);
 			return [...seen].some((s) => pattern.test(s));
 		};
-		expect(Object.entries(kitEnglish).filter(([key, text]) => !pressed.includes(key) && !afterSending.test(key) && !orgs.test(key) && !moves.test(key) && !deletion.test(key) && !badges.test(key) && !matches(text)).map(([key]) => key)).toEqual([]);
+		expect(Object.entries(kitEnglish).filter(([key, text]) => !pressed.includes(key) && !afterSending.test(key) && !orgs.test(key) && !moves.test(key) && !deletion.test(key) && !badges.test(key) && !methods.test(key) && !matches(text)).map(([key]) => key)).toEqual([]);
 	});
 });

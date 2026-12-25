@@ -3,7 +3,7 @@
 	export const PARTS = [
 		"account", "activity", "shell", "approval", "bell", "bell-empty", "bell-loading", "breadcrumbs", "command", "confirm", "consent", "consent-unavailable",
 		"copy", "dialog", "filters", "form-dialog", "limits", "load-more", "markdown", "notice", "pager", "orgs", "pager-empty", "refresh", "release-list",
-		"release-list-empty", "resize", "secret", "section-nav", "set-password", "sheet", "bottom-sheet", "sidebar", "sign-in", "sign-up", "forgot-password", "delete-account", "deletion-wait", "states", "table", "text-diff", "toaster", "users", "users-empty",
+		"release-list-empty", "resize", "secret", "section-nav", "set-password", "sheet", "bottom-sheet", "sidebar", "sign-in", "sign-in-methods", "sign-in-methods-one", "sign-up", "forgot-password", "delete-account", "deletion-wait", "states", "table", "text-diff", "toaster", "users", "users-empty",
 	] as const;
 	export type Part = (typeof PARTS)[number];
 </script>
@@ -47,6 +47,7 @@
 	import { LimitsCard, type LimitUse } from "../lib/components/limits-card/index.js";
 	import { RefreshButton } from "../lib/components/refresh-button/index.js";
 	import { ErrorState, LoadingState } from "../lib/components/state/index.js";
+	import { SignInMethodsCard } from "../lib/components/sign-in-methods/index.js";
 	import { UserList } from "../lib/components/users/index.js";
 	import { TextDiff } from "../lib/components/text-diff/index.js";
 	import type { Theme } from "../lib/components/theme/index.js";
@@ -139,6 +140,10 @@
 	<Sidebar.Provider><Sidebar.Root menuLabel="菜单"><Sidebar.Rail /></Sidebar.Root><Sidebar.Trigger /></Sidebar.Provider>
 {:else if part === "sign-in"}
 	<SignInCard methods={{ email: true, google: true, github: true }} googleHref="/g" githubHref="/h" onsubmit={later} onresend={later} signUpHref="/u" forgotHref="/f" />
+{:else if part === "sign-in-methods"}
+	<SignInMethodsCard methods={{ password: true, identities: [{ provider: "google", label: "@" }], fresh: true }} providers={["google", "github"]} passwordHref="/p" onadd={later} onremove={later} onsigninagain={later} />
+{:else if part === "sign-in-methods-one"}
+	<SignInMethodsCard methods={{ password: false, identities: [{ provider: "google", label: "@" }], fresh: true }} providers={["google"]} passwordHref="/p" onadd={later} onremove={later} onsigninagain={later} />
 {:else if part === "sign-up"}
 	<SignUpCard onsubmit={later} onresend={later} signInHref="/s" forgotHref="/f" />
 {:else if part === "forgot-password"}

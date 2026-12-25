@@ -53,7 +53,7 @@ its own.
 | `server/turns` | Stop for a chat turn on any instance: `IsTurnID`, `Registry` (`Start`, `Stop`) over the product's two-method stop-flag `Store`, polled once a second; `MemoryStore` for tests | `server/v0.6.0` |
 | `server/password` | Personal-account passwords in the apps' stored scrypt format (`saltHex:hashHex`, N=16384, r=8, p=1, 64-byte key): `Hash`, `Verify` (one scrypt whatever is stored, constant-time compare), `DummyHash`, `MinLength`, `MaxLength`, `Len` | `server/v0.7.0` |
 | `server/session` | Personal-account sessions behind a product `Store`: one opaque prefixed token for the web cookie and the mobile bearer, only its SHA-256 stored; `Manager` with `Issue`, `Start`, `End`, `Resolve`, `List` (the devices list), `Revoke`, `RevokeOthers`, `CrossSiteWrite`; `sessiontest` has an in-memory store and `Run`, the Store contract suite | `server/v0.7.0` |
-| `server/account` | Personal-account sign-in rules as flows over a product `Store`: `Register`, `RegisterWithoutPassword`, `InspectVerify`, `ConfirmRegistration`, `ConfirmLink`, `ConfirmEmailChange`, `ResendVerification`, `SignIn`, `Forgot`, `InspectReset`, `Reset`, `ChangePassword`, `ChangeEmail`, `CancelEmailChange`, `ConfirmOwner` (the check before an account deletion), `SignInWithIdentity` (the linking rule); typed `Refusal`s and `*RateLimited`; `Limiter` (fixed windows, HMAC keys) over a `LimitStore`; `NormalEmail`; `accounttest` has an in-memory store and `Run`, the Store contract suite | `server/v0.7.0`; `RegisterWithoutPassword` and `InspectVerify` `server/v0.47.0` |
+| `server/account` | Personal-account sign-in rules as flows over a product `Store`: `Register`, `RegisterWithoutPassword`, `InspectVerify`, `ConfirmRegistration`, `ConfirmLink`, `ConfirmEmailChange`, `ResendVerification`, `SignIn`, `Forgot`, `InspectReset`, `Reset`, `ChangePassword`, `ChangeEmail`, `CancelEmailChange`, `ConfirmOwner` (the check before an account deletion), `SignInWithIdentity` (the rule for joining an account), `Methods`, `ProveOwner`, `AddIdentity` and `RemoveIdentity` (the ways to sign in, listed and changed); typed `Refusal`s and `*RateLimited`; `Limiter` (fixed windows, HMAC keys) over a `LimitStore`; `NormalEmail`; `accounttest` has an in-memory store and `Run`, the Store contract suite | `server/v0.7.0`; `RegisterWithoutPassword` and `InspectVerify` `server/v0.47.0`; the four for sign-in methods `server/v0.58.0` |
 | `server/signin/google` | The Google sign-in handshake (go-oidc, x/oauth2): `Handshake.Start` (state, nonce and PKCE S256 in a signed, ten-minute state cookie; `prompt=select_account`) and `Callback` (state, code exchange, ID token signature, issuer, audience, expiry and nonce checked), returning an `account.Identity`, `Next` and `Data`; typed `Error`s. With `Scopes` or `Offline` set it also returns the OAuth token (`Result.Token`), with `Refresh` and `Revoke` (from `server/v0.28.0`). `Verifier.Verify` checks the ID token a product's own iPhone or Android app gets from Google's SDK and returns the same identity (from `server/v0.29.0`) | `server/v0.7.0` |
 | `server/signin/github` | The GitHub sign-in handshake (x/oauth2): `Handshake.Start` (signed state cookie, PKCE S256, returns GitHub's URL) and `Callback` (the person's `ID` and `Login`; the access token is used once and dropped). No permission and no email are asked for, unless `Email` is set: then `Result.Email` is the verified primary address (from `server/v0.57.0`). Know people by `ID`: a login can pass to someone else. GitHub's addresses can be set, for GitHub Enterprise. `githubtest` has a fake GitHub for a product's tests | `server/v0.43.0` |
 | `server/mail` | One account mail through a provider: `Message`, the one-method `Sender`, `NewResend(Config)` (Resend over net/http, 10 s timeout, `ErrNotConfigured` when the key or sender is missing, `*StatusError` with the status only, no retry, never logs); `mailtest.Recorder` for tests. The mail text stays in the product | `server/v0.8.0` |
@@ -598,9 +598,64 @@ http.Redirect(w, r, to, http.StatusFound)
 // GET /api/auth/callback/google
 res, err := handshake.Callback(ctx, w, r) // google.ErrState, ErrDenied, ErrExchange, ErrToken, ErrNonce, ErrUnavailable
 if err != nil { /* redirect to the sign-in page with the app's own code */ }
+if account.IsAdd(res.Data) { /* a signed-in person adds Google: "Sign-in methods" below */ }
 in, err := accounts.SignInWithIdentity(ctx, res.Identity, res.Data == ageNote)
+if errors.Is(err, account.ErrSignInFirst) { /* back to the sign-in page, with refusal="sign_in_first" */ }
+if in.NoticeTo != "" { /* mail that address: Google can now sign in to the account */ }
 // then sessions.Start(...) and a redirect to res.Next
 ```
+
+**When an outside sign-in joins an account that exists.** The provider's number for the person decides,
+never the address. For a number not seen before, the provider must have verified the address, and then:
+
+| An account with that address | Answer |
+|---|---|
+| None | A new one, if the product allows it (`allowCreate`) |
+| One that never proved the address | Taken over: its password, sessions and links go |
+| One that proved it, and the provider runs the mailbox (`Identity.HostsMailbox`) | Joined, and `NoticeTo` is told |
+| One that proved it, any other mailbox | `ErrSignInFirst`: nothing is stored. The person signs in as before and adds it in Settings |
+
+Google runs a mailbox when the address ends in `@gmail.com`, or is verified and the ID token names a Workspace
+domain (`hd`): [Google's own rule](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token).
+`signin/google` fills it in. A product that makes an `Identity` itself leaves `HostsMailbox` false unless it
+checked the same. Accounts are never merged.
+
+**Sign-in methods.** A signed-in person sees the ways in to their account, adds one and removes one (the page is
+the web `SignInMethodsCard`). A change needs a proof: the password, or a session at most 10 minutes old.
+
+```go
+// GET /api/account/methods
+m, err := accounts.Methods(ctx, current.UserID, current.CreatedAt) // the JSON the web card takes
+
+// POST /api/account/methods/google, on the session and the write check: prove, then start the handshake
+err := accounts.ProveOwner(ctx, current.UserID, account.Proof{SignedInAt: current.CreatedAt, Password: body.Password})
+to, err := handshake.Start(ctx, w, google.StartOptions{Next: "/settings/sign-in", Data: account.AddData(current.UserID)})
+// answer {"url": to}; the page sends the browser there
+
+// in the callback, before SignInWithIdentity. userID is "" when nobody is signed in any more
+if account.IsAdd(res.Data) {
+	notice, err := accounts.AddIdentity(ctx, userID, res.Data, res.Identity)
+	// a Refusal goes back to the page as its code; notice, when not "", is the address to mail
+	return
+}
+
+// DELETE /api/account/methods/google: takes the proof itself, and signs the other devices out
+notice, err := accounts.RemoveIdentity(ctx, current.UserID, "google", current.ID,
+	account.Proof{SignedInAt: current.CreatedAt, Password: body.Password})
+```
+
+- An add never goes on to `SignInWithIdentity`, also when `AddIdentity` refuses it: that would sign the
+  person in to another account. It opens no session.
+- An account whose address is not confirmed yet gets no new way in (`ErrEmailUnverified`): confirm it first.
+- `SignedInAt` is when the person signed in. A product that swaps an old session for a new one without asking
+  passes the first one's time.
+- The provider's address need not be the account's. The account's own address never follows the provider's.
+- The last way in stays (`ErrLastMethod`). A password counts as one; it is changed, not removed.
+- Mail `notice` after every add and removal, and `NoticeTo` after a join, with how to reach support.
+- A phone app posts the provider's token with the password: call `ProveOwner`, check the token, then
+  `AddIdentity` with `account.AddData(current.UserID)`.
+- The store keeps a `Label` with each identity (the Google address, the GitHub login): one nullable text column.
+  `UnlinkIdentity` and `LinkIdentity` lock the account's row before they decide; `accounttest.Run` checks the races.
 
 To connect a Google API on the person's behalf (a read-only Gmail connection, say), make a second
 handshake with its own callback and cookie, and set `Scopes` and `Offline`:
@@ -639,7 +694,7 @@ There is no nonce check, so a token works for whoever holds it until it expires:
 HTTPS in a request body, never log it, and rate limit the route per address.
 
 `Callback` does not refuse an unverified address: it reports `EmailVerified`, and
-`SignInWithIdentity` refuses to create or link on it. The state cookie is cleared by every
+`SignInWithIdentity` refuses to create or join an account on it. The state cookie is cleared by every
 callback, so a replayed callback URL fails with `ErrState`.
 
 `mail` sends the mail an `account` flow hands back. The product writes the subject and the
@@ -1072,9 +1127,9 @@ in, err := accounts.SignInWithIdentity(ctx, who.Identity(), allowCreate)
 It signs in a person it knows, and refuses a new one without an address (`account.ErrIdentityUnverified`):
 say that GitHub gave no verified address, and offer the other ways in.
 
-Do not offer GitHub yet on accounts that also have a password or another sign-in: today an address that
-GitHub verified joins an account that proved the same address, and GitHub may have checked it years ago.
-A later release narrows that rule.
+GitHub does not run anyone's mailbox, so its address joins an existing account only when that account never
+proved its own. Otherwise the answer is `account.ErrSignInFirst`: the person signs in as before and adds
+GitHub on the sign-in methods page.
 
 In tests, `githubtest.New(t)` is a GitHub that checks the client secret, the redirect address and PKCE:
 give its `URL` as `WebURL` and `APIURL`, with `githubtest.ClientID` and `ClientSecret`, and
@@ -1874,6 +1929,7 @@ Page pieces (`web/v0.13.0`), each its own entry; every word is a prop with an En
 | `/limits-card` (`web/v0.59.0`) | `LimitsCard` (`limits`, `title`, `description`, `words(limit)`, `format(value, use)`, `formatTime(iso)`): how much a person has used of what they may have, one bar for each limit, amber from 80 % and red when full. See "The limits card" below |
 | `/page-body` (`web/v0.44.0`) | `PageBody` (`width`, `class`, children; other attributes go on the element): a page's content column, with its width and the space around it. `page` (768 px, the default), `wide` (1152 px) or `narrow` (448 px). See "Page width" below |
 | `/form-dialog` | `FormDialog`: a button that opens a dialog holding one form, for "Add member" or "Create project" in a header's `actions`. `label`, `icon` (default a plus, `null` for none), `variant` and `id` for the button; `title`, `description`, `bind:open`, `failed`, `holdOutside`, `cancelLabel`, `onCloseComplete`. Its children snippet gets `settle(result)` and the `cancel` button: `"success"` or `"redirect"` closes it, `"failure"` or `"error"` keeps it open with what was typed. `Confirm` stays for yes-or-no questions |
+| `/sign-in-methods` (`web/v0.62.0`) | `SignInMethodsCard` (`methods`, `providers`, `email`, `passwordHref`, `refusal`, `onadd(provider, password)`, `onremove(provider, password)`, `onsigninagain`): the ways to sign in to an account, with Add and Remove, and the question for the password. `signInMethodsText(methods)` is "Password, Google" for the Settings row. See "Sign-in methods" below |
 | `/settings` (`web/v0.28.0`) | `SettingsGroup` (`title`, `kind`, `description`, `id` for an anchor) and `SettingsRow` (`title`, `description`, `error`; snippets `leading`, `trailing`): the only two pieces a Settings page needs. A row with `href` is one link with a chevron; one with a `control` snippet holds a switch, select or toggle group; with neither it is a line of information. `control` gets the `id` and `aria-*` that name the control by the row's text and make a press on the text work it: spread them on a switch or select, and leave them off a button, which keeps its own name. See "Settings pages" below |
 | `/sheet-resize` | `SheetResize` (`bind:width`, `min`, `max`, `label`, `oncommit(width)`, and from `web/v0.16.0` `step` and `largeStep` (default 20 and 80 px) and `onreset()`, called on a double-click): the drag handle for a side sheet's `after` slot; pointer drag and arrow keys (Shift for `largeStep`; Home the narrowest, End the widest), hidden below 768 px; the product saves the width, and on reset sets its default and forgets the saved one. From `web/v0.16.1` it sets `aria-valuemax` (`max`, or the window less 48 px, following a window resize) and a lost pointer capture ends the drag and commits the width reached |
 | `/badge` tone (`web/v0.17.0`) | `Badge` takes `tone`: `neutral`, `info`, `success`, `warning` or `error` (the `Notice` names and theme colours). With `variant="outline"` it tints the border and text, with any other variant it is a soft fill; without `tone` nothing changes. `badgeToneClass` holds the classes; from `web/v0.17.1` a toned link badge hovers in its tone. The product keeps its own map from status word to tone |
@@ -3068,12 +3124,12 @@ behaves for a person, an organization or a project:
 9. **Rare and destructive things come last**, each behind a `Confirm`. Plain Sign out stays with the account.
 10. **Actions at the top** of a second page ("Page layout" above), "Sign out everywhere else" too.
 11. **Hide what a person cannot use**; don't show it disabled.
-12. **The same words everywhere**: Account, Email, Password, Passkeys, Signed-in devices, Connected
-    apps, Plan and usage, Appearance, What's new, About.
+12. **The same words everywhere**: Account, Email, Password, Sign-in methods, Passkeys, Signed-in
+    devices, Connected apps, Plan and usage, Appearance, What's new, About.
 
 | `kind`, in order | Rows |
 |---|---|
-| `account` | Name, email and Sign out, then Profile, Email, Password, Passkeys, Signed-in devices |
+| `account` | Name, email and Sign out, then Profile, Email, Password, Sign-in methods, Passkeys, Signed-in devices |
 | `plan` | One link: the plan, with its usage |
 | `product` | The product's own groups, 1 to 3 |
 | `connections` | Connected apps, Connect an AI assistant, tokens; each with a count |
@@ -3200,6 +3256,50 @@ Every card also takes `title`, `lead` (not `SetPasswordCard`), `footer` (a snipp
   after that shows the dead-link view, and the mailed link still works. The page needs JavaScript.
 - **Text** is the kit's own (`signin_…` in `kitEnglish`), in English and Simplified Chinese. For other
   languages add those keys to the product's `kit` file ("Translation" below).
+
+### Sign-in methods: more than one way in to an account
+
+Entry `/sign-in-methods`, the web half of `server/account`'s `Methods`, `AddIdentity` and `RemoveIdentity`
+(`signin/google` above). A row in Settings' Account group, after Password, opens a page of its own:
+
+```svelte
+<SettingsRow title="Sign-in methods" description={signInMethodsText(methods)} href="/settings/sign-in" />
+```
+
+```svelte
+<script lang="ts">
+	import { SignInMethodsCard } from '@more-than-code/product-kit-web/sign-in-methods';
+</script>
+
+<PageHeader title="Sign-in methods" />
+<SignInMethodsCard
+	methods={data.methods}
+	providers={['google']}
+	email={user.email}
+	passwordHref="/settings/password"
+	refusal={page.url.searchParams.get('error') ?? undefined}
+	onadd={async (provider, password) => {
+		const { url } = await postAccount<{ url: string }>(`/api/account/methods/${provider}`, { password });
+		location.assign(url);
+	}}
+	onremove={async (provider, password) => {
+		await removeMethod(provider, password);
+		await invalidateAll();
+	}}
+	onsigninagain={signOutAndBackHere}
+/>
+```
+
+- `methods` is the server's answer as it is: `{ password, identities: [{ provider, label }], fresh }`.
+  `providers` are the ones the product offers. One the account still has from before shows too, with Remove.
+- **The proof.** With `fresh` an add starts at once. Otherwise the card asks for the password, or, on an
+  account without one, for a new sign-in (`onsigninagain`: sign out, sign in, come back to this page). The server
+  decides: when it answers `proof_needed` on a page left open, the card asks then.
+- **The only way in has no Remove**, and the card says why.
+- `refusal` is the code the provider's callback came back with (`identity_taken`, `identity_conflict`,
+  `wrong_account`). On the sign-in page, `SignInCard`'s `refusal="sign_in_first"` says to sign in as before.
+- With 6 rows in the Account group already, leave Password out: this page links to it.
+- **Text** is the kit's own (`methods_…`), in English and Simplified Chinese.
 
 ### Deleting an account
 

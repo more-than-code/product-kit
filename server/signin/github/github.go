@@ -208,10 +208,11 @@ type Result struct {
 // Subject is ID as text, for operator.Identity and other code that takes any provider's id.
 func (r *Result) Subject() string { return strconv.FormatInt(r.ID, 10) }
 
-// Identity is the person for account.SignInWithIdentity, named by their login. With no Email that
-// signs in a person it knows, and refuses a new one (account.ErrIdentityUnverified).
+// Identity is the person for account.SignInWithIdentity and AddIdentity, named and labelled by their
+// login. With no Email the first signs in a person it knows, and refuses a new one
+// (account.ErrIdentityUnverified). HostsMailbox stays false: GitHub runs nobody's mailbox.
 func (r *Result) Identity() account.Identity {
-	return account.Identity{Provider: Provider, Subject: r.Subject(), Email: r.Email, EmailVerified: r.Email != "", Name: r.Login}
+	return account.Identity{Provider: Provider, Subject: r.Subject(), Email: r.Email, EmailVerified: r.Email != "", Name: r.Login, Label: r.Login}
 }
 
 // Callback finishes the sign-in on the redirect back from GitHub. It clears the state cookie whatever

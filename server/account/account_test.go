@@ -1005,7 +1005,7 @@ func TestCancelEmailChange(t *testing.T) {
 
 func TestConfirmOwnerWithAPassword(t *testing.T) {
 	const own = "ada@example.com"
-	google := account.Identity{Provider: "google", Subject: "sub-1", Email: own, EmailVerified: true}
+	google := account.Identity{Provider: "google", Subject: "sub-1", Email: own, EmailVerified: true, HostsMailbox: true}
 	for _, tc := range []struct {
 		name           string
 		linked         bool // signs in with Google as well
@@ -1283,26 +1283,6 @@ func TestSignInWithIdentity(t *testing.T) {
 	wantErr(t, err, account.ErrIdentityConflict)
 }
 
-func TestIdentityLinksToAVerifiedAccount(t *testing.T) {
-	e := setup(t, nil)
-	id := e.verified("ada@example.com")
-	sess := e.session(id)
-	// An unverified claim never links.
-	_, err := e.svc.SignInWithIdentity(ctx, account.Identity{Provider: "google", Subject: "s1", Email: "ada@example.com"}, true)
-	wantErr(t, err, account.ErrIdentityUnverified)
-
-	got, err := e.svc.SignInWithIdentity(ctx, account.Identity{Provider: "google", Subject: "s1", Email: "ada@example.com", EmailVerified: true}, false)
-	if err != nil || got.UserID != id || !got.Linked || got.Created {
-		t.Fatalf("SignInWithIdentity = %+v, %v", got, err)
-	}
-	if e.live(sess) == nil {
-		t.Error("linking signed a verified account's device out")
-	}
-	if _, err := e.svc.SignIn(ctx, "ada@example.com", goodPass, ip); err != nil {
-		t.Errorf("the password stopped working: %v", err)
-	}
-}
-
 // Whoever registered an address without proving it may not own it. The
 // provider just proved who does: the stranger's password, sessions and
 // pending links go.
@@ -1437,6 +1417,9 @@ func (failingStore) UserByID(context.Context, string) (*account.User, error)    
 func (failingStore) UserByIdentity(context.Context, string, string) (*account.User, error) {
 	return nil, errStore
 }
+func (failingStore) LinkIdentity(context.Context, account.Join) (account.IdentityLink, error) {
+	return 0, errStore
+}
 func (failingStore) ConsumeLink(context.Context, []byte, []account.Purpose, time.Time) (*account.Link, error) {
 	return nil, errStore
 }
@@ -1480,6 +1463,13 @@ func TestStoreFailuresAreErrorsNotRefusals(t *testing.T) {
 	check("ConfirmOwner", err)
 	_, err = e.svc.SignInWithIdentity(ctx, account.Identity{Provider: "google", Subject: "s"}, true)
 	check("SignInWithIdentity", err)
+	_, err = e.svc.Methods(ctx, "1", e.now)
+	check("Methods", err)
+	check("ProveOwner", e.svc.ProveOwner(ctx, "1", account.Proof{SignedInAt: e.now}))
+	_, err = e.svc.AddIdentity(ctx, "1", account.AddData("1"), account.Identity{Provider: "google", Subject: "s"})
+	check("AddIdentity", err)
+	_, err = e.svc.RemoveIdentity(ctx, "1", "google", "", account.Proof{SignedInAt: e.now})
+	check("RemoveIdentity", err)
 	later, err := e.svc.Forgot(ctx, "ada@example.com", ip)
 	if err != nil {
 		t.Fatal(err)

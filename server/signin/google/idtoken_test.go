@@ -210,7 +210,7 @@ func TestVerifyAppToken(t *testing.T) {
 	v := f.verifier()
 	want := account.Identity{
 		Provider: "google", Subject: "google-sub-1", Email: "Ada@Example.com", EmailVerified: true,
-		Name: "Ada L.", Picture: "https://lh3.example.test/a/photo.png",
+		Label: "Ada@Example.com", Name: "Ada L.", Picture: "https://lh3.example.test/a/photo.png",
 	}
 	for _, app := range []string{iosClient, androidClient} {
 		id, err := v.Verify(ctx, f.token(func(c map[string]any) { c["azp"] = app }))

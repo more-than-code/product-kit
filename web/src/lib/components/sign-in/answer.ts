@@ -89,6 +89,20 @@ export function accountErrorText(error: unknown): string {
 		}
 		case "wrong_password":
 			return kitText("signin_error_wrong_password");
+		case "sign_in_first":
+			return kitText("signin_error_first");
+		case "identity_unverified":
+			return kitText("signin_error_identity_unverified");
+		case "identity_conflict":
+			return kitText("signin_error_identity_conflict");
+		case "identity_taken":
+			return kitText("signin_error_identity_taken");
+		case "wrong_account":
+			return kitText("signin_error_wrong_account");
+		case "proof_needed":
+			return kitText("signin_error_proof_needed");
+		case "last_method":
+			return kitText("signin_error_last_method");
 		case "signup_invite_only":
 			return kitText("signin_error_invite_only");
 		case "signup_closed":

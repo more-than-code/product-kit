@@ -128,7 +128,7 @@ func TestEmail(t *testing.T) {
 	if res.Email != "Alice@example.com" {
 		t.Errorf("Email = %q", res.Email)
 	}
-	if want := (account.Identity{Provider: "github", Subject: "101", Email: "Alice@example.com", EmailVerified: true, Name: "Alice-1"}); res.Identity() != want {
+	if want := (account.Identity{Provider: "github", Subject: "101", Email: "Alice@example.com", EmailVerified: true, Name: "Alice-1", Label: "Alice-1"}); res.Identity() != want {
 		t.Errorf("Identity = %+v", res.Identity())
 	}
 	// Not asked for: not read.
