@@ -4,13 +4,22 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
-## Unreleased
+## v0.58.0 — 2026-12-25
 
 - Breaking: `account.SignInWithIdentity` joins an account that proved its address only when the provider runs that mailbox (new `Identity.HostsMailbox`: Google, for Gmail and Google Workspace). Otherwise it answers the new `ErrSignInFirst` and stores nothing (Product Kit xi9a; README, "How products use it"). To move: show the refusal on the sign-in page (`sign_in_first`), and mail `IdentitySignIn.NoticeTo` when it is set. A product that fills in an `Identity` itself sets `HostsMailbox` by Google's rule, or nobody is joined any more. Sign-ins already on an account keep working.
 - Breaking: `account.Store.LinkIdentity` takes a `Join` and answers three more results, and the `Store` has three new methods: `Identities`, `UnlinkIdentity` and `LabelIdentity`. To move: add a nullable text column for the label to the identities table, write the four methods, and run `accounttest.Run`, which checks them, races included.
 - `account`: people see, add and remove their ways to sign in, with `Methods`, `ProveOwner`, `AddIdentity` and `RemoveIdentity`. A change needs the password or a session at most 10 minutes old (`Proof`), the last way in stays, an account whose address is not confirmed gets no new one (`ErrEmailUnverified`), and a removal signs the other devices out. New refusals `ErrIdentityTaken`, `ErrProofNeeded` and `ErrLastMethod`, and `Limits.Methods`, 10 proofs an hour when unset.
 - `signin/google`: `Callback` and `Verifier.Verify` fill in `HostsMailbox` and `Label`.
+- `signin/github`: `Result.Identity` carries the login as its `Label`. GitHub never joins an account that proved its address, so it can now be offered beside other sign-ins; v0.57.0 said to wait.
 - No new dependency.
+
+## v0.57.0 — 2026-12-25
+
+- `signin/github`: new `Config.Email`, which asks GitHub for `user:email` and returns the person's verified primary address as `Result.Email` (Product Kit xi9a; README, "How products use it"). It is empty when GitHub has not verified the address or the person withheld the permission; the sign-in still works.
+- `signin/github`: new `Result.Identity`, the person for `account.SignInWithIdentity`.
+- Do not offer GitHub yet on accounts that also sign in another way (`account.SignInWithIdentity`): in this release an address GitHub verified still joins an account that proved the same address. A later release narrows that rule.
+- `signin/github/githubtest`: new `SetEmails`, and `Approve` takes a sign-in that asks for `user:email`.
+- Not breaking: without `Email` the handshake asks for nothing, as before. No new dependency.
 
 ## v0.56.0 — 2026-12-25
 

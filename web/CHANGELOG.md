@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
-## Unreleased
+## v0.62.0 — 2026-12-25
 
 - New `sign-in-methods` entry: `SignInMethodsCard`, the ways to sign in to an account, with Add and Remove, and `signInMethodsText` for the Settings row that opens its page (README, "Sign-in methods"; Product Kit xi9a). It needs `server/v0.58.0`. The Settings rule puts the row after Password in the Account group.
 - `sign-in`: `accountErrorText`, and so `SignInCard`'s `refusal`, has a sentence for `sign_in_first`, `identity_unverified`, `identity_conflict`, `identity_taken`, `wrong_account`, `proof_needed` and `last_method`, which read "Something went wrong" before.
