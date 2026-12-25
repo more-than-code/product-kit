@@ -30,6 +30,8 @@ type Mailed struct {
 	At    time.Time // UTC, whole microseconds, as Postgres keeps it
 	// Sent is false while the mail goes out, and stays false when it did not.
 	Sent bool
+	// Fell is whether use has been under 75 % since, so that the next mail need only wait for its day.
+	Fell bool
 }
 
 // MailStore keeps one Mailed for each account and limit. The account is "" for the server's own. It
@@ -84,8 +86,9 @@ func NewMailer(c MailerConfig) (*Mailer, error) {
 }
 
 // Account mails a person about their own limits, from their Summary, when a mail is due: once when a
-// limit is Near and once when it is Full, and not again until use has been under 75 %, a day later at
-// the soonest. A Daily limit is never mailed about. A mail that did not go out is tried again after an
+// limit is Near and once when it is Full, and not again until use has been under 75 %. The same mail
+// comes a day after the last at the soonest: one due earlier waits for that, and goes out if use is
+// still there. A Daily limit is never mailed about. A mail that did not go out is tried again after an
 // hour. Call it on a timer, or after an addition, and only with the account's own address.
 func (m *Mailer) Account(ctx context.Context, account, to string, uses []Use) error {
 	if account == "" {
@@ -140,14 +143,15 @@ func (m *Mailer) check(ctx context.Context, account, to string, uses []Use) erro
 	if err := m.c.Sender.Send(ctx, mail.Message{To: to, Subject: subject, Text: text}); err != nil {
 		return fmt.Errorf("limits: the mail did not go out: %w", err)
 	}
+	var errs []error // one record that fails must not have the others mailed about again
 	for _, u := range n.Due {
 		sent := claimed[u.Limit]
 		sent.Sent = true
 		if _, err := m.c.Store.Swap(ctx, account, u.Limit, claimed[u.Limit], sent); err != nil {
-			return err
+			errs = append(errs, err)
 		}
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
 // after is the record once the use u is looked at, and whether a mail is due.
@@ -163,11 +167,15 @@ func after(was Mailed, u Use, server bool, now time.Time) (next Mailed, due bool
 		}
 		return was, false
 	case u.Level == Fine:
-		if u.Percent < rearmPercent && since >= rearmAfter {
+		if u.Percent >= rearmPercent || was == (Mailed{}) {
+			return was, false
+		}
+		if since >= rearmAfter {
 			return Mailed{}, false
 		}
+		was.Fell = true
 		return was, false
-	case failed || rank(u.Level) > rank(was.Level):
+	case failed || rank(u.Level) > rank(was.Level) || was.Fell && since >= rearmAfter:
 		return mailed, true
 	case server && since >= remindAfter:
 		if rank(was.Level) > rank(u.Level) {

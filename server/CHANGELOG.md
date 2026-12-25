@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
-## Unreleased
+## v0.55.0 — 2026-12-25
 
 - `limits`: new `NewMailer`, which mails a person once at 80 % of a limit and once at the limit, and operators about the server's own limits, with a reminder after 7 days (Product Kit gj39; README, "Emails near a limit"). The product keeps the record of what was sent (`MailStore`); `DefaultText` has the words, and `Text` replaces them.
 - `limits/limitstest`: new `RunMails`, which checks a product's `MailStore`, and `MemMails`.

@@ -17,6 +17,7 @@ func RunMails(t *testing.T, store limits.MailStore, account func(t *testing.T) s
 	claimed := limits.Mailed{Level: limits.Near, At: at}
 	sent := limits.Mailed{Level: limits.Near, At: at, Sent: true}
 	full := limits.Mailed{Level: limits.Full, At: at.Add(time.Hour), Sent: true}
+	fell := limits.Mailed{Level: limits.Full, At: full.At, Sent: true, Fell: true}
 	const code = "limitstest"
 
 	swap := func(t *testing.T, who string, old, new limits.Mailed, want bool) {
@@ -32,7 +33,7 @@ func RunMails(t *testing.T, store limits.MailStore, account func(t *testing.T) s
 			t.Fatalf("Mailed: %v", err)
 		}
 		got, ok := all[code]
-		if got.Level != want.Level || !got.At.Equal(want.At) || got.Sent != want.Sent || ok != (want != limits.Mailed{}) {
+		if got.Level != want.Level || !got.At.Equal(want.At) || got.Sent != want.Sent || got.Fell != want.Fell || ok != (want != limits.Mailed{}) {
 			t.Errorf("Mailed has %+v (%v), want %+v", got, ok, want)
 		}
 	}
@@ -46,7 +47,7 @@ func RunMails(t *testing.T, store limits.MailStore, account func(t *testing.T) s
 			has(t, me, claimed)
 			swap(t, me, limits.Mailed{}, full, false) // there is one already
 			swap(t, me, claimed, sent, true)
-			for _, old := range []limits.Mailed{claimed, {Level: limits.Full, At: at, Sent: true}, {Level: limits.Near, At: at.Add(time.Microsecond), Sent: true}} {
+			for _, old := range []limits.Mailed{claimed, {Level: limits.Full, At: at, Sent: true}, {Level: limits.Near, At: at.Add(time.Microsecond), Sent: true}, {Level: limits.Near, At: at, Sent: true, Fell: true}} {
 				swap(t, me, old, full, false)
 			}
 			has(t, me, sent)
@@ -54,7 +55,11 @@ func RunMails(t *testing.T, store limits.MailStore, account func(t *testing.T) s
 			swap(t, me, sent, full, true)
 			swap(t, me, sent, limits.Mailed{}, false)
 			has(t, me, full)
-			swap(t, me, full, limits.Mailed{}, true)
+			swap(t, me, fell, limits.Mailed{}, false)
+			swap(t, me, full, fell, true)
+			has(t, me, fell)
+			swap(t, me, full, limits.Mailed{}, false)
+			swap(t, me, fell, limits.Mailed{}, true)
 			has(t, me, limits.Mailed{})
 		})
 	}

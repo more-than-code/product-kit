@@ -2524,6 +2524,7 @@ CREATE TABLE limit_mails (
   level   text NOT NULL,
   at      timestamptz NOT NULL,
   sent    boolean NOT NULL,
+  fell    boolean NOT NULL, -- use was under 75 % since the mail
   PRIMARY KEY (account, code)
 );
 ```
@@ -2541,7 +2542,7 @@ err = mails.Server(ctx, operatorsAddress, serverLimits.Summary(ctx))
 
 | Mail | When |
 |---|---|
-| to a person | once at 80 %, once at the limit; again only after use was under 75 %, a day after the last mail at the soonest; never for a daily limit |
+| to a person | once at 80 %, once at the limit; again only after use was under 75 %, and a day after the last mail at the soonest (one due earlier waits); never for a daily limit |
 | to operators | the same, and again every 7 days while it lasts; a daily one, such as the sign-up cap, when it is full, at most once a day |
 
 - `Swap` replaces a record only when it is still the one that was read, so several instances send one mail.

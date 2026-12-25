@@ -87,7 +87,11 @@ func TestAccountMails(t *testing.T) {
 			{minute, at(74), ""}, {minute, at(80), "nearly"}},
 		// The last of a small limit, deleted and made again.
 		"not twice a day": {{0, at(100), "is used up"}, {minute, at(0), ""}, {minute, at(100), ""}, {24 * time.Hour, at(0), ""}, {minute, at(100), "is used up"}},
-		"never daily":     {{0, daily(80), ""}, {minute, daily(100), ""}},
+		// Filled again within the day: late, not lost.
+		"a day later":         {{0, at(100), "is used up"}, {time.Hour, at(10), ""}, {8 * time.Hour, at(100), ""}, {15*time.Hour - minute, at(100), ""}, {minute, at(100), "is used up"}, {week, at(100), ""}},
+		"near, a day later":   {{0, at(80), "nearly"}, {time.Hour, at(10), ""}, {time.Hour, at(80), ""}, {22 * time.Hour, at(80), "nearly"}, {48 * time.Hour, at(80), ""}},
+		"full is not delayed": {{0, at(80), "nearly"}, {time.Hour, at(10), ""}, {time.Hour, at(100), "is used up"}},
+		"never daily":         {{0, daily(80), ""}, {minute, daily(100), ""}},
 	} {
 		t.Run(name, func(t *testing.T) { m := mailer(t); m.run(m.account, steps) })
 	}
@@ -160,6 +164,44 @@ func TestOneMailFromSeveralAtOnce(t *testing.T) {
 	wg.Wait()
 	if n := len(inbox.Sent()); n != 1 {
 		t.Errorf("%d mails, want 1", n)
+	}
+}
+
+// failing refuses the record of one sent mail.
+type failing struct {
+	limitstest.MemMails
+	code string
+}
+
+var errStore = errors.New("connection lost")
+
+func (s *failing) Swap(ctx context.Context, account, code string, old, new limits.Mailed) (bool, error) {
+	if code == s.code && new.Sent {
+		return false, errStore
+	}
+	return s.MemMails.Swap(ctx, account, code, old, new)
+}
+
+// Only the limit whose record failed is mailed about again.
+func TestOneRecordFails(t *testing.T) {
+	store, inbox, c := &failing{code: "projects"}, &mailtest.Recorder{}, &clock{now}
+	m, err := limits.NewMailer(limits.MailerConfig{Store: store, Sender: inbox, Product: "Acme", Link: "https://app.example.com/limits", Now: c.now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tokens := at(100)
+	tokens.Limit, tokens.What = "tokens", "live tokens"
+	uses := []limits.Use{at(100), tokens}
+	if err := m.Account(t.Context(), "ann", "ann@example.com", uses); !errors.Is(err, errStore) {
+		t.Errorf("%v, want the store's error", err)
+	}
+	store.code = ""
+	c.at = c.at.Add(time.Hour)
+	if err := m.Account(t.Context(), "ann", "ann@example.com", uses); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := inbox.Last(); len(inbox.Sent()) != 2 || strings.Contains(got.Text, "live tokens") {
+		t.Errorf("%d mails, the last %q, want a second without the live tokens", len(inbox.Sent()), got.Text)
 	}
 }
 

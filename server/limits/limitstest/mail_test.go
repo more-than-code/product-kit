@@ -32,13 +32,14 @@ CREATE TABLE limit_mails (
   level   text        NOT NULL,
   at      timestamptz NOT NULL,
   sent    boolean     NOT NULL,
+  fell    boolean     NOT NULL,
   PRIMARY KEY (account, code)
 );`
 
 type mailStore struct{ pool *pgxpool.Pool }
 
 func (s mailStore) Mailed(ctx context.Context, account string) (map[string]limits.Mailed, error) {
-	rows, err := s.pool.Query(ctx, `SELECT code, level, at, sent FROM limit_mails WHERE account = $1`, account)
+	rows, err := s.pool.Query(ctx, `SELECT code, level, at, sent, fell FROM limit_mails WHERE account = $1`, account)
 	if err != nil {
 		return nil, err
 	}
@@ -47,7 +48,7 @@ func (s mailStore) Mailed(ctx context.Context, account string) (map[string]limit
 	for rows.Next() {
 		var code string
 		var m limits.Mailed
-		if err := rows.Scan(&code, &m.Level, &m.At, &m.Sent); err != nil {
+		if err := rows.Scan(&code, &m.Level, &m.At, &m.Sent, &m.Fell); err != nil {
 			return nil, err
 		}
 		m.At = m.At.UTC()
@@ -58,14 +59,14 @@ func (s mailStore) Mailed(ctx context.Context, account string) (map[string]limit
 
 func (s mailStore) Swap(ctx context.Context, account, code string, old, new limits.Mailed) (bool, error) {
 	none := limits.Mailed{}
-	sql, args := `UPDATE limit_mails SET level = $6, at = $7, sent = $8 WHERE account = $1 AND code = $2 AND level = $3 AND at = $4 AND sent = $5`,
-		[]any{account, code, string(old.Level), old.At, old.Sent, string(new.Level), new.At, new.Sent}
+	sql, args := `UPDATE limit_mails SET level = $7, at = $8, sent = $9, fell = $10 WHERE account = $1 AND code = $2 AND level = $3 AND at = $4 AND sent = $5 AND fell = $6`,
+		[]any{account, code, string(old.Level), old.At, old.Sent, old.Fell, string(new.Level), new.At, new.Sent, new.Fell}
 	switch {
 	case old == none:
-		sql, args = `INSERT INTO limit_mails (account, code, level, at, sent) VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING`,
-			[]any{account, code, string(new.Level), new.At, new.Sent}
+		sql, args = `INSERT INTO limit_mails (account, code, level, at, sent, fell) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING`,
+			[]any{account, code, string(new.Level), new.At, new.Sent, new.Fell}
 	case new == none:
-		sql, args = `DELETE FROM limit_mails WHERE account = $1 AND code = $2 AND level = $3 AND at = $4 AND sent = $5`, args[:5]
+		sql, args = `DELETE FROM limit_mails WHERE account = $1 AND code = $2 AND level = $3 AND at = $4 AND sent = $5 AND fell = $6`, args[:6]
 	}
 	tag, err := s.pool.Exec(ctx, sql, args...)
 	return tag.RowsAffected() == 1, err
