@@ -102,6 +102,63 @@ describe("createComments", () => {
 	});
 });
 
+describe("createComments beside other changes", () => {
+	const held = (api: ReturnType<typeof server>, threads: ThreadItem[]) => {
+		let answer = (_: { threads: ThreadItem[] }) => {};
+		api.list.mockReturnValueOnce(new Promise((r) => (answer = r)));
+		return () => answer({ threads });
+	};
+	const joe = { by: { name: "Joe" }, at: at(50) };
+
+	it("keeps both the first load and a comment sent while it runs", async () => {
+		const api = server([]);
+		const comments = createComments(api);
+		const arrive = held(api, [thread("a", 1), thread("b", 2)]);
+		const first = comments.load();
+		await comments.start({ text: "mine" });
+		expect([comments.status, ids(comments.open)]).toEqual(["loading", ["new"]]);
+		arrive();
+		await first;
+		expect([comments.status, ids(comments.open), comments.openOn("")]).toEqual(["ready", ["new", "b", "a"], 3]);
+	});
+
+	it("still says that a load failed after a comment is sent", async () => {
+		const api = server([thread("a", 1)]);
+		const comments = createComments(api);
+		api.list.mockRejectedValueOnce(new Error("x"));
+		await comments.load();
+		await comments.start({ text: "mine" });
+		expect([comments.status, ids(comments.open)]).toEqual(["failed", ["new"]]);
+		await comments.load();
+		expect([comments.status, ids(comments.open)]).toEqual(["ready", ["new", "a"]]);
+	});
+
+	it("reads the closed ones again too, so a thread is in one list only", async () => {
+		const api = server([thread("a", 1), thread("b", 2, { closed: joe }), thread("c", 3, { closed: joe }), thread("d", 4, { closed: joe })], 1);
+		const comments = createComments(api);
+		await comments.load();
+		await comments.loadClosed();
+		await comments.loadClosed();
+		expect(ids(comments.closed)).toEqual(["d", "c"]);
+		await api.reopen("c"); // somebody else
+		await api.close("a");
+		await comments.load();
+		expect([ids(comments.open), ids(comments.closed), comments.moreClosed]).toEqual([["c"], ["d", "b"], true]);
+	});
+
+	it("does not lose a thread closed while the closed ones are on their way", async () => {
+		const api = server([thread("a", 1)]);
+		const comments = createComments(api);
+		await comments.load();
+		const arrive = held(api, []);
+		const reading = comments.loadClosed();
+		await comments.close("a");
+		arrive();
+		await reading;
+		expect([ids(comments.open), ids(comments.closed)]).toEqual([[], ["a"]]);
+	});
+});
+
 describe("quoteOf", () => {
 	it("cuts to 500 characters and drops what the server refuses", () => {
 		expect(quoteOf(" a\r\nb\u0007\tc ")).toBe("a\nb\tc");
@@ -148,6 +205,59 @@ describe("CommentPanel", () => {
 		box.dispatchEvent(new Event("input", { bubbles: true }));
 		await settle();
 	};
+
+	it("keeps an answer that is being written when somebody else closes the thread", async () => {
+		const { api, comments } = await show([thread("a", 3), thread("b", 2, { anchor: "title" })]);
+		await press("Answer", card("a"));
+		await write("Half an ans", card("a"));
+		await api.close("a"); // somebody else
+		await comments.load();
+		await settle();
+		expect(cards().map((c) => c.dataset.thread)).toEqual(["a", "b"]); // in its place, with the focus
+		expect(document.activeElement).toBe(card("a").querySelector("textarea"));
+		expect(card("a").querySelector("textarea")!.value).toBe("Half an ans");
+		expect(text(card("a").querySelector("[role=status]"))).toBe("Someone closed this thread in the meantime. Reopen it to answer.");
+		await press("Show closed comments"); // it is not there a second time
+		expect(cards()).toHaveLength(2);
+		await press("Reopen", card("a"));
+		expect(card("a").querySelector("[role=status]")).toBeNull();
+		expect(document.activeElement).toBe(card("a").querySelector("textarea"));
+		await press("Answer", card("a"));
+		expect(api.answer).toHaveBeenCalledWith("a", "Half an ans");
+		expect(card("a").querySelector("textarea")).toBeNull();
+	});
+
+	it("offers Reopen when an answer is refused since the thread was closed", async () => {
+		const { api } = await show([thread("a", 1)]);
+		await press("Answer", card("a"));
+		await write("Late", card("a"));
+		await api.close("a");
+		api.answer.mockRejectedValueOnce({ error: "thread_closed" });
+		await press("Answer", card("a"));
+		await settle();
+		expect(button("Reopen", card("a"))).toBeTruthy();
+		expect(card("a").querySelector("textarea")!.value).toBe("Late");
+		await press("Cancel", card("a"));
+		expect(cards()).toHaveLength(0);
+	});
+
+	it("keeps what is being written when its line goes away", async () => {
+		const { state } = await show([thread("b", 2, { anchor: "title" })], { anchor: "title" });
+		await write("New");
+		await press("Answer", card("b"));
+		await write("Reply", card("b"));
+		state.line = () => null;
+		await settle();
+		expect(card("b").querySelector("textarea")!.value).toBe("Reply");
+		await press("All comments");
+		expect(document.querySelector("textarea")!.value).toBe("New");
+	});
+
+	it("says beside an answer who will read it", async () => {
+		await show([thread("a", 1, { audience: "client" })], { audiences: [{ value: "team", label: "Team" }, { value: "client", label: "Client too" }] });
+		await press("Answer", card("a"));
+		expect(text(card("a").querySelector("form"))).toContain("Who can see it Client too");
+	});
 
 	it("shows threads as text, with who wrote for whom, the quote and what became of the line", async () => {
 		const oncompare = vi.fn();

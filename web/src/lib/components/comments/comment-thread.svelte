@@ -8,7 +8,8 @@
 	import { byText } from "../version-history/index.js";
 	import CommentBox from "./comment-box.svelte";
 	import { commentErrorText, quoteOf, type CommentItem, type Comments, type ThreadItem } from "./comments.svelte.js";
-	import type { CommentLine } from "./comment-panel.svelte";
+	import type { CommentLine, Drafts } from "./comment-panel.svelte";
+	import { readAnswer } from "../i18n/error-text.js";
 
 	// One thread of the panel.
 	const uid = $props.id();
@@ -16,6 +17,8 @@
 		thread,
 		line,
 		comments,
+		drafts,
+		ended = false,
 		audience,
 		formatDate,
 		onshow,
@@ -26,6 +29,10 @@
 		/** The line as it is now; null when it is gone, undefined for the whole record. */
 		line: CommentLine | null | undefined;
 		comments: Comments;
+		/** The answers being written, by thread. */
+		drafts: Drafts;
+		/** Somebody else closed it while an answer was being written, so it is still here. */
+		ended?: boolean;
 		/** The label of who sees it. */
 		audience?: string;
 		formatDate: (iso: string) => string;
@@ -35,7 +42,10 @@
 		onmoved: () => void;
 	} = $props();
 
-	let answering = $state(false);
+	const answering = $derived(drafts.has(thread.id));
+	/** The box was opened by a press just now: it takes the focus. */
+	let pressed = $state(false);
+	const isClosed = $derived(!!thread.closed || ended);
 	let busy = $state(false);
 	let failure = $state.raw<{ error: unknown } | null>(null);
 	let asked = $state.raw<CommentItem | null>(null);
@@ -50,8 +60,15 @@
 		busy = true;
 		failure = null;
 		try {
-			await (thread.closed ? comments.reopen(thread.id) : comments.close(thread.id));
-			onmoved();
+			if (isClosed) await comments.reopen(thread.id);
+			else {
+				await comments.close(thread.id);
+				drafts.delete(thread.id);
+			}
+			await tick();
+			const box = row?.querySelector("textarea");
+			if (box) box.focus();
+			else onmoved();
 		} catch (error) {
 			failure = { error };
 		} finally {
@@ -60,7 +77,7 @@
 	}
 
 	async function doneAnswering() {
-		answering = false;
+		drafts.delete(thread.id);
 		await tick();
 		row?.querySelector<HTMLElement>("[data-answer]")?.focus();
 	}
@@ -95,10 +112,10 @@
 					{:else}{line === undefined ? kitText("comment_whole") : (line?.label ?? kitText("comment_line_gone"))}{/if}
 				</span>
 				{#if audience}<Badge variant="outline">{audience}</Badge>{/if}
-				{#if thread.closed}<Badge variant="secondary">{kitText("comment_closed")}</Badge>{/if}
+				{#if isClosed}<Badge variant="secondary">{kitText("comment_closed")}</Badge>{/if}
 			</div>
 			<Button variant="outline" size="sm" aria-describedby="{uid}-line" aria-busy={busy} onclick={move}
-				>{kitText(thread.closed ? "comment_reopen" : "comment_close")}</Button
+				>{kitText(isClosed ? "comment_reopen" : "comment_close")}</Button
 			>
 		</div>
 		{#if failure}<p role="alert" class="text-destructive">{commentErrorText(failure.error)}</p>{/if}
@@ -147,20 +164,31 @@
 	{#if thread.closed}
 		<p class="text-muted-foreground text-xs"><bdi>{kitText("comment_closed_by", { name: byText(thread.closed.by), date: formatDate(thread.closed.at) })}</bdi></p>
 	{/if}
-	{#if answering && !thread.closed}
+	{#if answering}
 		<CommentBox
 			label={kitText("comment_your_answer")}
 			sendLabel={kitText("comment_answer")}
-			autofocus
+			autofocus={pressed}
+			notice={ended ? kitText("comment_error_closed") : undefined}
+			bind:text={() => drafts.get(thread.id)?.text ?? "", (text) => drafts.has(thread.id) && drafts.set(thread.id, { thread, text })}
 			oncancel={doneAnswering}
 			send={async (text) => {
-				await comments.answer(thread.id, text);
+				try {
+					await comments.answer(thread.id, text);
+				} catch (error) {
+					if (readAnswer(error).code === "thread_closed") void comments.load(); // so that it offers Reopen
+					throw error;
+				}
 				await doneAnswering();
 			}}
-		/>
+		>
+			{#if audience}
+				<p class="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">{kitText("comment_who_sees")} <Badge variant="outline">{audience}</Badge></p>
+			{/if}
+		</CommentBox>
 	{/if}
-	{#if !answering && !thread.closed}
-		<Button data-answer variant="outline" size="sm" class="self-start" aria-describedby="{uid}-line" onclick={() => (answering = true)}
+	{#if !answering && !isClosed}
+		<Button data-answer variant="outline" size="sm" class="self-start" aria-describedby="{uid}-line" onclick={() => ((pressed = true), drafts.set(thread.id, { thread, text: "" }))}
 			>{kitText("comment_answer")}</Button
 		>
 	{/if}

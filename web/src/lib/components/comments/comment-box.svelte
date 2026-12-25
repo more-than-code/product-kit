@@ -14,6 +14,8 @@
 		send,
 		oncancel,
 		autofocus = false,
+		text = $bindable(""),
+		notice,
 		children,
 	}: {
 		label: string;
@@ -21,11 +23,14 @@
 		send: (text: string) => Promise<unknown>;
 		oncancel?: () => void;
 		autofocus?: boolean;
+		/** What is typed, kept by the panel, so that it outlives the box. */
+		text?: string;
+		/** Something to know before sending. */
+		notice?: string;
 		/** Between the box and its buttons. */
 		children?: Snippet;
 	} = $props();
 
-	let text = $state("");
 	let busy = $state(false);
 	let failure = $state.raw<{ error: unknown } | null>(null);
 	let box = $state<HTMLTextAreaElement | null>(null);
@@ -54,6 +59,7 @@
 	<Label for="{uid}-text" class="wrap-anywhere">{label}</Label>
 	<Textarea id="{uid}-text" bind:ref={box} bind:value={text} rows={2} maxlength={MAX_COMMENT} aria-describedby={failure ? `${uid}-error` : undefined} />
 	{@render children?.()}
+	{#if notice && !failure}<p role="status" class="text-sm">{notice}</p>{/if}
 	{#if failure}<p id="{uid}-error" role="alert" class="text-destructive text-sm">{commentErrorText(failure.error)}</p>{/if}
 	<div class="flex flex-wrap gap-2">
 		<!-- Not disabled while it saves, so it keeps the focus. -->

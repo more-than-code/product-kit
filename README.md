@@ -3312,7 +3312,12 @@ route's answer goes in as it is.
 - **`audiences`** are the labels this person may write to, in the product's words, and the first is the default:
   put the narrowest first. A wider choice holds for one comment. With one or none there is no choice, and the one
   is sent. The server decides who sees what.
-- **Call `load()` again** when the page learns that the record or its comments changed (`/live`).
+- **Call `load()` again** when the page learns that the record or its comments changed (`/live`). What somebody is
+  writing stays: a thread that was closed meanwhile keeps its place and offers Reopen until the answer is sent or
+  cancelled.
+- **Another record needs a new `createComments` and a new panel.** Where the page can go from one record to another
+  without closing, put all of the above in a component of its own inside `{#key pack.id}`. Otherwise the old threads
+  and a half-written comment stay, while the routes already point to the new record.
 - Everything is shown as text, never as HTML or Markdown, with hidden characters as their codes.
 
 ### Approve pages: one decision, and who it is for

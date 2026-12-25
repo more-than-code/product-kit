@@ -47,6 +47,9 @@ const MAX_QUOTE = 500;
 /** The server keeps 500 open threads on a record, and answers 100 at a time. */
 const MAX_PAGES = 10;
 
+const started = (t: ThreadItem) => Date.parse(t.comments[0]?.at ?? "") || 0;
+export const lastFirst = (threads: ThreadItem[]): ThreadItem[] => threads.sort((a, b) => started(b) - started(a));
+
 /**
  * One record's comments, for its `CommentPanel` and the `CommentButton`s beside its lines. Call
  * `load()` when the page opens, and again when the record changed. Make a new one for another record.
@@ -59,6 +62,8 @@ export function createComments(api: CommentsApi) {
 	let olderClosed = $state<string | undefined>();
 	/** Only the latest load may change the lists. */
 	let run = 0;
+	/** For each list that is on its way, what changed since it was asked for: it may not know yet. */
+	const waiting = new Set<Map<string, ThreadItem>>();
 
 	const counts = $derived.by(() => {
 		const map = new Map<string, number>();
@@ -66,17 +71,39 @@ export function createComments(api: CommentsApi) {
 		return map;
 	});
 
-	/** Puts a changed thread where it belongs. */
+	/** The list with this thread as it is now, in its place, or without it. */
+	function placed(list: ThreadItem[], thread: ThreadItem, belongs: boolean): ThreadItem[] {
+		if (!belongs) return list.filter((t) => t.id !== thread.id);
+		if (list.some((t) => t.id === thread.id)) return list.map((t) => (t.id === thread.id ? thread : t));
+		return lastFirst([...list, thread]);
+	}
 	function place(thread: ThreadItem): ThreadItem {
-		run++; // a list asked for before this change is old
-		status = "ready";
-		const started = (t: ThreadItem) => Date.parse(t.comments[0]?.at ?? "") || 0;
-		const put = (list: ThreadItem[]) => [...list.filter((t) => t.id !== thread.id), thread].sort((a, b) => started(b) - started(a));
-		const drop = (list: ThreadItem[]) => list.filter((t) => t.id !== thread.id);
-		const same = (list: ThreadItem[]) => (list.some((t) => t.id === thread.id) ? list.map((t) => (t.id === thread.id ? thread : t)) : put(list));
-		open = thread.closed ? drop(open) : same(open);
-		closed = !thread.closed ? drop(closed) : closedLoaded ? same(closed) : closed;
+		for (const changes of waiting) changes.set(thread.id, thread);
+		open = placed(open, thread, !thread.closed);
+		if (closedLoaded) closed = placed(closed, thread, !!thread.closed);
 		return thread;
+	}
+	/** Runs `read` and answers with it what changed meanwhile. */
+	async function noting<T>(read: () => Promise<T>): Promise<[T, Iterable<ThreadItem>]> {
+		const changes = new Map<string, ThreadItem>();
+		waiting.add(changes);
+		try {
+			return [await read(), changes.values()];
+		} finally {
+			waiting.delete(changes);
+		}
+	}
+	/** The open threads, or the closed ones: at least as many as this, where there are. */
+	async function read(which: { closed: boolean }, atLeast: number) {
+		const found = new Map<string, ThreadItem>();
+		let next: string | undefined;
+		for (let page = 0; page < MAX_PAGES; page++) {
+			const answer = await api.list({ ...which, before: next });
+			for (const t of answer.threads) found.set(t.id, t);
+			next = answer.next;
+			if (!next || found.size >= atLeast) break;
+		}
+		return { threads: [...found.values()], next };
 	}
 
 	return {
@@ -99,21 +126,21 @@ export function createComments(api: CommentsApi) {
 		/** How many open threads a line has; "" is the whole record. */
 		openOn: (anchor: string): number => counts.get(anchor) ?? 0,
 
-		/** Reads the open threads again. What is there stays until the answer is in. */
+		/** Reads the threads again, the closed ones too if they are shown. What is there stays until the answer is in. */
 		async load(): Promise<void> {
 			const mine = ++run;
 			if (status === "failed") status = "loading";
-			const found: ThreadItem[] = [];
 			try {
-				let before: string | undefined;
-				for (let page = 0; page < MAX_PAGES; page++) {
-					const answer = await api.list({ closed: false, before });
-					if (mine !== run) return;
-					found.push(...answer.threads);
-					before = answer.next;
-					if (!before) break;
+				const [[opened, ended], changes] = await noting(() =>
+					Promise.all([read({ closed: false }, Infinity), closedLoaded ? read({ closed: true }, closed.length) : undefined])
+				);
+				if (mine !== run) return;
+				open = opened.threads;
+				if (ended) {
+					closed = ended.threads;
+					olderClosed = ended.next;
 				}
-				open = found;
+				for (const thread of changes) place(thread);
 				status = "ready";
 			} catch {
 				if (mine === run) status = "failed"; // what failed is the product's to log
@@ -121,11 +148,12 @@ export function createComments(api: CommentsApi) {
 		},
 		/** Reads the closed threads, or the older ones after those that are there. */
 		async loadClosed(): Promise<void> {
-			const answer = await api.list({ closed: true, before: olderClosed });
+			const [answer, changes] = await noting(() => api.list({ closed: true, before: olderClosed }));
 			const known = new Set([...open, ...closed].map((t) => t.id));
 			closed = [...closed, ...answer.threads.filter((t) => !known.has(t.id))];
 			olderClosed = answer.next;
 			closedLoaded = true;
+			for (const thread of changes) place(thread);
 		},
 		start: async (thread: NewThread) => place(await api.start(thread)),
 		answer: async (threadId: string, text: string) => place(await api.answer(threadId, text)),
