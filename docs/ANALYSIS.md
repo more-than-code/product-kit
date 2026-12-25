@@ -1829,6 +1829,26 @@ stays in each product: its table and Store, the tools and lists, routes, the pag
 the rest of the answer an assistant gets. The error code and the tool name are the kit's constants, the
 same in every product (Joe, 2026-12-22).
 
+### `server/toolparity` covers the app's screens (DD 7rnn)
+
+`Check` compares an in-app agent with MCP, so it never reports an action that both lack. In Tutored it
+missed that a connected app cannot talk to Pip. Joe approved the build on 2026-12-25. Read at each
+product's `dev` that day:
+
+| Product | Today | Where |
+|---|---|---|
+| Briefed (bfd-backend d288cd2) | Every `/api` route names the actions its tools do, or why none does. Each body field of a write is matched to a tool's field too | `server/internal/routes/webparity_test.go` (PR 271), `toolparity_test.go` |
+| Skill Forge Cloud (8b41996) | No in-app agent. Every console route has an MCP tool or a reason, and every tool a route or a reason | `api/internal/httpapi/mcp_test.go`, `TestMCPParity` |
+| Tutored (ttd-backend 3fdf139) | `Check` only; no route is compared | `internal/routes/toolparity_test.go` |
+| Defect Drainer (12dad06), Deploybot (90eb252) | A console and MCP, no in-app agent and no such test | |
+| Tutored Ops (bd820cd) | No in-app agent and no MCP; it does not fit | |
+| Marketing OS (f7fb1c4) | No code yet | |
+
+What moved: the third side, with a reason for each side an action lacks, and Skill Forge's case of a
+product with no agent. What stays in each product: its rows, how it lists its routes and tools, and what
+a reason must cite (Briefed wants a Defect Drainer item, a doc or Joe). Briefed's comparison of body
+fields stays there too: it reads the fields from Briefed's own schemas, and no second product has it.
+
 ### `server/feedback`: reports to Defect Drainer (DD pl45, part of w69n)
 
 Joe approved building the shared feedback channel on 2026-12-22 and chose that a report shows a role
