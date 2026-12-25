@@ -165,6 +165,7 @@ describe("package layout", () => {
 				"toggle-group",
 				"tooltip",
 				"url-filters",
+				"users",
 			].sort()
 		);
 	});

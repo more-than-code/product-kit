@@ -3,7 +3,7 @@
 	export const PARTS = [
 		"account", "activity", "shell", "approval", "bell", "bell-empty", "bell-loading", "breadcrumbs", "command", "confirm", "consent", "consent-unavailable",
 		"copy", "dialog", "filters", "form-dialog", "limits", "load-more", "markdown", "notice", "pager", "orgs", "pager-empty", "refresh", "release-list",
-		"release-list-empty", "resize", "secret", "section-nav", "set-password", "sheet", "bottom-sheet", "sidebar", "sign-in", "sign-up", "forgot-password", "delete-account", "deletion-wait", "states", "table", "toaster",
+		"release-list-empty", "resize", "secret", "section-nav", "set-password", "sheet", "bottom-sheet", "sidebar", "sign-in", "sign-up", "forgot-password", "delete-account", "deletion-wait", "states", "table", "toaster", "users", "users-empty",
 	] as const;
 	export type Part = (typeof PARTS)[number];
 </script>
@@ -47,6 +47,7 @@
 	import { LimitsCard, type LimitUse } from "../lib/components/limits-card/index.js";
 	import { RefreshButton } from "../lib/components/refresh-button/index.js";
 	import { ErrorState, LoadingState } from "../lib/components/state/index.js";
+	import { UserList } from "../lib/components/users/index.js";
 	import type { Theme } from "../lib/components/theme/index.js";
 
 	let { part, i18n, theme }: { part: Part; i18n: LanguageChoice; theme: Theme } = $props();
@@ -158,4 +159,15 @@
 	<DataTable {rows} {columns} {cell} detail={cell} rowKey={(r) => r.id} rowLabel={(r) => r.name} label="表" empty="无" selectable selected={new Set(["1"])} sort={{ key: "name", dir: "asc" }} />
 {:else if part === "toaster"}
 	<Toaster closeButton />
+{:else if part === "users"}
+	<UserList
+		total={9}
+		users={[
+			{ id: 1, name: "甲", email: "@", joinedAt: "2026-12-02T10:00:00Z", lastUsedAt: null, owner: true, you: true },
+			{ id: 2, name: "乙", joinedAt: "2026-12-01T10:00:00Z", verified: false, blocked: true, deletionAt: "2026-12-30T10:00:00Z" },
+		]}
+		actions={() => [{ label: "字" }]}
+	/>
+{:else if part === "users-empty"}
+	<UserList users={[]} />
 {/if}
