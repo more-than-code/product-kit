@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## Unreleased
+
+- New `signin/apple`: Sign in with Apple for a website (`Start`, `Return`, `Callback`) and for the product's iPhone app (`App`), and `Revoke` for when a person deletes their account (Product Kit xi9a; README, "How products use it"). The callback route takes a POST, which is Apple's form, and a GET. The product keeps each sign-in's `Grant`, sealed.
+- New `signin/apple/appletest`: a fake Apple for a product's tests.
+- Not breaking: additions only. No new dependency.
+
 ## v0.58.0 — 2026-12-25
 
 - Breaking: `account.SignInWithIdentity` joins an account that proved its address only when the provider runs that mailbox (new `Identity.HostsMailbox`: Google, for Gmail and Google Workspace). Otherwise it answers the new `ErrSignInFirst` and stores nothing (Product Kit xi9a; README, "How products use it"). To move: show the refusal on the sign-in page (`sign_in_first`), and mail `IdentitySignIn.NoticeTo` when it is set. A product that fills in an `Identity` itself sets `HostsMailbox` by Google's rule, or nobody is joined any more. Sign-ins already on an account keep working.
