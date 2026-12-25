@@ -54,10 +54,10 @@ describe("LimitsCard", () => {
 		expect(show([use({ percent: 99, level: "fine" })])[0].tone).toBeUndefined();
 	});
 
-	it("says when a daily limit starts again, full or not", () => {
+	it("says when a daily limit starts again, and what helps too when it is full", () => {
 		const daily = { limit: "records", what: "records a day", resetsAt: "2026-12-26T00:00:00Z" };
 		const rows = show([use(daily), use({ ...daily, level: "full", percent: 100 })], { formatTime: (iso: string) => `<${iso}>` });
-		expect(rows.map((r) => r.note)).toEqual(["Starts again at <2026-12-26T00:00:00Z>", "Starts again at <2026-12-26T00:00:00Z>"]);
+		expect(rows.map((r) => r.note)).toEqual(["Starts again at <2026-12-26T00:00:00Z>", "Delete one first · Starts again at <2026-12-26T00:00:00Z>"]);
 	});
 
 	it("draws no share for a limit the account does not have", () => {

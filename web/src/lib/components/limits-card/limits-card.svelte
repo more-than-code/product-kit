@@ -46,7 +46,10 @@
 			item.tag = kitText(use.level === "full" ? "limits_full" : "limits_near");
 			item.note = capital(own?.help ?? use.help);
 		}
-		if (use.resetsAt) item.note = kitText("limits_resets", { time: formatTime(use.resetsAt) });
+		if (use.resetsAt) {
+			const again = kitText("limits_resets", { time: formatTime(use.resetsAt) });
+			item.note = item.note ? `${item.note} · ${again}` : again;
+		}
 		return item;
 	}
 </script>

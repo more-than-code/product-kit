@@ -2569,8 +2569,8 @@ second card shows `Server.Summary`:
 {#if answer.server}<LimitsCard limits={answer.server} title="This server" />{/if}
 ```
 
-- A limit that is near or full says so in words, with its `help` under the bar. A daily one says when it
-  starts again. One with no maximum shows the use alone.
+- A limit that is near or full says so in words, with its `help` under the bar. A daily one also says
+  when it starts again, at any level. One with no maximum shows the use alone.
 - A code that ends in `_bytes` shows as a size, any other as a number, in the page's language. `format`
   replaces both.
 - The names and the help are the server's, in English. For another language `words` gives them by code.
