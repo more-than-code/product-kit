@@ -3,12 +3,12 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { after, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { checkSite, pruneSite } from './index.mjs';
+import { checkSite, countSite, pruneSite } from './index.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const tmp = mkdtempSync(join(tmpdir(), 'site-check-'));
@@ -355,6 +355,9 @@ describe('settings', () => {
 			[{ ...SETTINGS, url: [] }, /unknown "url"/],
 			[{ ...SETTINGS, urls: 'https://a.example' }, /"scripts" and "urls" must be lists/],
 			[{ ...SETTINGS, scripts: [{ tag: COUNT, page: ['docs.html'] }] }, /unknown "page" in a script/],
+			[{ ...SETTINGS, goatcounter: 'https://example.goatcounter.com/count' }, /"goatcounter"/],
+			[{ ...SETTINGS, goatcounter: 'a"b' }, /"goatcounter"/],
+			[{ ...SETTINGS, goatcounter: '' }, /"goatcounter"/],
 			[{ ...SETTINGS, javascript: 'yes' }, /"javascript"/],
 			[{ ...SETTINGS, llms: 'no' }, /"llms"/],
 			[{ ...SETTINGS, urls: ['example.org'] }, /whole addresses/],
@@ -392,6 +395,65 @@ describe('prune', () => {
 	});
 });
 
+describe('count', () => {
+	const settings = { ...SETTINGS, goatcounter: 'example-site' };
+	const TAG =
+		'<script data-goatcounter="https://example-site.goatcounter.com/count" async src="https://gc.zgo.at/count.v5.js" crossorigin="anonymous" integrity="sha384-atnOLvQb9t+jTSipvd75X2yginT4PjVbqDdlJAmxMm+wYElFmeR6EmLP5bYeoRVQ"></script>';
+
+	test('puts the script on every page and the 404 page, once, and the check then passes', () => {
+		const dir = build();
+		assert.deepEqual(countSite(dir, settings), ['404.html', 'docs.html', 'index.html']);
+		assert.equal(readFileSync(join(dir, 'index.html'), 'utf8'), GOOD['index.html'].replace('</head>', `${TAG}</head>`));
+		assert.equal(readFileSync(join(dir, 'player/index.html'), 'utf8'), GOOD['player/index.html']);
+		countSite(dir, settings);
+		assert.equal(readFileSync(join(dir, 'index.html'), 'utf8').split(TAG).length, 2);
+		assert.deepEqual(checkSite(dir, settings).problems, []);
+	});
+
+	test('the check fails while a page lacks the script or counts for another code', () => {
+		assertOnly(problems({}, { goatcounter: 'example-site' }), /404\.html: has .* 0 times/, /docs\.html: has .* 0 times/, /index\.html: has .* 0 times/);
+		const dir = build();
+		countSite(dir, { ...settings, goatcounter: 'other' });
+		assert.ok(checkSite(dir, settings).problems.some((problem) => /index\.html: a script that is not in "scripts"/.test(problem)));
+	});
+
+	test('a page SvelteKit starts must load each page it links to', () => {
+		const start = '<script>{ __sveltekit_1 = {}; Promise.all([import("/_app/immutable/entry/start.js"), import("/_app/immutable/entry/app.js")]) }</script>';
+		const bundle = { '_app/immutable/entry/start.js': '1', '_app/immutable/entry/app.js': '1' };
+		const check = (body) => {
+			const dir = build({ ...bundle, 'index.html': GOOD['index.html'].replace('<body>', body).replace('</body>', `${start}</body>`) });
+			countSite(dir, { ...settings, javascript: 'sveltekit' });
+			return checkSite(dir, { ...settings, javascript: 'sveltekit' }).problems;
+		};
+		assertOnly(check('<body>'), /index\.html: <body> needs data-sveltekit-reload/);
+		assertOnly(check('<body data-sveltekit-reload="off">'), /needs data-sveltekit-reload/);
+		assert.deepEqual(check('<body data-sveltekit-reload>'), []);
+	});
+
+	test('a content security policy must let the script load and count', () => {
+		const check = (policy, headers) => {
+			const meta = `<meta http-equiv="content-security-policy" content="${policy}"></head>`;
+			const dir = build({ 'index.html': GOOD['index.html'].replace('</head>', policy ? meta : '</head>'), _headers: headers ?? null });
+			countSite(dir, settings);
+			return checkSite(dir, settings).problems;
+		};
+		const script = /script-src must allow https:\/\/gc\.zgo\.at$/;
+		const connect = /connect-src must allow https:\/\/example-site\.goatcounter\.com$/;
+		assertOnly(check("default-src 'self'"), script, connect);
+		assertOnly(check("script-src 'self' 'sha256-abc='"), script);
+		assertOnly(check("script-src 'self' https://gc.zgo.at; connect-src 'self'"), connect);
+		assert.deepEqual(check("default-src 'none'; script-src https://gc.zgo.at; connect-src https://example-site.goatcounter.com/count"), []);
+		assert.deepEqual(check("frame-ancestors 'none'"), []);
+		assertOnly(check('', "/*\n  Content-Security-Policy: script-src 'self'\n"), /^_headers: .*script-src/);
+		assert.deepEqual(check('', "/*\n  X-Frame-Options: DENY\n/player/\n  Content-Security-Policy: script-src 'self'\n"), []);
+	});
+
+	test('refuses settings with no code, and a page with no head', () => {
+		assert.throws(() => countSite(build(), SETTINGS), /count needs "goatcounter"/);
+		assert.throws(() => countSite(build({ '404.html': '<title>Gone</title>' }), settings), /404\.html has no <\/head>/);
+	});
+});
+
 // Installed as a site installs it: packed, unpacked into node_modules, started through its bin.
 describe('the packed command', () => {
 	const site = join(tmp, 'installed');
@@ -419,6 +481,16 @@ describe('the packed command', () => {
 		assert.equal(status, 0);
 		assert.match(stdout, /deleted 1 files/);
 		assert.equal(existsSync(join(dir, 'a.js')), false);
+	});
+
+	test('counts', () => {
+		config({ ...SETTINGS, goatcounter: 'example-site' });
+		const dir = build();
+		assert.match(run('--dir', dir).stderr, /0 times, not once \(run "site-check count" after the build\)/);
+		const { status, stdout } = run('count', '--dir', dir);
+		assert.equal(status, 0);
+		assert.match(stdout, /3 pages in .* count visits at example-site\.goatcounter\.com/);
+		assert.equal(run('--dir', dir).status, 0);
 	});
 
 	test('exits 1 when it could not check: no build, no settings, an unknown word', () => {
