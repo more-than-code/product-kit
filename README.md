@@ -79,6 +79,7 @@ its own.
 | `server/standing` | Whether a person may act: blocked by an operator, or leaving (they asked to delete the account and can still keep it). `State.Act`, `State.SignIn` and `OrgActs` are the one gate for sessions, agent connections, tokens and sign-in; `Service` over the product's tables has `Block`, `Unblock`, `Plan`, `Delete`, `DeleteFor`, `Keep` and `EraseDue`, the job that erases accounts once their date has passed, files before rows. Refusal codes (`Status`) are the same in every product. `standingtest` has `Run`, the contract suite for a product's Store and its doors, races included, and an in-memory product | `server/v0.45.0` |
 | `server/operator` | Who a product's operators are (its own staff, for actions across every organization): a flag on the person, never an organization role. `ParseIdentities` reads the setting that names the first ones, by provider and the provider's id and never by login or email; `Service` over the product's own column gives the flag at sign-in (`SignedIn`) and checks it (`Check`, `Is`). A flag taken away is not given back by the next sign-in. `Status` and the refusal code are the same in every product; `operatortest` has an in-memory store and `Run`, the Store contract suite | `server/v0.42.0` |
 | `server/owner` | Which one account owns the product itself, the only one who sees its Users page: one row in the product's own database, which refuses a second, set by hand in SQL and by nothing else. `Lookup` is the product's query, with `Is` for the answer about the signed-in person, `Check` first in every route of the owner's (404 `not_found` for anyone else) and `CheckNotOwner` before an account is blocked or deleted (409 `account_owns_product`); `Status` maps both. `ownertest` has `Run`, the contract suite that also proves the database takes one owner only, races included, and an in-memory product | `server/v0.56.0` |
+| `server/versions` | Every save of a record kept whole and numbered 1, 2, 3 and so on, with who saved it, when and a note. `Service.Save` runs in the product's own transaction, answers a save made from an old version with a `*Conflict` (409 `version_conflict` and the newest number) and keeps nothing when the document did not change; `Restore` saves an old document as a new version, for a person only; `Get` and `List` read; `Check` answers the one exact version, a `Ref` of number and hash, that a person approved. Also the contract of the MCP tools `list_versions` and `get_version`, and their `toolparity` rows. The product owns the table and its SQL (`Store`), who may read or save, and its states. `versionstest` has `Run`, the contract suite with saves at the same moment, and `Mem`. See "Kept versions of a record" below | `server/v0.59.0` |
 | `server/live` | Tells an open page that something it shows has changed; the page then reads it through the product's own API. A signal carries a topic and a stamp, never data. `Publisher`, with two implementations: `Hub` (streams held in this process, for a product on a long-running server; checks each listener) and `Supabase` (one request per change through Supabase Realtime, for a product on short-lived functions). `Topics` makes unguessable topic names for the second. The web half is `/live` | `server/v0.36.0` |
 | `server/storage` | A product's files in one Supabase Storage bucket: `New(Config)`, then `Put` (streamed, with a size and a content type; a taken key is `ErrExists` unless `Overwrite`), `Get`, `List`, `Delete` and `SignDownload` (a download link that expires). It uses a token of the product's own Postgres role and refuses any other, so a pasted service key stops the server. An expired token is an error and never `ErrNotFound`. Errors name no key, bucket or credential | `server/v0.41.0` |
 | `server/llm/anthropic` (module `server/llm`) | The `agent.Model` for Claude on the Messages API (official Go SDK): adaptive thinking with summarized reasoning, effort, cached system prompt and conversation, eager tool input, web search 20260318 with its code execution step, `tool_choice` none on the final step; the app shapes provider tool output with `ServerToolOutput`; since `server/llm/v0.2.0` each step reports the answering model and the 1-hour cache writes (for `server/usage`); `Call` runs one call with no tools (text, optional text-delta callback, answering model, usage; no cache mark for the conversation or `System` since `server/llm/v0.3.1`), `Fallbacks` sends the server-side refusal fallback, `RefusalText` ends a refused step with a text and `content-filter`, `SystemBlocks` sends the system prompt as blocks with or without a cache mark | `server/llm/v0.1.0` |
@@ -1282,6 +1283,92 @@ What the kit cannot check, for each product's adoption:
 `ownertest.Run` checks the product's query and its real migrations. Run it on a database for tests only: it
 takes the ownership from whoever has it. A column, index and query to start from are in
 `server/owner/ownertest/ownertest_test.go`, which runs the suite on Postgres.
+
+#### Kept versions of a record
+
+`versions` keeps every save of a record whole: a role-play pack, a proposal, a skill. A person or an agent
+always saves from the version they read, so two people can't overwrite each other without noticing. The
+product owns the table:
+
+```sql
+CREATE TABLE record_versions (
+  kind          text        NOT NULL,
+  record_id     text        NOT NULL,
+  number        integer     NOT NULL CHECK (number > 0),
+  document      bytea       NOT NULL,
+  hash          text        NOT NULL,
+  user_id       text        NOT NULL,
+  client_id     text        NOT NULL,
+  client_name   text        NOT NULL,
+  created_at    timestamptz NOT NULL,
+  note          text        NOT NULL,
+  restored_from integer     NOT NULL,
+  PRIMARY KEY (kind, record_id, number)
+);
+```
+
+The primary key is what refuses the second of two saves at the same moment. `document` is `bytea`, since
+`jsonb` and `text` don't keep the bytes that were hashed. With one kind of record, use a foreign key to it with
+`ON DELETE CASCADE` instead of `kind`; with several, delete a record's versions where the record is deleted.
+The SQL to start from is `versionStore` in `server/versions/versionstest/versionstest_test.go`; `Insert` ends
+with `ON CONFLICT DO NOTHING`, so a save that lost can still read the newest number in its transaction.
+
+```go
+import "github.com/more-than-code/product-kit/server/versions"
+
+// DB is the methods a pgx pool and a transaction both have, so a save shares the product's transaction.
+history := &versions.Service[DB]{Store: versionStore{}} // MaxBytes: 1 MiB
+
+// PUT /packs/{id}, after the product's own check that this person may edit this pack
+err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+	v, saved, err := history.Save(ctx, tx, versions.Save{
+		Record:   versions.Record{Kind: "pack", ID: pack.ID},
+		Base:     body.Version, // the number the editor read; 0 for the first save
+		Document: document,
+		Author:   versions.Author{UserID: user.ID}, // an MCP tool adds ClientID and Client, from its token
+		Note:     body.Note,
+	})
+	if err != nil || !saved {
+		return err // an error rolls everything back; when nothing was saved there is nothing to write
+	}
+	return packs.SetCurrent(ctx, tx, pack.ID, v.Number, document)
+})
+if status, code, ok := versions.Status(err); ok {
+	var conflict *versions.Conflict
+	if errors.As(err, &conflict) {
+		httpx.WriteError(w, status, code, conflict.Fields()) // 409 version_conflict, "version": 7
+		return
+	}
+	httpx.WriteError(w, status, code, nil)
+	return
+}
+```
+
+- **The same document again** keeps no version and answers the newest one, with `saved` false, so a retried
+  request or a double press is no conflict. Write the product's own row only when `saved` is true: the save that
+  kept the version wrote it, and a second write could put an old text over a newer save.
+  A product that saves JSON writes it the same way each time (the same key order), or every save is a change.
+- **Restore** (`history.Restore`) needs the newest number too, and answers the document for the product to write
+  to its own row when `saved` is true. Check it with the product's rules as they are today first, as for any save. An agent gets
+  403 `person_required`; it reads the old version and saves it with the product's own save tool.
+- **Approving one exact version.** The page sends the `ref` (number and hash) it showed. `history.Check` answers
+  that version, or 409 `version_changed`. Store the `Ref` with the approval, and at publishing call `Check` again
+  and publish the document it answers, never the current draft. Whether an older version may be approved, and
+  who may, is the product's rule: `Check` refuses nobody, so the approve route takes a signed-in person's
+  session and never an agent's token.
+- **For agents**: `list_versions` and `get_version` have their names, texts, input schemas and answers in the
+  package (`Page.Answer`, `AnswerOf`), the same ones the page's routes answer. Each call checks that this
+  person may read this record, and an answer for one they may not see is the product's 404. `versions.Parity`
+  gives the rows for the product's `toolparity` table.
+- **A product that has drafts already** inserts each current draft once, at the number it has now: its history
+  starts there, and the next save is the number after it.
+- **Deleting an account** leaves the versions of records that stay, with the id of an account that is gone.
+  `Named`, the function that turns an id into a name, answers the product's own words for that. `client_name`
+  is what an MCP client called itself: show it as text, as an unverified name.
+- **Secrets**: every version is kept, so a document that holds one is encrypted first (`seal`).
+
+`versionstest.Run` checks the product's store on a database for tests with its real migrations; `Mem` stands in
+for the database in the product's other tests.
 
 `standing` answers one question wherever a product accepts a person: may they act? An operator can block
 someone, and anyone can delete their own account, with some days to change their mind:

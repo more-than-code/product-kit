@@ -2500,3 +2500,23 @@ tag alone missed every page opened by a link on Briefed, and counted nothing at 
    `github.com/more-than-code/product-kit/server`) and `ui/` becomes `web/`
    (`@more-than-code/product-kit-web`), first released as `server/v0.2.0` and `web/v0.2.0`.
    The `go/v0.1.0` and `ui/v0.1.0` tags stay and get no new versions.
+
+### `server/versions`: every save of a record (DD svqn, part 2)
+
+Read at each `dev` on 2026-12-25 (Marketing OS at its open pull request 20):
+
+| Product | Today | Fate |
+|---|---|---|
+| Tutored Ops (`ttd-ops-backend` ab8baac) | `role_play_drafts` holds the newest text and a counter; a stale save is 409 `version_conflict` with `version` | the counter becomes the version number, the refusal keeps its code and field, and old texts are kept |
+| Marketing OS (ab15109) | `deliverable_versions`, numbered per deliverable, whole texts | the same shape; moves to the kit's rules and suite |
+| Deploybot (2259637) | `host_file_versions`: old ones are pruned, and secrets encrypted | stays |
+
+- The refusal is Tutored Ops' own: its code and its field, so its page and its agents see no change.
+- From both: whole documents and not differences, numbers per record, the number the editor read in each save.
+- New: the save runs in the product's transaction and two saves at the same moment are settled by the primary key;
+  a save that changes nothing keeps nothing; restoring; `Ref` for approving one exact version; the agent beside the
+  person; the suite.
+- Left out: removing old versions, pictures and audio, merging two edits.
+
+What stays in each product: the table and its SQL, the routes and who may use them, what a document holds and
+whether it is valid, its states, and who approves.
