@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## v0.56.0 — 2026-12-25
+
+- New `owner`: which one account owns the product itself, the only one who sees its Users page (Product Kit axxt; README, "How products use it"). It is one row in the product's own database, set by hand in SQL. `Lookup` wraps the product's query: `Check` answers anyone else 404 `not_found`, `CheckNotOwner` keeps the owner's account from being blocked or deleted (409 `account_owns_product`), and `ListMax` is how many accounts a list holds.
+- New `owner/ownertest`: `Run` checks a product's query and its real migrations, and fails when the database takes a second owner. `Mem` is an in-memory product.
+- Not breaking: additions only. No new dependency.
+
 ## v0.55.0 — 2026-12-25
 
 - `limits`: new `NewMailer`, which mails a person once at 80 % of a limit and once at the limit, and operators about the server's own limits, with a reminder after 7 days (Product Kit gj39; README, "Emails near a limit"). The product keeps the record of what was sent (`MailStore`); `DefaultText` has the words, and `Text` replaces them.
