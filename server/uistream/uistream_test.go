@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"reflect"
 	"testing"
 )
 
@@ -119,5 +120,65 @@ func TestChunkIsNotHTMLEscaped(t *testing.T) {
 		"data: {\"type\":\"tool-output-available\",\"toolCallId\":\"c1\",\"output\":{\"s\":\"<\u2028>\"}}\n\n"
 	if got := rec.Body.String(); got != want {
 		t.Errorf("got  %q\nwant %q", got, want)
+	}
+}
+
+func TestRecorderKeepsTheTurnAndText(t *testing.T) {
+	sent, kept := New(httptest.NewRecorder()), NewRecorder()
+	toolTurn(sent)
+	toolTurn(kept)
+	if kept.Err() != nil || !reflect.DeepEqual(kept.Chunks(), sent.Chunks()) {
+		t.Errorf("Err %v; kept %v, want %v", kept.Err(), kept.Chunks(), sent.Chunks())
+	}
+	// The reasoning is not in it, and the text before and after the tool call stays apart.
+	for _, w := range []*Writer{sent, kept} {
+		if got, want := w.Text(), "Adding now.\n\nIt is 3."; got != want {
+			t.Errorf("Text = %q, want %q", got, want)
+		}
+	}
+}
+
+func TestText(t *testing.T) {
+	for name, c := range map[string]struct {
+		turn func(*Writer)
+		want string
+	}{
+		"nothing": {func(*Writer) {}, ""},
+		"cut off in a part": {func(w *Writer) {
+			w.TextStart("a")
+			w.TextDelta("a", "Half a sen")
+			w.Chunk(Abort{Type: "abort"})
+		}, "Half a sen"},
+		"an id used again in the next step": {func(w *Writer) {
+			for _, s := range []string{"One.", "Two."} {
+				w.StartStep()
+				w.TextStart("0")
+				w.TextDelta("0", s)
+				w.TextEnd("0")
+				w.FinishStep()
+			}
+		}, "One.\n\nTwo."},
+		"two parts at once": {func(w *Writer) {
+			w.TextStart("a")
+			w.TextStart("b")
+			w.TextDelta("a", "A")
+			w.TextDelta("b", "B")
+			w.TextDelta("a", "a")
+		}, "Aa\n\nB"},
+		"a blank part leaves no gap": {func(w *Writer) {
+			w.TextStart("a")
+			w.TextDelta("a", "One.\n")
+			w.TextStart("b")
+			w.TextDelta("b", " \n")
+			w.TextStart("c")
+			w.TextDelta("c", "\n\nTwo.")
+		}, "One.\n\nTwo."},
+		"an error's text is not the reply": {func(w *Writer) { w.Error("The answer failed.") }, ""},
+	} {
+		w := NewRecorder()
+		c.turn(w)
+		if got := w.Text(); got != c.want {
+			t.Errorf("%s: Text = %q, want %q", name, got, c.want)
+		}
 	}
 }

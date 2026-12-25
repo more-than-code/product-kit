@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## Unreleased
+
+- New `agentchat`: the contract of the MCP tools with which a connected app talks to a product's in-app agent (`send_agent_message`, `get_agent_chat`, `list_agent_chats`, `update_agent_chat`), their names and shared error codes, and `Check`, which holds a product's own tools to it in a test (Product Kit uzz2; README, "How products use it").
+- `uistream`: new `NewRecorder`, a writer that keeps a turn and sends it nowhere, and `Writer.Text`, what the turn said.
+- Not breaking: additions only. No new dependency.
+
 ## v0.50.0 — 2026-12-25
 
 - `pgdb`: new `PoolConfig`, one way to build a Postgres pool with limits for a small shared host (Product Kit 8195; README, "Database connections"): at most 4 connections, closed after 30 idle seconds, replaced after 5 minutes, and jit off on a direct connection. The `pool_*` settings in the database URL override them. `PoolOptions` has `Pooler`, `Serverless` and `KeepJIT`.

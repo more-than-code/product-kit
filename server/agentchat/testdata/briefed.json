@@ -1,0 +1,391 @@
+{
+ "tools": [
+  {
+   "name": "send_agent_message",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "chatId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "message": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 32000
+     }
+    },
+    "required": [
+     "message"
+    ],
+    "additionalProperties": false
+   },
+   "outputSchema": {
+    "type": "object",
+    "properties": {
+     "chatId": {
+      "type": "string"
+     },
+     "reply": {
+      "type": "string"
+     },
+     "finished": {
+      "type": "boolean"
+     },
+     "proposals": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "kind": {
+         "type": "string"
+        },
+        "summary": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "kind",
+        "summary"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "model": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "plan": {
+        "type": "string"
+       },
+       "choice": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "choices": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       }
+      },
+      "required": [
+       "id",
+       "plan",
+       "choice",
+       "choices"
+      ],
+      "additionalProperties": false
+     },
+     "url": {
+      "type": "string"
+     },
+     "mailRead": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "chatId",
+     "reply",
+     "finished",
+     "proposals",
+     "model",
+     "url"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "get_agent_chat",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "chatId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 50
+     }
+    },
+    "required": [
+     "chatId"
+    ],
+    "additionalProperties": false
+   },
+   "outputSchema": {
+    "type": "object",
+    "properties": {
+     "chatId": {
+      "type": "string"
+     },
+     "messages": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "role": {
+         "type": "string"
+        },
+        "content": {
+         "type": "string"
+        },
+        "proposals": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "properties": {
+           "kind": {
+            "type": "string"
+           },
+           "summary": {
+            "type": "string"
+           }
+          },
+          "required": [
+           "kind",
+           "summary"
+          ],
+          "additionalProperties": false
+         }
+        }
+       },
+       "required": [
+        "role",
+        "content",
+        "proposals"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "openProposals": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "kind": {
+         "type": "string"
+        },
+        "summary": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "kind",
+        "summary"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "model": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "plan": {
+        "type": "string"
+       },
+       "choice": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "choices": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       }
+      },
+      "required": [
+       "id",
+       "plan",
+       "choice",
+       "choices"
+      ],
+      "additionalProperties": false
+     },
+     "url": {
+      "type": "string"
+     },
+     "mailRead": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "chatId",
+     "messages",
+     "openProposals",
+     "model",
+     "url"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "list_agent_chats",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "archived": {
+      "default": false,
+      "type": "boolean"
+     },
+     "limit": {
+      "default": 20,
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100
+     },
+     "offset": {
+      "default": 0,
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100000
+     }
+    },
+    "additionalProperties": false
+   },
+   "outputSchema": {
+    "type": "object",
+    "properties": {
+     "chats": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "chatId": {
+         "type": "string"
+        },
+        "title": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "lastActivityAt": {
+         "type": "string"
+        },
+        "messageCount": {
+         "type": "number"
+        },
+        "pinned": {
+         "type": "boolean"
+        },
+        "archived": {
+         "type": "boolean"
+        },
+        "mailRead": {
+         "type": "boolean"
+        },
+        "url": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "chatId",
+        "title",
+        "lastActivityAt",
+        "messageCount",
+        "pinned",
+        "archived",
+        "mailRead",
+        "url"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "total": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "chats",
+     "total"
+    ],
+    "additionalProperties": false
+   }
+  },
+  {
+   "name": "update_agent_chat",
+   "inputSchema": {
+    "type": "object",
+    "properties": {
+     "chatId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+     },
+     "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+     },
+     "pinned": {
+      "type": "boolean"
+     },
+     "archived": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "chatId"
+    ],
+    "additionalProperties": false
+   },
+   "outputSchema": {
+    "type": "object",
+    "properties": {
+     "chatId": {
+      "type": "string"
+     },
+     "title": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "lastActivityAt": {
+      "type": "string"
+     },
+     "messageCount": {
+      "type": "number"
+     },
+     "pinned": {
+      "type": "boolean"
+     },
+     "archived": {
+      "type": "boolean"
+     },
+     "mailRead": {
+      "type": "boolean"
+     },
+     "url": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "chatId",
+     "title",
+     "lastActivityAt",
+     "messageCount",
+     "pinned",
+     "archived",
+     "mailRead",
+     "url"
+    ],
+    "additionalProperties": false
+   }
+  }
+ ]
+}
