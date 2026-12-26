@@ -2191,7 +2191,8 @@ already there.
 
 Lifted with the same requests, limits and answers: `allow_signup=false`, no scope, ten seconds, 64 KiB of
 answer, a code of at most 200 bytes. Changed: the state cookie is signed with the product's key and
-carries the PKCE verifier and `Next`, as in `signin/google`. GitHub has taken PKCE (S256 only) for OAuth
+carries the PKCE verifier and `Next`, as in `signin/google`, and GitHub asks which account to use
+(`prompt=select_account`, DD 698c), also as in `signin/google`. GitHub has taken PKCE (S256 only) for OAuth
 apps since [July 2025](https://github.blog/changelog/2025-07-14-pkce-support-for-oauth-and-github-app-authentication/).
 A login may hold an underscore, which GitHub's managed users have and Skill Forge Cloud's check refuses.
 
