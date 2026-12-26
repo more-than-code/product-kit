@@ -1269,6 +1269,9 @@ who, err := gh.Callback(ctx, w, r) // github.ErrState, ErrDenied, ErrExchange or
 // start the session, then redirect to who.Next
 ```
 
+GitHub asks which account to use at every sign-in (from `server/v0.65.1`), so a person whose account the
+product refuses can choose another one.
+
 Every table and rule matches on `who.ID`. The login is refreshed at each sign-in: a person who renames
 their GitHub account keeps their account here, and someone who takes over the old login gets a new one.
 An invitation to a login has the same weakness, so look its id up when the invitation is made (`id` in

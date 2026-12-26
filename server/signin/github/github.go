@@ -172,8 +172,9 @@ type StartOptions struct {
 }
 
 // Start sets the state cookie on w and returns the URL at GitHub to redirect the browser to (302),
-// with state and PKCE S256. GitHub's page offers no new GitHub account (allow_signup=false). The only
-// error is a Data that is too long.
+// with state and PKCE S256. GitHub asks which account to use (prompt=select_account), so a person whose
+// account was refused can choose another, and offers no new GitHub account (allow_signup=false). The
+// only error is a Data that is too long.
 func (h *Handshake) Start(w http.ResponseWriter, o StartOptions) (redirectTo string, err error) {
 	if len(o.Data) > maxData {
 		return "", errors.New("github: StartOptions.Data is over 256 bytes")
@@ -187,7 +188,8 @@ func (h *Handshake) Start(w http.ResponseWriter, o StartOptions) (redirectTo str
 	}
 	signin.SetCookie(w, h.c.Cookie, h.encode(st), StateTTL)
 	return h.oauth.AuthCodeURL(st.State, oauth2.S256ChallengeOption(st.Verifier),
-		oauth2.SetAuthURLParam("allow_signup", "false")), nil
+		oauth2.SetAuthURLParam("allow_signup", "false"),
+		oauth2.SetAuthURLParam("prompt", "select_account")), nil
 }
 
 // Result is a finished handshake.
