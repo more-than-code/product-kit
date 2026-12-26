@@ -811,7 +811,9 @@ if done != nil { /* mail done.NoticeTo that it is done, also when err is set */ 
   cannot move the account's address. Finishing signs the other devices out.
 - The password is the account's: it signs in with either address. An account that has one gets `ErrHasPassword`.
 - `Methods` returns the address as `added_email`, not among the providers. `RemoveIdentity` with
-  `account.EmailProvider` takes it off again; the password stays.
+  `account.EmailProvider` takes it off again; the password stays. It still signs in with the account's own address,
+  and the account cannot add another address after that (`ErrHasPassword`). So the mail to `NoticeTo` tells a person who
+  did not do this to remove the address and to reset the password.
 - It is stored with the other identities: provider `email`, the address as subject and label. No new table or
   `Store` method. A table that allows only some providers must allow `email` first. A page or a mail of the product's
   own that lists identities skips that provider. Set `EmailSignIn: true` in the contract test's `Fixture`.

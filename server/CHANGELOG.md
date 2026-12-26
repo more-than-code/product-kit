@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
-## Unreleased
+## v0.67.0 — 2026-12-26
 
 - `account`: a person who signs in with Google, GitHub or Apple and has no password can add another, unused address with a password as one more way in (Product Kit qilu; README, "A second address, with a password"). `AddEmailSignIn` asks, `InspectEmailSignIn` and `ConfirmEmailSignIn` are for the page the link opens. The account's own address stays, and product mail with it. New `MailAddEmail` and `MailAddressTaken`, `ErrHasPassword`, `EmailProvider`, and `Methods.AddedEmail` (`added_email`).
 - `account`: an added address signs in, resets the password, and counts as taken for sign-up, a change of address and an outside sign-in. Each of these asks the store one more question, `UserByIdentity`. An `Identity` with the provider `email` is refused.
