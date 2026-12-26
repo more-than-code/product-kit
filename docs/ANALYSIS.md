@@ -1557,6 +1557,17 @@ the touches each one's strip needs:
 - The cards require `impact`, and the guard's `decision-impact` rule asks a page with a form of its own for both
   pieces (Joe, 2026-12-26). It cannot see Tutored's consent page, which draws neither card nor `ApprovalWho`.
 
+### `web/`: long texts on an approval page (`/approval`, DD 7mmb)
+
+Two products show a change's whole text in `ApprovalCard`, always open and above the buttons, on their `dev`
+heads of 2026-12-26:
+
+- **Briefed** (bb23e26): `TextDiff` in `ApprovalFields`, in a 448 px column (`StandalonePage`, which it shares with
+  sign-in). With a note of 50 lines, Approve was 2,326 px down the page on a computer, and is 714 px down with `texts`.
+- **Tutored** (be62243): the server's removed and added lines in `ApprovalFields`, in a column of its own of 576 px.
+- **Skill Forge Cloud** (0cdea56) shows a skill's files under the card, at 768 px, so its buttons are above them already.
+- **Deploybot** (64cc154) has forms of its own and no comparison; Defect Drainer and Tutored Ops have consent pages only.
+
 ### `web/`: report card and connection panel (`/report-card`, `/connection`, DD 9wg9)
 
 The web half of the shared feedback channel (DD w69n), read 2026-12-22.

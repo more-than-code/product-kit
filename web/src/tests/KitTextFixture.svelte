@@ -98,7 +98,7 @@
 {:else if part === "shell"}
 	<AppShell brand={word} account={word} {nav} pathname="/1">字</AppShell>
 {:else if part === "approval"}
-	<ApprovalCard title="标题" status="pending" statusText="状态" note="" who={{ scope: "product", owner: "甲", notFor: "乙", affects: "丙", role: "丁", account: "戊" }} impact={{ severity: "low", reason: "字", touches: { data: true, access: false } }} unverified onapprove={nothing} ondecline={nothing}>字</ApprovalCard>
+	<ApprovalCard texts={[{ key: "a", label: "字", before: "旧\n".repeat(20), after: "新\n".repeat(20) }]} title="标题" status="pending" statusText="状态" note="" who={{ scope: "product", owner: "甲", notFor: "乙", affects: "丙", role: "丁", account: "戊" }} impact={{ severity: "low", reason: "字", touches: { data: true, access: false } }} unverified onapprove={nothing} ondecline={nothing}>字</ApprovalCard>
 	{#each ["low", "medium", "high"] as const as severity (severity)}<ApprovalLevel impact={{ severity, reason: "字" }} />{/each}
 	<ApprovalTouches impact={{ severity: "low", touches: Object.fromEntries(APPROVAL_TOUCHES.map((touch) => [touch, false])) }} />
 	<ApprovalEffects effects={[{ key: "1", label: "字", headline: null }]} />
