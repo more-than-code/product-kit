@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -91,18 +92,19 @@ type Voice struct {
 }
 
 // Speaks says whether the voice speaks language, whatever the region: a voice for en-US speaks "en"
-// and "en-GB". Chinese is "zh" here and "cmn" or "yue" at Google, and Norwegian "no" and "nb"; either
-// is found by the other.
+// and "en-GB". Norwegian is "no" or "nb". Chinese is "cmn" (Mandarin) or "yue" (Cantonese) at Google:
+// "zh" finds both, "zh-HK" and "zh-MO" find Cantonese, and "zh-CN", "zh-TW", "zh-SG" and "zh-Hans" find
+// Mandarin.
 func (v Voice) Speaks(language string) bool {
 	if len(v.Languages) == 0 {
 		return true
 	}
-	asked := primary(language)
+	asked := spoken(language)
 	if asked == "" {
 		return false
 	}
 	for _, l := range v.Languages {
-		if has := primary(l); has == asked || macro[has] == asked || macro[asked] == has {
+		if has := spoken(l); has == asked || macro[has] == asked || macro[asked] == has {
 			return true
 		}
 	}
@@ -112,8 +114,18 @@ func (v Voice) Speaks(language string) bool {
 // macro is the broader tag that is often written for a language.
 var macro = map[string]string{"cmn": "zh", "yue": "zh", "nb": "no"}
 
-// primary is a tag's language, without script and region.
-func primary(tag string) string {
-	p, _, _ := strings.Cut(strings.ReplaceAll(tag, "_", "-"), "-")
-	return strings.ToLower(p)
+// spoken is a tag's language without script and region, except that they tell which Chinese it is.
+func spoken(tag string) string {
+	parts := strings.Split(strings.ToLower(strings.ReplaceAll(tag, "_", "-")), "-")
+	if parts[0] != "zh" {
+		return parts[0]
+	}
+	is := func(p string) bool { return slices.Contains(parts, p) }
+	switch {
+	case is("hk") || is("mo"):
+		return "yue"
+	case is("cn") || is("tw") || is("sg") || is("hans"):
+		return "cmn"
+	}
+	return "zh"
 }

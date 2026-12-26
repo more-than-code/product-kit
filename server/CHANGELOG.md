@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
-## Unreleased
+## v0.62.0 — 2026-12-26
 
 - New `speech`, `speech/openai` and `speech/google`: a text, a language and a voice in; an MP3, its length and what it used out (Product Kit tyjn; README, "How products use it"). OpenAI speaks with `gpt-audio-1.5`, behind Tutored's checks that it reads the text and does not answer it; Google with its Chirp 3 HD voices. Each connection lists its voices with their languages, and reports the usage also when it fails. The product keeps the prices, the audio and the choice of voice.
 - New `speech/speechtest`: a pretend service for both connections, with silent MP3s, that can misread or fail.

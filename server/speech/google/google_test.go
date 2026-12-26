@@ -104,6 +104,18 @@ func TestRefused(t *testing.T) {
 	}
 }
 
+// TestVoiceLanguages: the languages are Google's, and the name's when Google gives none.
+func TestVoiceLanguages(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"voices":[{"name":"en-US-Chirp3-HD-A","languageCodes":["en-US","es-US"]},{"name":"en-US-Chirp3-HD-B"}]}`))
+	}))
+	defer srv.Close()
+	list, err := client(t, "k", srv.URL).Voices(t.Context())
+	if err != nil || len(list) != 2 || !list[0].Speaks("es") || !list[1].Speaks("en") || list[1].Speaks("es") {
+		t.Errorf("%+v %v", list, err)
+	}
+}
+
 func TestVoices(t *testing.T) {
 	list, err := client(t, speechtest.Key, speechtest.New(t).URL).Voices(t.Context())
 	if err != nil {

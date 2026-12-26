@@ -15,6 +15,8 @@ func TestVoiceSpeaks(t *testing.T) {
 	}{
 		{"en-US", "en", true}, {"en-US", "en-GB", true}, {"en-US", "EN_us", true}, {"en-US", "fr", false},
 		{"cmn-CN", "zh", true}, {"cmn-CN", "zh-Hans-CN", true}, {"yue-HK", "zh-HK", true}, {"zh-CN", "cmn-CN", true},
+		{"yue-HK", "zh", true}, {"yue-HK", "zh-CN", false}, {"yue-HK", "zh-TW", false}, {"yue-HK", "zh-Hans", false}, {"yue-HK", "zh-Hant-MO", true},
+		{"cmn-TW", "zh-Hant-TW", true}, {"cmn-CN", "zh-HK", false}, {"cmn-TW", "zh-Hant", true},
 		{"cmn-CN", "yue-HK", false}, {"cmn-CN", "ja", false}, {"nb-NO", "no", true}, {"en-US", "", false},
 	} {
 		if got := (Voice{Languages: []string{c.has}}).Speaks(c.asked); got != c.want {
@@ -41,12 +43,16 @@ func TestRefusal(t *testing.T) {
 func mpegFrame(size int, h ...byte) []byte { return append(h, make([]byte, size-len(h))...) }
 
 func TestLength(t *testing.T) {
-	v2 := mpegFrame(96, 0xFF, 0xF3, 0x44, 0xC0)                                                                      // MPEG 2, 32 kbit/s, 24 kHz, mono: 24 ms
-	v1 := mpegFrame(417, 0xFF, 0xFB, 0x90, 0x00)                                                                     // MPEG 1, 128 kbit/s, 44.1 kHz, stereo: 26.12 ms
-	padded := mpegFrame(418, 0xFF, 0xFB, 0x92, 0x00)                                                                 // the same with a padding byte
-	v25 := mpegFrame(72*8*1000/8000, 0xFF, 0xE3, 0x18, 0xC0)                                                         // MPEG 2.5, 8 kbit/s, 8 kHz, mono: 72 ms
-	info := append([]byte(nil), v2...)                                                                               // the encoder's note
-	copy(info[4+9:], "Info")                                                                                         //
+	v2 := mpegFrame(96, 0xFF, 0xF3, 0x44, 0xC0)              // MPEG 2, 32 kbit/s, 24 kHz, mono: 24 ms
+	v1 := mpegFrame(417, 0xFF, 0xFB, 0x90, 0x00)             // MPEG 1, 128 kbit/s, 44.1 kHz, stereo: 26.12 ms
+	padded := mpegFrame(418, 0xFF, 0xFB, 0x92, 0x00)         // the same with a padding byte
+	v25 := mpegFrame(72*8*1000/8000, 0xFF, 0xE3, 0x18, 0xC0) // MPEG 2.5, 8 kbit/s, 8 kHz, mono: 72 ms
+	info := append([]byte(nil), v2...)                       // the encoder's note
+	copy(info[4+9:], "Info")                                 //
+	xing := append([]byte(nil), v2...)
+	copy(xing[4+9:], "Xing")
+	info1 := append([]byte(nil), v1...) // in stereo MPEG 1 it stands further on
+	copy(info1[4+32:], "Info")
 	id3 := append([]byte("ID3\x04\x00\x00\x00\x00\x01\x02"), bytes.Repeat([]byte{0xFF, 0xF3, 0x44, 0xC0, 0}, 26)...) // 130 bytes that look like headers
 	join := func(parts ...[]byte) []byte { return bytes.Join(parts, nil) }
 	for _, c := range []struct {
@@ -59,6 +65,8 @@ func TestLength(t *testing.T) {
 		{"MPEG 1 with padding", join(bytes.Repeat(v1, 50), bytes.Repeat(padded, 50)), 2612 * time.Millisecond},
 		{"MPEG 2.5", bytes.Repeat(v25, 10), 720 * time.Millisecond},
 		{"the encoder's note is no sound", join(info, bytes.Repeat(v2, 10)), 240 * time.Millisecond},
+		{"the same for a variable bit rate", join(xing, bytes.Repeat(v2, 10)), 240 * time.Millisecond},
+		{"the same in stereo", join(info1, bytes.Repeat(v1, 100)), 2612 * time.Millisecond},
 		{"tags at both ends", join(id3, bytes.Repeat(v2, 10), mpegFrame(128, 'T', 'A', 'G')), 240 * time.Millisecond},
 		{"junk between frames", join(v2, v2, []byte{0xFF, 0xF3, 0x44, 0xC0, 1, 2}, v2, v2), 96 * time.Millisecond},
 		{"cut off in the last frame", bytes.Repeat(v2, 10)[:950], 216 * time.Millisecond},

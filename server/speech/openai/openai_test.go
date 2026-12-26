@@ -136,6 +136,9 @@ func TestErrors(t *testing.T) {
 	if _, err := speak(speechtest.Key, "Hi", ""); !errors.Is(err, speech.ErrVoice) {
 		t.Error("no voice:", err)
 	}
+	if _, err := speak(speechtest.Key, strings.Repeat("語", MaxText+1), "marin"); !errors.Is(err, speech.ErrText) {
+		t.Error("too long:", err)
+	}
 	if n := len(fake.Heard()); n != 0 {
 		t.Errorf("%d requests sent", n)
 	}
@@ -175,10 +178,51 @@ func TestErrors(t *testing.T) {
 		t.Errorf("no MP3: %v %+v", err, res)
 	}
 
+	// So is audio that cannot be decoded.
+	srv3 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"choices":[{"message":{"audio":{"data":"***","transcript":"Hi"}}}],"usage":{"prompt_tokens":10,"completion_tokens":7}}`))
+	}))
+	defer srv3.Close()
+	res, err = client(t, Config{Key: "k", BaseURL: srv3.URL}).Speak(t.Context(), speech.Request{Text: "Hi", Voice: "marin"})
+	if err == nil || res.Counts != (price.Counts{Input: 10, Output: 7}) {
+		t.Errorf("bad base64: %v %+v", err, res.Counts)
+	}
+
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	if _, err := client(t, Config{Key: "k", BaseURL: srv.URL}).Speak(ctx, speech.Request{Text: "Hi", Voice: "marin"}); !errors.Is(err, context.Canceled) {
 		t.Error("cancelled:", err)
+	}
+}
+
+// TestLimits holds the numbers that were tried on real clips.
+func TestLimits(t *testing.T) {
+	for _, c := range []struct {
+		tokens, chars int
+		want          bool
+	}{{0, 100, false}, {9, 1, true}, {10, 1, false}, {49, 100, true}, {50, 100, false}} {
+		if got := tooShort(c.tokens, strings.Repeat("語", c.chars)); got != c.want {
+			t.Errorf("%d tokens for %d characters: too short %v", c.tokens, c.chars, got)
+		}
+	}
+	for chars, want := range map[int]int{1: 220, 100: 2200, MaxText: 16384} {
+		if got := maxTokens(strings.Repeat("語", chars)); got != want {
+			t.Errorf("%d characters: %d tokens", chars, got)
+		}
+	}
+}
+
+func TestWords(t *testing.T) {
+	for _, same := range [][2]string{{"ＡＢＣ １２３", "abc 123"}, {"e\u0301cole", "École"}, {"ｶﾞ", "ガ"}, {"Don't!", "dont"}} {
+		if words(same[0]) != words(same[1]) {
+			t.Errorf("%q and %q differ", same[0], same[1])
+		}
+	}
+	// Marks that do not melt into a letter are part of the word: Hindi "ki" and "ka", Thai tones.
+	for _, other := range [][2]string{{"कि", "क"}, {"ก่า", "กา"}, {"か", "が"}} {
+		if words(other[0]) == words(other[1]) {
+			t.Errorf("%q and %q are the same", other[0], other[1])
+		}
 	}
 }
 

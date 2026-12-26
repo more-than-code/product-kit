@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"golang.org/x/text/unicode/norm"
 
@@ -20,8 +21,17 @@ import (
 	"github.com/more-than-code/product-kit/server/speech/internal/call"
 )
 
-// Model is the model used when Config names none.
-const Model = "gpt-audio-1.5"
+const (
+	// Model is the model used when Config names none.
+	Model = "gpt-audio-1.5"
+	// MaxText is the longest text in characters. A longer one is speech.ErrText: an answer ends at
+	// maxAnswerTokens, about 13 minutes, and one that is cut there has been paid for twice. It leaves
+	// 0.4 seconds a character, enough for a slow reading in any script.
+	MaxText = 2000
+
+	// maxAnswerTokens is the model's own limit.
+	maxAnswerTokens = 16384
+)
 
 // Config is one OpenAI key.
 type Config struct {
@@ -95,7 +105,7 @@ const speakTries = 2
 // write alike, such as one in Japanese and Chinese, can be read as either.
 func (c *Client) Speak(ctx context.Context, r speech.Request) (speech.Result, error) {
 	res := speech.Result{Model: c.model}
-	if strings.TrimSpace(r.Text) == "" {
+	if strings.TrimSpace(r.Text) == "" || utf8.RuneCountInString(r.Text) > MaxText {
 		return res, speech.ErrText
 	}
 	if r.Voice == "" {
@@ -140,11 +150,13 @@ func (c *Client) Speak(ctx context.Context, r speech.Request) (speech.Result, er
 				} `json:"completion_tokens_details"`
 			} `json:"usage"`
 		}
-		if err := json.Unmarshal(raw, &out); err != nil {
-			return res, fmt.Errorf("speech: OpenAI's answer cannot be read: %w", err)
-		}
+		err = json.Unmarshal(raw, &out)
+		// A field that cannot be read leaves the others filled in, and the answer is charged.
 		res.Counts.Input += out.Usage.Prompt
 		res.Counts.Output += out.Usage.Completion
+		if err != nil {
+			return res, fmt.Errorf("speech: OpenAI's answer cannot be read: %w", err)
+		}
 		if len(out.Choices) == 0 {
 			continue
 		}
@@ -173,7 +185,7 @@ func tooShort(audioTokens int, text string) bool {
 // seconds, plus a second for each character (audio is about 20 tokens a second), up to the model's
 // own limit.
 func maxTokens(text string) int {
-	return min(200+20*len([]rune(text)), 16384)
+	return min(200+20*len([]rune(text)), maxAnswerTokens)
 }
 
 // words is a text's letters and digits, lower case: punctuation, spaces and width never count as a

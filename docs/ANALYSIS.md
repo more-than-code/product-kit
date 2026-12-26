@@ -2601,7 +2601,7 @@ This is one product's code taken before the second had written its own: Joe appr
 
 - From Tutored, unchanged: the instruction and its four examples, the transcript check, the too-short check, two
   tries, the token limit, and the thrown-away try in the usage. Its tests came with it.
-- Changed: MP3 only; blank text is refused before it is sent; a redirect is not followed; an answer over the
+- Changed: MP3 only; blank text, and text over 2,000 characters, is refused before it is sent; a redirect is not followed; an answer over the
   limit is an error and not cut; a request ends after 5 minutes; the usage is `price.Counts`.
 - New: `speech/google`, the lists of voices, the MP3's length, and `speechtest`.
 - Left out: speech to text, other formats, a language for OpenAI (it needs a new trial on real clips), prices
