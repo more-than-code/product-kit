@@ -207,20 +207,25 @@ func (s *suite[DB]) list() {
 	var newest []string // the last started first
 	for i := range 6 {
 		t := s.thread(r)
-		if i == 3 { // two at the same moment
+		switch i { // two at the same moment, whose ids Postgres orders by its collation: a before B, or after
+		case 2:
+			t.ID = token.New("thr_a")
+		case 3:
+			t.ID = token.New("thr_B")
 			s.at = s.at.Add(-time.Second)
 			t.Comments[0].At = s.at
 		}
 		s.insert(t)
 		newest = append([]string{t.ID}, newest...)
 	}
-	// 2 and 3 started together: the higher id first.
-	if newest[2] < newest[3] {
-		newest[2], newest[3] = newest[3], newest[2]
-	}
 	// An answer does not move a thread.
 	s.ok("Add", s.Store.Add(s.ctx, s.DB, newest[5], s.comment("late"), comments.MaxComments))
-	if got := s.list1(r, s.all, false, "", 100); !reflect.DeepEqual(got, newest) {
+	got := s.list1(r, s.all, false, "", 100)
+	// The two that started together come in the store's own order, and every page keeps to it.
+	if len(got) == len(newest) && got[2] == newest[3] {
+		newest[2], newest[3] = newest[3], newest[2]
+	}
+	if !reflect.DeepEqual(got, newest) {
 		s.t.Errorf("List = %v, want %v", got, newest)
 	}
 	var paged []string
