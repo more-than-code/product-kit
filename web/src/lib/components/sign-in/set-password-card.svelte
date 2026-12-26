@@ -9,6 +9,7 @@
 	import CheckMail from "./check-mail.svelte";
 	import EmailForm from "./email-form.svelte";
 	import Field from "./field.svelte";
+	import { createHumanGate, type HumanCheckOptions } from "./human-gate.svelte.js";
 	import { takeLinkToken } from "./link-token.js";
 	import SubmitButton from "./submit-button.svelte";
 	import TextLink from "./text-link.svelte";
@@ -24,6 +25,7 @@
 		title,
 		oninspect,
 		onsubmit,
+		humanCheck,
 		onresend,
 		forgotHref,
 		signInHref,
@@ -44,8 +46,10 @@
 	} & (
 		| {
 				purpose: "verify";
-				/** Sends a new confirmation link to an address. */
-				onresend: (email: string) => Promise<unknown>;
+				/** The check that a person is there, for when the server asks for one before it sends a new link. Without it none shows. */
+				humanCheck?: HumanCheckOptions;
+				/** Sends a new confirmation link to an address. The token comes with a passed check, for `account.WithHumanToken`. */
+				onresend: (email: string, humanToken?: string) => Promise<unknown>;
 				forgotHref?: undefined;
 		  }
 		| {
@@ -53,10 +57,12 @@
 				/** Where a new reset link is asked for. */
 				forgotHref: string;
 				onresend?: undefined;
+				humanCheck?: undefined;
 		  }
 	) = $props();
 
 	const attempt = createAttempt();
+	const gate = createHumanGate(() => humanCheck, "sign-up");
 	let view = $state<"checking" | "ready" | "retry" | "dead" | "sent" | "done">("checking");
 	let token = "";
 	let email = $state("");
@@ -175,6 +181,7 @@
 		{#if onresend}
 			<EmailForm
 				{email}
+				{gate}
 				submitLabel={kitText("signin_send_link")}
 				onsubmit={onresend}
 				onsent={(address) => {
@@ -187,7 +194,7 @@
 		{/if}
 		<div class="text-sm text-muted-foreground"><TextLink href={signInHref}>{kitText("signin_back")}</TextLink></div>
 	{:else if view === "sent" && onresend}
-		<CheckMail onresend={() => onresend(email)} onother={() => (view = "dead")} {signInHref} />
+		<CheckMail {gate} onresend={(token) => (token ? onresend(email, token) : onresend(email))} onother={() => (view = "dead")} {signInHref} />
 	{:else if view === "done"}
 		<Button size="lg" class="w-full" href={signInHref}>{kitText("signin_title")}</Button>
 	{/if}
