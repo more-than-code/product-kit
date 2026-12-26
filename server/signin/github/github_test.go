@@ -81,7 +81,7 @@ func TestSignIn(t *testing.T) {
 	h := handshake(t, config(gh.URL))
 	to, c := start(t, h, github.StartOptions{Next: "/projects?x=1", Data: "note"})
 	u, _ := url.Parse(to)
-	if q := u.Query(); q.Get("redirect_uri") != callback || q.Get("allow_signup") != "false" || q.Has("scope") || strings.Contains(to, githubtest.ClientSecret) {
+	if q := u.Query(); q.Get("redirect_uri") != callback || q.Get("allow_signup") != "false" || q.Get("prompt") != "select_account" || q.Has("scope") || strings.Contains(to, githubtest.ClientSecret) {
 		t.Errorf("GitHub's URL: %s", to)
 	}
 	back := gh.Approve(t, to, 101, "Alice-1")

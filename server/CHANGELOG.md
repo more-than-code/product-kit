@@ -4,6 +4,11 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## v0.65.1 — 2026-12-26
+
+- `signin/github`: GitHub now asks which account to use at every sign-in (`prompt=select_account`), as Google already did (Product Kit 698c). Before, it silently reused the account signed in at github.com, so a person whose sign-in was refused could not try another one. A product changes nothing, unless a test of its own compares GitHub's whole address.
+- Not breaking: no signature changes. No new dependency.
+
 ## v0.65.0 — 2026-12-26
 
 - New `humancheck`: asks Cloudflare Turnstile whether a person filled in a form (Product Kit q203). `NewTurnstile` takes the secret key and the product's host names; `humancheck/humanchecktest` has checkers for tests.
