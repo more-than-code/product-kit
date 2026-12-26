@@ -60,7 +60,7 @@ func New(c Config) (*Client, error) {
 // Voices asks Google for its Chirp 3 HD voices, by name. A voice there is one speaker in one language.
 // Google's other kinds of voice are left out, since they have other prices.
 func (c *Client) Voices(ctx context.Context) ([]speech.Voice, error) {
-	raw, err := c.call.Do(ctx, http.MethodGet, "/v1/voices", nil)
+	raw, err := c.call.Do(ctx, http.MethodGet, "/v1/voices", nil, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -111,7 +111,7 @@ func (c *Client) Speak(ctx context.Context, r speech.Request) (speech.Result, er
 	if err != nil {
 		return res, err
 	}
-	raw, err := c.call.Do(ctx, http.MethodPost, "/v1/text:synthesize", body)
+	raw, err := c.call.Do(ctx, http.MethodPost, "/v1/text:synthesize", body, nil)
 	if err != nil {
 		return res, err
 	}

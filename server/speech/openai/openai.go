@@ -128,7 +128,7 @@ func (c *Client) Speak(ctx context.Context, r speech.Request) (speech.Result, er
 		return res, err
 	}
 	for range speakTries {
-		raw, err := c.call.Do(ctx, http.MethodPost, "/v1/chat/completions", body)
+		raw, err := c.call.Do(ctx, http.MethodPost, "/v1/chat/completions", body, nil)
 		if err != nil {
 			return res, err
 		}

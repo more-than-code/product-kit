@@ -20,7 +20,7 @@ func do(t *testing.T, h http.HandlerFunc) ([]byte, error) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return c.Do(t.Context(), http.MethodGet, "/", nil)
+	return c.Do(t.Context(), http.MethodGet, "/", nil, nil)
 }
 
 func TestAnswerLimit(t *testing.T) {
@@ -60,6 +60,7 @@ func TestRefusal(t *testing.T) {
 		{"Google's status without a reason", 400, `{"error":{"code":400,"status":"INVALID_ARGUMENT"}}`, "INVALID_ARGUMENT", false},
 		{"a sentence is no code", 400, `{"error":{"code":"you said: hello","type":"bad_request"}}`, "bad_request", false},
 		{"nor is a long word", 400, `{"error":{"code":"` + strings.Repeat("a", 65) + `"}}`, "", false},
+		{"Azure's code", 401, `{"error":{"code":"401","message":"Access denied"}}`, "401", true},
 		{"not JSON", 502, `<html>k</html>`, "", false},
 	} {
 		_, err := do(t, func(w http.ResponseWriter, _ *http.Request) {

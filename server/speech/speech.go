@@ -1,5 +1,5 @@
 // Package speech turns a text into spoken audio: a text, a language and a voice in; an MP3, its length
-// and what the service charged for out. openai and google are the connections, and speechtest has a
+// and what the service charged for out. openai, google and azure are the connections, and speechtest has a
 // pretend service for a product's tests.
 //
 // The product keeps what is its own: which voice it picks, the audio, the jobs, the screens, and the
@@ -37,7 +37,7 @@ var (
 // Refusal is a service's answer other than success. It holds no key, text or address, so it can be
 // logged.
 type Refusal struct {
-	Service string // "OpenAI" or "Google"
+	Service string // "OpenAI", "Google" or "Azure"
 	Status  int    // the HTTP status
 	Code    string // the service's own code, such as invalid_api_key; may be empty
 	Key     bool   // the key is the reason (ErrKey)
@@ -57,7 +57,8 @@ type Speaker interface {
 	// Speak reads r.Text aloud. Look at the Result's Counts also when there is an error: the service
 	// charges for an answer that was thrown away.
 	Speak(ctx context.Context, r Request) (Result, error)
-	// Voices are the voices to offer. Google's list is a request to Google, so keep it a while.
+	// Voices are the voices to offer. Google's and Azure's lists are a request to
+	// them, so keep them a while.
 	Voices(ctx context.Context) ([]Voice, error)
 }
 
@@ -79,7 +80,7 @@ type Result struct {
 	// Model is the model that spoke, for usage.Row and the product's price row.
 	Model string
 	// Counts are what the service charges for: tokens (OpenAI, thrown-away tries included) or
-	// characters (Google). They are zero when it charged nothing, and also when its answer never
+	// characters (Google, and Azure, which counts a Chinese character twice). They are zero when it charged nothing, and also when its answer never
 	// arrived, since nobody then knows.
 	Counts price.Counts
 }

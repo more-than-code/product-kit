@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## Unreleased
+
+- New `speech/azure`: Azure Speech's neural voices as a third `speech.Speaker` (Product Kit tyjn; README, "Text to speech"). It takes a key and its region, lists the region's voices with their languages, and counts a Chinese character twice, as Azure bills it. The HD voices are left out, since they have another price.
+- `speech/speechtest` answers as Azure too, so one pretend service serves all three connections.
+- Not breaking: additions only. No new dependency.
+
 ## v0.62.0 — 2026-12-26
 
 - New `speech`, `speech/openai` and `speech/google`: a text, a language and a voice in; an MP3, its length and what it used out (Product Kit tyjn; README, "How products use it"). OpenAI speaks with `gpt-audio-1.5`, behind Tutored's checks that it reads the text and does not answer it; Google with its Chirp 3 HD voices. Each connection lists its voices with their languages, and reports the usage also when it fails. The product keeps the prices, the audio and the choice of voice.
