@@ -528,10 +528,12 @@ describe("the kit's own text", () => {
 		const versions = /^version_(conflict|empty|option|restore_(failed|message|title))$|^versions_older_failed$/;
 		// What a press brings in the comments, closed threads and refusals: comments.test.svelte.ts.
 		const comments = /^comment_(closed|closed_by|delete_message|delete_title|error\w*|reopen|your_answer)$|^comments_closed(_hide|_more|_none)?$/;
+		// The check on a busy day: human-check.test.svelte.ts.
+		const humans = /^human_check/;
 		const matches = (text: string) => {
 			const pattern = new RegExp(`^${text.replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace(/\{\w+\}/g, ".*")}`);
 			return [...seen].some((s) => pattern.test(s));
 		};
-		expect(Object.entries(kitEnglish).filter(([key, text]) => !pressed.includes(key) && !afterSending.test(key) && !orgs.test(key) && !moves.test(key) && !deletion.test(key) && !badges.test(key) && !methods.test(key) && !versions.test(key) && !comments.test(key) && !matches(text)).map(([key]) => key)).toEqual([]);
+		expect(Object.entries(kitEnglish).filter(([key, text]) => !pressed.includes(key) && !afterSending.test(key) && !orgs.test(key) && !moves.test(key) && !deletion.test(key) && !badges.test(key) && !methods.test(key) && !versions.test(key) && !comments.test(key) && !humans.test(key) && !matches(text)).map(([key]) => key)).toEqual([]);
 	});
 });

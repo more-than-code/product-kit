@@ -139,6 +139,7 @@ describe("package layout", () => {
 				"filter-bar",
 				"form-dialog",
 				"help-tip",
+				"human-check",
 				"i18n",
 				"input",
 				"label",
