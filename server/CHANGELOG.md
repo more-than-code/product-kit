@@ -7,7 +7,7 @@ whether it breaks anything; a breaking change starts with `Breaking:` and says h
 ## v0.65.0 — 2026-12-26
 
 - New `humancheck`: asks Cloudflare Turnstile whether a person filled in a form (Product Kit q203). `NewTurnstile` takes the secret key and the product's host names; `humancheck/humanchecktest` has checkers for tests.
-- `account.Config.HumanCheck`: on a busy day sign-up, "send again" and the password reset ask for that check, so a robot no longer closes them for everybody (README, "Asking for a person on a busy day"). After 20 sign-ups or 10 resets a day without one, or 5 and 3 from one client address (`Limits.SignUpUnchecked`, `ResetUnchecked`, `SignUpUncheckedIP`, `ResetUncheckedIP`), a request needs a token, which the product passes with `WithHumanToken`. New refusals `ErrHumanCheckNeeded`, `ErrHumanCheckFailed` and `ErrHumanCheckUnavailable`. Off unless set.
+- `account.Config.HumanCheck`: on a busy day sign-up, "send again" and the password reset ask for that check, so a robot no longer closes them for everybody (README, "Asking for a person on a busy day"). After 20 sign-ups or 10 resets a day without one, or 5 and 3 from one client address (`Limits.SignUpUnchecked`, `ResetUnchecked`, `SignUpUncheckedIP`, `ResetUncheckedIP`), a request needs a token, which the product passes with `WithHumanToken`. New refusals `ErrHumanCheckNeeded`, `ErrHumanCheckFailed` and `ErrHumanCheckUnavailable`. `New` refuses an `Unchecked` rule that is not under its total. Off unless set.
 - Not breaking: additions only, and no `Store` method or table changes. No new dependency.
 
 ## v0.64.0 — 2026-12-26

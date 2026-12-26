@@ -45,7 +45,8 @@ type Limits struct {
 	// without a check that a person is there, all callers together, with
 	// Config.HumanCheck; the next one is asked for it. The first counts
 	// registrations and links sent again. A request with a token counts in
-	// neither. Keep each under its total above, or nobody is ever asked.
+	// neither. With Config.HumanCheck each must be under its total above: New
+	// refuses the rest, since a passed check would then let nobody in.
 	SignUpUnchecked Rule
 	ResetUnchecked  Rule
 	// SignUpUncheckedIP and ResetUncheckedIP are one network's part of them:
@@ -146,6 +147,18 @@ func (l Limits) withDefaults() (Limits, error) {
 		}
 	}
 	return l, nil
+}
+
+// uncheckedFit is whether each total leaves room for people who pass the check
+// once the unchecked places are gone.
+func (l Limits) uncheckedFit() error {
+	if l.SignUpUnchecked.Limit >= l.SignUpMails.Limit {
+		return fmt.Errorf("account: with HumanCheck, SignUpUnchecked (%d) must be under SignUpMails (%d)", l.SignUpUnchecked.Limit, l.SignUpMails.Limit)
+	}
+	if l.ResetUnchecked.Limit >= l.ResetMails.Limit {
+		return fmt.Errorf("account: with HumanCheck, ResetUnchecked (%d) must be under ResetMails (%d)", l.ResetUnchecked.Limit, l.ResetMails.Limit)
+	}
+	return nil
 }
 
 // rules is every rule of l, in an order of its own.

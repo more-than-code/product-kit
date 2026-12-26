@@ -675,7 +675,10 @@ later, err := accounts.Forgot(ctx, body.Email, clientIP)
 - When Cloudflare cannot be asked, the request is refused and a warning is logged, with neither the token nor the
   key. A wrong secret key shows there too.
 - It asks after so many requests, not mails, and before the address is looked up, so the answer says nothing about
-  an account. Every limit above still holds after a passed check.
+  an account. Every limit above still holds after a passed check, so on a day whose total is full a person is asked
+  first and refused after.
+- Each `Unchecked` rule stays under its total (`SignUpMails`, `ResetMails`), or a passed check would let nobody in:
+  `account.New` refuses the rest. A product that lowers a total lowers it too.
 - Cloudflare's free plan does not serve Turnstile in mainland China.
 - For a form of the product's own, call `check.Check(ctx, "contact", token)`. Tests take
   `humanchecktest.Passes()`, `Fails()` or `Unavailable()`; nothing passes with Cloudflare's own test keys, which
