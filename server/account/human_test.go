@@ -10,7 +10,9 @@ import (
 	"time"
 
 	"github.com/more-than-code/product-kit/server/account"
+	"github.com/more-than-code/product-kit/server/account/accounttest"
 	"github.com/more-than-code/product-kit/server/humancheck/humanchecktest"
+	"github.com/more-than-code/product-kit/server/session/sessiontest"
 )
 
 // provider is a check that knows its good tokens, each for one form and once.
@@ -174,17 +176,57 @@ func TestNetworkLimitComesBeforeTheProvider(t *testing.T) {
 // A passed check lifts none of the totals.
 func TestAPassedCheckKeepsTheTotal(t *testing.T) {
 	for name, set := range map[string]func(*account.Limits){
-		"RegisterLater": func(l *account.Limits) { l.SignUpMails.Limit = 1 },
-		"Forgot":        func(l *account.Limits) { l.ResetMails.Limit = 1 },
+		"RegisterLater": func(l *account.Limits) { l.SignUpMails.Limit, l.SignUpUnchecked.Limit = 2, 1 },
+		"Forgot":        func(l *account.Limits) { l.ResetMails.Limit, l.ResetUnchecked.Limit = 2, 1 },
 	} {
 		e := setup(t, func(c *account.Config) {
 			low(set)(c)
 			c.HumanCheck = humanchecktest.Passes()
 		})
 		f := forms()[name]
-		wantErr(t, f.call(e, withToken("t"), addr(0), from(0)), nil)
-		if rl := wantLimited(t, f.call(e, withToken("t"), addr(1), from(1))); !rl.Everyone {
+		for i := range 2 {
+			wantErr(t, f.call(e, withToken("t"), addr(i), from(i)), nil)
+		}
+		if rl := wantLimited(t, f.call(e, withToken("t"), addr(2), from(2))); !rl.Everyone {
 			t.Errorf("%s: not told that it is everyone's limit", name)
+		}
+	}
+}
+
+// With no room between the unchecked places and the total, a person who passes
+// the check would still be refused, so New says so at the start.
+func TestUncheckedPlacesStayUnderTheTotal(t *testing.T) {
+	d := account.DefaultLimits()
+	for name, c := range map[string]struct {
+		set   func(l *account.Limits, total int)
+		most  int
+		names []string
+	}{
+		"sign-up": {func(l *account.Limits, n int) { l.SignUpMails.Limit = n }, d.SignUpUnchecked.Limit, []string{"SignUpUnchecked", "SignUpMails"}},
+		"reset":   {func(l *account.Limits, n int) { l.ResetMails.Limit = n }, d.ResetUnchecked.Limit, []string{"ResetUnchecked", "ResetMails"}},
+	} {
+		start := func(total int, on bool) error {
+			store := accounttest.NewMemStore(sessiontest.NewMemStore())
+			limiter, _ := account.NewLimiter(store, []byte("0123456789abcdef"), nil)
+			conf := account.Config{Store: store, Limiter: limiter, LinkPrefix: "tte_"}
+			c.set(&conf.Limits, total)
+			if on {
+				conf.HumanCheck = humanchecktest.Passes()
+			}
+			_, err := account.New(conf)
+			return err
+		}
+		for _, total := range []int{c.most - 1, c.most} {
+			err := start(total, true)
+			if err == nil || !strings.Contains(err.Error(), c.names[0]) || !strings.Contains(err.Error(), c.names[1]) {
+				t.Errorf("%s, a total of %d: %v, want an error that names %v", name, total, err, c.names)
+			}
+			if err := start(total, false); err != nil {
+				t.Errorf("%s, a total of %d without a check: %v", name, total, err)
+			}
+		}
+		if err := start(c.most+1, true); err != nil {
+			t.Errorf("%s, a total of %d: %v", name, c.most+1, err)
 		}
 	}
 }

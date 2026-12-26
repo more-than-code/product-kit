@@ -434,7 +434,8 @@ type Config struct {
 	// for sign-ups and links sent again after Limits.SignUpUnchecked requests
 	// without one, and for password resets after Limits.ResetUnchecked. Nil
 	// never asks. Set it once the product's page shows the check and its routes
-	// call WithHumanToken, or a busy day refuses everybody.
+	// call WithHumanToken, or a busy day refuses everybody. With SkipVerification
+	// a registration sends no mail and is never asked.
 	HumanCheck humancheck.Checker
 	// LinkPrefix starts every link token, such as "tte_". It must differ
 	// from the session prefix and every other token prefix the product has.
@@ -471,6 +472,11 @@ func New(c Config) (*Service, error) {
 	var err error
 	if c.Limits, err = c.Limits.withDefaults(); err != nil {
 		return nil, err
+	}
+	if c.HumanCheck != nil {
+		if err := c.Limits.uncheckedFit(); err != nil {
+			return nil, err
+		}
 	}
 	if c.OnFull == nil {
 		c.OnFull = func(r Rule, retryAfter time.Duration) {
