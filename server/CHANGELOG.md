@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## v0.66.0 — 2026-12-26
+
+- `approval`: a person can choose, for each connected app and each area of the product, what it may save without asking (Product Kit 5y33; README, "A choice for each connected app"). `Gate.Area` names each edit tool's area, `Choices` is what the person chose for one connection, `ParseChoices` and `Choices.Set` read it from the connect screen and Settings and refuse an area that was not offered, and `Gate.DecideFor` decides a call with it. Every delete waits there, whatever was chosen.
+- `approval`: `Gate.Always`, the tools that wait whatever the person chose, with the reason. `Decide` honours it too. `Gate.Check` also reports an `Always` tool that is not gated or has no reason and, once `Area` is used, an edit tool without an area.
+- Not breaking: additions only. A gate without `Area` and `Always` decides and checks as before. No new dependency.
+
 ## v0.65.1 — 2026-12-26
 
 - `signin/github`: GitHub now asks which account to use at every sign-in (`prompt=select_account`), as Google already did (Product Kit 698c). Before, it silently reused the account signed in at github.com, so a person whose sign-in was refused could not try another one. A product changes nothing, unless a test of its own compares GitHub's whole address.
