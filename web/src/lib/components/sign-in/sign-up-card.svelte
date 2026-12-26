@@ -7,6 +7,7 @@
 	import CheckMail from "./check-mail.svelte";
 	import EmailForm from "./email-form.svelte";
 	import Field from "./field.svelte";
+	import { createHumanGate, type HumanCheckOptions } from "./human-gate.svelte.js";
 	import ProviderButtons from "./provider-buttons.svelte";
 	import { offered, type AppleSignIn, type SignInMethods } from "./providers.js";
 	import RefusalNotice from "./refusal-notice.svelte";
@@ -36,6 +37,7 @@
 		googleHref,
 		ongoogle,
 		apple,
+		humanCheck,
 		onsubmit,
 		onresend,
 		signInHref,
@@ -74,9 +76,11 @@
 		ongoogle?: () => Promise<unknown> | void;
 		/** Apple's button, with the logo files the product has from Apple. */
 		apple?: AppleSignIn;
-		/** Registers the address; rejects with the refusal. An empty name is the server's to fill in. */
-		onsubmit: (values: { name: string; email: string }) => Promise<unknown>;
-		onresend: (email: string) => Promise<unknown>;
+		/** The check that a person is there, for when the server asks for one on a busy day. Without it none shows. */
+		humanCheck?: HumanCheckOptions;
+		/** Registers the address; rejects with the refusal. An empty name is the server's to fill in. The token comes with a passed check, for `account.WithHumanToken`. */
+		onsubmit: (values: { name: string; email: string; humanToken?: string }) => Promise<unknown>;
+		onresend: (email: string, humanToken?: string) => Promise<unknown>;
 		signInHref: string;
 		forgotHref?: string;
 		footer?: Snippet;
@@ -86,6 +90,7 @@
 	const uid = $props.id();
 	const labelId = `${uid}-agreement`;
 	const attempt = createAttempt();
+	const gate = createHumanGate(() => humanCheck, "sign-up");
 	let name = $state("");
 	let email = $state("");
 	let sent = $state(false);
@@ -115,12 +120,12 @@
 	class={className}
 >
 	{#if sent}
-		<CheckMail onresend={() => onresend(email)} onother={() => (sent = false)} {signInHref} {forgotHref} />
+		<CheckMail {gate} onresend={(token) => (token ? onresend(email, token) : onresend(email))} onother={() => (sent = false)} {signInHref} {forgotHref} />
 	{:else}
 		<RefusalNotice {attempt} {error} {refusal} {contact} />
 		<!-- Above every way in, since it holds them all. -->
 		{#if agreement}<AgreementBox {labelId} error={agreementError} bind:checked={agreed} bind:missing bind:ref={box}>{@render agreement()}</AgreementBox>{/if}
-		<ProviderButtons {links} {attempt} {held} heldBy={labelId} {onheld} />
+		<ProviderButtons {links} {attempt} {held} heldBy={labelId} {onheld} {gate} />
 		{#if methods.email}
 			<!-- The mailed link is the form's; beside a button that needs none it stands with the form. -->
 			{#if others && !lead}<p class="text-sm text-muted-foreground">{kitText("signin_signup_lead")}</p>{/if}
@@ -130,8 +135,9 @@
 				{held}
 				heldBy={labelId}
 				{onheld}
+				{gate}
 				submitLabel={kitText("signin_signup_submit")}
-				onsubmit={(address) => onsubmit({ name: name.trim(), email: address })}
+				onsubmit={(address, humanToken) => onsubmit({ name: name.trim(), email: address, ...(humanToken && { humanToken }) })}
 				onsent={(address) => {
 					email = address;
 					sent = true;

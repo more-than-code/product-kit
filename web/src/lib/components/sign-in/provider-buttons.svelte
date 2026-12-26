@@ -4,6 +4,7 @@
 	import AppleButton from "./apple-button.svelte";
 	import GitHubLogo from "./github-logo.svelte";
 	import GoogleButton from "./google-button.svelte";
+	import type { HumanGate } from "./human-gate.svelte.js";
 	import { offered, type ProviderLinks } from "./providers.js";
 	import SubmitButton from "./submit-button.svelte";
 
@@ -14,6 +15,7 @@
 		held = false,
 		heldBy,
 		onheld,
+		gate,
 	}: {
 		links: ProviderLinks;
 		attempt: ReturnType<typeof createAttempt>;
@@ -22,29 +24,35 @@
 		/** The id of the text that says what. */
 		heldBy?: string;
 		onheld?: () => void;
+		/** The form's check that a person is there: while it waits for the person, these buttons work. */
+		gate?: HumanGate;
 	} = $props();
 
 	const show = $derived(offered(links));
+	const busy = $derived(attempt.busy && !gate?.asking);
 
 	function start(call?: () => Promise<unknown> | void) {
-		if (attempt.busy) return;
+		if (busy) return;
 		if (held) onheld?.();
-		else if (call) void attempt.run(call, true);
+		else if (call) {
+			gate?.leave();
+			void attempt.run(call, true);
+		}
 	}
 </script>
 
 {#if show.google}
 	{@const href = held ? undefined : links.googleHref}
-	<GoogleButton busy={attempt.busy} {held} {heldBy} {href} onclick={href ? undefined : () => start(links.ongoogle)} />
+	<GoogleButton {busy} {held} {heldBy} {href} onclick={href ? undefined : () => start(links.ongoogle)} />
 {/if}
 {#if show.apple && links.apple}
 	{@const href = held ? undefined : links.apple.href}
-	<AppleButton logo={links.apple.logo} busy={attempt.busy} {held} {heldBy} {href} onclick={href ? undefined : () => start(links.apple?.onstart)} />
+	<AppleButton logo={links.apple.logo} {busy} {held} {heldBy} {href} onclick={href ? undefined : () => start(links.apple?.onstart)} />
 {/if}
 {#if show.github}
 	{@const href = held ? undefined : links.githubHref}
 	{@const outline = show.google || show.apple || links.methods.email}
-	<SubmitButton type="button" variant={outline ? "outline" : "default"} class="gap-2.5" busy={attempt.busy} {held} {heldBy} {href} onclick={href ? undefined : () => start(links.ongithub)}>
+	<SubmitButton type="button" variant={outline ? "outline" : "default"} class="gap-2.5" {busy} {held} {heldBy} {href} onclick={href ? undefined : () => start(links.ongithub)}>
 		<GitHubLogo class={outline ? "text-black dark:text-white" : undefined} />{kitText("signin_github")}
 	</SubmitButton>
 {/if}
