@@ -1527,6 +1527,31 @@ products' `dev` heads:
   shape: one function that the layout asks, which the guard asks too.
 - **Tutored Ops**: no sign-in, no decision pages.
 
+### `web/`: what an approval touches, at a glance (`/approval`, DD d26j)
+
+Joe approved Deploybot's design 2026-12-26 (`docs/spec-approval-effects.md` in its repository, PR 278),
+which gives the shared pieces to the kit. The decision pages on the products' `dev` heads that day, and
+the touches each one's strip needs:
+
+| Product | Decision pages | Strip |
+|---|---|---|
+| **Deploybot** (64cc154, the design's branch) | 12 pages: setup, value, file, registry, copy, database backups, move and restore, host removal, new host, device, agent consent | `access`, `host_files`, `programs`, `secrets`, `data` |
+| **Skill Forge Cloud** (0cdea56) | catalog review, organization skill review, a computer's sign-in, agent consent | `access`, `sharing`, `skills` |
+| **Defect Drainer** (9e9c96a) | agent consent, product consent (files reports, can be told which summaries are approved) | `access`, `data`, `sharing` |
+| **Briefed** (bb23e26) | an assistant's change (creates, edits, deletes; some reach other people: surveys, shared job ads, reports), agent consent | `access`, `data`, `sharing` |
+| **Tutored** (be62243) | an app's change (edits, deletes, a permission, a report), agent consent | `access`, `data`, `sharing` |
+| **Tutored Ops** (5b11259) | agent consent | `access`, `data` |
+| **Marketing OS** (f7fb1c4) | none yet: the repository holds only its README and rules | |
+
+- No product needs all, and no product's strip fits the others: `host_files`, `programs` and `secrets` say
+  nothing in Briefed. So the kit owns the names, icons and order, and each product its fixed subset.
+- `sharing` and `skills` are the kit's additions to Deploybot's five.
+- Three colours, no new tokens: `success`, `warning` and `destructive`, which `Badge` and `Notice` use.
+  Tutored has no `--color-success` yet. Measured in a browser with each product's `app.css`, light and
+  dark: every word and shape of these pieces has at least 4.5:1 (lowest 4.54:1, Tutored's muted text).
+- Tutored's consent page (`/oauth/consent`) has its own markup, so it adopts `ApprovalLevel` and
+  `ApprovalTouches`, not the card's `impact`.
+
 ### `web/`: report card and connection panel (`/report-card`, `/connection`, DD 9wg9)
 
 The web half of the shared feedback channel (DD w69n), read 2026-12-22.

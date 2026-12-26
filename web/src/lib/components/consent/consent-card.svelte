@@ -5,7 +5,10 @@
 	import * as Alert from "../alert/index.js";
 	import { Button } from "../button/index.js";
 	import * as Card from "../card/index.js";
+	import ApprovalLevel from "../approval/approval-level.svelte";
+	import ApprovalTouches from "../approval/approval-touches.svelte";
 	import ApprovalWho, { type Who } from "../approval/approval-who.svelte";
+	import type { ApprovalImpact } from "../approval/impact.js";
 	import { Notice } from "../notice/index.js";
 	import { cn } from "../../utils.js";
 	import { kitText } from "../i18n/kit-text.svelte.js";
@@ -31,6 +34,7 @@
 		returnsTo,
 		returnsToLabel,
 		who,
+		impact,
 		children,
 		problem,
 		error,
@@ -57,6 +61,8 @@
 		returnsToLabel?: string;
 		/** Who it is for, who it affects and in what role the person decides; it follows what is picked on the card. */
 		who: Who;
+		/** How serious it is and what it touches, from the product's own rule; it follows what is picked on the card. */
+		impact?: ApprovalImpact;
 		/** The product's grant choices. */
 		children?: Snippet;
 		/** Why Allow is off: non-empty disables Allow and describes it. */
@@ -105,6 +111,7 @@
 			{#if lead}<Card.Description>{@render lead()}</Card.Description>{/if}
 		</Card.Header>
 		<Card.Content class="flex flex-col gap-5">
+			{#if impact}<ApprovalLevel {impact} />{/if}
 			{#if unverified}
 				<Alert.Root data-slot="consent-unverified" class="border-warning/40">
 					<TriangleAlert class="text-warning" />
@@ -113,6 +120,7 @@
 				</Alert.Root>
 			{/if}
 			<ApprovalWho {who} />
+			{#if impact}<ApprovalTouches {impact} />{/if}
 			<dl class="flex flex-col gap-3 text-sm">
 				<div>
 					<dt class="text-muted-foreground">{returnsToLabel ?? kitText("consent_returns_to")}</dt>

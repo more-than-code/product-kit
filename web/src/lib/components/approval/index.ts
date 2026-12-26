@@ -1,18 +1,32 @@
 import ApprovalCard, { type ApprovalStatus } from "./approval-card.svelte";
+import ApprovalClaim from "./approval-claim.svelte";
+import ApprovalEffects, { type ApprovalEffect } from "./approval-effects.svelte";
 import ApprovalFields, { type ApprovalField } from "./approval-fields.svelte";
+import ApprovalLevel from "./approval-level.svelte";
 import ApprovalRecords, { type ApprovalRecord } from "./approval-records.svelte";
+import ApprovalTouches from "./approval-touches.svelte";
 import ApprovalWho, { type Who } from "./approval-who.svelte";
 import ApprovalSwitches, { type ApprovalSwitch } from "./approval-switches.svelte";
+import { APPROVAL_TOUCHES, type ApprovalImpact, type ApprovalSeverity, type ApprovalTouch } from "./impact.js";
 
 export {
+	APPROVAL_TOUCHES,
 	ApprovalCard,
+	ApprovalClaim,
+	ApprovalEffects,
 	ApprovalFields,
+	ApprovalLevel,
 	ApprovalRecords,
 	ApprovalSwitches,
+	ApprovalTouches,
 	ApprovalWho,
+	type ApprovalEffect,
 	type ApprovalField,
+	type ApprovalImpact,
 	type ApprovalRecord,
+	type ApprovalSeverity,
 	type ApprovalStatus,
 	type ApprovalSwitch,
+	type ApprovalTouch,
 	type Who,
 };
