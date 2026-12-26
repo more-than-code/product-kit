@@ -2,11 +2,12 @@
 	import { kitText } from "../i18n/kit-text.svelte.js";
 	import type { createAttempt } from "./attempt.svelte.js";
 	import AppleButton from "./apple-button.svelte";
+	import GitHubLogo from "./github-logo.svelte";
 	import GoogleButton from "./google-button.svelte";
 	import { offered, type ProviderLinks } from "./providers.js";
 	import SubmitButton from "./submit-button.svelte";
 
-	/** GitHub's, Google's and Apple's buttons, and the "or" between them and the email form. */
+	/** Google's, Apple's and GitHub's buttons, in the kit's one order (`providers.ts`), and the "or" between them and the email form. */
 	let {
 		links,
 		attempt,
@@ -32,12 +33,6 @@
 	}
 </script>
 
-{#if show.github}
-	{@const href = held ? undefined : links.githubHref}
-	<SubmitButton type="button" variant={show.google || show.apple || links.methods.email ? "outline" : "default"} busy={attempt.busy} {held} {heldBy} {href} onclick={href ? undefined : () => start(links.ongithub)}>
-		{kitText("signin_github")}
-	</SubmitButton>
-{/if}
 {#if show.google}
 	{@const href = held ? undefined : links.googleHref}
 	<GoogleButton busy={attempt.busy} {held} {heldBy} {href} onclick={href ? undefined : () => start(links.ongoogle)} />
@@ -45,6 +40,13 @@
 {#if show.apple && links.apple}
 	{@const href = held ? undefined : links.apple.href}
 	<AppleButton logo={links.apple.logo} busy={attempt.busy} {held} {heldBy} {href} onclick={href ? undefined : () => start(links.apple?.onstart)} />
+{/if}
+{#if show.github}
+	{@const href = held ? undefined : links.githubHref}
+	{@const outline = show.google || show.apple || links.methods.email}
+	<SubmitButton type="button" variant={outline ? "outline" : "default"} class="gap-2.5" busy={attempt.busy} {held} {heldBy} {href} onclick={href ? undefined : () => start(links.ongithub)}>
+		<GitHubLogo class={outline ? "text-black dark:text-white" : undefined} />{kitText("signin_github")}
+	</SubmitButton>
 {/if}
 {#if (show.google || show.github || show.apple) && links.methods.email}
 	<div class="flex items-center gap-3 text-xs text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">

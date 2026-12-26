@@ -20,6 +20,15 @@ export type ProviderLinks = {
 	apple?: AppleSignIn;
 };
 
+/** The one order of the outside sign-ins, in every product; email comes after them. `ProviderButtons` draws its buttons in it. */
+const ORDER = ["google", "apple", "github"];
+
+/** `providers` in the kit's order, each once. One the kit does not know comes after the others. */
+export function inOrder(providers: readonly string[]): string[] {
+	const place = (provider: string) => (ORDER.includes(provider) ? ORDER.indexOf(provider) : ORDER.length);
+	return [...new Set(providers)].sort((a, b) => place(a) - place(b));
+}
+
 /** Which provider buttons show: on at the server, and the page can start them. */
 export function offered({ methods, githubHref, ongithub, googleHref, ongoogle, apple }: ProviderLinks): { github: boolean; google: boolean; apple: boolean } {
 	return { github: !!methods.github && !!(githubHref || ongithub), google: methods.google && !!(googleHref || ongoogle), apple: !!methods.apple && !!(apple?.href || apple?.onstart) };
