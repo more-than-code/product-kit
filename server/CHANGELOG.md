@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## Unreleased
+
+- `approval`: a person can choose, for each connected app and each area of the product, what it may save without asking (Product Kit 5y33; README, "A choice for each connected app"). `Gate.Area` names each edit tool's area, `Choices` is what the person chose for one connection, `ParseChoices` and `Choices.Set` read it from the connect screen and Settings and refuse an area that was not offered, and `Gate.DecideFor` decides a call with it. Every delete waits there, whatever was chosen.
+- `approval`: `Gate.Always`, the tools that wait whatever the person chose, with the reason. `Decide` honours it too. `Gate.Check` also reports an `Always` tool that is not gated or has no reason and, once `Area` is used, an edit tool without an area.
+- Not breaking: additions only. A gate without `Area` and `Always` decides and checks as before. No new dependency.
+
 ## v0.64.0 — 2026-12-26
 
 - `account`: every mail it causes is limited by day, without a setting, so a robot cannot use up what the mail provider sends (Product Kit aagz; README, "Limits on mail"). For the whole product: 40 sign-ups, 20 password resets, and 10 changes of address or added sign-in methods a day, counted apart. Also by client address, by mail address and by person. **Behaviour changes on upgrade:** requests past these limits, accepted until now, are refused with `*RateLimited`, which `AddIdentity` could not answer before. Check that its caller handles that, choose the numbers for the product's mail plan, and raise them in test suites that make many accounts.

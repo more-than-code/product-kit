@@ -1886,6 +1886,24 @@ stays in each product: its table and Store, the tools and lists, routes, the pag
 the rest of the answer an assistant gets. The error code and the tool name are the kit's constants, the
 same in every product (Joe, 2026-12-22).
 
+### `server/approval`: a choice for each connected app (DD 5y33)
+
+Joe approved the design on 2026-12-26 (project doc "Approval choice when connecting an app"): per app and
+by area, starting on "ask first", with deletes and sharing always asking. Read at each product's `dev`
+on 2026-12-27:
+
+| Product | Today | Where |
+|---|---|---|
+| Briefed (bfd-backend e97751c) | Three switches for the whole account (edits, deletes, creates), and four tools that always wait (`alwaysHeld`), in its own code | `server/internal/mcpserver/approvals.go`, `web/src/routes/settings/connected-apps/+page.svelte` |
+| Tutored (ttd-backend bb9f799, ttd-webapp be62243) | The same three switches, on `server/approval` | `internal/routes/mcpwrites.go`, `src/routes/settings/+page.svelte` |
+| Deploybot, Tutored Ops | A privileged step or a paid recording always asks; no setting | |
+| Defect Drainer, Skill Forge Cloud | No change waits | |
+| Marketing OS | No connected apps | |
+
+What moved: Briefed's `alwaysHeld`, as `Gate.Always`. What is new: areas and choices for each
+connection. The areas, their words, the storage and the pages stay in each product, and
+`oauth/authserver` needs no change, since a product passes its own data through `Approve`.
+
 ### `server/toolparity` covers the app's screens (DD 7rnn)
 
 `Check` compares an in-app agent with MCP, so it never reports an action that both lack. In Tutored it
