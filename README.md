@@ -53,7 +53,8 @@ its own.
 | `server/turns` | Stop for a chat turn on any instance: `IsTurnID`, `Registry` (`Start`, `Stop`) over the product's two-method stop-flag `Store`, polled once a second; `MemoryStore` for tests | `server/v0.6.0` |
 | `server/password` | Personal-account passwords in the apps' stored scrypt format (`saltHex:hashHex`, N=16384, r=8, p=1, 64-byte key): `Hash`, `Verify` (one scrypt whatever is stored, constant-time compare), `DummyHash`, `MinLength`, `MaxLength`, `Len` | `server/v0.7.0` |
 | `server/session` | Personal-account sessions behind a product `Store`: one opaque prefixed token for the web cookie and the mobile bearer, only its SHA-256 stored; `Manager` with `Issue`, `Start`, `End`, `Resolve`, `List` (the devices list), `Revoke`, `RevokeOthers`, `CrossSiteWrite`; `sessiontest` has an in-memory store and `Run`, the Store contract suite | `server/v0.7.0` |
-| `server/account` | Personal-account sign-in rules as flows over a product `Store`: `Register`, `RegisterWithoutPassword`, `InspectVerify`, `ConfirmRegistration`, `ConfirmLink`, `ConfirmEmailChange`, `ResendVerification`, `SignIn`, `Forgot`, `InspectReset`, `Reset`, `ChangePassword`, `ChangeEmail`, `CancelEmailChange`, `ConfirmOwner` (the check before an account deletion), `SignInWithIdentity` (the rule for joining an account), `Methods`, `ProveOwner`, `AddIdentity` and `RemoveIdentity` (the ways to sign in, listed and changed); typed `Refusal`s and `*RateLimited`; `Limiter` (fixed windows, HMAC keys) over a `LimitStore`; `NormalEmail`; `accounttest` has an in-memory store and `Run`, the Store contract suite | `server/v0.7.0`; `RegisterWithoutPassword` and `InspectVerify` `server/v0.47.0`; the four for sign-in methods `server/v0.58.0` |
+| `server/account` | Personal-account sign-in rules as flows over a product `Store`: `Register`, `RegisterWithoutPassword`, `InspectVerify`, `ConfirmRegistration`, `ConfirmLink`, `ConfirmEmailChange`, `ResendVerification`, `SignIn`, `Forgot`, `InspectReset`, `Reset`, `ChangePassword`, `ChangeEmail`, `CancelEmailChange`, `ConfirmOwner` (the check before an account deletion), `SignInWithIdentity` (the rule for joining an account), `Methods`, `ProveOwner`, `AddIdentity` and `RemoveIdentity` (the ways to sign in, listed and changed); typed `Refusal`s and `*RateLimited`; `Limiter` (fixed windows, HMAC keys) over a `LimitStore`; `Config.HumanCheck` with `WithHumanToken`, a check that a person is there on a busy day; `NormalEmail`; `accounttest` has an in-memory store and `Run`, the Store contract suite | `server/v0.7.0`; `RegisterWithoutPassword` and `InspectVerify` `server/v0.47.0`; the four for sign-in methods `server/v0.58.0`; `HumanCheck` `server/v0.65.0` |
+| `server/humancheck` | Is a person there, or a robot: the one-method `Checker` and `NewTurnstile(secret, hosts...)`, which asks Cloudflare about the token of its widget (5 s timeout, only for the product's own hosts and the form's action, sends the token and the key only); `humanchecktest` has checkers that pass, fail or cannot ask | `server/v0.65.0` |
 | `server/signin/google` | The Google sign-in handshake (go-oidc, x/oauth2): `Handshake.Start` (state, nonce and PKCE S256 in a signed, ten-minute state cookie; `prompt=select_account`) and `Callback` (state, code exchange, ID token signature, issuer, audience, expiry and nonce checked), returning an `account.Identity`, `Next` and `Data`; typed `Error`s. With `Scopes` or `Offline` set it also returns the OAuth token (`Result.Token`), with `Refresh` and `Revoke` (from `server/v0.28.0`). `Verifier.Verify` checks the ID token a product's own iPhone or Android app gets from Google's SDK and returns the same identity (from `server/v0.29.0`) | `server/v0.7.0` |
 | `server/signin/github` | The GitHub sign-in handshake (x/oauth2): `Handshake.Start` (signed state cookie, PKCE S256, returns GitHub's URL) and `Callback` (the person's `ID` and `Login`; the access token is used once and dropped). No permission and no email are asked for, unless `Email` is set: then `Result.Email` is the verified primary address (from `server/v0.57.0`). Know people by `ID`: a login can pass to someone else. GitHub's addresses can be set, for GitHub Enterprise. `githubtest` has a fake GitHub for a product's tests | `server/v0.43.0` |
 | `server/signin/apple` | Sign in with Apple. For a website: `Start`, `Return` (the form Apple posts back) and `Callback`, returning an `account.Identity`, `Next` and `Data`. For the product's iPhone app: `App` trades the authorization code. `Revoke` ends the sign-in when the person deletes their account, from the `Grant` each sign-in returns. The client secret is made fresh from the team's key for every call, so nothing has to be renewed. `appletest` has a fake Apple for a product's tests | `server/v0.60.0` |
@@ -69,7 +70,7 @@ its own.
 | `server/jsjson` | JSON as Node's JavaScript holds and writes it, for a Go server that replaces a Node one and must answer byte for byte: `*Object` (keys in JS order: array indexes ascending, then first-set order; `NewObject(kv...)`, `Set`, `Get`, `Value`, `Has`, `Delete`, `Keys`, `Len`, `Clone`), `Parse` (JSON.parse), `ParseBody` (Fastify's parser: BOM dropped, `__proto__` and `constructor.prototype` refused with `ErrForbidden`), `Marshal`, `MustMarshal` and `MarshalIndent(v, indent)` (JSON.stringify, compact or indented), `Raw`, `Number` (Number#toString), `Quote`, deep `Clone`, and `String`, `Truthy`, `Trim`, `ToLower`, `IsSpace`, `Len16`. Lone UTF-16 surrogates are kept as WTF-8 and written as `\uXXXX` | `server/v0.14.0` |
 | `server/pgdb` | Postgres rules every product must get the same (pgx/v5): `PoolConfig(url, PoolOptions{Pooler, Serverless, KeepJIT})`, a pgxpool config with limits for a small shared host (4 connections, closed after 30 s idle, replaced after 5 min, jit off) that the database URL's `pool_*` settings override; `SQLLimits` and `Apply`, the same for `database/sql`; `Check`, a warning at start when the pool may open more than its role is allowed; `Stat`, the pool's numbers; see [Database connections](#database-connections-one-pool-with-small-host-limits); `Pooler(cc)` (exec mode `PoolerMode` and no statement caches, for Supabase's transaction pooler or PgBouncer) and `JSON(v)`, the json/jsonb argument that works in every exec mode (raw JSON bytes or text checked, anything else marshalled; never bind a `[]byte` to jsonb). `pgtest` for database tests: `Config(t, envVar, open)` builds the test pool with the product's own production config function (nil: `Pooler`), so tests run in production's exec mode; skips without the variable; `Schema(t, cfg)` is a fresh schema dropped after the test | `server/v0.21.0`; the pool functions `server/v0.50.0` |
 | `server/skillstore` | Versioned skill and system-prompt text in the product's own database, loaded live: `Version` (skill, version, source, content, extra files, SHA-256; `NewVersion`, `Digest`, `Verify`), the four-method `Store` (`Put`, never overwriting; `Pin`; `Pinned`; `Versions`), `Loader.Get` (the pinned version with its hash checked, kept per instance for a minute, else the product's embedded copy, logged with the reason) and `FromRegistry` (files fetched from the Skill Forge registry checked against its `registry-lock.json`); `skillstoretest` has an in-memory store and `Run`, the Store contract suite | `server/v0.22.0` |
-| `server/approval` | A write an assistant asks for waits until the signed-in person approves or declines it: `Gate` (a product's write tools by kind; `Decide` holds a call, also one of an unlisted write tool; `Check` is the write check for a test), `Settings` (which kinds wait), `Choices` (what one connected app may save without asking, by area; `DecideFor`, `ParseChoices`), and `Service` over the product's own table (`Hold`, `Get`, `List`, `Approve`, `Decline`). Approving runs the product's code and writes the change's status in one transaction, once. The names every product gives assistants: `CodeApprovalRequired` (`approval_required`) and `ToolGetChange` (`get_change`); `approvaltest` has an in-memory store and `Run`, the Store contract suite | `server/v0.25.0` |
+| `server/approval` | A write an assistant asks for waits until the signed-in person approves or declines it: `Gate` (a product's write tools by kind; `Decide` holds a call, also one of an unlisted write tool; `Check` is the write check for a test), `Settings` (which kinds wait), `Choices` (what one connected app may save without asking, by area; `DecideFor`, `ParseChoices`; from `server/v0.66.0`, as is `Gate.Always`), and `Service` over the product's own table (`Hold`, `Get`, `List`, `Approve`, `Decline`). Approving runs the product's code and writes the change's status in one transaction, once. The names every product gives assistants: `CodeApprovalRequired` (`approval_required`) and `ToolGetChange` (`get_change`); `approvaltest` has an in-memory store and `Run`, the Store contract suite | `server/v0.25.0` |
 | `server/toolparity` | `Check(rows, agent, mcp)`: every tool of a product's in-app agent and of its MCP server is matched to the other side in a `Row`, or has the reason it has no counterpart. `CheckAll(rows, Channels{Agent, MCP, App})` adds the app's own screens, by the routes they call | `server/v0.25.0`; `CheckAll` `server/v0.51.0` |
 | `server/agentchat` | The contract of the MCP tools with which a connected app talks to a product's own in-app agent (`send_agent_message`, `get_agent_chat`, `list_agent_chats`, `update_agent_chat`): their names, shared error codes and `Check(toolList, Options{MaxMessage, Fields})`, which holds a product's own tools to it in a test. The product writes the tools | `server/v0.52.0` |
 | `server/feedback` | A signed-in person's report (a problem or an idea) filed in the product's Defect Drainer project through its intake push v1: `ReadReport` and `ReadDraft` (fields, limits, error codes), `New(Config)` and `Sender.Send` over the product's own table (a daily limit per user, a daily cap for the product, push, store once; sending again files nothing new), `Sender.SendWithPictures` (the same with up to 4 PNG, JPEG or WebP pictures, sent without their metadata), `Sender.Add` and `Sender.Delete` for a report the person sent, `Sender.Check` ("may already be reported") with `Report.MatchID` ("Me too"), `Sender.Summaries` (the approved lines of what others reported), `Status` (error to HTTP status and code), `Key` and `DraftID`. The reporter is one of the product's declared role labels and no user id leaves the product; `Row.Reference` keeps the code Defect Drainer makes for each report, which only the product can match to a person. `ToolPropose` (`propose_report`) with `ProposeTool`, and `ToolSend` (`send_report`), are the names every product uses; `feedbacktest` has `Run`, the Store contract suite, an in-memory store and a stand-in for Defect Drainer | `server/v0.27.0` |
@@ -634,6 +635,54 @@ alerts, err := mail.Limit(sender, limiter, ratelimit.Rule{Kind: "alert-mails", W
 ```
 
 Send the mails of `account` with the plain `Sender`: they were counted before the change was made.
+
+#### Asking for a person on a busy day
+
+The totals stop a robot, and with it everybody who comes after it that day. With `HumanCheck` set, sign-up,
+"send again" and the reset form ask for Cloudflare Turnstile once a day is busy, so people still get in. Before
+that nobody sees a check. Unset, which is the default, never asks.
+
+| Rule in `account.Limits` | Requests that get by without a check | Default |
+|---|---|---|
+| `SignUpUnchecked` | sign-ups and "send again", the whole product | 20 a day |
+| `SignUpUncheckedIP` | the same, per client address: past it only that address is asked | 5 a day |
+| `ResetUnchecked` | password resets, the whole product | 10 a day |
+| `ResetUncheckedIP` | the same, per client address | 3 a day |
+
+```go
+var check humancheck.Checker // nil: off
+if cfg.TurnstileSecret != "" {
+	check, err = humancheck.NewTurnstile(cfg.TurnstileSecret, "app.example.com") // the host the page is on
+}
+accounts, err := account.New(account.Config{ /* ... */ HumanCheck: check})
+
+// in the routes of sign-up, "send again" and forgot password
+ctx := account.WithHumanToken(r.Context(), body.HumanToken) // "" when the page sent none
+later, err := accounts.Forgot(ctx, body.Email, clientIP)
+```
+
+| Refusal | Answer | The page |
+|---|---|---|
+| `ErrHumanCheckNeeded` | 403 `human_check_needed` | shows the check, then sends the form again with its token |
+| `ErrHumanCheckFailed` | 403 `human_check_failed` | shows a new one: a token works once, for five minutes |
+| `ErrHumanCheckUnavailable` | 503 `human_check_unavailable` | points to the other ways in, or tomorrow |
+
+- The product makes a Turnstile widget in Cloudflare (mode Managed, its own host names), keeps the secret key on the
+  server and gives the page the site key. The page gives the widget the action `account.HumanSignUp` or `HumanReset`.
+- A Content-Security-Policy needs `https://challenges.cloudflare.com` in `script-src` and `frame-src`.
+- When the check shows, Cloudflare sees the visitor's address and browser, so the privacy policy names it. The
+  server sends Cloudflare the token and the key only, never the visitor's address or what they typed.
+- When Cloudflare cannot be asked, the request is refused and a warning is logged, with neither the token nor the
+  key. A wrong secret key shows there too.
+- It asks after so many requests, not mails, and before the address is looked up, so the answer says nothing about
+  an account. Every limit above still holds after a passed check, so on a day whose total is full a person is asked
+  first and refused after.
+- Each `Unchecked` rule stays under its total (`SignUpMails`, `ResetMails`), or a passed check would let nobody in:
+  `account.New` refuses the rest. A product that lowers a total lowers it too.
+- Cloudflare's free plan does not serve Turnstile in mainland China.
+- For a form of the product's own, call `check.Check(ctx, "contact", token)`. Tests take
+  `humanchecktest.Passes()`, `Fails()` or `Unavailable()`; nothing passes with Cloudflare's own test keys, which
+  answer for another host.
 
 #### Telling the owner of a taken address
 

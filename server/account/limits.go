@@ -41,6 +41,20 @@ type Limits struct {
 	// always has its notice, and nobody can use the day up to silence it.
 	ChangeMails Rule
 
+	// SignUpUnchecked and ResetUnchecked are how many requests a day get by
+	// without a check that a person is there, all callers together, with
+	// Config.HumanCheck; the next one is asked for it. The first counts
+	// registrations and links sent again. A request with a token counts in
+	// neither. With Config.HumanCheck each must be under its total above: New
+	// refuses the rest, since a passed check would then let nobody in.
+	SignUpUnchecked Rule
+	ResetUnchecked  Rule
+	// SignUpUncheckedIP and ResetUncheckedIP are one network's part of them:
+	// past it that network alone is asked, so that one robot cannot switch the
+	// check on for everybody.
+	SignUpUncheckedIP Rule
+	ResetUncheckedIP  Rule
+
 	Login             Rule // sign-in, per IP
 	LoginEmail        Rule // sign-in, per address, so many IPs cannot guess one password
 	Register          Rule // register, per IP
@@ -84,6 +98,10 @@ func DefaultLimits() Limits {
 		SignUpMails:       Rule{Kind: "auth-signup-mails", Window: day, Limit: 40},
 		ResetMails:        Rule{Kind: "auth-reset-mails", Window: day, Limit: 20},
 		ChangeMails:       Rule{Kind: "auth-change-mails", Window: day, Limit: 10},
+		SignUpUnchecked:   Rule{Kind: "auth-signup-unchecked", Window: day, Limit: 20},
+		ResetUnchecked:    Rule{Kind: "auth-reset-unchecked", Window: day, Limit: 10},
+		SignUpUncheckedIP: Rule{Kind: "auth-signup-unchecked-ip", Window: day, Limit: 5},
+		ResetUncheckedIP:  Rule{Kind: "auth-reset-unchecked-ip", Window: day, Limit: 3},
 		Login:             Rule{Kind: "auth-login", Window: time.Minute, Limit: 10},
 		LoginEmail:        Rule{Kind: "auth-login-email", Window: time.Hour, Limit: 20},
 		Register:          Rule{Kind: "auth-register", Window: time.Minute, Limit: 10},
@@ -131,10 +149,23 @@ func (l Limits) withDefaults() (Limits, error) {
 	return l, nil
 }
 
+// uncheckedFit is whether each total leaves room for people who pass the check
+// once the unchecked places are gone.
+func (l Limits) uncheckedFit() error {
+	if l.SignUpUnchecked.Limit >= l.SignUpMails.Limit {
+		return fmt.Errorf("account: with HumanCheck, SignUpUnchecked (%d) must be under SignUpMails (%d)", l.SignUpUnchecked.Limit, l.SignUpMails.Limit)
+	}
+	if l.ResetUnchecked.Limit >= l.ResetMails.Limit {
+		return fmt.Errorf("account: with HumanCheck, ResetUnchecked (%d) must be under ResetMails (%d)", l.ResetUnchecked.Limit, l.ResetMails.Limit)
+	}
+	return nil
+}
+
 // rules is every rule of l, in an order of its own.
 func (l *Limits) rules() []*Rule {
 	return []*Rule{
 		&l.SignUpMails, &l.ResetMails, &l.ChangeMails,
+		&l.SignUpUnchecked, &l.ResetUnchecked, &l.SignUpUncheckedIP, &l.ResetUncheckedIP,
 		&l.Login, &l.LoginEmail,
 		&l.Register, &l.SignUpHour, &l.SignUpDay, &l.RegisterEmail,
 		&l.Verify, &l.VerifyResendEmail, &l.SignUpEmailDay, &l.TakenEmailDay,

@@ -495,3 +495,33 @@ func TestNoticesGoOutWhenTheyCannotBeCounted(t *testing.T) {
 		t.Errorf("RemoveIdentity = %q, %v", to, err)
 	}
 }
+
+// A full total refuses also an address that is over its own limit: a quiet
+// answer there would tell that somebody asked for that address before.
+func TestTotalComesBeforeTheAddressesOwnLimit(t *testing.T) {
+	d := account.DefaultLimits()
+	for name, flow := range map[string]struct {
+		max  int
+		set  func(*account.Limits, int)
+		call func(e *env, ip string) error
+	}{
+		"Forgot": {d.ForgotEmail.Limit, func(l *account.Limits, n int) { l.ResetMails.Limit = n }, func(e *env, ip string) error {
+			_, err := e.svc.Forgot(ctx, "ada@example.com", ip)
+			return err
+		}},
+		"ResendVerification": {d.VerifyResendEmail.Limit, func(l *account.Limits, n int) { l.SignUpMails.Limit = n }, func(e *env, ip string) error {
+			_, err := e.svc.ResendVerification(ctx, "ada@example.com", ip)
+			return err
+		}},
+	} {
+		e := setup(t, low(func(l *account.Limits) { flow.set(l, flow.max) }))
+		for i := range flow.max {
+			if err := flow.call(e, from(i)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if rl := wantLimited(t, flow.call(e, from(200))); !rl.Everyone {
+			t.Errorf("%s: not told that it is everyone's limit", name)
+		}
+	}
+}

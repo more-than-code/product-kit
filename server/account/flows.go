@@ -69,7 +69,8 @@ type Registration struct {
 // Register creates an account for an unproven address and issues its verify
 // link. The product has already checked what is its own (the age box, the
 // terms, that mail can be sent). Refusals: *RateLimited, ErrInvalid,
-// ErrWeakPassword, ErrEmailTaken.
+// ErrWeakPassword, ErrEmailTaken, and with Config.HumanCheck the three
+// ErrHumanCheck ones.
 //
 // A verified address is taken. An unverified one can be registered again:
 // nothing on the account changes, and this registration's name travels on its
@@ -99,9 +100,9 @@ func (s *Service) Register(ctx context.Context, email, plain, name, ip string) (
 // answers ErrInvalidCredentials for it. An unverified account that Register
 // made earlier keeps its password until a link is confirmed, so SignIn with
 // that one still answers ErrEmailUnverified. Refusals:
-// *RateLimited, ErrInvalid, ErrEmailTaken, and ErrWeakPassword with
-// SkipVerification, where no link follows to choose a password by: use
-// Register there.
+// *RateLimited, ErrInvalid, ErrEmailTaken, the ErrHumanCheck ones as for
+// Register, and ErrWeakPassword with SkipVerification, where no link follows
+// to choose a password by: use Register there.
 //
 // It runs no scrypt, for a taken address or a free one. A free one still takes
 // longer, since it writes the account and its link, and here no scrypt hides
@@ -120,8 +121,9 @@ func (s *Service) RegisterWithoutPassword(ctx context.Context, email, name, ip s
 }
 
 // RegisterLater is RegisterWithoutPassword for a product that does not tell
-// people an address is taken. The refusals are *RateLimited, ErrInvalid, and
-// ErrWeakPassword with SkipVerification; none depends on the account.
+// people an address is taken. The refusals are *RateLimited, ErrInvalid, the
+// ErrHumanCheck ones as for Register, and ErrWeakPassword with
+// SkipVerification; none depends on the account.
 // Otherwise the product answers the same whatever the address and runs the
 // Later after it, which makes the account and returns the mail to send:
 // MailVerify, or for a taken address MailAlreadyRegistered with
@@ -181,7 +183,7 @@ func (s *Service) admitRegistration(ctx context.Context, email, ip string, refus
 	if s.c.SkipVerification {
 		return email, true, nil // nothing is mailed
 	}
-	if err := s.signUpIP(ctx, ip); err != nil {
+	if err := s.admitSignUp(ctx, ip); err != nil {
 		return "", false, err
 	}
 	// Before the address's own limits, which refuse nothing: a full product
@@ -266,12 +268,10 @@ func (s *Service) alreadyRegistered(ctx context.Context, u *User) (*Mail, error)
 	return &Mail{Kind: MailAlreadyRegistered, To: u.Email, Ways: ways}, nil
 }
 
-// signUpIP takes the caller's hour and day of sign-up mails, first or resent.
-func (s *Service) signUpIP(ctx context.Context, ip string) error {
-	if err := s.c.Limiter.IP(ctx, s.c.Limits.SignUpHour, ip); err != nil {
-		return err
-	}
-	return s.c.Limiter.IP(ctx, s.c.Limits.SignUpDay, ip)
+// admitSignUp is admitCaller for a sign-up mail, first or resent.
+func (s *Service) admitSignUp(ctx context.Context, ip string) error {
+	l := s.c.Limits
+	return s.admitCaller(ctx, HumanSignUp, l.SignUpUnchecked, l.SignUpUncheckedIP, ip, l.SignUpHour, l.SignUpDay)
 }
 
 // email takes an address's slots, stopping at the first limit that is full.
@@ -459,8 +459,9 @@ func (s *Service) ConfirmEmailChange(ctx context.Context, userID, keepSessionID,
 	return &Confirmed{Purpose: PurposeChangeEmail, UserID: link.UserID, Email: link.Email, NoticeTo: u.Email}, nil
 }
 
-// ResendVerification is "send the link again". The only refusal is
-// *RateLimited, per IP or for everyone; a bad address, an address with no account, a
+// ResendVerification is "send the link again". The only refusals are
+// *RateLimited, per IP or for everyone, and with Config.HumanCheck the three
+// ErrHumanCheck ones, as for Register; a bad address, an address with no account, a
 // verified one and one over its own limit all return a Later with nothing
 // to send, and the product answers the same. With Config.TellOwner a verified
 // one gets a MailAlreadyRegistered. A resent link carries no
@@ -473,7 +474,7 @@ func (s *Service) ResendVerification(ctx context.Context, email, ip string) (Lat
 	if !ok {
 		return nothing, nil
 	}
-	if err := s.signUpIP(ctx, ip); err != nil {
+	if err := s.admitSignUp(ctx, ip); err != nil {
 		return nil, err
 	}
 	if err := s.total(ctx, s.c.Limits.SignUpMails); err != nil {
@@ -498,18 +499,20 @@ func (s *Service) ResendVerification(ctx context.Context, email, ip string) (Lat
 	}, nil
 }
 
-// Forgot is "forgot password". The only refusal is *RateLimited, per IP or
-// for everyone; otherwise the product answers the same whatever the address and runs the
+// Forgot is "forgot password". The only refusals are *RateLimited, per IP or
+// for everyone, and with Config.HumanCheck the three ErrHumanCheck ones;
+// otherwise the product answers the same whatever the address and runs the
 // Later after it.
 func (s *Service) Forgot(ctx context.Context, email, ip string) (Later, error) {
-	if err := s.c.Limiter.IP(ctx, s.c.Limits.ForgotIP, ip); err != nil {
-		return nil, err
-	}
+	l := s.c.Limits
 	email, ok := NormalEmail(email)
 	if !ok {
+		if err := s.c.Limiter.IP(ctx, l.ForgotIP, ip); err != nil {
+			return nil, err
+		}
 		return nothing, nil
 	}
-	if err := s.c.Limiter.IP(ctx, s.c.Limits.ForgotDay, ip); err != nil {
+	if err := s.admitCaller(ctx, HumanReset, l.ResetUnchecked, l.ResetUncheckedIP, ip, l.ForgotIP, l.ForgotDay); err != nil {
 		return nil, err
 	}
 	if err := s.total(ctx, s.c.Limits.ResetMails); err != nil {
