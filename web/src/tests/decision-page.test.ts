@@ -125,6 +125,10 @@ describe("checkKitGuard: decision-impact", () => {
 		["the level without the lines", parts("ApprovalLevel")],
 	])("passes %s", (_, source) => expect(check({ [page]: source })).toEqual([]));
 
+	it("does not take the level or the touches for a decision card", () => {
+		expect(run({ [page]: parts("ApprovalLevel", "ApprovalTouches") })).toEqual([]); // no bareRoutes: decision-page would report one
+	});
+
 	it("reports a namespace that draws only the lines", () => {
 		const source = `<script>import * as A from "${KIT}/approval";</script><A.ApprovalLevel /><A.ApprovalWho />`;
 		expect(check({ [page]: source })).toMatchObject([{ rule: "decision-impact", detail: expect.stringContaining("without ApprovalTouches:") }]);

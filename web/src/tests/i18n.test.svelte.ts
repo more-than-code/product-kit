@@ -511,7 +511,9 @@ describe("the kit's own text", () => {
 	it("covers every text: each shows in one of the components above, or needs a press", () => {
 		const pressed = ["copied", "copy_failed", "error_general", "language_failed", "sorted_descending", "sort_by", "toast_close", "notifications_unread", "details", "hide_details", "refresh_failed", "users_no_match",
 			// Shows only inside sentences: approval-impact.test.svelte.ts and approval-story.test.svelte.ts.
-			"approval_claim_agent"];
+			"approval_claim_agent",
+			// Shows once a long text is open: approval-texts.test.svelte.ts.
+			"approval_text_hide"];
 		// The refusals of a name, and the switch's options, which words() leaves out: orgs.test.svelte.ts.
 		const orgs = /^org_(error_|account|unnamed)/;
 		// The move's dialog and refusals: move-project.test.svelte.ts.

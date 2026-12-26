@@ -2380,13 +2380,13 @@ wording the outcome stay in the product.
 
 | Export | What it is |
 |---|---|
-| `ApprovalCard` | `title` (required: who asks to do what), `headingId`, `level` (1 or 2, default 1), `meta` (one muted line), `status` (required: `pending`, `approved`, `declined`, `failed` or `expired`, set as `data-status`), `statusText` (required, a `role="status"` line), `who` (required from `web/v0.52.0`: who the approval is for, see "Approve pages"; shown while pending), `impact` (required from `web/v0.69.0`; optional in `web/v0.66.0`: how serious it is and what it touches, an `ApprovalImpact`; shown while pending), `story` (from `web/v0.68.0`: what was asked, what waits for the decision and what follows, a `Story`; it stays after the decision, in its new state), `unverified` (required: the "Unverified app" warning, `unverifiedTitle`, `unverifiedHint`), `children` (the change, shown while pending), `note` (bind a string to show a one-line note field; `noteLabel`, `noteMaxLength`), `hint` (the line above the buttons: what approving does), `after` (snippet shown once it is not pending), `error` (an error `Notice`), `busy` (disables both buttons), `approveLabel`, `declineLabel` ("Refuse" for a review), `onapprove`, `ondecline`, `class`. The buttons exist only while `status` is `pending`. After a decision, focus that the pressed button lost goes to the heading, or back to the button when the change still waits |
+| `ApprovalCard` | `title` (required: who asks to do what), `headingId`, `level` (1 or 2, default 1), `meta` (one muted line), `status` (required: `pending`, `approved`, `declined`, `failed` or `expired`, set as `data-status`), `statusText` (required, a `role="status"` line), `who` (required from `web/v0.52.0`: who the approval is for, see "Approve pages"; shown while pending), `impact` (required from `web/v0.69.0`; optional in `web/v0.66.0`: how serious it is and what it touches, an `ApprovalImpact`; shown while pending), `story` (from `web/v0.68.0`: what was asked, what waits for the decision and what follows, a `Story`; it stays after the decision, in its new state), `unverified` (required: the "Unverified app" warning, `unverifiedTitle`, `unverifiedHint`), `children` (the change, shown while pending), `texts` (from `web/v0.71.0`: the texts of more than one line that the change sets, `ApprovalText`s of `{ key, label, before?, after }`; a long one starts closed, see "Long texts"), `note` (bind a string to show a one-line note field; `noteLabel`, `noteMaxLength`), `hint` (the line above the buttons: what approving does), `after` (snippet shown once it is not pending), `error` (an error `Notice`), `busy` (disables both buttons), `approveLabel`, `declineLabel` ("Refuse" for a review), `onapprove`, `ondecline`, `class`. The buttons exist only while `status` is `pending`. After a decision, focus that the pressed button lost goes to the heading, or back to the button when the change still waits |
 | `ApprovalWho` (`web/v0.52.0`) | `who`, `class`: the three lines alone, for a decision page with a form of its own. Both cards draw it from their `who` |
 | `ApprovalLevel`, `ApprovalTouches` (`web/v0.66.0`) | `impact`, `class`: the level banner and the strip of touch icons alone, for a decision page with a form of its own. Both cards draw them from their `impact` |
 | `ApprovalEffects` (`web/v0.66.0`) | `effects` of `{ key, label, headline, detail?, mark? }`, `title` ("What approving does"), `class`: what approving does, in rows that are always the same. `headline: null` says "Nothing"; `mark` is a count or `"time"` (a clock) |
 | `ApprovalClaim` (`web/v0.66.0`) | `text`, `by` ("the agent"), `title`, `class`: someone's words set apart from the facts, with who wrote them and that nobody checked. With no `text` it says that no reason was given |
 | `ApprovalStory` (`web/v0.68.0`) | `story`, `status`, `class`: the whole story as a small flow, for a decision page with a form of its own. Both cards draw it from their `story`; see "The whole story" |
-| `ApprovalFields` | `fields` of `{ key, label, before?, after }`, `value` (snippet that draws one field, such as a word diff), `class`. Without `value` it shows `after` only, line breaks kept |
+| `ApprovalFields` | `fields` of `{ key, label, before?, after }`, `value` (snippet that draws one field, such as a word diff), `class`. Without `value` it shows `after` only, line breaks kept. A text of more than one line goes in the card's `texts` instead |
 | `ApprovalRecords` | `label`, `records` of `{ title, href? }`, `emptyText`, `class`: what a delete removes. A title is a link only when `href` is a path on this site or an absolute `https:` address |
 | `ApprovalSwitches` | `items` of `{ kind, label, hint? }`, `values` (kind to boolean; a missing kind shows on), `disabled`, `error`, `onchange(kind, checked)`, `class`. It shows `values` and never flips by itself: save, then pass the saved `values` back. It draws its own box, so it goes on a second page such as Connected apps, not inside a `SettingsGroup` |
 
@@ -3645,6 +3645,35 @@ export function accessStory(request: Request, status: ApprovalStatus): Story {
   and never gets a tick. It is cut at 80 characters, so show the whole note in `ApprovalClaim` too.
 - **Only where it helps.** With neither `next` nor `claim` nothing is drawn: the decision is the whole story.
 - It says the order; `ApprovalEffects` says what changes. Keep these texts to a few words.
+
+#### Long texts
+
+An assistant's change to a note or a prompt can be pages long. The person must be able to read it, must see
+that there is something to read, and must reach the buttons without scrolling past it (Joe, 2026-12-26). Give
+each text of more than one line to the card in `texts`, and the one-line fields to `ApprovalFields` as before:
+
+```svelte
+<PageBody>
+	<ApprovalCard {title} {status} {statusText} {who} {impact} unverified={false}
+		texts={fields.filter(isText).map(({ key, label, before, after }) => ({ key, label, before, after }))}
+		{onapprove} {ondecline}
+	>
+		<ApprovalFields fields={fields.filter((field) => !isText(field))} />
+	</ApprovalCard>
+</PageBody>
+```
+
+- **A long comparison starts closed**: a row above the buttons with the text's name, how many lines are added and
+  removed, and "You have not opened it yet." It opens under the buttons, which stay at the top while the person
+  reads. The card decides what is long: more than about 12 lines on the page, without the unchanged ones.
+- **A short one is open** above the buttons. What a delete removes stays in `ApprovalRecords`, always open.
+- `before` is what the record holds now; leave it out for a new record. The text is shown as it is, Markdown signs
+  included, with hidden characters as their codes, so the person approves exactly what they see.
+- When the change is read again with another text, that text is closed and unread again.
+- **Width:** the page takes `PageBody`'s default, 768 px. `narrow` is for sign-in and consent, never for a page
+  that shows a text.
+- The buttons stay at the top of the nearest element that scrolls, so nothing between it and the card may have
+  `overflow-hidden`, and no `class` on the card may set it.
 
 ### Settings pages: a short list of named groups
 
