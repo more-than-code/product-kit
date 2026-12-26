@@ -12,6 +12,14 @@ a release from its GitHub release tarball (README, "Install").
 - The kit's own text has 4 new texts for this (`human_check` and those that start with `human_check_error`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.
 - Not breaking: a card without `humanCheck` behaves as before.
 
+## v0.70.0 — 2026-12-26
+
+- `sign-in`: `SignUpCard` takes `tellsOwner`, for a product whose server mails the owner of a taken address how they sign in (`TellOwner` in `server/v0.64.0`; Product Kit aagz). The text after sending is then: "We’re sending an email to {email}. If the address is new here, it has a link to choose your password. If it already has an account, it says how to sign in." Set it only once the product sends that mail: before that the sentence is untrue.
+- `sign-in`: `accountErrorText`, and so every card, knows the code `sign_ups_full`: "Too many sign-ups right now. Try again later." Answer with it when a sign-up is refused with `RateLimited.Everyone`.
+- A wait of more than 90 minutes is shown in hours: "Try again in 14 hours", not "840 min".
+- The kit's own text has 3 new texts for this (`signin_signup_sent_owner`, `signin_error_sign_ups_full`, `signin_error_limited_hours`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.
+- Not breaking: a card without `tellsOwner` reads as before.
+
 ## v0.69.0 — 2026-12-26
 
 - Breaking: `impact` is required on `ApprovalCard` and `ConsentCard`, so every decision page shows how serious it is and what it touches (Product Kit d26j). To move: write one table in the product that turns a stored request into its `ApprovalImpact`, and pass it (README, "The level and the touches").

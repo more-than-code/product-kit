@@ -16,7 +16,7 @@
 	/**
 	 * The sign-up page's card: a name and an email address, then "Check your email". It asks for no
 	 * password: the person chooses it on the page the mailed link opens (`SetPasswordCard`). The
-	 * text after sending is the same for a new and a taken address.
+	 * text after sending is the same for a new and a taken address (`tellsOwner` picks which).
 	 *
 	 * With `methods` it also has `SignInCard`'s Google, Apple and GitHub buttons. With `agreement` it has a box to
 	 * tick, and until then nothing here makes an account: neither the form nor a button calls the product.
@@ -31,6 +31,7 @@
 		error,
 		refusal,
 		contact,
+		tellsOwner = false,
 		githubHref,
 		ongithub,
 		googleHref,
@@ -60,6 +61,11 @@
 		refusal?: string;
 		/** The address a blocked person can write to. */
 		contact?: string;
+		/**
+		 * The server mails the owner of a taken address how they sign in (`server/account`'s `TellOwner`), so the
+		 * text after sending promises an email to every address. Leave it out until it does: it is untrue before.
+		 */
+		tellsOwner?: boolean;
 		/** The route that sends the browser to GitHub; a full page load. */
 		githubHref?: string;
 		/** Or the call that starts it. */
@@ -94,6 +100,7 @@
 
 	const links = $derived({ methods, githubHref, ongithub, googleHref, ongoogle, apple });
 	const others = $derived(Object.values(offered(links)).includes(true));
+	const sentText = $derived(tellsOwner ? kitText("signin_signup_sent_owner", { email }) : kitText("signin_signup_sent", { email }));
 	const held = $derived(!!agreement && !agreed);
 
 	async function onheld() {
@@ -108,7 +115,7 @@
 <AccountCard
 	view={sent ? "sent" : "form"}
 	title={sent ? kitText("signin_mail_title") : (title ?? kitText("signin_create"))}
-	lead={sent ? kitText("signin_signup_sent", { email }) : (lead ?? (others ? undefined : kitText("signin_signup_lead")))}
+	lead={sent ? sentText : (lead ?? (others ? undefined : kitText("signin_signup_lead")))}
 	{footer}
 	class={className}
 >
