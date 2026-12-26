@@ -70,6 +70,17 @@ describe("SignInMethodsCard", () => {
 		expect(row("github")).toBe("GitHub octocat Remove");
 	});
 
+	it("has one order whatever the product passes, with an icon on each row", async () => {
+		await show({ identities: [{ provider: "acme", label: "" }, github] }, { providers: ["github", "apple", "google"] });
+		const rows = all("[data-slot=settings-row]");
+		expect(rows.map((r) => r.dataset.provider ?? "password")).toEqual(["google", "apple", "github", "acme", "password"]);
+		expect(rows[0].querySelector("img")!.src.startsWith("data:image/webp;base64,")).toBe(true);
+		expect(rows[2].querySelector("svg[data-logo=github]")).not.toBeNull();
+		// Apple allows its logo inside its own button only.
+		expect(rows[1].querySelector("img")).toBeNull();
+		expect(rows.slice(1).map((r) => r.querySelector("svg")?.getAttribute("aria-hidden"))).toEqual(["true", "true", "true", "true"]);
+	});
+
 	it("does not offer to remove the only way in, and says why", async () => {
 		const props = await show({ password: false, identities: [google] }, { passwordHref: "/set" });
 		expect(named("Remove Google")).toBeUndefined();
@@ -178,12 +189,12 @@ describe("SignInMethodsCard", () => {
 describe("signInMethodsText", () => {
 	const methods = { password: true, identities: [google, { provider: "google", label: "" }, { provider: "acme", label: "" }], fresh: false };
 
-	it("names each method once, in the page's language", () => {
-		expect(signInMethodsText(methods)).toBe("Password, Google, acme");
-		expect(signInMethodsText({ ...methods, identities: [{ provider: "apple", label: "" }] })).toBe("Password, Apple");
+	it("names each method once, in the kit's order and the page's language", () => {
+		expect(signInMethodsText(methods)).toBe("Google, acme, Password");
+		expect(signInMethodsText({ ...methods, identities: [{ provider: "apple", label: "" }] })).toBe("Apple, Password");
 		expect(signInMethodsText({ ...methods, password: false })).toBe("Google, acme");
 		setKitTable(zhCN);
-		expect(signInMethodsText(methods)).toBe("密码、Google、acme");
+		expect(signInMethodsText(methods)).toBe("Google、acme、密码");
 	});
 });
 

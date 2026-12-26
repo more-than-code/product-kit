@@ -4,11 +4,18 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
-## Unreleased
+## v0.68.0 — 2026-12-26
 
 - `approval`: `ApprovalStory`, the whole story of a decision as a small flow: who asked, the decision everything waits for, what it makes possible, and what the agent says comes next, dashed because nobody checked it (README, "The whole story"; Product Kit d26j). `ApprovalCard` and `ConsentCard` take `story`; on `ApprovalCard` it stays after the decision, in its new state.
 - The kit's own text has 13 new texts for this (those that start with `approval_story`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.
 - Not breaking: a card without `story` looks as before.
+
+## v0.67.0 — 2026-12-26
+
+- One order for the ways to sign in, in every product: Google, Apple, GitHub, then email (Product Kit wurm). `SignInCard` and `SignUpCard` had GitHub first. `SignInMethodsCard` has the password last, and `providers` only says which sign-ins the product offers: their order there changes nothing. `signInMethodsText` answers "Google, Password" where it had "Password, Google"; a product's test that reads that text needs the new one.
+- `sign-in`: the "Continue with GitHub" button has GitHub's logo (Product Kit edjp).
+- `sign-in-methods`: each row has an icon: Google's and GitHub's logo, a key for the password, and a plain sign-in icon for Apple, whose rules allow its logo only inside its own button. A Content-Security-Policy needs `data:` in its `img-src` on this page too, as on the sign-in page.
+- Not breaking.
 
 ## v0.66.0 — 2026-12-26
 

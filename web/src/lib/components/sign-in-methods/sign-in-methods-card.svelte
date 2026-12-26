@@ -9,11 +9,13 @@
 	import RefusalNotice from "../sign-in/refusal-notice.svelte";
 	import { kitText } from "../i18n/kit-text.svelte.js";
 	import { cn } from "../../utils.js";
+	import { inOrder } from "../sign-in/providers.js";
+	import MethodIcon from "./method-icon.svelte";
 	import { linkedProviders, providerName, type AccountMethods } from "./methods.js";
 
 	/**
-	 * The content of the page that Settings' "Sign-in methods" row opens: the password and each outside
-	 * sign-in, with Add and Remove. It asks for the password when the session is no longer fresh, or
+	 * The content of the page that Settings' "Sign-in methods" row opens: each outside sign-in, then
+	 * the password, with Add and Remove. It asks for the password when the session is no longer fresh, or
 	 * for a new sign-in on an account without one; the server decides (`server/account`'s `ProveOwner`).
 	 *
 	 * Each callback makes the product's call and rejects with the refusal (`postAccount` does both).
@@ -31,7 +33,7 @@
 	}: {
 		/** What the server's `Methods` answered. */
 		methods: AccountMethods;
-		/** The outside sign-ins the product offers, in their order: `["github", "google"]`. */
+		/** The outside sign-ins the product offers: `["github", "google"]`. Their order here changes nothing: the kit has one for every product. */
 		providers: readonly string[];
 		/** The account's address, which goes with the password. */
 		email?: string;
@@ -62,7 +64,7 @@
 	let removed = $state("");
 
 	const linked = $derived(linkedProviders(methods));
-	const rows = $derived([...providers, ...linked.filter((provider) => !providers.includes(provider))]);
+	const rows = $derived(inOrder([...providers, ...linked]));
 	/** The only way in: no Remove, and why. */
 	const only = $derived(!methods.password && linked.length === 1);
 	const proof = $derived(methods.fresh && !stale ? "none" : methods.password ? "password" : "sign-in");
@@ -137,20 +139,10 @@
 <div bind:this={root} tabindex="-1" data-slot="sign-in-methods" class={cn("flex min-w-0 flex-col gap-3 outline-none", className)}>
 	{#if !open}<RefusalNotice {attempt} {refusal} />{/if}
 	<div class="border-border bg-card text-card-foreground divide-border divide-y overflow-hidden rounded-lg border">
-		{#if methods.password || passwordHref}
-			<SettingsRow title={kitText("signin_password")} description={methods.password ? email : kitText("methods_not_set")}>
-				{#snippet trailing()}
-					{#if passwordHref}
-						<Button variant="outline" size="sm" href={passwordHref} aria-label={kitText(methods.password ? "methods_password_change" : "methods_password_set")}>
-							{kitText(methods.password ? "methods_change" : "methods_set")}
-						</Button>
-					{/if}
-				{/snippet}
-			</SettingsRow>
-		{/if}
 		{#each rows as provider (provider)}
 			{@const on = linked.includes(provider)}
 			<SettingsRow title={providerName(provider)} description={on ? labels(provider) : kitText("methods_not_added")} data-provider={provider}>
+				{#snippet leading()}<MethodIcon method={provider} />{/snippet}
 				{#snippet trailing()}
 					{#if !on || !only}
 						<Button
@@ -169,6 +161,18 @@
 				{/snippet}
 			</SettingsRow>
 		{/each}
+		{#if methods.password || passwordHref}
+			<SettingsRow title={kitText("signin_password")} description={methods.password ? email : kitText("methods_not_set")}>
+				{#snippet leading()}<MethodIcon method="password" />{/snippet}
+				{#snippet trailing()}
+					{#if passwordHref}
+						<Button variant="outline" size="sm" href={passwordHref} aria-label={kitText(methods.password ? "methods_password_change" : "methods_password_set")}>
+							{kitText(methods.password ? "methods_change" : "methods_set")}
+						</Button>
+					{/if}
+				{/snippet}
+			</SettingsRow>
+		{/if}
 	</div>
 	{#if only}<p class="text-muted-foreground px-1 text-xs">{kitText("methods_only")}</p>{/if}
 	<p role="status" class="sr-only">{removed}</p>
