@@ -31,18 +31,24 @@ func TestMem(t *testing.T) {
 	}
 }
 
-// TestPostgres runs the suite against the store the README points to, in the transaction pooler's mode.
+// TestPostgres runs the suite against the store the README points to, in the transaction pooler's
+// mode, with ids that sort by their bytes and by a language: a product's database may do either.
 func TestPostgres(t *testing.T) {
-	pool := pgtest.Schema(t, pgtest.Config(t, "KIT_TEST_DATABASE_URL", nil))
-	if _, err := pool.Exec(t.Context(), schema); err != nil {
-		t.Fatal(err)
+	for _, collation := range []string{"C", "en-x-icu"} {
+		t.Run(collation, func(t *testing.T) {
+			pool := pgtest.Schema(t, pgtest.Config(t, "KIT_TEST_DATABASE_URL", nil))
+			if _, err := pool.Exec(t.Context(), schema+`
+				ALTER TABLE comment_threads ALTER COLUMN id TYPE text COLLATE "`+collation+`"`); err != nil {
+				t.Fatal(err)
+			}
+			commentstest.Run(t, commentstest.Harness[db]{
+				Store: commentStore{}, DB: pool, Record: newRecord, UserID: newUser, Audiences: []string{"team", "client"},
+				InTx: func(ctx context.Context, fn func(db) error) error {
+					return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return fn(tx) })
+				},
+			})
+		})
 	}
-	commentstest.Run(t, commentstest.Harness[db]{
-		Store: commentStore{}, DB: pool, Record: newRecord, UserID: newUser, Audiences: []string{"team", "client"},
-		InTx: func(ctx context.Context, fn func(db) error) error {
-			return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error { return fn(tx) })
-		},
-	})
 }
 
 const schema = `
