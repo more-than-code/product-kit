@@ -2143,6 +2143,11 @@ Skill Forge Cloud (0cdea56) signs in with GitHub only, Tutored Ops (1b7c1a4) wit
 No product counts a day, and only Deploybot has a total. All four send through Resend, whose free plan takes
 100 mails in a UTC day and 3,000 in a month, for everything the product sends.
 
+The kit now limits every mail `account` causes and those of `limits.Mailer`, and gives a product `mail.Limit`
+for its own: Deploybot's host problems (20 a day per person and 60 an hour of its own), Skill Forge Cloud's
+operator alerts and Tutored's deletion mails, the last two with no limit today. The daily numbers are the kit's
+own; only the minute and hour windows come from Tutored.
+
 ### `server/signin/github`: the GitHub handshake (DD sx0m, step 2)
 
 One product has GitHub sign-in: Skill Forge Cloud (`skill-forge-cloud` 4ed3020, `httpapi/console.go`

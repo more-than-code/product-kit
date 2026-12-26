@@ -3,6 +3,7 @@ package account
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/netip"
 	"strings"
 	"time"
@@ -14,43 +15,131 @@ import (
 // Rule is one fixed-window limit: a ratelimit.Rule.
 type Rule = ratelimit.Rule
 
-// Limits are the limits the flows take.
+// Limits are the limits the flows take. A rule left unset, or a part of one,
+// takes its default (DefaultLimits), so a product changes a single number with
+// Limits{SignUpMails: Rule{Limit: 500}}. There is no way to switch one off:
+// set a high Limit.
 type Limits struct {
+	// SignUpMails, ResetMails and ChangeMails are for the whole product, all
+	// callers together, so a robot with many addresses cannot use up what the
+	// product's mail provider sends in a day. They are counted apart: a flood
+	// of sign-ups leaves password resets alone.
+	//
+	// The first two count requests before the address is looked up, whether
+	// or not a mail goes out: a count of mails would tell a caller which
+	// addresses have an account. When one is full, every address is refused
+	// alike, with RateLimited.Everyone.
+	//
+	// SignUpMails counts registrations and requests to send the link again.
+	// When it is full nothing is stored either.
+	SignUpMails Rule
+	// ResetMails counts requests for a reset link.
+	ResetMails Rule
+	// ChangeMails counts changes, not mails: a change of address (up to three
+	// mails) and an added sign-in method (one). When it is full the change
+	// itself is refused, with RateLimited.Everyone. So a change that happens
+	// always has its notice, and nobody can use the day up to silence it.
+	ChangeMails Rule
+
 	Login             Rule // sign-in, per IP
 	LoginEmail        Rule // sign-in, per address, so many IPs cannot guess one password
 	Register          Rule // register, per IP
+	SignUpHour        Rule // register and resend together, per IP
+	SignUpDay         Rule // the same, over a day
 	RegisterEmail     Rule // sign-up mails to one address
 	Verify            Rule // inspect and confirm a link, and resend, per IP
 	VerifyResendEmail Rule // resent mails to one address
+	SignUpEmailDay    Rule // sign-up and resent mails together, to one address
+	TakenEmailDay     Rule // MailAlreadyRegistered to one address
 	ForgotIP          Rule // forgot password, per IP
+	ForgotDay         Rule // the same, over a day
 	ForgotEmail       Rule // reset mails to one address
+	ForgotEmailDay    Rule // the same, over a day
 	Reset             Rule // inspect and reset, per IP
 	ChangePassword    Rule // per signed-in user
 	ChangeEmail       Rule // per signed-in user
-	// ConfirmOwner is per signed-in user. New gives it the default when it
-	// is unset, so limits written before the flow existed still bound it.
-	ConfirmOwner Rule
+	ChangeEmailDay    Rule // links sent to a new address, per signed-in user
+	ConfirmOwner      Rule // per signed-in user
+	ConfirmOwnerDay   Rule // the same, over a day: the product mails about each step
 	// Methods bounds the proofs before adding or removing a sign-in method,
-	// per signed-in user. New gives it the default when it is unset.
-	Methods Rule
+	// per signed-in user.
+	Methods      Rule
+	AddMethodDay Rule // sign-in methods added, per signed-in user
+	// MethodNoticeDay bounds, per account, the notices about a method that was
+	// removed or that joined at a sign-in. Neither is refused, since removing
+	// one may be how an owner puts a thief out: past the limit NoticeTo is
+	// empty, after that many notices on the same day.
+	MethodNoticeDay Rule
 }
 
-// DefaultLimits are Tutored's limits.
+// DefaultLimits are the limits a product has without setting any. The short
+// windows are Tutored's numbers. The three totals are sized for a mail plan of
+// 100 a day, and leave the rest of it to the product's other mails. A window
+// of a day is a UTC day.
 func DefaultLimits() Limits {
+	const day = 24 * time.Hour
 	return Limits{
+		SignUpMails:       Rule{Kind: "auth-signup-mails", Window: day, Limit: 40},
+		ResetMails:        Rule{Kind: "auth-reset-mails", Window: day, Limit: 20},
+		ChangeMails:       Rule{Kind: "auth-change-mails", Window: day, Limit: 10},
 		Login:             Rule{Kind: "auth-login", Window: time.Minute, Limit: 10},
 		LoginEmail:        Rule{Kind: "auth-login-email", Window: time.Hour, Limit: 20},
 		Register:          Rule{Kind: "auth-register", Window: time.Minute, Limit: 10},
+		SignUpHour:        Rule{Kind: "auth-signup-hour", Window: time.Hour, Limit: 10},
+		SignUpDay:         Rule{Kind: "auth-signup-day", Window: day, Limit: 30},
 		RegisterEmail:     Rule{Kind: "auth-register-email", Window: time.Hour, Limit: 3},
 		Verify:            Rule{Kind: "auth-verify", Window: time.Minute, Limit: 10},
 		VerifyResendEmail: Rule{Kind: "auth-verify-resend", Window: time.Hour, Limit: 3},
+		SignUpEmailDay:    Rule{Kind: "auth-signup-email-day", Window: day, Limit: 5},
+		TakenEmailDay:     Rule{Kind: "auth-taken-email-day", Window: day, Limit: 3},
 		ForgotIP:          Rule{Kind: "auth-forgot", Window: time.Hour, Limit: 3},
+		ForgotDay:         Rule{Kind: "auth-forgot-day", Window: day, Limit: 5},
 		ForgotEmail:       Rule{Kind: "auth-forgot-email", Window: time.Hour, Limit: 3},
+		ForgotEmailDay:    Rule{Kind: "auth-forgot-email-day", Window: day, Limit: 6},
 		Reset:             Rule{Kind: "auth-reset", Window: time.Minute, Limit: 10},
 		ChangePassword:    Rule{Kind: "auth-change-password", Window: time.Minute, Limit: 10},
 		ChangeEmail:       Rule{Kind: "auth-change-email", Window: time.Hour, Limit: 5},
+		ChangeEmailDay:    Rule{Kind: "auth-change-email-day", Window: day, Limit: 5},
 		ConfirmOwner:      Rule{Kind: "auth-confirm-owner", Window: time.Hour, Limit: 5},
+		ConfirmOwnerDay:   Rule{Kind: "auth-confirm-owner-day", Window: day, Limit: 10},
 		Methods:           Rule{Kind: "auth-methods", Window: time.Hour, Limit: 10},
+		AddMethodDay:      Rule{Kind: "auth-add-method-day", Window: day, Limit: 5},
+		MethodNoticeDay:   Rule{Kind: "auth-method-notice-day", Window: day, Limit: 6},
+	}
+}
+
+// withDefaults fills in what the product left unset, and refuses a rule that
+// could not be counted.
+func (l Limits) withDefaults() (Limits, error) {
+	d := DefaultLimits()
+	own, defaults := l.rules(), d.rules()
+	for i, r := range own {
+		if r.Kind == "" {
+			r.Kind = defaults[i].Kind
+		}
+		if r.Window == 0 {
+			r.Window = defaults[i].Window
+		}
+		if r.Limit == 0 {
+			r.Limit = defaults[i].Limit
+		}
+		if r.Limit < 0 || r.Window < 0 || r.Window > ratelimit.PruneAfter {
+			return Limits{}, fmt.Errorf("account: the limit %s needs a window of at most 24 hours and a positive number", r.Kind)
+		}
+	}
+	return l, nil
+}
+
+// rules is every rule of l, in an order of its own.
+func (l *Limits) rules() []*Rule {
+	return []*Rule{
+		&l.SignUpMails, &l.ResetMails, &l.ChangeMails,
+		&l.Login, &l.LoginEmail,
+		&l.Register, &l.SignUpHour, &l.SignUpDay, &l.RegisterEmail,
+		&l.Verify, &l.VerifyResendEmail, &l.SignUpEmailDay, &l.TakenEmailDay,
+		&l.ForgotIP, &l.ForgotDay, &l.ForgotEmail, &l.ForgotEmailDay, &l.Reset,
+		&l.ChangePassword, &l.ChangeEmail, &l.ChangeEmailDay,
+		&l.ConfirmOwner, &l.ConfirmOwnerDay, &l.Methods, &l.AddMethodDay, &l.MethodNoticeDay,
 	}
 }
 
@@ -61,8 +150,9 @@ type LimitStore = ratelimit.Store
 
 // Limiter counts requests in fixed windows aligned to the epoch, through
 // package ratelimit. A bucket is "<kind>:ip:<hmac>", "<kind>:email:<hmac>"
-// or "<kind>:user:<id>": IPs and addresses reach the store only as the first
-// 32 hex digits of an HMAC-SHA-256 with the product's salt.
+// or "<kind>:user:<id>", and "<kind>:all" for a product's total: IPs and
+// addresses reach the store only as the first 32 hex digits of an HMAC-SHA-256
+// with the product's salt.
 type Limiter struct {
 	inner *ratelimit.Limiter
 	salt  []byte
@@ -105,6 +195,11 @@ func (l *Limiter) Email(ctx context.Context, r Rule, email string) error {
 // User takes a slot for a signed-in user.
 func (l *Limiter) User(ctx context.Context, r Rule, userID string) error {
 	return l.take(ctx, r, "user:"+userID)
+}
+
+// all takes a slot of a total: every caller of the product shares it.
+func (l *Limiter) all(ctx context.Context, r Rule) error {
+	return l.take(ctx, r, "all")
 }
 
 func (l *Limiter) take(ctx context.Context, r Rule, key string) error {

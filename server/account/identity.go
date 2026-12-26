@@ -23,7 +23,8 @@ type IdentitySignIn struct {
 	// attached to an account that existed.
 	Created, Linked bool
 	// NoticeTo is the account's address when an account that had proved it
-	// just gained this way in, which the product tells; "" otherwise.
+	// just gained this way in, which the product tells; "" otherwise, and once
+	// it had Limits.MethodNoticeDay notices today.
 	NoticeTo string
 }
 
@@ -112,7 +113,7 @@ func (s *Service) SignInWithIdentity(ctx context.Context, id Identity, allowCrea
 		case IdentityLinked:
 			in := &IdentitySignIn{UserID: u.ID, Linked: true}
 			if u.Verified {
-				in.NoticeTo = u.Email
+				in.NoticeTo = s.noticeTo(ctx, u)
 			}
 			return in, nil
 		case IdentityConflict:
@@ -224,7 +225,9 @@ func IsAdd(data string) bool { return strings.HasPrefix(data, addPrefix) }
 // AddIdentity puts the identity on the signed-in user's account. userID is the
 // session's user ("" for none), and data the handshake's note; a phone app's
 // route, which has no handshake, passes AddData(userID) after ProveOwner.
-// Refusals: ErrWrongAccount (the handshake was started by another account, or
+// Refusals: *RateLimited (Limits.AddMethodDay, or Limits.ChangeMails with
+// Everyone set, for a method that is not on the account yet), ErrWrongAccount
+// (the handshake was started by another account, or
 // to sign in), ErrInvalid, ErrNoAccount, ErrEmailUnverified, ErrIdentityTaken,
 // ErrIdentityConflict (the account has another identity of that provider:
 // remove it first).
@@ -261,6 +264,16 @@ func (s *Service) AddIdentity(ctx context.Context, userID, data string, id Ident
 	if err != nil {
 		return "", err
 	}
+	if prior == nil {
+		// The product mails about each new way in, so a robot that adds and
+		// removes one is stopped here: the notice itself is never held back.
+		if err := s.c.Limiter.User(ctx, s.c.Limits.AddMethodDay, userID); err != nil {
+			return "", err
+		}
+		if err := s.total(ctx, s.c.Limits.ChangeMails); err != nil {
+			return "", err
+		}
+	}
 	res, err := s.c.Store.LinkIdentity(ctx, Join{
 		UserID: userID, Provider: id.Provider, Subject: id.Subject, Label: id.label(), AllowProven: true,
 	})
@@ -293,7 +306,8 @@ func (s *Service) AddIdentity(ctx context.Context, userID, data string, id Ident
 // it (SignInWithIdentity): removing a method does not take the mailbox away.
 //
 // noticeTo is the account's address, which the product tells about it; ""
-// when the account had no such method.
+// when the account had no such method, or had Limits.MethodNoticeDay notices
+// today.
 func (s *Service) RemoveIdentity(ctx context.Context, userID, provider, keepSessionID string, p Proof) (noticeTo string, err error) {
 	u, err := s.prove(ctx, userID, p)
 	if err != nil {
@@ -305,11 +319,21 @@ func (s *Service) RemoveIdentity(ctx context.Context, userID, provider, keepSess
 	}
 	switch res {
 	case IdentityUnlinked:
-		return u.Email, nil
+		return s.noticeTo(ctx, u), nil
 	case IdentityLast:
 		return "", ErrLastMethod
 	}
 	return "", nil
+}
+
+// noticeTo is where a change of the ways in that has happened is told: the
+// account's address, or "" once it had its notices for the day. A limit that
+// cannot be counted holds no notice back.
+func (s *Service) noticeTo(ctx context.Context, u *User) string {
+	if limited(s.c.Limiter.User(ctx, s.c.Limits.MethodNoticeDay, u.ID)) {
+		return ""
+	}
+	return u.Email
 }
 
 func (id Identity) wellFormed() bool {
