@@ -94,6 +94,10 @@ describe("accountErrorText", () => {
 		expect(accountErrorText({ error: "invalid_credentials" })).toBe("Wrong email or password.");
 		expect(accountErrorText({ code: "weak_password", msg: "no", payload: null })).toBe("Use 10 to 1024 characters.");
 		expect(accountErrorText(refuse("rate_limited", 61))).toBe("Too many tries. Try again in 2 min.");
+		expect(accountErrorText(refuse("rate_limited", 90 * 60))).toBe("Too many tries. Try again in 90 min.");
+		expect(accountErrorText(refuse("rate_limited", 90 * 60 + 1))).toBe("Too many tries. Try again in 2 hours.");
+		expect(accountErrorText(refuse("rate_limited", 14 * 3600 - 5))).toBe("Too many tries. Try again in 14 hours.");
+		expect(accountErrorText(refuse("sign_ups_full", 14 * 3600))).toBe("Too many sign-ups right now. Try again later.");
 		expect(accountErrorText(refuse("rate_limited"))).toBe("Too many tries. Wait a few minutes and try again.");
 		const general = accountErrorText(refuse("unheard_of"));
 		expect(general).toBe("Something went wrong");
@@ -224,6 +228,20 @@ describe("SignInCard", () => {
 });
 
 describe("SignUpCard", () => {
+	it("promises an email to every address only when the product sends one", async () => {
+		const props = { onsubmit: async () => {}, onresend: async () => {}, signInHref: "/signin" };
+		for (const [tellsOwner, promised] of [[undefined, false], [true, true]] as const) {
+			await show(SignUpCard, { ...props, tellsOwner });
+			type("email", "ann@b.co");
+			await submit();
+			expect(view()).toBe("sent");
+			expect(document.body.textContent!.includes("We’re sending an email to ann@b.co. If the address is new here")).toBe(promised);
+			expect(document.body.textContent!.includes("we sent it a link")).toBe(!promised);
+			await unmount(app!);
+			app = undefined;
+		}
+	});
+
 	it("asks for a name and an address and no password, then says to check the mail", async () => {
 		const onsubmit = vi.fn(async () => {});
 		const onresend = vi.fn(async () => Promise.reject(refuse("rate_limited", 600)));
