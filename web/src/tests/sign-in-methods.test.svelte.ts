@@ -247,15 +247,19 @@ describe("SignInMethodsCard", () => {
 			expect(emailRow()).toBe("ada@example.com");
 			expect(named("Add email and password")).toBeUndefined();
 			expect(row("email")).toBe("Second email ada@work.example Remove");
+			const titles: string[] = [];
 			props.onremove = vi.fn(async () => {
 				props.methods = { password: true, identities: [google], fresh: true };
+				await settle();
+				titles.push(dialog()!.textContent!);
 			});
 			await settle();
 			await press(named("Remove ada@work.example"));
 			expect(dialog()!.textContent).toContain("ada@work.example will no longer sign you in to this account.");
-			expect(dialog()!.textContent).toContain("if you did not add this address yourself, change the password too");
+			expect(dialog()!.textContent).toContain("use “Forgot your password?” to choose a new one");
 			await press(inDialog("Remove"));
 			await vi.waitFor(() => expect(dialog()).toBeNull());
+			expect(titles[0]).toContain("Remove ada@work.example?");
 			expect(props.onremove).toHaveBeenCalledWith("email", "");
 			expect(row("email")).toBeUndefined();
 			expect(document.querySelector("[role=status].sr-only")!.textContent).toBe("ada@work.example removed");

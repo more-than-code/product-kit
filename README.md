@@ -4046,7 +4046,8 @@ The account's main email stays what it was.
   that it has an account. So the route answers the same too.
 - **The added address** has a row of its own, "Second email", from `added_email` in the server's answer. Its Remove
   calls `onremove("email", password)`. The password stays, and works with the account's own
-  address, so the question before it tells a person who did not add the address to change the password too.
+  address, so the question before it sends a person who did not add the address to the password reset: changing
+  the password needs the current one, which they do not know.
 - **The link's page is for the signed-in person.** Leave it out of the product's redirect to the sign-in page: that would lose
   the token. The card itself says "Sign in first" when `oninspect` is refused with a 401 other than `invalid_token`; the link
   still works after that. `invalid_token`, `has_password` and `email_taken` lead back to `methodsHref`.

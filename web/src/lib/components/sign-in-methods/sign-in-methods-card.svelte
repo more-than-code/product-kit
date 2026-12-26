@@ -60,7 +60,7 @@
 	const attempt = createAttempt();
 	let root = $state<HTMLElement | null>(null);
 	let open = $state(false);
-	let asked = $state.raw<{ provider: string; remove: boolean }>({ provider: "", remove: false });
+	let asked = $state.raw({ provider: "", name: "", remove: false });
 	/** The server found the session too old, though it was fresh when the page read it. */
 	let stale = $state(false);
 	let password = $state("");
@@ -78,7 +78,8 @@
 	/** The only way in: no Remove, and why. */
 	const only = $derived(!methods.password && linked.length === 1);
 	const proof = $derived(methods.fresh && !stale ? "none" : methods.password ? "password" : "sign-in");
-	const name = $derived(methodName(asked.provider));
+	/** As it was at the press: the address is gone from `methods` while the dialog closes. */
+	const name = $derived(asked.name);
 	const addsEmail = $derived(asked.provider === EMAIL_PROVIDER && !asked.remove);
 	const wrong = $derived(attempt.code === "wrong_password");
 	const asks = $derived.by(() => {
@@ -88,9 +89,8 @@
 		return { title: kitText("methods_add_name", { method: name }), message: kitText("methods_add_lead", { method: name }), confirm: kitText("methods_continue") };
 	});
 
-	function methodName(provider: string): string {
-		return provider === EMAIL_PROVIDER ? (methods.added_email ?? "") : providerName(provider);
-	}
+	/** The second address has a row of its own, below the one that adds it. */
+	const buttonId = (provider: string, remove: boolean) => `${uid}-${provider}${remove && provider === EMAIL_PROVIDER ? "-second" : ""}`;
 
 	const labels = (provider: string) =>
 		methods.identities
@@ -100,7 +100,7 @@
 
 	function press(provider: string, remove: boolean) {
 		if (attempt.busy) return;
-		asked = { provider, remove };
+		asked = { provider, name: provider === EMAIL_PROVIDER ? (methods.added_email ?? "") : providerName(provider), remove };
 		attempt.clear();
 		removed = "";
 		sent = "";
@@ -122,9 +122,8 @@
 		missing = before === "password" && !password;
 		if (!missing) {
 			shown = false;
-			const gone = methodName(provider);
 			const outcome = await attempt.run(() => (remove ? onremove : onadd)(provider, password), !remove);
-			if (outcome.ok) return done(gone, remove);
+			if (outcome.ok) return done(name, remove);
 			if (outcome.code === "proof_needed" && before === "none") {
 				attempt.clear();
 				stale = true;
@@ -169,19 +168,19 @@
 	/** To the row's button, or to the list when the button went with the method. */
 	function refocus(event: Event) {
 		event.preventDefault();
-		(document.getElementById(`${uid}-${asked.provider}`) ?? root)?.focus();
+		(document.getElementById(buttonId(asked.provider, asked.remove)) ?? root)?.focus();
 	}
 </script>
 
 {#snippet action(provider: string, on: boolean, label: string)}
 	<Button
-		id="{uid}-{provider}"
+		id={buttonId(provider, on)}
 		variant="outline"
 		size="sm"
 		class="aria-disabled:opacity-50"
 		aria-label={label}
 		aria-disabled={attempt.busy || undefined}
-		aria-busy={(attempt.busy && asked.provider === provider) || undefined}
+		aria-busy={(attempt.busy && asked.provider === provider && asked.remove === on) || undefined}
 		onclick={() => press(provider, on)}
 	>
 		{kitText(on ? "methods_remove" : "methods_add")}
