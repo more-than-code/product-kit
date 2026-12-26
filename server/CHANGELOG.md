@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
-## Unreleased
+## v0.63.1 — 2026-12-26
 
 - `comments/commentstest`: "the list" no longer fails at random on a database that sorts text by its language, as Postgres's own image and Supabase do (Product Kit 78r2). Two threads that started at the same moment may come in the store's own order of their ids, as long as every page keeps to it; `comments.Store` now says so. A product changes nothing: its SQL and its data are right as they are, and `COLLATE "C"` on the ids is not needed, nor in the way.
 - Not breaking: a check of the test suite is looser, and nothing else changes.
