@@ -30,7 +30,6 @@ export const zhCN: KitTable = {
 	approval_touch_skills: "技能",
 	approval_touches: "涉及内容",
 	approval_untouched: "不涉及：{names}。",
-	approval_untouched_join: "、",
 	approve: "批准",
 	approve_unverified_hint: "此应用的名称由它自己填写，未经核实。只有当这项更改是你要求它做的，才批准。",
 	breadcrumb: "当前位置",

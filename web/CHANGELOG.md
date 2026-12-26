@@ -9,7 +9,7 @@ a release from its GitHub release tarball (README, "Install").
 - `approval`: a decision page shows at a glance how serious it is and what it touches (README, "Approve pages"; Product Kit d26j). `ApprovalCard` and `ConsentCard` take `impact`, and `ApprovalLevel` and `ApprovalTouches` draw the same alone: Low, Medium or High as a colour, a shape and a word, and a fixed strip of icons with the untouched ones struck out. The product works it out from the stored request; the agent that asked never sets it.
 - `approval`: `ApprovalEffects`, what approving does in fixed rows that say "Nothing" where nothing happens, and `ApprovalClaim`, an agent's words set apart from the facts, with who wrote them and that nobody checked.
 - They need `--color-success` and `--color-warning` in your `app.css`, as the `Badge` tones do; without `--color-success`, Low is grey.
-- The kit's own text has 19 new texts for this (those that start with `approval_claim`, `approval_effects`, `approval_level`, `approval_nothing`, `approval_touch` and `approval_untouched`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.
+- The kit's own text has 18 new texts for this (those that start with `approval_claim`, `approval_effects`, `approval_level`, `approval_nothing`, `approval_touch` and `approval_untouched`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.
 - Not breaking: a card without `impact` looks as before.
 
 ## v0.65.0 — 2026-12-25

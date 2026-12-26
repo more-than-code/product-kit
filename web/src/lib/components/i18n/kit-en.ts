@@ -28,7 +28,6 @@ export const en = {
 	approval_touch_skills: "Skills",
 	approval_touches: "What it touches",
 	approval_untouched: "Not touched: {names}.",
-	approval_untouched_join: ", ",
 	approve: "Approve",
 	approve_unverified_hint: "This app named itself and has not been checked. Approve only if you asked it for this change.",
 	breadcrumb: "Breadcrumb",

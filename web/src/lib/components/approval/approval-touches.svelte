@@ -62,7 +62,7 @@
 		</ul>
 		{#if untouched.length}
 			<p data-slot="approval-untouched" class="text-xs text-muted-foreground">
-				{kitText("approval_untouched", { names: untouched.join(kitText("approval_untouched_join")) })}
+				{kitText("approval_untouched", { names: untouched.join(kitText("methods_comma")) })}
 			</p>
 		{/if}
 	</div>
