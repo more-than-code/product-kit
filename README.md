@@ -53,7 +53,8 @@ its own.
 | `server/turns` | Stop for a chat turn on any instance: `IsTurnID`, `Registry` (`Start`, `Stop`) over the product's two-method stop-flag `Store`, polled once a second; `MemoryStore` for tests | `server/v0.6.0` |
 | `server/password` | Personal-account passwords in the apps' stored scrypt format (`saltHex:hashHex`, N=16384, r=8, p=1, 64-byte key): `Hash`, `Verify` (one scrypt whatever is stored, constant-time compare), `DummyHash`, `MinLength`, `MaxLength`, `Len` | `server/v0.7.0` |
 | `server/session` | Personal-account sessions behind a product `Store`: one opaque prefixed token for the web cookie and the mobile bearer, only its SHA-256 stored; `Manager` with `Issue`, `Start`, `End`, `Resolve`, `List` (the devices list), `Revoke`, `RevokeOthers`, `CrossSiteWrite`; `sessiontest` has an in-memory store and `Run`, the Store contract suite | `server/v0.7.0` |
-| `server/account` | Personal-account sign-in rules as flows over a product `Store`: `Register`, `RegisterWithoutPassword`, `InspectVerify`, `ConfirmRegistration`, `ConfirmLink`, `ConfirmEmailChange`, `ResendVerification`, `SignIn`, `Forgot`, `InspectReset`, `Reset`, `ChangePassword`, `ChangeEmail`, `CancelEmailChange`, `ConfirmOwner` (the check before an account deletion), `SignInWithIdentity` (the rule for joining an account), `Methods`, `ProveOwner`, `AddIdentity` and `RemoveIdentity` (the ways to sign in, listed and changed); typed `Refusal`s and `*RateLimited`; `Limiter` (fixed windows, HMAC keys) over a `LimitStore`; `NormalEmail`; `accounttest` has an in-memory store and `Run`, the Store contract suite | `server/v0.7.0`; `RegisterWithoutPassword` and `InspectVerify` `server/v0.47.0`; the four for sign-in methods `server/v0.58.0` |
+| `server/account` | Personal-account sign-in rules as flows over a product `Store`: `Register`, `RegisterWithoutPassword`, `InspectVerify`, `ConfirmRegistration`, `ConfirmLink`, `ConfirmEmailChange`, `ResendVerification`, `SignIn`, `Forgot`, `InspectReset`, `Reset`, `ChangePassword`, `ChangeEmail`, `CancelEmailChange`, `ConfirmOwner` (the check before an account deletion), `SignInWithIdentity` (the rule for joining an account), `Methods`, `ProveOwner`, `AddIdentity` and `RemoveIdentity` (the ways to sign in, listed and changed); typed `Refusal`s and `*RateLimited`; `Limiter` (fixed windows, HMAC keys) over a `LimitStore`; `Config.HumanCheck` with `WithHumanToken`, a check that a person is there on a busy day; `NormalEmail`; `accounttest` has an in-memory store and `Run`, the Store contract suite | `server/v0.7.0`; `RegisterWithoutPassword` and `InspectVerify` `server/v0.47.0`; the four for sign-in methods `server/v0.58.0`; `HumanCheck` `server/v0.65.0` |
+| `server/humancheck` | Is a person there, or a robot: the one-method `Checker` and `NewTurnstile(secret, hosts...)`, which asks Cloudflare about the token of its widget (5 s timeout, only for the product's own hosts and the form's action, sends the token and the key only); `humanchecktest` has checkers that pass, fail or cannot ask | `server/v0.65.0` |
 | `server/signin/google` | The Google sign-in handshake (go-oidc, x/oauth2): `Handshake.Start` (state, nonce and PKCE S256 in a signed, ten-minute state cookie; `prompt=select_account`) and `Callback` (state, code exchange, ID token signature, issuer, audience, expiry and nonce checked), returning an `account.Identity`, `Next` and `Data`; typed `Error`s. With `Scopes` or `Offline` set it also returns the OAuth token (`Result.Token`), with `Refresh` and `Revoke` (from `server/v0.28.0`). `Verifier.Verify` checks the ID token a product's own iPhone or Android app gets from Google's SDK and returns the same identity (from `server/v0.29.0`) | `server/v0.7.0` |
 | `server/signin/github` | The GitHub sign-in handshake (x/oauth2): `Handshake.Start` (signed state cookie, PKCE S256, returns GitHub's URL) and `Callback` (the person's `ID` and `Login`; the access token is used once and dropped). No permission and no email are asked for, unless `Email` is set: then `Result.Email` is the verified primary address (from `server/v0.57.0`). Know people by `ID`: a login can pass to someone else. GitHub's addresses can be set, for GitHub Enterprise. `githubtest` has a fake GitHub for a product's tests | `server/v0.43.0` |
 | `server/signin/apple` | Sign in with Apple. For a website: `Start`, `Return` (the form Apple posts back) and `Callback`, returning an `account.Identity`, `Next` and `Data`. For the product's iPhone app: `App` trades the authorization code. `Revoke` ends the sign-in when the person deletes their account, from the `Grant` each sign-in returns. The client secret is made fresh from the team's key for every call, so nothing has to be renewed. `appletest` has a fake Apple for a product's tests | `server/v0.60.0` |
@@ -634,6 +635,51 @@ alerts, err := mail.Limit(sender, limiter, ratelimit.Rule{Kind: "alert-mails", W
 ```
 
 Send the mails of `account` with the plain `Sender`: they were counted before the change was made.
+
+#### Asking for a person on a busy day
+
+The totals stop a robot, and with it everybody who comes after it that day. With `HumanCheck` set, sign-up,
+"send again" and the reset form ask for Cloudflare Turnstile once a day is busy, so people still get in. Before
+that nobody sees a check. Unset, which is the default, never asks.
+
+| Rule in `account.Limits` | Requests that get by without a check | Default |
+|---|---|---|
+| `SignUpUnchecked` | sign-ups and "send again", the whole product | 20 a day |
+| `SignUpUncheckedIP` | the same, per client address: past it only that address is asked | 5 a day |
+| `ResetUnchecked` | password resets, the whole product | 10 a day |
+| `ResetUncheckedIP` | the same, per client address | 3 a day |
+
+```go
+var check humancheck.Checker // nil: off
+if cfg.TurnstileSecret != "" {
+	check, err = humancheck.NewTurnstile(cfg.TurnstileSecret, "app.example.com") // the host the page is on
+}
+accounts, err := account.New(account.Config{ /* ... */ HumanCheck: check})
+
+// in the routes of sign-up, "send again" and forgot password
+ctx := account.WithHumanToken(r.Context(), body.HumanToken) // "" when the page sent none
+later, err := accounts.Forgot(ctx, body.Email, clientIP)
+```
+
+| Refusal | Answer | The page |
+|---|---|---|
+| `ErrHumanCheckNeeded` | 403 `human_check_needed` | shows the check, then sends the form again with its token |
+| `ErrHumanCheckFailed` | 403 `human_check_failed` | shows a new one: a token works once, for five minutes |
+| `ErrHumanCheckUnavailable` | 503 `human_check_unavailable` | points to the other ways in, or tomorrow |
+
+- The product makes a Turnstile widget in Cloudflare (mode Managed, its own host names), keeps the secret key on the
+  server and gives the page the site key. The page gives the widget the action `account.HumanSignUp` or `HumanReset`.
+- A Content-Security-Policy needs `https://challenges.cloudflare.com` in `script-src` and `frame-src`.
+- When the check shows, Cloudflare sees the visitor's address and browser, so the privacy policy names it. The
+  server sends Cloudflare the token and the key only, never the visitor's address or what they typed.
+- When Cloudflare cannot be asked, the request is refused and a warning is logged, with neither the token nor the
+  key. A wrong secret key shows there too.
+- It asks after so many requests, not mails, and before the address is looked up, so the answer says nothing about
+  an account. Every limit above still holds after a passed check.
+- Cloudflare's free plan does not serve Turnstile in mainland China.
+- For a form of the product's own, call `check.Check(ctx, "contact", token)`. Tests take
+  `humanchecktest.Passes()`, `Fails()` or `Unavailable()`; nothing passes with Cloudflare's own test keys, which
+  answer for another host.
 
 #### Telling the owner of a taken address
 

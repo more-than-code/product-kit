@@ -41,6 +41,19 @@ type Limits struct {
 	// always has its notice, and nobody can use the day up to silence it.
 	ChangeMails Rule
 
+	// SignUpUnchecked and ResetUnchecked are how many requests a day get by
+	// without a check that a person is there, all callers together, with
+	// Config.HumanCheck; the next one is asked for it. The first counts
+	// registrations and links sent again. A request with a token counts in
+	// neither. Keep each under its total above, or nobody is ever asked.
+	SignUpUnchecked Rule
+	ResetUnchecked  Rule
+	// SignUpUncheckedIP and ResetUncheckedIP are one network's part of them:
+	// past it that network alone is asked, so that one robot cannot switch the
+	// check on for everybody.
+	SignUpUncheckedIP Rule
+	ResetUncheckedIP  Rule
+
 	Login             Rule // sign-in, per IP
 	LoginEmail        Rule // sign-in, per address, so many IPs cannot guess one password
 	Register          Rule // register, per IP
@@ -84,6 +97,10 @@ func DefaultLimits() Limits {
 		SignUpMails:       Rule{Kind: "auth-signup-mails", Window: day, Limit: 40},
 		ResetMails:        Rule{Kind: "auth-reset-mails", Window: day, Limit: 20},
 		ChangeMails:       Rule{Kind: "auth-change-mails", Window: day, Limit: 10},
+		SignUpUnchecked:   Rule{Kind: "auth-signup-unchecked", Window: day, Limit: 20},
+		ResetUnchecked:    Rule{Kind: "auth-reset-unchecked", Window: day, Limit: 10},
+		SignUpUncheckedIP: Rule{Kind: "auth-signup-unchecked-ip", Window: day, Limit: 5},
+		ResetUncheckedIP:  Rule{Kind: "auth-reset-unchecked-ip", Window: day, Limit: 3},
 		Login:             Rule{Kind: "auth-login", Window: time.Minute, Limit: 10},
 		LoginEmail:        Rule{Kind: "auth-login-email", Window: time.Hour, Limit: 20},
 		Register:          Rule{Kind: "auth-register", Window: time.Minute, Limit: 10},
@@ -135,6 +152,7 @@ func (l Limits) withDefaults() (Limits, error) {
 func (l *Limits) rules() []*Rule {
 	return []*Rule{
 		&l.SignUpMails, &l.ResetMails, &l.ChangeMails,
+		&l.SignUpUnchecked, &l.ResetUnchecked, &l.SignUpUncheckedIP, &l.ResetUncheckedIP,
 		&l.Login, &l.LoginEmail,
 		&l.Register, &l.SignUpHour, &l.SignUpDay, &l.RegisterEmail,
 		&l.Verify, &l.VerifyResendEmail, &l.SignUpEmailDay, &l.TakenEmailDay,
