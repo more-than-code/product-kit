@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## v0.65.0 — 2026-12-26
+
+- New `humancheck`: asks Cloudflare Turnstile whether a person filled in a form (Product Kit q203). `NewTurnstile` takes the secret key and the product's host names; `humancheck/humanchecktest` has checkers for tests.
+- `account.Config.HumanCheck`: on a busy day sign-up, "send again" and the password reset ask for that check, so a robot no longer closes them for everybody (README, "Asking for a person on a busy day"). After 20 sign-ups or 10 resets a day without one, or 5 and 3 from one client address (`Limits.SignUpUnchecked`, `ResetUnchecked`, `SignUpUncheckedIP`, `ResetUncheckedIP`), a request needs a token, which the product passes with `WithHumanToken`. New refusals `ErrHumanCheckNeeded`, `ErrHumanCheckFailed` and `ErrHumanCheckUnavailable`. `New` refuses an `Unchecked` rule that is not under its total. Off unless set.
+- Not breaking: additions only, and no `Store` method or table changes. No new dependency.
+
 ## v0.64.0 — 2026-12-26
 
 - `account`: every mail it causes is limited by day, without a setting, so a robot cannot use up what the mail provider sends (Product Kit aagz; README, "Limits on mail"). For the whole product: 40 sign-ups, 20 password resets, and 10 changes of address or added sign-in methods a day, counted apart. Also by client address, by mail address and by person. **Behaviour changes on upgrade:** requests past these limits, accepted until now, are refused with `*RateLimited`, which `AddIdentity` could not answer before. Check that its caller handles that, choose the numbers for the product's mail plan, and raise them in test suites that make many accounts.

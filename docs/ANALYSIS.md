@@ -2164,6 +2164,23 @@ for its own: Deploybot's host problems (20 a day per person and 60 an hour of it
 operator alerts and Tutored's deletion mails, the last two with no limit today. The daily numbers are the kit's
 own; only the minute and hour windows come from Tutored.
 
+### `server/humancheck`: a person or a robot (DD q203)
+
+One product had this: Deploybot's public demo (`bot-control-plane` 9cc2e21, `demo/turnstile.go`), whose page asks
+for Cloudflare Turnstile on every visit. The kit's own sign-up and reset forms, which four products run, are the
+second user, by Joe's choice on the design (2026-12-26): "Yes, only when busy", then "Approve, with password reset
+too".
+
+- Lifted: the request (key and token only, never the visitor's address), the bounds on the token and the answer,
+  the checks of the host name and the action, and that nobody gets in when Cloudflare cannot be asked.
+- Changed: several host names; the action comes with each call, so one checker serves every form; five seconds in
+  place of ten; no redirect is followed, since it would carry the key; an answer that blames the key or Cloudflare is
+  an error, not a failed check.
+- New: `account` asks only after a day's number of requests without a check. Deploybot's demo can move to
+  `Check(ctx, "demo", token)`.
+
+What stays in each product: the two keys, the Content-Security-Policy and the privacy policy.
+
 ### `server/signin/github`: the GitHub handshake (DD sx0m, step 2)
 
 One product has GitHub sign-in: Skill Forge Cloud (`skill-forge-cloud` 4ed3020, `httpapi/console.go`

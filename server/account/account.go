@@ -23,6 +23,7 @@
 //     an HMAC.
 //   - What a robot can make the product mail in a day is bounded per caller,
 //     per address and in total (Limits), without the product setting anything.
+//     With Config.HumanCheck a busy day also asks for a person.
 //   - Emailed links are single use, stored as a SHA-256, and bounded in shape
 //     before hashing. The page the link opens posts the token, so a mail
 //     scanner opening the link does not use it up.
@@ -58,6 +59,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/more-than-code/product-kit/server/humancheck"
 	"github.com/more-than-code/product-kit/server/password"
 )
 
@@ -118,6 +120,17 @@ const (
 	ErrProofNeeded Refusal = "proof_needed"
 	// ErrLastMethod: it is the only way in to the account, so it stays.
 	ErrLastMethod Refusal = "last_method"
+	// ErrHumanCheckNeeded: the day is busy, or this network's part of it, and the
+	// request came without a token. The page shows the check and sends the form
+	// again with one (WithHumanToken). This and the next two come only with
+	// Config.HumanCheck, and are the same for every address.
+	ErrHumanCheckNeeded Refusal = "human_check_needed"
+	// ErrHumanCheckFailed: the token did not pass, was used before or expired.
+	// Every try needs a new one.
+	ErrHumanCheckFailed Refusal = "human_check_failed"
+	// ErrHumanCheckUnavailable: the check could not be asked, so nobody gets in
+	// by it. The person signs in another way, or tries later.
+	ErrHumanCheckUnavailable Refusal = "human_check_unavailable"
 )
 
 // RateLimited is the refusal of a request over a limit. It never depends on
@@ -417,6 +430,13 @@ type Config struct {
 	// text for that kind: code that treats every mail as a verify link would
 	// send one without a token.
 	TellOwner bool
+	// HumanCheck asks for a check that a person is there once a day is busy:
+	// for sign-ups and links sent again after Limits.SignUpUnchecked requests
+	// without one, and for password resets after Limits.ResetUnchecked. Nil
+	// never asks. Set it once the product's page shows the check and its routes
+	// call WithHumanToken, or a busy day refuses everybody. With SkipVerification
+	// a registration sends no mail and is never asked.
+	HumanCheck humancheck.Checker
 	// LinkPrefix starts every link token, such as "tte_". It must differ
 	// from the session prefix and every other token prefix the product has.
 	LinkPrefix string
@@ -452,6 +472,11 @@ func New(c Config) (*Service, error) {
 	var err error
 	if c.Limits, err = c.Limits.withDefaults(); err != nil {
 		return nil, err
+	}
+	if c.HumanCheck != nil {
+		if err := c.Limits.uncheckedFit(); err != nil {
+			return nil, err
+		}
 	}
 	if c.OnFull == nil {
 		c.OnFull = func(r Rule, retryAfter time.Duration) {
