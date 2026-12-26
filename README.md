@@ -3753,7 +3753,7 @@ where to go next. The password is asked for once, on the page the mailed link op
 | Export | What it is |
 |---|---|
 | `SignInCard` | `methods` (`{ email, google, github, apple }`, as the server says), `onsubmit({ email, password })`, `onresend(email)`, `googleHref` (a route that sends the browser on) or `ongoogle()`, `githubHref` or `ongithub()` the same for GitHub, `apple` (below), `error` (why the last sign-in failed; gone at the next try) or `refusal` (its code, such as `signup_full` or `account_blocked`: the card has the sentence) with `contact` (the address a blocked person can write to), `signUpHref`, `forgotHref`. An address that is not confirmed yet gets its own view with a new link |
-| `SignUpCard` | `onsubmit({ name, email })`, `onresend(email)`, `signInHref`, `forgotHref`, and what `SignInCard` takes for its buttons and an opening refusal: `methods` (email only when left out), `googleHref` or `ongoogle()`, `githubHref` or `ongithub()`, `apple`, `error`, `refusal`, `contact`. `agreement` adds a box to tick first (below). No password field. Afterwards the text is the same for a new and a taken address. The name may be empty: the server fills it in |
+| `SignUpCard` | `onsubmit({ name, email })`, `onresend(email)`, `signInHref`, `forgotHref`, and what `SignInCard` takes for its buttons and an opening refusal: `methods` (email only when left out), `googleHref` or `ongoogle()`, `githubHref` or `ongithub()`, `apple`, `error`, `refusal`, `contact`. `agreement` adds a box to tick first (below). No password field. Afterwards the text is the same for a new and a taken address; with `tellsOwner` it promises an email to either (below). The name may be empty: the server fills it in |
 | `ForgotPasswordCard` | `onsubmit(email)`, also called by Send again; `signInHref` |
 | `SetPasswordCard` | The page a mailed link opens. `purpose` (`verify` or `reset`), `oninspect(token)` (resolves to `{ email }`, without using the link up), `onsubmit({ token, password })`, `signInHref`, and `onresend(email)` for `verify` or `forgotHref` for `reset` |
 | `postAccount(url, body, fetchFn?)` | Posts JSON and returns the answer (or an envelope's `payload`); rejects with an `AccountRefusal` (`code`, `status`, `retryAfter`) |
@@ -3813,6 +3813,12 @@ Every card also takes `title`, `lead` (not `SetPasswordCard`), `footer` (a snipp
   </SignUpCard>
   ```
 
+- **What a taken address reads** (`web/v0.70.0`). Set `tellsOwner` once the server mails the owner of a taken address
+  how they sign in ("Telling the owner of a taken address", `server/v0.64.0`): the text after sending is then "We’re
+  sending an email to …", for every address. Before that it is untrue, so leave it out.
+- **When the day's sign-ups are used up** (`RateLimited.Everyone` from a sign-up), answer with the code `sign_ups_full`:
+  the form says "Too many sign-ups right now. Try again later." `rate_limited` says "too many tries" and when to
+  come back, in hours when that is more than 90 minutes away.
 - **The order** (`web/v0.67.0`) is the kit's, the same in every product: Google, Apple, GitHub, then email. `methods` only says
   which of them show.
 - **GitHub's button** has GitHub's logo, the unchanged mark of its own [icon set](https://github.com/primer/octicons),

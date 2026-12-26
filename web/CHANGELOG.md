@@ -4,11 +4,19 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
-## Unreleased
+## v0.71.0 — 2026-12-26
 
 - `approval`: `ApprovalCard` takes `texts`, the texts of more than one line that a change sets (README, "Long texts"; Product Kit 7mmb). A long comparison starts closed, as a row above the buttons that says how many lines change and that the person has not opened it; it opens under the buttons, which stay at the top while they read. A short one is shown open.
 - The kit's own text has 5 new texts for this (those that start with `approval_text`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.
 - Not breaking: a card without `texts` looks as before.
+
+## v0.70.0 — 2026-12-26
+
+- `sign-in`: `SignUpCard` takes `tellsOwner`, for a product whose server mails the owner of a taken address how they sign in (`TellOwner` in `server/v0.64.0`; Product Kit aagz). The text after sending is then: "We’re sending an email to {email}. If the address is new here, it has a link to choose your password. If it already has an account, it says how to sign in." Set it only once the product sends that mail: before that the sentence is untrue.
+- `sign-in`: `accountErrorText`, and so every card, knows the code `sign_ups_full`: "Too many sign-ups right now. Try again later." Answer with it when a sign-up is refused with `RateLimited.Everyone`.
+- A wait of more than 90 minutes is shown in hours: "Try again in 14 hours", not "840 min".
+- The kit's own text has 3 new texts for this (`signin_signup_sent_owner`, `signin_error_sign_ups_full`, `signin_error_limited_hours`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.
+- Not breaking: a card without `tellsOwner` reads as before.
 
 ## v0.69.0 — 2026-12-26
 
