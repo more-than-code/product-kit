@@ -25,7 +25,7 @@ const (
 	sendTimeout = 30 * time.Second
 	// mailsPerDay is what all accounts together are mailed in a day, unless the
 	// product says otherwise.
-	mailsPerDay = 20
+	mailsPerDay = 10
 )
 
 // Mailed is the record of the last mail about one limit. The zero value is no mail.
@@ -69,7 +69,7 @@ type MailerConfig struct {
 	Text func(Notice) (subject, text string)
 	// MailsPerDay is how many mails Account sends in a UTC day, to all people
 	// together, so that a robot with many accounts cannot use up what the mail
-	// provider sends; 0 means 20. One past it goes out later, as one that
+	// provider sends; 0 means 10. One past it goes out later, as one that
 	// failed: the error is a mail.ErrLimited. Mails to operators are not
 	// counted.
 	MailsPerDay int

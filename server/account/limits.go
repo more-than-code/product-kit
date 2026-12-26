@@ -58,13 +58,15 @@ type Limits struct {
 	Reset             Rule // inspect and reset, per IP
 	ChangePassword    Rule // per signed-in user
 	ChangeEmail       Rule // per signed-in user
-	ChangeEmailDay    Rule // links sent to a new address, per signed-in user
 	ConfirmOwner      Rule // per signed-in user
 	ConfirmOwnerDay   Rule // the same, over a day: the product mails about each step
 	// Methods bounds the proofs before adding or removing a sign-in method,
 	// per signed-in user.
-	Methods      Rule
-	AddMethodDay Rule // sign-in methods added, per signed-in user
+	Methods Rule
+	// ChangeDay is one signed-in user's part of ChangeMails, changes of address
+	// and added methods together. Keep it well under that total, so that one
+	// account cannot use it up for everybody.
+	ChangeDay Rule
 	// MethodNoticeDay bounds, per account, the notices about a method that was
 	// removed or that joined at a sign-in. Neither is refused, since removing
 	// one may be how an owner puts a thief out: past the limit NoticeTo is
@@ -74,8 +76,8 @@ type Limits struct {
 
 // DefaultLimits are the limits a product has without setting any. The short
 // windows are Tutored's numbers. The three totals are sized for a mail plan of
-// 100 a day, and leave the rest of it to the product's other mails. A window
-// of a day is a UTC day.
+// 100 a day: they come to 90 mails at most, since a change of address sends up
+// to three. A window of a day is a UTC day.
 func DefaultLimits() Limits {
 	const day = 24 * time.Hour
 	return Limits{
@@ -99,11 +101,10 @@ func DefaultLimits() Limits {
 		Reset:             Rule{Kind: "auth-reset", Window: time.Minute, Limit: 10},
 		ChangePassword:    Rule{Kind: "auth-change-password", Window: time.Minute, Limit: 10},
 		ChangeEmail:       Rule{Kind: "auth-change-email", Window: time.Hour, Limit: 5},
-		ChangeEmailDay:    Rule{Kind: "auth-change-email-day", Window: day, Limit: 5},
 		ConfirmOwner:      Rule{Kind: "auth-confirm-owner", Window: time.Hour, Limit: 5},
 		ConfirmOwnerDay:   Rule{Kind: "auth-confirm-owner-day", Window: day, Limit: 10},
 		Methods:           Rule{Kind: "auth-methods", Window: time.Hour, Limit: 10},
-		AddMethodDay:      Rule{Kind: "auth-add-method-day", Window: day, Limit: 5},
+		ChangeDay:         Rule{Kind: "auth-change-day", Window: day, Limit: 4},
 		MethodNoticeDay:   Rule{Kind: "auth-method-notice-day", Window: day, Limit: 6},
 	}
 }
@@ -138,8 +139,7 @@ func (l *Limits) rules() []*Rule {
 		&l.Register, &l.SignUpHour, &l.SignUpDay, &l.RegisterEmail,
 		&l.Verify, &l.VerifyResendEmail, &l.SignUpEmailDay, &l.TakenEmailDay,
 		&l.ForgotIP, &l.ForgotDay, &l.ForgotEmail, &l.ForgotEmailDay, &l.Reset,
-		&l.ChangePassword, &l.ChangeEmail, &l.ChangeEmailDay,
-		&l.ConfirmOwner, &l.ConfirmOwnerDay, &l.Methods, &l.AddMethodDay, &l.MethodNoticeDay,
+		&l.ChangePassword, &l.ChangeEmail, &l.ConfirmOwner, &l.ConfirmOwnerDay, &l.Methods, &l.ChangeDay, &l.MethodNoticeDay,
 	}
 }
 

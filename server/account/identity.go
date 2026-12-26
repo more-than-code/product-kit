@@ -225,7 +225,7 @@ func IsAdd(data string) bool { return strings.HasPrefix(data, addPrefix) }
 // AddIdentity puts the identity on the signed-in user's account. userID is the
 // session's user ("" for none), and data the handshake's note; a phone app's
 // route, which has no handshake, passes AddData(userID) after ProveOwner.
-// Refusals: *RateLimited (Limits.AddMethodDay, or Limits.ChangeMails with
+// Refusals: *RateLimited (Limits.ChangeDay, or Limits.ChangeMails with
 // Everyone set, for a method that is not on the account yet), ErrWrongAccount
 // (the handshake was started by another account, or
 // to sign in), ErrInvalid, ErrNoAccount, ErrEmailUnverified, ErrIdentityTaken,
@@ -267,7 +267,7 @@ func (s *Service) AddIdentity(ctx context.Context, userID, data string, id Ident
 	if prior == nil {
 		// The product mails about each new way in, so a robot that adds and
 		// removes one is stopped here: the notice itself is never held back.
-		if err := s.c.Limiter.User(ctx, s.c.Limits.AddMethodDay, userID); err != nil {
+		if err := s.c.Limiter.User(ctx, s.c.Limits.ChangeDay, userID); err != nil {
 			return "", err
 		}
 		if err := s.total(ctx, s.c.Limits.ChangeMails); err != nil {

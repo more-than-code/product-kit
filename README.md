@@ -588,7 +588,10 @@ func TestAccountStoreContract(t *testing.T) {
 #### Limits on mail
 
 A robot must not use up what the product's mail provider sends in a day, so every mail this package causes is
-limited without a setting. The defaults fit a plan of 100 mails a day. A day is a UTC day, as at Resend.
+limited without a setting. The defaults are sized for a plan of 100 mails a day: the three totals come to 90
+mails at most, and `limits.Mailer` adds 10. Notices of `MethodNoticeDay`, the mail after `ConfirmOwner` and the
+product's own mails come on top, so a product with many of those lowers a total or takes a larger plan. A day
+is a UTC day, as at Resend.
 
 | Rule in `account.Limits` | Counts | Default |
 |---|---|---|
@@ -598,7 +601,8 @@ limited without a setting. The defaults fit a plan of 100 mails a day. A day is 
 | `SignUpHour`, `SignUpDay` | sign-ups and "send again" together, per client address | 10 an hour, 30 a day |
 | `ForgotIP`, `ForgotDay` | resets, per client address | 3 an hour, 5 a day |
 | `SignUpEmailDay`, `ForgotEmailDay`, `TakenEmailDay` | mails to one address: sign-up, reset, "you have an account" | 5, 6 and 3 a day |
-| `ChangeEmailDay`, `AddMethodDay`, `ConfirmOwnerDay` | changes by one person: address, added method, `ConfirmOwner` | 5, 5 and 10 a day |
+| `ChangeDay` | one person's part of `ChangeMails` | 4 a day |
+| `ConfirmOwnerDay` | `ConfirmOwner`, per person | 10 a day |
 | `MethodNoticeDay` | notices to one person that a method was removed, or joined at a sign-in | 6 a day |
 
 Set only what differs. The rest of a rule, and every other rule, keeps its default:
@@ -617,8 +621,8 @@ accounts, err := account.New(account.Config{
 - Over one address's own limit the answer stays the same and nothing is mailed.
 - A change that would send a security notice is refused before it happens when there is no room for the notice, so
   nobody can use the day up to silence it. Removing a sign-in method is never refused.
-- A robot with several addresses can still close email sign-up for the day. Resets, changes and the product's own
-  mails go on.
+- A robot with several client addresses can still use up the day's sign-ups or resets, and one with a few
+  accounts the day's changes. Each total closes alone: the others, and the product's own mails, go on.
 - Raise the limits in test suites that make many accounts, and before a launch.
 
 The product's own mails, such as alerts, get a share of their own from `mail.Limit`. What does not fit is refused
@@ -2966,7 +2970,7 @@ err = mails.Server(ctx, operatorsAddress, serverLimits.Summary(ctx))
   the next person.
 - One look sends one mail, with everything that is due in it. `Text` replaces the words, for a product that
   writes in the person's language.
-- All people together are mailed at most 20 times in a UTC day (`MailsPerDay`), so that a robot with many
+- All people together are mailed at most 10 times in a UTC day (`MailsPerDay`), so that a robot with many
   accounts cannot use the mail provider's day up. The rest go out later, as after a failure; the error is
   `mail.ErrLimited`. Mails to operators are not counted. The count is in this process unless `Limiter` is set.
 - Use only an address the person has confirmed. Delete a person's rows with the account.

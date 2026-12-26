@@ -268,17 +268,17 @@ func TestMailOutlivesItsCaller(t *testing.T) {
 func TestMailsPerDay(t *testing.T) {
 	m := mailer(t)
 	full := []limits.Use{at(100)}
-	for i := range 21 {
+	for i := range 11 {
 		err := m.Account(t.Context(), fmt.Sprint("person", i), "ann@example.com", full)
-		if i < 20 && err != nil || i == 20 && !errors.Is(err, mail.ErrLimited) {
+		if i < 10 && err != nil || i == 10 && !errors.Is(err, mail.ErrLimited) {
 			t.Fatalf("mail %d: %v", i+1, err)
 		}
 	}
-	if err := m.server(t.Context(), at(100)); err != nil || len(m.inbox.Sent()) != 21 {
+	if err := m.server(t.Context(), at(100)); err != nil || len(m.inbox.Sent()) != 11 {
 		t.Errorf("to operators: %v, %d mails", err, len(m.inbox.Sent()))
 	}
 	m.clock.at = m.clock.at.Add(24 * time.Hour)
-	if err := m.Account(t.Context(), "person20", "ann@example.com", full); err != nil || len(m.inbox.Sent()) != 22 {
+	if err := m.Account(t.Context(), "person10", "ann@example.com", full); err != nil || len(m.inbox.Sent()) != 12 {
 		t.Errorf("the next day: %v, %d mails", err, len(m.inbox.Sent()))
 	}
 	if _, err := limits.NewMailer(limits.MailerConfig{Store: &limitstest.MemMails{}, Sender: m.inbox, Product: "Acme", Link: "/", MailsPerDay: -1}); err == nil {

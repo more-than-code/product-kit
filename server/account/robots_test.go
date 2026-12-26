@@ -1,6 +1,7 @@
 package account_test
 
 import (
+	"context"
 	"fmt"
 	"slices"
 	"strings"
@@ -8,6 +9,7 @@ import (
 	"time"
 
 	"github.com/more-than-code/product-kit/server/account"
+	"github.com/more-than-code/product-kit/server/account/accounttest"
 )
 
 // from is the nth of many client addresses.
@@ -384,7 +386,7 @@ func TestChangesPerPerson(t *testing.T) {
 	e := setup(t, nil)
 	id := e.verified("ada@example.com")
 	proof := func() account.Proof { return account.Proof{SignedInAt: e.now} }
-	for i := range d.AddMethodDay.Limit {
+	for i := range d.ChangeDay.Limit {
 		e.add(id, octocat("7", ""))
 		if _, err := e.svc.RemoveIdentity(ctx, id, "github", "", proof()); err != nil {
 			t.Fatalf("round %d: %v", i+1, err)
@@ -394,6 +396,16 @@ func TestChangesPerPerson(t *testing.T) {
 	_, err := e.svc.AddIdentity(ctx, id, account.AddData(id), octocat("7", ""))
 	if rl := wantLimited(t, err); rl.Everyone {
 		t.Error("one person's limit is told as everyone's")
+	}
+	// Changes of address come out of the same few, and leave some to others.
+	_, err = e.svc.ChangeEmail(ctx, id, "new@example.com", goodPass)
+	wantLimited(t, err)
+	if d.ChangeDay.Limit*2 > d.ChangeMails.Limit {
+		t.Errorf("one person takes %d of the product's %d changes", d.ChangeDay.Limit, d.ChangeMails.Limit)
+	}
+	other := e.verified("bob@example.com")
+	if _, err := e.svc.ChangeEmail(ctx, other, "new@example.com", goodPass); err != nil {
+		t.Errorf("another person's change: %v", err)
 	}
 	// Removing a method and one that joins at a sign-in are never refused.
 	// Their notices end after some of them on one day.
@@ -423,7 +435,7 @@ func TestChangesPerPerson(t *testing.T) {
 
 	e = setup(t, nil)
 	id = e.verified("ada@example.com")
-	for i := range d.ChangeEmailDay.Limit {
+	for i := range d.ChangeDay.Limit {
 		if _, err := e.svc.ChangeEmail(ctx, id, addr(i), goodPass); err != nil {
 			t.Fatalf("change %d: %v", i+1, err)
 		}
@@ -442,4 +454,44 @@ func TestChangesPerPerson(t *testing.T) {
 	}
 	_, err = e.svc.ConfirmOwner(ctx, id, goodPass, "")
 	wantLimited(t, err)
+}
+
+// Someone else registered the address a moment ago: it is not confirmed, so
+// nobody is told that they have an account there.
+func TestRegisterLaterLosesARace(t *testing.T) {
+	racing := &racingStore{}
+	e := setup(t, func(c *account.Config) { racing.Store = c.Store; c.Store = racing; c.TellOwner = true })
+	if m := e.run(e.svc.RegisterLater(ctx, "ada@example.com", "", ip)); m != nil {
+		t.Errorf("mail = %+v", m)
+	}
+}
+
+// downLimits is a limit table that fails for one kind.
+type downLimits struct {
+	account.LimitStore
+	kind string
+}
+
+func (s downLimits) Take(ctx context.Context, bucket string, start time.Time, limit int) (bool, error) {
+	if strings.HasPrefix(bucket, s.kind+":") {
+		return false, errStore
+	}
+	return s.LimitStore.Take(ctx, bucket, start, limit)
+}
+
+func TestNoticesGoOutWhenTheyCannotBeCounted(t *testing.T) {
+	now := time.Date(2026, 12, 7, 9, 0, 0, 0, time.UTC)
+	e := setup(t, func(c *account.Config) {
+		c.Limiter, _ = account.NewLimiter(downLimits{c.Store.(*accounttest.MemStore), "auth-method-notice-day"},
+			[]byte("0123456789abcdef"), func() time.Time { return now })
+	})
+	id := e.verified("ada@example.com")
+	in, err := e.svc.SignInWithIdentity(ctx, gmail("s1", "ada@example.com"), false)
+	if err != nil || in.NoticeTo != "ada@example.com" {
+		t.Errorf("SignInWithIdentity = %+v, %v", in, err)
+	}
+	to, err := e.svc.RemoveIdentity(ctx, id, "google", "", account.Proof{SignedInAt: e.now})
+	if err != nil || to != "ada@example.com" {
+		t.Errorf("RemoveIdentity = %q, %v", to, err)
+	}
 }

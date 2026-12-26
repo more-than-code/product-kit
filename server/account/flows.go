@@ -184,8 +184,8 @@ func (s *Service) admitRegistration(ctx context.Context, email, ip string, refus
 	if err := s.signUpIP(ctx, ip); err != nil {
 		return "", false, err
 	}
-	// Before the address's own limits, which refuse nothing: a request past
-	// those must not store an account when the product is full.
+	// Before the address's own limits, which refuse nothing: a full product
+	// refuses every address alike, and stores no account.
 	if err := s.total(ctx, s.c.Limits.SignUpMails); err != nil {
 		return "", false, err
 	}
@@ -476,11 +476,11 @@ func (s *Service) ResendVerification(ctx context.Context, email, ip string) (Lat
 	if err := s.signUpIP(ctx, ip); err != nil {
 		return nil, err
 	}
-	if err := s.email(ctx, email, s.c.Limits.VerifyResendEmail, s.c.Limits.SignUpEmailDay); err != nil {
-		return quiet(err)
-	}
 	if err := s.total(ctx, s.c.Limits.SignUpMails); err != nil {
 		return nil, err
+	}
+	if err := s.email(ctx, email, s.c.Limits.VerifyResendEmail, s.c.Limits.SignUpEmailDay); err != nil {
+		return quiet(err)
 	}
 	return func(ctx context.Context) (*Mail, error) {
 		u, err := s.c.Store.UserByEmail(ctx, email)
@@ -512,11 +512,11 @@ func (s *Service) Forgot(ctx context.Context, email, ip string) (Later, error) {
 	if err := s.c.Limiter.IP(ctx, s.c.Limits.ForgotDay, ip); err != nil {
 		return nil, err
 	}
-	if err := s.email(ctx, email, s.c.Limits.ForgotEmail, s.c.Limits.ForgotEmailDay); err != nil {
-		return quiet(err)
-	}
 	if err := s.total(ctx, s.c.Limits.ResetMails); err != nil {
 		return nil, err
+	}
+	if err := s.email(ctx, email, s.c.Limits.ForgotEmail, s.c.Limits.ForgotEmailDay); err != nil {
+		return quiet(err)
 	}
 	return func(ctx context.Context) (*Mail, error) {
 		u, err := s.c.Store.UserByEmail(ctx, email)
@@ -643,7 +643,7 @@ func (s *Service) ChangeEmail(ctx context.Context, userID, newEmail, current str
 	if newEmail == u.Email {
 		return nil, ErrSameEmail
 	}
-	if err := s.c.Limiter.User(ctx, s.c.Limits.ChangeEmailDay, userID); err != nil {
+	if err := s.c.Limiter.User(ctx, s.c.Limits.ChangeDay, userID); err != nil {
 		return nil, err
 	}
 	// Also for an address that is taken, so the answer does not tell.
