@@ -3782,10 +3782,12 @@ after the permissions:
 ```
 
 - **`values` come from the server**, `DefaultChoices` for a new connection: `{ creates: false }`, as new records
-  save at once until the person switches that on. The closed line then says so. Never start from an empty object
-  there: every switch would show on while new records save.
+  save at once until the person switches that on. The closed line then says so. An empty object
+  shows every switch on, so new records would ask too: another start than the default.
 - **`items`**: the areas this app may reach, in the product's words, then `creates`, then one `locked` row for what
-  always asks ("Deleting, sharing and sending"). When the person unticks a permission, take its area out of the
+  always asks ("Deleting, sharing and sending"). An app that can add records always gets the `creates` row: the
+  closed line knows only the rows it is given, and without that one it says "It asks you first" while new records
+  save at once. When the person unticks a permission, take its area out of the
   list: `ParseChoices` refuses an area that was not offered.
 - **An app that named itself gets no list here**, only the "Unverified app" warning. It is in Settings.
 - **In Settings**, each app has its own `ApprovalChoices`, without `name`: `onchange` saves one switch, and the
