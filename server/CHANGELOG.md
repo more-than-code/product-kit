@@ -7,7 +7,7 @@ whether it breaks anything; a breaking change starts with `Breaking:` and says h
 ## Unreleased
 
 - `account`: every mail it causes is limited by day, without a setting, so a robot cannot use up what the mail provider sends (Product Kit aagz; README, "Limits on mail"). For the whole product: 40 sign-ups, 20 password resets, and 10 changes of address or added sign-in methods a day, counted apart. Also by client address, by mail address and by person. **Behaviour changes on upgrade:** requests past these limits, accepted until now, are refused with `*RateLimited`, which `AddIdentity` could not answer before. Check that its caller handles that, choose the numbers for the product's mail plan, and raise them in test suites that make many accounts.
-- `account.Limits`: 14 new rules, and any part left unset takes its default, so an override names one number. A rule longer than 24 hours or below zero is refused by `New`; before, it failed at the first request.
+- `account.Limits`: 13 new rules, and any part left unset takes its default, so an override names one number. A rule longer than 24 hours or below zero is refused by `New`; before, it failed at the first request.
 - `account.RateLimited.Everyone` says the whole product's total is full, not the caller's own; `Config.OnFull` is told once a window (unset, one warning in the log).
 - `account.RegisterLater` answers before it looks the address up, and `Config.TellOwner` lets it and `ResendVerification` return the new `MailAlreadyRegistered`, which tells the owner of a taken address how they sign in (README, "Telling the owner of a taken address"). Off unless set.
 - `account`: past an address's sign-up limit no link is stored any more; before, one was made that nobody received.
