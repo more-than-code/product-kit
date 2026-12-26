@@ -2469,7 +2469,7 @@ wording the outcome stay in the product.
 
 | Export | What it is |
 |---|---|
-| `ApprovalCard` | `title` (required: who asks to do what), `headingId`, `level` (1 or 2, default 1), `meta` (one muted line), `status` (required: `pending`, `approved`, `declined`, `failed` or `expired`, set as `data-status`), `statusText` (required, a `role="status"` line), `who` (required from `web/v0.52.0`: who the approval is for, see "Approve pages"; shown while pending), `impact` (required from `web/v0.69.0`; optional in `web/v0.66.0`: how serious it is and what it touches, an `ApprovalImpact`; shown while pending), `story` (from `web/v0.68.0`: what was asked, what waits for the decision and what follows, a `Story`; it stays after the decision, in its new state), `unverified` (required: the "Unverified app" warning, `unverifiedTitle`, `unverifiedHint`), `children` (the change, shown while pending), `texts` (from `web/v0.71.0`: the texts of more than one line that the change sets, `ApprovalText`s of `{ key, label, before?, after }`; a long one starts closed, see "Long texts"), `note` (bind a string to show a one-line note field; `noteLabel`, `noteMaxLength`), `hint` (the line above the buttons: what approving does), `after` (snippet shown once it is not pending), `error` (an error `Notice`), `busy` (disables both buttons), `approveLabel`, `declineLabel` ("Refuse" for a review), `onapprove`, `ondecline`, `class`. The buttons exist only while `status` is `pending`. After a decision, focus that the pressed button lost goes to the heading, or back to the button when the change still waits |
+| `ApprovalCard` | `title` (required: who asks to do what), `headingId`, `level` (1 or 2, default 1), `meta` (one muted line), `status` (required: `pending`, `approved`, `declined`, `failed` or `expired`, set as `data-status`), `statusText` (required, a `role="status"` line), `who` (required from `web/v0.52.0`: who the approval is for, see "Approve pages"; shown while pending), `impact` (required from `web/v0.69.0`; optional in `web/v0.66.0`: how serious it is and what it touches, an `ApprovalImpact`; shown while pending), `story` (from `web/v0.68.0`: what was asked, what waits for the decision and what follows, a `Story`; it stays after the decision, in its new state), `unverified` (required: the "Unverified app" warning, `unverifiedTitle`, `unverifiedHint`), `children` (the change, shown while pending), `texts` (from `web/v0.71.0`: the texts of more than one line that the change sets, `ApprovalText`s of `{ key, label, before?, after }`; a long one starts closed, see "Long texts"), `note` (bind a string to show a one-line note field; `noteLabel`, `noteMaxLength`), `hint` (the line above the buttons: what approving does), `after` (snippet shown once it is not pending), `choices` (from `web/v0.73.0`: `{ text, href, label? }`, one line with a link to the app's choices, shown once approved; see "The choices of a connected app"), `error` (an error `Notice`), `busy` (disables both buttons), `approveLabel`, `declineLabel` ("Refuse" for a review), `onapprove`, `ondecline`, `class`. The buttons exist only while `status` is `pending`. After a decision, focus that the pressed button lost goes to the heading, or back to the button when the change still waits |
 | `ApprovalWho` (`web/v0.52.0`) | `who`, `class`: the three lines alone, for a decision page with a form of its own. Both cards draw it from their `who` |
 | `ApprovalLevel`, `ApprovalTouches` (`web/v0.66.0`) | `impact`, `class`: the level banner and the strip of touch icons alone, for a decision page with a form of its own. Both cards draw them from their `impact` |
 | `ApprovalEffects` (`web/v0.66.0`) | `effects` of `{ key, label, headline, detail?, mark? }`, `title` ("What approving does"), `class`: what approving does, in rows that are always the same. `headline: null` says "Nothing"; `mark` is a count or `"time"` (a clock) |
@@ -2477,7 +2477,9 @@ wording the outcome stay in the product.
 | `ApprovalStory` (`web/v0.68.0`) | `story`, `status`, `class`: the whole story as a small flow, for a decision page with a form of its own. Both cards draw it from their `story`; see "The whole story" |
 | `ApprovalFields` | `fields` of `{ key, label, before?, after }`, `value` (snippet that draws one field, such as a word diff), `class`. Without `value` it shows `after` only, line breaks kept. A text of more than one line goes in the card's `texts` instead |
 | `ApprovalRecords` | `label`, `records` of `{ title, href? }`, `emptyText`, `class`: what a delete removes. A title is a link only when `href` is a path on this site or an absolute `https:` address |
-| `ApprovalSwitches` | `items` of `{ kind, label, hint? }`, `values` (kind to boolean; a missing kind shows on), `disabled`, `error`, `onchange(kind, checked)`, `class`. It shows `values` and never flips by itself: save, then pass the saved `values` back. It draws its own box, so it goes on a second page such as Connected apps, not inside a `SettingsGroup` |
+| `ApprovalSwitches` | `items` of `{ kind, label, hint?, locked? }` (`locked`, from `web/v0.73.0`: the row says "Always asks" and has no switch), `values` (kind to boolean; a missing kind shows on), `disabled`, `error`, `name` (from `web/v0.73.0`: a form around it posts one field of that name for each kind that is off), `onchange(kind, checked)`, `class`. It shows `values` and never flips by itself: save, then pass the saved `values` back. It draws its own box, so it goes on a second page such as Connected apps, not inside a `SettingsGroup` |
+| `ApprovalChoices` (`web/v0.73.0`) | What one connected app may save without asking: a closed line that says how it stands now, and `ApprovalSwitches` under it. `items`, `values`, `disabled`, `error`, `name` and `onchange` as there, `title` ("Changes it makes"), `hint`, `open` (bindable), `class`; see "The choices of a connected app" |
+| `withoutAsking(items, values)` (`web/v0.73.0`) | The kinds that are off, without the `locked` ones: what a connect screen that posts JSON sends |
 
 ```svelte
 <script lang="ts">
@@ -3763,6 +3765,34 @@ each text of more than one line to the card in `texts`, and the one-line fields 
   that shows a text.
 - The buttons stay at the top of the nearest element that scrolls, so nothing between it and the card may have
   `overflow-hidden`, and no `class` on the card may set it.
+
+#### The choices of a connected app
+
+The web half of `server/approval`'s "A choice for each connected app": the person says, for each app and each
+area, whether its changes ask first (Joe, 2026-12-26). On the connect screen it goes in the card's children,
+after the permissions:
+
+```svelte
+<ConsentCard {title} unverified={app.unverified} {returnsTo} {who} {impact}>
+	<ConsentScopes {legend} bind:value={scopes} items={permissions} />
+	{#if !app.unverified}
+		<ApprovalChoices {items} {values} name="without_asking" onchange={(kind, asks) => (values[kind] = asks)} />
+	{/if}
+</ConsentCard>
+```
+
+- **`values` come from the server**, `DefaultChoices` for a new connection: `{ creates: false }`, as new records
+  save at once until the person switches that on. The closed line then says so. Never start from an empty object
+  there: every switch would show on while new records save.
+- **`items`**: the areas this app may reach, in the product's words, then `creates`, then one `locked` row for what
+  always asks ("Deleting, sharing and sending"). When the person unticks a permission, take its area out of the
+  list: `ParseChoices` refuses an area that was not offered.
+- **An app that named itself gets no list here**, only the "Unverified app" warning. It is in Settings.
+- **In Settings**, each app has its own `ApprovalChoices`, without `name`: `onchange` saves one switch, and the
+  product passes the saved `values` back.
+- **After an approval**, give `ApprovalCard` `choices` with a link to that app in Settings, only for a change that
+  has a switch: not for a delete, nor for a tool that always asks. It is a link and not a one-tap switch, so that
+  saying yes once never means yes from now on.
 
 ### Settings pages: a short list of named groups
 

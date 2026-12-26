@@ -19,7 +19,7 @@
 	import { AccountMenu } from "../lib/components/account-menu/index.js";
 	import { ActivityList } from "../lib/components/activity-list/index.js";
 	import { AppShell } from "../lib/components/app-shell/index.js";
-	import { APPROVAL_TOUCHES, ApprovalCard, ApprovalClaim, ApprovalEffects, ApprovalLevel, ApprovalStory, ApprovalTouches, ApprovalWho } from "../lib/components/approval/index.js";
+	import { APPROVAL_TOUCHES, ApprovalCard, ApprovalChoices, ApprovalClaim, ApprovalEffects, ApprovalLevel, ApprovalStory, ApprovalTouches, ApprovalWho } from "../lib/components/approval/index.js";
 	import { BottomSheet } from "../lib/components/bottom-sheet/index.js";
 	import * as Breadcrumb from "../lib/components/breadcrumb/index.js";
 	import * as Command from "../lib/components/command/index.js";
@@ -102,6 +102,8 @@
 	{#each ["low", "medium", "high"] as const as severity (severity)}<ApprovalLevel impact={{ severity, reason: "字" }} />{/each}
 	<ApprovalTouches impact={{ severity: "low", touches: Object.fromEntries(APPROVAL_TOUCHES.map((touch) => [touch, false])) }} />
 	<ApprovalEffects effects={[{ key: "1", label: "字", headline: null }]} />
+	{#each [true, false] as asks (asks)}<ApprovalChoices items={[{ kind: "a", label: "字" }, { kind: "b", label: "字", locked: true }]} values={{ a: asks }} onchange={nothing} />{/each}
+	<ApprovalCard choices={{ text: "字", href: "/1" }} title="标题" status="approved" statusText="状态" who={{ scope: "account", owner: "甲", affects: "丙", role: "丁", account: "戊" }} impact={{ severity: "low", reason: "字", touches: {} }} unverified={false} />
 	<ApprovalClaim text="字" />
 	<ApprovalClaim text="" />
 	{#each ["pending", "approved", "declined", "expired", "failed"] as const as status (status)}<ApprovalStory {status} story={{ asked: "字", act: "字", next: "字", claim: "字" }} />{/each}

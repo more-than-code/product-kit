@@ -1568,6 +1568,20 @@ heads of 2026-12-26:
 - **Skill Forge Cloud** (0cdea56) shows a skill's files under the card, at 768 px, so its buttons are above them already.
 - **Deploybot** (64cc154) has forms of its own and no comparison; Defect Drainer and Tutored Ops have consent pages only.
 
+### `web/`: the choices of a connected app (`/approval`, DD 5y33)
+
+The web half of `server/approval`'s choices (see "a choice for each connected app" under `server/`). Read at
+each product's `dev` on 2026-12-27:
+
+- **Briefed** (bfd-backend e97751c): three account-wide `ApprovalSwitches` on Connected apps. It can tell an app
+  that proved its web address from one that named itself, so the first kind gets the list on the connect screen.
+- **Tutored** (ttd-webapp be62243): the same three switches. Every app there names itself, so the choice is in
+  Settings only.
+- **Deploybot, Defect Drainer, Skill Forge Cloud, Tutored Ops, Marketing OS**: no such setting, nothing to adopt.
+
+New, not lifted: `ApprovalChoices`, the `locked` row and the card's `choices` line. The areas and their words
+stay in each product.
+
 ### `web/`: report card and connection panel (`/report-card`, `/connection`, DD 9wg9)
 
 The web half of the shared feedback channel (DD w69n), read 2026-12-22.
