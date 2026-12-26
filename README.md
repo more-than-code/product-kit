@@ -2153,7 +2153,7 @@ and keeps its grant model, scope wording and the page around the card.
 
 | Export | What it is |
 |---|---|
-| `ConsentCard` | `title`, `headingId`, `lead` (snippet), `unverified` (required: the "Unverified app" warning, `unverifiedTitle`, `unverifiedHint`), `returnsTo` (required, shown in mono), `returnsToLabel`, `who` (required from `web/v0.52.0`, in place of `actsAs` and `actsAsLabel`: who the answer is for, see "Approve pages"), `children` (the grant choices), `problem` (non-empty disables Allow and describes it), `error` (an error `Notice`), bindable `busy`, `allowLabel`, `denyLabel`, and either `onallow`/`ondeny` (callback mode: submit is prevented) or `allowAction`/`denyAction` (form mode: the buttons post the card's form there, without JavaScript too, and submit sets `busy`; reset it when an enhancer reports an error), `attach` for a form enhancer, `class`. Allow comes first; the buttons stack full width on a phone |
+| `ConsentCard` | `title`, `headingId`, `lead` (snippet), `unverified` (required: the "Unverified app" warning, `unverifiedTitle`, `unverifiedHint`), `returnsTo` (required, shown in mono), `returnsToLabel`, `who` (required from `web/v0.52.0`, in place of `actsAs` and `actsAsLabel`: who the answer is for, see "Approve pages"), `impact` (from `web/v0.66.0`, as on `ApprovalCard`), `children` (the grant choices), `problem` (non-empty disables Allow and describes it), `error` (an error `Notice`), bindable `busy`, `allowLabel`, `denyLabel`, and either `onallow`/`ondeny` (callback mode: submit is prevented) or `allowAction`/`denyAction` (form mode: the buttons post the card's form there, without JavaScript too, and submit sets `busy`; reset it when an enhancer reports an error), `attach` for a form enhancer, `class`. Allow comes first; the buttons stack full width on a phone |
 | `ConsentScopes` | `legend`, `items` of `{ value, label, locked? }` (a locked item is always granted and shows a check mark), bindable `value` (the ticked optional values, in `items` order), `name` (each box becomes a form field of that name), `children` (a note under the list) |
 | `ConsentUnavailable` | `title`, `message`, `retryHref` and `retryLabel` (Try again, only with `retryHref`), `homeHref`, `homeLabel`: the card for an expired, used or failed request |
 | `consentRedirect(value)` | The last check before following the redirect the API returned: the original string when it is absolute `https:`, or `http:` on `localhost`, `127.0.0.1` or `[::1]`, with no user info, no control characters or surrounding spaces and at most 8192 characters; otherwise `null`. No DOM, so server actions can call it |
@@ -2310,8 +2310,11 @@ wording the outcome stay in the product.
 
 | Export | What it is |
 |---|---|
-| `ApprovalCard` | `title` (required: who asks to do what), `headingId`, `level` (1 or 2, default 1), `meta` (one muted line), `status` (required: `pending`, `approved`, `declined`, `failed` or `expired`, set as `data-status`), `statusText` (required, a `role="status"` line), `who` (required from `web/v0.52.0`: who the approval is for, see "Approve pages"; shown while pending), `unverified` (required: the "Unverified app" warning, `unverifiedTitle`, `unverifiedHint`), `children` (the change, shown while pending), `note` (bind a string to show a one-line note field; `noteLabel`, `noteMaxLength`), `hint` (the line above the buttons: what approving does), `after` (snippet shown once it is not pending), `error` (an error `Notice`), `busy` (disables both buttons), `approveLabel`, `declineLabel` ("Refuse" for a review), `onapprove`, `ondecline`, `class`. The buttons exist only while `status` is `pending`. After a decision, focus that the pressed button lost goes to the heading, or back to the button when the change still waits |
+| `ApprovalCard` | `title` (required: who asks to do what), `headingId`, `level` (1 or 2, default 1), `meta` (one muted line), `status` (required: `pending`, `approved`, `declined`, `failed` or `expired`, set as `data-status`), `statusText` (required, a `role="status"` line), `who` (required from `web/v0.52.0`: who the approval is for, see "Approve pages"; shown while pending), `impact` (from `web/v0.66.0`: how serious it is and what it touches, an `ApprovalImpact`; shown while pending), `unverified` (required: the "Unverified app" warning, `unverifiedTitle`, `unverifiedHint`), `children` (the change, shown while pending), `note` (bind a string to show a one-line note field; `noteLabel`, `noteMaxLength`), `hint` (the line above the buttons: what approving does), `after` (snippet shown once it is not pending), `error` (an error `Notice`), `busy` (disables both buttons), `approveLabel`, `declineLabel` ("Refuse" for a review), `onapprove`, `ondecline`, `class`. The buttons exist only while `status` is `pending`. After a decision, focus that the pressed button lost goes to the heading, or back to the button when the change still waits |
 | `ApprovalWho` (`web/v0.52.0`) | `who`, `class`: the three lines alone, for a decision page with a form of its own. Both cards draw it from their `who` |
+| `ApprovalLevel`, `ApprovalTouches` (`web/v0.66.0`) | `impact`, `class`: the level banner and the strip of touch icons alone, for a decision page with a form of its own. Both cards draw them from their `impact` |
+| `ApprovalEffects` (`web/v0.66.0`) | `effects` of `{ key, label, headline, detail?, mark? }`, `title` ("What approving does"), `class`: what approving does, in rows that are always the same. `headline: null` says "Nothing"; `mark` is a count or `"time"` (a clock) |
+| `ApprovalClaim` (`web/v0.66.0`) | `text`, `by` ("the agent"), `title`, `class`: someone's words set apart from the facts, with who wrote them and that nobody checked. With no `text` it says that no reason was given |
 | `ApprovalFields` | `fields` of `{ key, label, before?, after }`, `value` (snippet that draws one field, such as a word diff), `class`. Without `value` it shows `after` only, line breaks kept |
 | `ApprovalRecords` | `label`, `records` of `{ title, href? }`, `emptyText`, `class`: what a delete removes. A title is a link only when `href` is a path on this site or an absolute `https:` address |
 | `ApprovalSwitches` | `items` of `{ kind, label, hint? }`, `values` (kind to boolean; a missing kind shows on), `disabled`, `error`, `onchange(kind, checked)`, `class`. It shows `values` and never flips by itself: save, then pass the saved `values` back. It draws its own box, so it goes on a second page such as Connected apps, not inside a `SettingsGroup` |
@@ -3406,7 +3409,10 @@ skill on a page whose header showed their own organization, and took it for that
 | Who it affects | `affects` | Who will see or get the result, in one sentence: "Everyone who uses Skill Forge can install this skill.", "Only you." |
 | You approve as | `role`, `account` | The role that lets this person decide, never their role in the selected organization: "Skill Forge operator", "Owner of More Than Code", "Yourself". Under it, "Signed in as" and `account` |
 
-3. **The decision is made on the page.** The note and what approving does stand above the buttons, so no
+3. **The page shows at a glance how serious it is and what it touches** (from `web/v0.66.0`; Joe,
+   2026-12-26: "Without looking into the words, people will grab the idea at the first glance"). Pass
+   `impact` to either card; see "The level and the touches" below.
+4. **The decision is made on the page.** The note and what approving does stand above the buttons, so no
    confirm dialog follows. A list has no Approve button of its own: its row links to the page.
 
 The API tells the page who the decision is for and which role allows it; the page never works it out from
@@ -3462,6 +3468,60 @@ through an index file or an `import()`, a card reached through a variable (`cons
 `<svelte:component this={A.ApprovalCard}>`), a card drawn in a `+layout.svelte`, or a decision page with
 none of the three: those are for review.
 An exception is `decision-page:<file>`, with the reason.
+
+#### The level and the touches
+
+`impact` is an `ApprovalImpact`: `{ severity, kind?, reason, touches }`.
+
+| `severity` | Shape and colour | Means |
+|---|---|---|
+| `low` | Circle with a tick, `--color-success` | Only records change, and it can be undone |
+| `medium` | Diamond with an exclamation mark, `--color-warning` | Gives someone power or lets them see something, or changes what runs |
+| `high` | Octagon with a cross, `--color-destructive` | Stops, replaces or deletes something, or cannot be undone |
+
+`kind` names the decision after the level's word ("Medium · Permission") and `reason` says why in one line.
+
+The kit owns the touches, their icons and their order, so an icon means the same in every product. A
+product's strip shows the ones its approvals can touch, always the same ones, each `true` (lit) or `false`
+(struck out):
+
+| Touch | Lit when the decision changes |
+|---|---|
+| `access` | Who or what may do something: a permission, a sign-in, a domain name |
+| `host_files` | Files on a machine |
+| `programs` | What is installed, started or stopped |
+| `secrets` | A password, a token, a secret value |
+| `data` | What is stored: a database, a person's records |
+| `sharing` | Who else can see something: made public, sent to another person or company |
+| `skills` | What AI agents follow |
+
+One table in the product turns a stored request into its `impact`. Name the strip as a type, so a page
+that forgets a touch does not compile:
+
+```ts
+// src/lib/approval-impact.ts
+import type { ApprovalImpact, ApprovalTouch } from '@more-than-code/product-kit-web/approval';
+
+type Touch = Extract<ApprovalTouch, 'access' | 'data' | 'sharing'>;
+type Impact = ApprovalImpact & { touches: Record<Touch, boolean> };
+
+export function changeImpact(change: Change): Impact {
+	if (change.kind === 'deletes')
+		return { severity: 'high', kind: 'Delete', reason: 'It cannot be brought back', touches: { access: false, data: true, sharing: false } };
+	return { severity: 'low', kind: 'Edit', reason: 'You can change it back', touches: { access: false, data: true, sharing: sharedWith(change) } };
+}
+```
+
+- **The product decides, never whoever asked.** An agent has no field for the level or the touches.
+  A request of several steps takes the highest level and every touch of its steps.
+- **Unknown is not harmless.** A level the kit does not know shows as High, and only an explicit `false`
+  strikes a touch out. A kind of request the table does not know must not show a card at all.
+- `ApprovalEffects` goes in the card's `children` where approving does more than change the record shown:
+  the same rows on every page, in one order, a row where nothing happens saying "Nothing".
+- What an agent wrote about its request goes in `ApprovalClaim`, after the facts, never among them.
+- The colours are the product's own tokens, as for the `Badge` tones. Without `--color-success` in its
+  `app.css`, Low is grey. The kit darkens the words and shapes towards `--foreground`, so they read on
+  the tint; the tint needs a browser with relative colours (2024 or newer) and is left out in an older one.
 
 ### Settings pages: a short list of named groups
 

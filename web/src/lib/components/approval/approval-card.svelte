@@ -14,7 +14,10 @@
 	import { Notice } from "../notice/index.js";
 	import { cn } from "../../utils.js";
 	import { kitText } from "../i18n/kit-text.svelte.js";
+	import ApprovalLevel from "./approval-level.svelte";
+	import ApprovalTouches from "./approval-touches.svelte";
 	import ApprovalWho, { type Who } from "./approval-who.svelte";
+	import type { ApprovalImpact } from "./impact.js";
 
 	/**
 	 * The card of a page where a person approves one thing, such as a change an assistant asked for
@@ -34,6 +37,7 @@
 		status,
 		statusText,
 		who,
+		impact,
 		unverified,
 		unverifiedTitle,
 		unverifiedHint,
@@ -61,6 +65,8 @@
 		statusText: string;
 		/** Who it is for, who it affects and in what role the person approves. Shown while it waits. */
 		who: Who;
+		/** How serious it is and what it touches, from the product's own rule. Shown while it waits. */
+		impact?: ApprovalImpact;
 		/** Shows the warning. Required, so each product decides in code. */
 		unverified: boolean;
 		unverifiedTitle?: string;
@@ -124,6 +130,7 @@
 		{#if meta}<Card.Description data-slot="approval-meta">{meta}</Card.Description>{/if}
 	</Card.Header>
 	<Card.Content class="flex flex-col gap-4">
+		{#if pending && impact}<ApprovalLevel {impact} />{/if}
 		{#if unverified}
 			<Alert.Root data-slot="approval-unverified" class="border-warning/40">
 				<TriangleAlert class="text-warning" />
@@ -131,7 +138,10 @@
 				<Alert.Description>{unverifiedHint ?? kitText("approve_unverified_hint")}</Alert.Description>
 			</Alert.Root>
 		{/if}
-		{#if pending}<ApprovalWho {who} />{/if}
+		{#if pending}
+			<ApprovalWho {who} />
+			{#if impact}<ApprovalTouches {impact} />{/if}
+		{/if}
 		<p data-slot="approval-status" role="status" class="text-sm wrap-anywhere">{statusText}</p>
 		{#if pending}
 			{@render children?.()}
