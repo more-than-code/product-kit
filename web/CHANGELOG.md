@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## Unreleased
+
+- `approval`: `ApprovalStory`, the whole story of a decision as a small flow: who asked, the decision everything waits for, what it makes possible, and what the agent says comes next, dashed because nobody checked it (README, "The whole story"; Product Kit d26j). `ApprovalCard` and `ConsentCard` take `story`; on `ApprovalCard` it stays after the decision, in its new state.
+- The kit's own text has 13 new texts for this (those that start with `approval_story`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.
+- Not breaking: a card without `story` looks as before.
+
 ## v0.66.0 — 2026-12-26
 
 - `approval`: a decision page shows at a glance how serious it is and what it touches (README, "Approve pages"; Product Kit d26j). `ApprovalCard` and `ConsentCard` take `impact`, and `ApprovalLevel` and `ApprovalTouches` draw the same alone: Low, Medium or High as a colour, a shape and a word, and a fixed strip of icons with the untouched ones struck out. The product works it out from the stored request; the agent that asked never sets it.

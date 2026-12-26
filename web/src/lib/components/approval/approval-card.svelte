@@ -15,9 +15,11 @@
 	import { cn } from "../../utils.js";
 	import { kitText } from "../i18n/kit-text.svelte.js";
 	import ApprovalLevel from "./approval-level.svelte";
+	import ApprovalStory from "./approval-story.svelte";
 	import ApprovalTouches from "./approval-touches.svelte";
 	import ApprovalWho, { type Who } from "./approval-who.svelte";
 	import type { ApprovalImpact } from "./impact.js";
+	import type { Story } from "./story.js";
 
 	/**
 	 * The card of a page where a person approves one thing, such as a change an assistant asked for
@@ -38,6 +40,7 @@
 		statusText,
 		who,
 		impact,
+		story,
 		unverified,
 		unverifiedTitle,
 		unverifiedHint,
@@ -67,6 +70,8 @@
 		who: Who;
 		/** How serious it is and what it touches, from the product's own rule. Shown while it waits. */
 		impact?: ApprovalImpact;
+		/** What was asked, what waits for this decision and what follows. It stays after the decision, in its new state. */
+		story?: Story;
 		/** Shows the warning. Required, so each product decides in code. */
 		unverified: boolean;
 		unverifiedTitle?: string;
@@ -142,6 +147,7 @@
 			<ApprovalWho {who} />
 			{#if impact}<ApprovalTouches {impact} />{/if}
 		{/if}
+		{#if story}<ApprovalStory {story} {status} />{/if}
 		<p data-slot="approval-status" role="status" class="text-sm wrap-anywhere">{statusText}</p>
 		{#if pending}
 			{@render children?.()}
