@@ -2125,6 +2125,24 @@ letter, which is teaching code and stays.
   word), and 2,000 rows at a time.
 - Left out: a Go diff for MCP tools, until a product's tool needs one.
 
+### `server/account`: limits against robots (DD aagz, part A)
+
+Read at each `dev` on 2026-12-26. Four products run `account`, and all four leave `Config.Limits` unset,
+so they take the kit's defaults:
+
+| Product | Answers sign-up | Limits of its own | Counts in |
+|---|---|---|---|
+| Deploybot (cc75f71) | the same for every address, after `Register` | 300 account mails an hour, all together | memory, one process |
+| Defect Drainer (9e9c96a) | the same for every address, before `RegisterWithoutPassword` | 10 sign-ups an hour per IP | its database |
+| Briefed (bb23e26) | says when an address is taken | none | its database |
+| Tutored (bb9f799) | says when an address is taken | none | its database |
+
+Skill Forge Cloud (0cdea56) signs in with GitHub only, Tutored Ops (1b7c1a4) with Google only, and
+`marketing-os-kit` (f7fb1c4) has no sign-in yet, so none of them runs `account`.
+
+No product counts a day, and only Deploybot has a total. All four send through Resend, whose free plan takes
+100 mails in a UTC day and 3,000 in a month, for everything the product sends.
+
 ### `server/signin/github`: the GitHub handshake (DD sx0m, step 2)
 
 One product has GitHub sign-in: Skill Forge Cloud (`skill-forge-cloud` 4ed3020, `httpapi/console.go`
