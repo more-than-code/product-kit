@@ -1,6 +1,6 @@
 // Package speechtest has a pretend speech service for a product's tests: it answers as OpenAI,
-// Google and Azure do, with silent MP3s. Import it from tests, or from a test program of their own; never from
-// the product's server.
+// Google and Azure do, with silent MP3s. Import it from tests, or from a test program of their own;
+// never from the product's server.
 package speechtest
 
 import (
@@ -29,7 +29,8 @@ type Heard struct {
 }
 
 // Fake is the pretend service: an http.Handler for the connections to OpenAI, Google and Azure at
-// the same address. The zero value works, so a test program can serve one with http.ListenAndServe on loopback.
+// the same address. The zero value works, so a test program can serve one with http.ListenAndServe on
+// loopback.
 type Fake struct {
 	// URL is the address for the connections' BaseURL, set by New.
 	URL string

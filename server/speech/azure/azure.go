@@ -3,7 +3,7 @@
 //
 // The requests follow Microsoft's REST reference for text to speech, read on 2026-12-26 (learn.microsoft.com,
 // azure/ai-services/speech-service/rest-text-to-speech), and its Speech SDK 1.53.0 for the host, the
-// headers, the output format and the voice list.
+// headers, the output format and the voice list. The service answered 401 to a wrong key on both routes.
 package azure
 
 import (
@@ -28,14 +28,16 @@ import (
 
 const (
 	// Model is Result.Model, for the product's price row (price.UnitChars). Azure's API has no name for
-	// it beyond the kind of voice, Neural.
-	Model = "neural"
+	// it beyond the kind of voice, Neural, so this one is the kit's.
+	Model = "azure-neural"
 	// MaxText is the longest text in characters. A longer one is speech.ErrText. The limit is the kit's:
 	// Azure's is maxLength of audio, whatever the text.
 	MaxText = 2000
 
-	// maxLength is the most audio Azure makes for one request.
+	// maxLength is the most audio Azure makes for one request, and margin is how close to it counts as
+	// cut, since the cut need not be on a whole frame.
 	maxLength = 10 * time.Minute
+	margin    = 2 * time.Second
 	// format is 24 kHz, as the voices are.
 	format = "audio-24khz-96kbitrate-mono-mp3"
 )
@@ -78,7 +80,8 @@ func New(c Config) (*Client, error) {
 }
 
 // Voices asks Azure for the neural voices of the region, by name. A voice there is one speaker in one
-// language; a multilingual one speaks more. The HD voices are left out, since they have another price.
+// language; a multilingual one speaks more. The HD voices and OpenAI's are left out, since the price of
+// the others does not cover them.
 func (c *Client) Voices(ctx context.Context) ([]speech.Voice, error) {
 	raw, err := c.call.Do(ctx, http.MethodGet, "/cognitiveservices/voices/list", nil, nil)
 	if err != nil {
@@ -115,10 +118,14 @@ func (c *Client) Voices(ctx context.Context) ([]speech.Voice, error) {
 // zh-CN-liaoning-XiaobeiNeural. The HD voices have a colon or end in HD, and have another price.
 var voiceName = regexp.MustCompile(`^([a-z]{2,3}(?:-[A-Za-z0-9]+)+)-[A-Za-z0-9]+Neural$`)
 
+// openAI is a voice OpenAI made for Azure, as in en-US-AlloyTurboMultilingualNeural. Azure's price page
+// says its neural price is not for these.
+var openAI = regexp.MustCompile(`-(?:Alloy|Echo|Fable|Nova|Onyx|Shimmer)(?:Turbo)?Multilingual|Turbo`)
+
 // parseVoice is a neural voice from its name, with the language the name gives.
 func parseVoice(name string) (speech.Voice, bool) {
 	m := voiceName.FindStringSubmatch(name)
-	if m == nil {
+	if m == nil || openAI.MatchString(name) {
 		return speech.Voice{}, false
 	}
 	return speech.Voice{ID: name, Languages: []string{m[1]}}, true
@@ -149,7 +156,7 @@ func (c *Client) Speak(ctx context.Context, r speech.Request) (speech.Result, er
 	if err != nil {
 		return res, err
 	}
-	if length >= maxLength {
+	if length > maxLength-margin {
 		return res, fmt.Errorf("speech: Azure's audio reached its limit of %v, so its end may be missing", maxLength)
 	}
 	res.MP3, res.Length = mp3, length

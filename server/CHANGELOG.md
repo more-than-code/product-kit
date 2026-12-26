@@ -4,9 +4,9 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
-## Unreleased
+## v0.63.0 — 2026-12-26
 
-- New `speech/azure`: Azure Speech's neural voices as a third `speech.Speaker` (Product Kit tyjn; README, "Text to speech"). It takes a key and its region, lists the region's voices with their languages, and counts a Chinese character twice, as Azure bills it. The HD voices are left out, since they have another price.
+- New `speech/azure`: Azure Speech's neural voices as a third `speech.Speaker` (Product Kit tyjn; README, "Text to speech"). It takes a key and its region, lists the region's voices with their languages, and counts a Chinese character twice, as Azure bills it. The HD voices and OpenAI's voices on Azure are left out, since the neural price does not cover them.
 - `speech/speechtest` answers as Azure too, so one pretend service serves all three connections.
 - Not breaking: additions only. No new dependency.
 

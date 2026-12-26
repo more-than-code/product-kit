@@ -57,8 +57,8 @@ type Speaker interface {
 	// Speak reads r.Text aloud. Look at the Result's Counts also when there is an error: the service
 	// charges for an answer that was thrown away.
 	Speak(ctx context.Context, r Request) (Result, error)
-	// Voices are the voices to offer. Google's and Azure's lists are a request to
-	// them, so keep them a while.
+	// Voices are the voices to offer. Google's and Azure's lists are a request to them, so
+	// keep them a while.
 	Voices(ctx context.Context) ([]Voice, error)
 }
 
@@ -80,8 +80,8 @@ type Result struct {
 	// Model is the model that spoke, for usage.Row and the product's price row.
 	Model string
 	// Counts are what the service charges for: tokens (OpenAI, thrown-away tries included) or
-	// characters (Google, and Azure, which counts a Chinese character twice). They are zero when it charged nothing, and also when its answer never
-	// arrived, since nobody then knows.
+	// characters (Google, and Azure, which counts a Chinese character twice). They are zero when it
+	// charged nothing, and also when its answer never arrived, since nobody then knows.
 	Counts price.Counts
 }
 

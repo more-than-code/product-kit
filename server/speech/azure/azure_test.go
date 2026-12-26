@@ -39,7 +39,7 @@ func TestSpeak(t *testing.T) {
 	c := client(t, speechtest.Key, fake.URL)
 	const text = "Tom & \"Ann\": <break time=\"9s\"/>\n1 < 2"
 	res, err := c.Speak(t.Context(), speech.Request{Text: text, Language: "en-GB", Voice: jenny})
-	if err != nil || res.Length < 3*time.Second || len(res.MP3) == 0 || res.Model != "neural" || res.Counts != (price.Counts{Chars: 37}) {
+	if err != nil || res.Length < 3*time.Second || len(res.MP3) == 0 || res.Model != "azure-neural" || res.Counts != (price.Counts{Chars: 37}) {
 		t.Errorf("%v %v, %d bytes, %s %+v", err, res.Length, len(res.MP3), res.Model, res.Counts)
 	}
 	want := speechtest.Heard{Service: "Azure", Text: text, Voice: jenny, Language: "en-US"}
@@ -82,7 +82,7 @@ func TestRequest(t *testing.T) {
 }
 
 func TestCutAtTenMinutes(t *testing.T) {
-	c := serve(t, func(w http.ResponseWriter, _ *http.Request) { w.Write(speechtest.Silence(10 * time.Minute)) })
+	c := serve(t, func(w http.ResponseWriter, _ *http.Request) { w.Write(speechtest.Silence(10*time.Minute - time.Second)) })
 	res, err := c.Speak(t.Context(), speech.Request{Text: "Hi", Voice: jenny})
 	if err == nil || res.MP3 != nil || res.Counts.Chars != 2 {
 		t.Errorf("%v, %d bytes, %+v", err, len(res.MP3), res.Counts)
@@ -102,8 +102,13 @@ func TestRefusedBeforeSending(t *testing.T) {
 		{"no voice", speech.Request{Text: "Hi"}, speech.ErrVoice},
 		{"an HD voice", speech.Request{Text: "Hi", Voice: "en-US-Ava:DragonHDLatestNeural"}, speech.ErrVoice},
 		{"another HD voice", speech.Request{Text: "Hi", Voice: "en-US-AlloyMultilingualNeuralHD"}, speech.ErrVoice},
+		{"OpenAI's voice", speech.Request{Text: "Hi", Voice: "en-US-AlloyTurboMultilingualNeural"}, speech.ErrVoice},
+		{"its older kind", speech.Request{Text: "Hi", Voice: "en-US-NovaMultilingualNeural"}, speech.ErrVoice},
+		{"a new one", speech.Request{Text: "Hi", Voice: "en-US-SageTurboMultilingualNeural"}, speech.ErrVoice},
 		{"no language", speech.Request{Text: "Hi", Voice: "JennyNeural"}, speech.ErrVoice},
 		{"markup", speech.Request{Text: "Hi", Voice: `en-US-A"><break/>Neural`}, speech.ErrVoice},
+		{"markup before", speech.Request{Text: "Hi", Voice: "<break/>" + jenny}, speech.ErrVoice},
+		{"markup after", speech.Request{Text: "Hi", Voice: jenny + "<break/>"}, speech.ErrVoice},
 		{"another language", speech.Request{Text: "Hi", Language: "ja", Voice: jenny}, speech.ErrVoice},
 	} {
 		if res, err := c.Speak(t.Context(), x.r); !errors.Is(err, x.want) || res.Counts != (price.Counts{}) {
@@ -148,7 +153,17 @@ func TestVoices(t *testing.T) {
 		`{"ID":"zh-CN-XiaoxiaoNeural","Languages":["zh-CN"]}]`; string(got) != want {
 		t.Errorf("%s", got)
 	}
-	c := serve(t, func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("<html>")) })
+	// The type and the language are Azure's; the name gives the language only when Azure does not.
+	c := serve(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Write([]byte(`[{"ShortName":"en-US-ANeural","Locale":"en-GB","VoiceType":"Neural"},{"ShortName":"en-US-BNeural","VoiceType":"Neural"},` +
+			`{"ShortName":"en-US-CNeural","Locale":"en-US","VoiceType":"NeuralHD"},{"ShortName":"en-US-EchoTurboMultilingualNeural","VoiceType":"Neural"}]`))
+	})
+	list, err = c.Voices(t.Context())
+	got, _ = json.Marshal(list)
+	if want := `[{"ID":"en-US-ANeural","Languages":["en-GB"]},{"ID":"en-US-BNeural","Languages":["en-US"]}]`; err != nil || string(got) != want {
+		t.Errorf("%s %v", got, err)
+	}
+	c = serve(t, func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("<html>")) })
 	if _, err := c.Voices(t.Context()); err == nil {
 		t.Error("an answer that is no list")
 	}
