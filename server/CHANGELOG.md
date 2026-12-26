@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## v0.62.0 — 2026-12-26
+
+- New `speech`, `speech/openai` and `speech/google`: a text, a language and a voice in; an MP3, its length and what it used out (Product Kit tyjn; README, "How products use it"). OpenAI speaks with `gpt-audio-1.5`, behind Tutored's checks that it reads the text and does not answer it; Google with its Chirp 3 HD voices. Each connection lists its voices with their languages, and reports the usage also when it fails. The product keeps the prices, the audio and the choice of voice.
+- New `speech/speechtest`: a pretend service for both connections, with silent MP3s, that can misread or fail.
+- Not breaking: additions only. `golang.org/x/text` v0.34.0, until now an indirect dependency, is a direct one.
+
 ## v0.61.0 — 2026-12-25
 
 - New `comments`: comment threads on a record or one line of it, with the version and a quote of what was read, for people and agents (Product Kit svqn; README, "How products use it"). Start, answer, close, reopen, delete one's own, open counts, and an audience label so that a client never sees the team's threads. The MCP tools' contract is in it too: `list_comments`, `add_comment` and `close_comment`; an agent closes only a thread it started, and none reopens, deletes or approves. `Service.Add` runs `add_comment`, and refuses an answer that names an audience of its own. The product owns the tables and their SQL.

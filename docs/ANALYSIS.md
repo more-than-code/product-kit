@@ -2586,3 +2586,25 @@ whether the client sees it. No other product has comments on a page.
   a note when the line changed, lines that are gone, closed threads a page at a time, and deleting one's own.
 - The state is one object and not the panel's own, since the buttons beside the lines need its counts.
 - What stays in each product: the six routes, what an anchor names, and where the panel stands on the page.
+
+### `server/speech`: text to speech (DD tyjn)
+
+Read at each `dev` on 2026-12-26:
+
+| Product | Today | Fate |
+|---|---|---|
+| Tutored (`ttd-backend` 96267ee) | `internal/speech/speak.go`: OpenAI `gpt-audio-1.5` with the read-aloud checks (its PR 246) | moves to `speech/openai` after the release |
+| Tutored Ops (`ttd-ops-backend`) | none yet; its approved plan records Role-play packs with OpenAI and Google voices | builds on the kit |
+| The other five | a code search found none | nothing to move |
+
+This is one product's code taken before the second had written its own: Joe approved the plan on 2026-12-26.
+
+- From Tutored, unchanged: the instruction and its four examples, the transcript check, the too-short check, two
+  tries, the token limit, and the thrown-away try in the usage. Its tests came with it.
+- Changed: MP3 only; blank text, and text over 2,000 characters, is refused before it is sent; a redirect is not followed; an answer over the
+  limit is an error and not cut; a request ends after 5 minutes; the usage is `price.Counts`.
+- New: `speech/google`, the lists of voices, the MP3's length, and `speechtest`.
+- Left out: speech to text, other formats, a language for OpenAI (it needs a new trial on real clips), prices
+  (Joe: each product holds them). Azure and then Kokoro come later.
+
+What stays in each product: the choice of voice, the stored audio, jobs, screens, limits and price rows.
