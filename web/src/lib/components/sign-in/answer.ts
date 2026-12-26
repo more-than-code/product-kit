@@ -109,6 +109,12 @@ export function accountErrorText(error: unknown): string {
 			return kitText("signin_error_proof_needed");
 		case "last_method":
 			return kitText("signin_error_last_method");
+		case "human_check_needed":
+			return kitText("human_check_error_needed");
+		case "human_check_failed":
+			return kitText("human_check_error_failed");
+		case "human_check_unavailable":
+			return kitText("human_check_error_unavailable");
 		case "signup_invite_only":
 			return kitText("signin_error_invite_only");
 		case "signup_closed":
