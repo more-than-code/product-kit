@@ -85,8 +85,14 @@ export function accountErrorText(error: unknown): string {
 			return kitText("signin_error_invalid");
 		case "rate_limited": {
 			const seconds = Number(values.retryAfter ?? values.retry_after);
-			return seconds > 0 ? kitText("signin_error_limited_minutes", { minutes: Math.ceil(seconds / 60) }) : kitText("signin_error_limited");
+			if (!(seconds > 0)) return kitText("signin_error_limited");
+			// A daily limit can have most of a day left. From 90 minutes up, so never "1 hours".
+			return seconds > 90 * 60
+				? kitText("signin_error_limited_hours", { hours: Math.ceil(seconds / 3600) })
+				: kitText("signin_error_limited_minutes", { minutes: Math.ceil(seconds / 60) });
 		}
+		case "sign_ups_full":
+			return kitText("signin_error_sign_ups_full");
 		case "wrong_password":
 			return kitText("signin_error_wrong_password");
 		case "sign_in_first":
