@@ -120,7 +120,7 @@
 	const seen = new SvelteSet<string>();
 	const reading = $derived(shown.some((text) => text.long && open.has(text.id)));
 	let heading: HTMLElement;
-	let buttons: HTMLElement;
+	let buttons = $state<HTMLElement>();
 	let pressed: HTMLElement | null = null;
 
 	function decide(event: MouseEvent, run?: () => void) {
@@ -137,7 +137,7 @@
 		const text = document.getElementById(element);
 		// Only when it opened out of sight: on a phone, or under another open text.
 		if (!text || text.getBoundingClientRect().top <= window.innerHeight * 0.75) return;
-		text.style.scrollMarginTop = `${buttons.offsetHeight + 12}px`; // under the buttons, taller with an error
+		text.style.scrollMarginTop = `${(buttons?.offsetHeight ?? 0) + 12}px`; // under the buttons, taller with an error
 		text.scrollIntoView({ block: "start" });
 	}
 
