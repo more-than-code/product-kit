@@ -2605,6 +2605,11 @@ This is one product's code taken before the second had written its own: Joe appr
   limit is an error and not cut; a request ends after 5 minutes; the usage is `price.Counts`.
 - New: `speech/google`, the lists of voices, the MP3's length, and `speechtest`.
 - Left out: speech to text, other formats, a language for OpenAI (it needs a new trial on real clips), prices
-  (Joe: each product holds them). Azure and then Kokoro come later.
+  (Joe: each product holds them). Azure came next, below.
+- `speech/azure` (2026-12-26, Joe: "Azure and Kokoro as needed as well"): Tutored Ops uses it first, and already has
+  two Azure voices in its list. No product had Azure code to lift.
+- Kokoro needs no connection here. Joe has it run in a cloud session that hands the finished audio to Tutored Ops
+  through its MCP tools, so its voices, its price of nothing and those tools are Tutored Ops'. `speech.Length`
+  checks that audio (`ErrAudio` when it is not an MP3) and measures it.
 
 What stays in each product: the choice of voice, the stored audio, jobs, screens, limits and price rows.

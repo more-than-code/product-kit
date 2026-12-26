@@ -65,16 +65,20 @@ func loopback(host string) bool {
 	return host == "localhost" || (ip != nil && ip.IsLoopback())
 }
 
-// Do sends body (none for nil) and returns the answer, or a *speech.Refusal.
-func (c *Client) Do(ctx context.Context, method, path string, body []byte) ([]byte, error) {
+// Do sends body (none for nil), as JSON unless headers say otherwise, and returns the answer, or a
+// *speech.Refusal.
+func (c *Client) Do(ctx context.Context, method, path string, body []byte, headers map[string]string) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, method, c.base+path, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set(c.header, c.value)
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	req.Header.Set(c.header, c.value)
 	res, err := c.http.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("speech: %s did not answer: %w", c.service, err)
@@ -97,7 +101,7 @@ var plainCode = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,64}$`)
 
 // refusal keeps the status and the service's code, and drops its message, which can quote the key or
 // the text. OpenAI gives error.code (a word or null) and error.type; Google gives error.details[].reason
-// and error.status.
+// and error.status; Azure gives error.code, the status again, or no JSON at all.
 func (c *Client) refusal(status int, answer []byte) *speech.Refusal {
 	var a struct {
 		Error struct {

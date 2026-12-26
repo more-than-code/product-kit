@@ -1,11 +1,12 @@
-// Package speechtest has a pretend speech service for a product's tests: it answers as OpenAI and as
-// Google do, with silent MP3s. Import it from tests, or from a test program of their own; never from
-// the product's server.
+// Package speechtest has a pretend speech service for a product's tests: it answers as OpenAI,
+// Google and Azure do, with silent MP3s. Import it from tests, or from a test program of their own;
+// never from the product's server.
 package speechtest
 
 import (
 	"bytes"
 	"encoding/json"
+	"encoding/xml"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -20,15 +21,16 @@ const Key = "speechtest-key"
 
 // Heard is one request to speak that had the right key.
 type Heard struct {
-	Service string // "OpenAI" or "Google"
+	Service string // "OpenAI", "Google" or "Azure"
 	Text    string
 	Voice   string
 	// Language is what was sent as the language; OpenAI is sent none.
 	Language string
 }
 
-// Fake is the pretend service: an http.Handler for the OpenAI and the Google connection at the same
-// address. The zero value works, so a test program can serve one with http.ListenAndServe on loopback.
+// Fake is the pretend service: an http.Handler for the connections to OpenAI, Google and Azure at
+// the same address. The zero value works, so a test program can serve one with http.ListenAndServe on
+// loopback.
 type Fake struct {
 	// URL is the address for the connections' BaseURL, set by New.
 	URL string
@@ -101,8 +103,19 @@ var voices = []map[string]any{
 	{"name": "fr-FR-Chirp3-HD-Aoede", "languageCodes": []string{"fr-FR"}},
 }
 
-// ServeHTTP answers POST /v1/chat/completions as OpenAI, and GET /v1/voices and POST
-// /v1/text:synthesize as Google.
+// azureVoices are the pretend service's answer to Azure's voice list, one HD voice among them.
+var azureVoices = []map[string]any{
+	{"ShortName": "zh-CN-XiaoxiaoNeural", "Locale": "zh-CN", "VoiceType": "Neural", "Status": "GA"},
+	{"ShortName": "en-US-JennyNeural", "Locale": "en-US", "VoiceType": "Neural", "Status": "GA"},
+	{"ShortName": "en-US-Ava:DragonHDLatestNeural", "Locale": "en-US", "VoiceType": "NeuralHD", "Status": "GA"},
+	{"ShortName": "en-US-JennyMultilingualNeural", "Locale": "en-US", "SecondaryLocaleList": []string{"en-US", "fr-FR", "ja-JP"},
+		"VoiceType": "Neural", "Status": "GA"},
+	{"ShortName": "en-US-GuyNeural", "Locale": "en-US", "VoiceType": "Neural", "Status": "GA"},
+	{"ShortName": "ja-JP-NanamiNeural", "Locale": "ja-JP", "VoiceType": "Neural", "Status": "GA"},
+}
+
+// ServeHTTP answers POST /v1/chat/completions as OpenAI, GET /v1/voices and POST /v1/text:synthesize as
+// Google, and GET /cognitiveservices/voices/list and POST /cognitiveservices/v1 as Azure.
 func (f *Fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch r.Method + " " + r.URL.Path {
 	case "POST /v1/chat/completions":
@@ -117,6 +130,16 @@ func (f *Fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	case "POST /v1/text:synthesize":
 		f.google(w, r)
+	case "GET /cognitiveservices/voices/list":
+		if r.Header.Get(azureKey) != Key {
+			azureError(w, http.StatusUnauthorized)
+		} else if status := f.failing(); status != 0 {
+			azureError(w, status)
+		} else {
+			answer(w, http.StatusOK, azureVoices)
+		}
+	case "POST /cognitiveservices/v1":
+		f.azure(w, r)
 	default:
 		http.NotFound(w, r)
 	}
@@ -184,6 +207,43 @@ func (f *Fake) google(w http.ResponseWriter, r *http.Request) {
 	}
 	answer(w, http.StatusOK, map[string]any{"audioContent": Silence(Length(req.Input.Text))})
 }
+
+const azureKey = "Ocp-Apim-Subscription-Key"
+
+func (f *Fake) azure(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get(azureKey) != Key {
+		azureError(w, http.StatusUnauthorized)
+		return
+	}
+	if r.Header.Get("Content-Type") != "application/ssml+xml" {
+		azureError(w, http.StatusUnsupportedMediaType)
+		return
+	}
+	var req struct {
+		XMLName xml.Name `xml:"http://www.w3.org/2001/10/synthesis speak"`
+		Version string   `xml:"version,attr"`
+		Lang    string   `xml:"http://www.w3.org/XML/1998/namespace lang,attr"`
+		Voice   struct {
+			Name string `xml:"name,attr"`
+			Text string `xml:",chardata"`
+		} `xml:"voice"`
+	}
+	if xml.NewDecoder(r.Body).Decode(&req) != nil || req.Version != "1.0" || req.Lang == "" || req.Voice.Name == "" ||
+		req.Voice.Text == "" || r.UserAgent() == "" || !strings.HasSuffix(r.Header.Get("X-Microsoft-OutputFormat"), "-mp3") {
+		azureError(w, http.StatusBadRequest)
+		return
+	}
+	f.hear(Heard{Service: "Azure", Text: req.Voice.Text, Voice: req.Voice.Name, Language: req.Lang})
+	if status := f.failing(); status != 0 {
+		azureError(w, status)
+		return
+	}
+	w.Header().Set("Content-Type", "audio/mpeg")
+	_, _ = w.Write(Silence(Length(req.Voice.Text)))
+}
+
+// azureError has a status and no body, as Azure's refusals of a request to speak can be.
+func azureError(w http.ResponseWriter, status int) { w.WriteHeader(status) }
 
 func (f *Fake) hear(h Heard) {
 	f.mu.Lock()

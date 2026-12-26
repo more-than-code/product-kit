@@ -82,7 +82,7 @@ its own.
 | `server/owner` | Which one account owns the product itself, the only one who sees its Users page: one row in the product's own database, which refuses a second, set by hand in SQL and by nothing else. `Lookup` is the product's query, with `Is` for the answer about the signed-in person, `Check` first in every route of the owner's (404 `not_found` for anyone else) and `CheckNotOwner` before an account is blocked or deleted (409 `account_owns_product`); `Status` maps both. `ownertest` has `Run`, the contract suite that also proves the database takes one owner only, races included, and an in-memory product | `server/v0.56.0` |
 | `server/versions` | Every save of a record kept whole and numbered 1, 2, 3 and so on, with who saved it, when and a note. `Service.Save` runs in the product's own transaction, answers a save made from an old version with a `*Conflict` (409 `version_conflict` and the newest number) and keeps nothing when the document did not change; `Restore` saves an old document as a new version, for a person only; `Get` and `List` read; `Check` answers the one exact version, a `Ref` of number and hash, that a person approved. Also the contract of the MCP tools `list_versions` and `get_version`, and their `toolparity` rows. The product owns the table and its SQL (`Store`), who may read or save, and its states. `versionstest` has `Run`, the contract suite with saves at the same moment, and `Mem`. See "Kept versions of a record" below | `server/v0.59.0` |
 | `server/comments` | Threads of comments on a record, or on one line or field of it, with the version and a quote of what the person read. `Service` has `Start`, `Answer`, `Add` (for the tool), `Close`, `Reopen`, `Delete` (one's own, for good; its place stays), `EraseUser` for a deleted account, `List`, `Get` and `OpenCounts`. A `Caller` carries the audiences they may see; a thread outside them is a 404. An agent comments and answers, closes only a thread it started, and never reopens, deletes or approves. `OnEvent` tells the product what started, was answered or closed. Also the contract of the MCP tools `list_comments`, `add_comment` and `close_comment`, and their `toolparity` rows. The product owns the tables and their SQL (`Store`), what an anchor names and who may see the record. `commentstest` has `Run`, the contract suite, and `Mem`. See "Comments on a record" below | `server/v0.61.0` |
-| `server/speech`, `server/speech/openai`, `server/speech/google` | Text to speech: a `Speaker` reads a text aloud (`Speak`) and lists its `Voices` with the languages they speak. The answer is an MP3, its length, the model and what the service charges for, in the form `server/usage` records, also when the call failed. OpenAI is a chat model that speaks, so its transcript is compared with the text, audio too short for the text is thrown away, and it is asked twice at most. Google has the Chirp 3 HD voices. No prices: those rows are the product's. `speechtest` has a pretend service for both. See "Text to speech" below | `server/v0.62.0` |
+| `server/speech`, `server/speech/openai`, `server/speech/google`, `server/speech/azure` | Text to speech: a `Speaker` reads a text aloud (`Speak`) and lists its `Voices` with the languages they speak. The answer is an MP3, its length, the model and what the service charges for, in the form `server/usage` records, also when the call failed. OpenAI is a chat model that speaks, so its transcript is compared with the text, audio too short for the text is thrown away, and it is asked twice at most. Google has the Chirp 3 HD voices, and Azure (since `server/v0.63.0`) its neural voices. No prices: those rows are the product's. `speechtest` has a pretend service for all three. See "Text to speech" below | `server/v0.62.0` |
 | `server/live` | Tells an open page that something it shows has changed; the page then reads it through the product's own API. A signal carries a topic and a stamp, never data. `Publisher`, with two implementations: `Hub` (streams held in this process, for a product on a long-running server; checks each listener) and `Supabase` (one request per change through Supabase Realtime, for a product on short-lived functions). `Topics` makes unguessable topic names for the second. The web half is `/live` | `server/v0.36.0` |
 | `server/storage` | A product's files in one Supabase Storage bucket: `New(Config)`, then `Put` (streamed, with a size and a content type; a taken key is `ErrExists` unless `Overwrite`), `Get`, `List`, `Delete` and `SignDownload` (a download link that expires). It uses a token of the product's own Postgres role and refuses any other, so a pasted service key stops the server. An expired token is an error and never `ErrNotFound`. Errors name no key, bucket or credential | `server/v0.41.0` |
 | `server/llm/anthropic` (module `server/llm`) | The `agent.Model` for Claude on the Messages API (official Go SDK): adaptive thinking with summarized reasoning, effort, cached system prompt and conversation, eager tool input, web search 20260318 with its code execution step, `tool_choice` none on the final step; the app shapes provider tool output with `ServerToolOutput`; since `server/llm/v0.2.0` each step reports the answering model and the 1-hour cache writes (for `server/usage`); `Call` runs one call with no tools (text, optional text-delta callback, answering model, usage; no cache mark for the conversation or `System` since `server/llm/v0.3.1`), `Fallbacks` sends the server-side refusal fallback, `RefusalText` ends a refused step with a text and `content-filter`, `SystemBlocks` sends the system prompt as blocks with or without a cache mark | `server/llm/v0.1.0` |
@@ -2991,20 +2991,22 @@ the audio, jobs, screens and prices stay the product's.
 ```go
 import (
 	"github.com/more-than-code/product-kit/server/speech"
+	"github.com/more-than-code/product-kit/server/speech/azure"
 	"github.com/more-than-code/product-kit/server/speech/google"
 	"github.com/more-than-code/product-kit/server/speech/openai"
 )
 
-// Both are a speech.Speaker. New stops the server on a wrong setting; it sends nothing.
+// Each is a speech.Speaker. New stops the server on a wrong setting; it sends nothing.
 oai, err := openai.New(openai.Config{Key: openAIKey})  // gpt-audio-1.5, or Config.Model
 goo, err := google.New(google.Config{Key: googleKey})  // Chirp 3 HD
+az, err := azure.New(azure.Config{Key: azureKey, Region: "eastus"}) // the neural voices
 
 res, err := goo.Speak(ctx, speech.Request{Text: line, Language: "ja", Voice: "ja-JP-Chirp3-HD-Aoede"})
 if res.Counts != (price.Counts{}) { // before looking at err: a failed call can cost money too
 	meter.Record(ctx, usage.Row{Account: account, Surface: usage.SurfaceTTS, Model: res.Model, Counts: res.Counts})
 }
 switch {
-case errors.Is(err, speech.ErrText):    // blank, or over openai.MaxText characters or google.MaxText bytes; nothing was sent
+case errors.Is(err, speech.ErrText):    // blank, or over openai.MaxText or azure.MaxText characters or google.MaxText bytes; nothing was sent
 case errors.Is(err, speech.ErrVoice):   // no such voice, or not for this language; nothing was sent
 case errors.Is(err, speech.ErrMisread): // OpenAI would not read it as written, twice
 case errors.Is(err, speech.ErrKey):     // the key is wrong or may not use the service: tell the owner
@@ -3018,15 +3020,24 @@ The product's own price rows, checked on 2026-12-26 (the kit has none, so check 
 ```go
 {Model: openai.Model, Unit: price.UnitTokens, Tokens: price.TokenRates{Input: 2.5, Output: 64}},
 {Model: google.Model, Unit: price.UnitChars, PerThousandChars: 0.03}, // the first million characters a month are free
+{Model: azure.Model, Unit: price.UnitChars, PerThousandChars: 0.015},
 ```
 
-- **Long texts.** OpenAI takes 2,000 characters here and Google 5,000 bytes, about 1,600 characters of Japanese or
+Azure's price is the region's: this one is East US, from Azure's own price list (`prices.azure.com`, "S1 Neural Text
+To Speech Characters"). `Counts.Chars` has each Chinese character twice already, in Japanese and Korean too, as Azure
+bills it.
+
+- **Long texts.** OpenAI and Azure take 2,000 characters here and Google 5,000 bytes, about 1,600 characters of Japanese or
   Chinese. Split a longer text at its sentences.
 - **Voices.** `Voices` lists them, and `Voice.Speaks(language)` picks those for a language, whatever the region
   (`zh` finds Mandarin and Cantonese; `zh-CN` and `zh-HK` one each).
   OpenAI's list is in the code, since its voices speak any language; `Speak` takes other names too. Google's is
   Google's own list, one request each time, so keep it for a while. Only its Chirp 3 HD voices are in it: the
-  others have other prices, and `Speak` refuses them.
+  others have other prices, and `Speak` refuses them. Azure's is the region's own list, in the same way, without the
+  HD voices and those OpenAI made (`en-US-AlloyTurboMultilingualNeural`).
+- **Azure's languages.** A voice such as `en-US-JennyNeural` reads one language, and text in another can be charged
+  for with no audio (`speech.ErrAudio`): pass `Language` to have it refused first. `Speak` takes any language for a
+  voice with `Multilingual` in its name, so check those with `Voices` and `Speaks`.
 - **What OpenAI is checked for.** Its transcript must have the text's letters and digits. The transcript is the
   model's own, so it cannot prove what was heard: have a person listen to audio that is kept for good.
 - **Language.** Google speaks the voice's language. OpenAI is not told one, so a word that Japanese and Chinese
@@ -3036,7 +3047,7 @@ The product's own price rows, checked on 2026-12-26 (the kit has none, so check 
 - **No retries** beyond OpenAI's second try: a busy service (429, 5xx) is `ErrRefused`, and trying later is the
   product's. A request takes at most 5 minutes unless `Config.HTTP` says otherwise; use the context for less.
 - **Errors** hold no key and no text, so they can be logged. Restrict a Google key to the Text-to-Speech API.
-- **Tests.** `speechtest.New(t).URL` is a `BaseURL` for both connections, with the key `speechtest.Key`. `Misread`
+- **Tests.** `speechtest.New(t).URL` is a `BaseURL` for all three connections, with the key `speechtest.Key`. `Misread`
   and `Fail` make it go wrong, and `Heard` is what was sent. A `speechtest.Fake` is also an `http.Handler` for a
   suite that runs the server on its own. Refuse the setting that changes `BaseURL` in production.
 
