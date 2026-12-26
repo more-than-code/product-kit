@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## v0.66.0 — 2026-12-26
+
+- `approval`: a person can choose, for each connected app and each area of the product, what it may save without asking (Product Kit 5y33; README, "A choice for each connected app"). `Gate.Area` names each edit tool's area, `Choices` is what the person chose for one connection, `ParseChoices` and `Choices.Set` read it from the connect screen and Settings and refuse an area that was not offered, and `Gate.DecideFor` decides a call with it. Every delete waits there, whatever was chosen.
+- `approval`: `Gate.Always`, the tools that wait whatever the person chose, with the reason. `Decide` honours it too. `Gate.Check` also reports an `Always` tool that is not gated or has no reason and, once `Area` is used, an edit tool without an area.
+- Not breaking: additions only. A gate without `Area` and `Always` decides and checks as before. No new dependency.
+
 ## v0.65.0 — 2026-12-26
 
 - New `humancheck`: asks Cloudflare Turnstile whether a person filled in a form (Product Kit q203). `NewTurnstile` takes the secret key and the product's host names; `humancheck/humanchecktest` has checkers for tests.

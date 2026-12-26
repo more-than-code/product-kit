@@ -70,7 +70,7 @@ its own.
 | `server/jsjson` | JSON as Node's JavaScript holds and writes it, for a Go server that replaces a Node one and must answer byte for byte: `*Object` (keys in JS order: array indexes ascending, then first-set order; `NewObject(kv...)`, `Set`, `Get`, `Value`, `Has`, `Delete`, `Keys`, `Len`, `Clone`), `Parse` (JSON.parse), `ParseBody` (Fastify's parser: BOM dropped, `__proto__` and `constructor.prototype` refused with `ErrForbidden`), `Marshal`, `MustMarshal` and `MarshalIndent(v, indent)` (JSON.stringify, compact or indented), `Raw`, `Number` (Number#toString), `Quote`, deep `Clone`, and `String`, `Truthy`, `Trim`, `ToLower`, `IsSpace`, `Len16`. Lone UTF-16 surrogates are kept as WTF-8 and written as `\uXXXX` | `server/v0.14.0` |
 | `server/pgdb` | Postgres rules every product must get the same (pgx/v5): `PoolConfig(url, PoolOptions{Pooler, Serverless, KeepJIT})`, a pgxpool config with limits for a small shared host (4 connections, closed after 30 s idle, replaced after 5 min, jit off) that the database URL's `pool_*` settings override; `SQLLimits` and `Apply`, the same for `database/sql`; `Check`, a warning at start when the pool may open more than its role is allowed; `Stat`, the pool's numbers; see [Database connections](#database-connections-one-pool-with-small-host-limits); `Pooler(cc)` (exec mode `PoolerMode` and no statement caches, for Supabase's transaction pooler or PgBouncer) and `JSON(v)`, the json/jsonb argument that works in every exec mode (raw JSON bytes or text checked, anything else marshalled; never bind a `[]byte` to jsonb). `pgtest` for database tests: `Config(t, envVar, open)` builds the test pool with the product's own production config function (nil: `Pooler`), so tests run in production's exec mode; skips without the variable; `Schema(t, cfg)` is a fresh schema dropped after the test | `server/v0.21.0`; the pool functions `server/v0.50.0` |
 | `server/skillstore` | Versioned skill and system-prompt text in the product's own database, loaded live: `Version` (skill, version, source, content, extra files, SHA-256; `NewVersion`, `Digest`, `Verify`), the four-method `Store` (`Put`, never overwriting; `Pin`; `Pinned`; `Versions`), `Loader.Get` (the pinned version with its hash checked, kept per instance for a minute, else the product's embedded copy, logged with the reason) and `FromRegistry` (files fetched from the Skill Forge registry checked against its `registry-lock.json`); `skillstoretest` has an in-memory store and `Run`, the Store contract suite | `server/v0.22.0` |
-| `server/approval` | A write an assistant asks for waits until the signed-in person approves or declines it: `Gate` (a product's write tools by kind; `Decide` holds a call, also one of an unlisted write tool; `Check` is the write check for a test), `Settings` (which kinds wait), and `Service` over the product's own table (`Hold`, `Get`, `List`, `Approve`, `Decline`). Approving runs the product's code and writes the change's status in one transaction, once. The names every product gives assistants: `CodeApprovalRequired` (`approval_required`) and `ToolGetChange` (`get_change`); `approvaltest` has an in-memory store and `Run`, the Store contract suite | `server/v0.25.0` |
+| `server/approval` | A write an assistant asks for waits until the signed-in person approves or declines it: `Gate` (a product's write tools by kind; `Decide` holds a call, also one of an unlisted write tool; `Check` is the write check for a test), `Settings` (which kinds wait), `Choices` (what one connected app may save without asking, by area; `DecideFor`, `ParseChoices`; from `server/v0.66.0`, as is `Gate.Always`), and `Service` over the product's own table (`Hold`, `Get`, `List`, `Approve`, `Decline`). Approving runs the product's code and writes the change's status in one transaction, once. The names every product gives assistants: `CodeApprovalRequired` (`approval_required`) and `ToolGetChange` (`get_change`); `approvaltest` has an in-memory store and `Run`, the Store contract suite | `server/v0.25.0` |
 | `server/toolparity` | `Check(rows, agent, mcp)`: every tool of a product's in-app agent and of its MCP server is matched to the other side in a `Row`, or has the reason it has no counterpart. `CheckAll(rows, Channels{Agent, MCP, App})` adds the app's own screens, by the routes they call | `server/v0.25.0`; `CheckAll` `server/v0.51.0` |
 | `server/agentchat` | The contract of the MCP tools with which a connected app talks to a product's own in-app agent (`send_agent_message`, `get_agent_chat`, `list_agent_chats`, `update_agent_chat`): their names, shared error codes and `Check(toolList, Options{MaxMessage, Fields})`, which holds a product's own tools to it in a test. The product writes the tools | `server/v0.52.0` |
 | `server/feedback` | A signed-in person's report (a problem or an idea) filed in the product's Defect Drainer project through its intake push v1: `ReadReport` and `ReadDraft` (fields, limits, error codes), `New(Config)` and `Sender.Send` over the product's own table (a daily limit per user, a daily cap for the product, push, store once; sending again files nothing new), `Sender.SendWithPictures` (the same with up to 4 PNG, JPEG or WebP pictures, sent without their metadata), `Sender.Add` and `Sender.Delete` for a report the person sent, `Sender.Check` ("may already be reported") with `Report.MatchID` ("Me too"), `Sender.Summaries` (the approved lines of what others reported), `Status` (error to HTTP status and code), `Key` and `DraftID`. The reporter is one of the product's declared role labels and no user id leaves the product; `Row.Reference` keeps the code Defect Drainer makes for each report, which only the product can match to a person. `ToolPropose` (`propose_report`) with `ProposeTool`, and `ToolSend` (`send_report`), are the names every product uses; `feedbacktest` has `Run`, the Store contract suite, an in-memory store and a stand-in for Defect Drainer | `server/v0.27.0` |
@@ -1037,6 +1037,42 @@ calls at the same moment cannot store one call twice or pass the limit. The whol
 are in `server/approval/approvaltest/approvaltest_test.go`, which runs the suite on Postgres. A
 product's Store passes `approvaltest.Run(t, harness)` against its own database, and its write tools pass
 `for _, p := range gate.Check(tools) { t.Error(p) }`.
+
+**A choice for each connected app.** `Settings` is one answer for every app. With `Choices` the person
+says, for each app and each area of the product, whether its changes ask first or save without asking:
+
+```go
+var gate = approval.Gate{
+	Gated: map[string]approval.Kind{"create_note": approval.Creates, "update_note": approval.Edits, "publish_page": approval.Edits, "delete_note": approval.Deletes},
+	Area:   map[string]string{"update_note": "library"},            // every edit tool's area; the product's own keys
+	Always: map[string]string{"publish_page": "Other people see it."}, // waits whatever the person chose
+}
+
+// Allow on the connect screen. offered: the areas this app may reach now, and "creates" when that row was shown.
+choices, err := approval.ParseChoices(offered, r.PostForm["without_asking"]) // approval.ErrNotOffered: refuse, store nothing
+// One switch of the app's list in Settings:
+choices, err = choices.Set(offered, "library", false)
+// In the MCP server, in place of Decide:
+kind, held := gate.DecideFor(choices, tool, readOnly, args)
+```
+
+- An area's choice covers edits. New records have a switch of their own, `creates`, and save at once
+  until it is on (`DefaultChoices`). Deletes and the `Always` tools ask whatever the person chose: put
+  a tool there that shares, publishes, sends something outside the product or spends money.
+- What is unknown waits: an area without a stored choice, an edit tool without an area, a create that
+  `KindOf` turns into an edit and that has no area, a tool in no list. `Check` reports an edit tool
+  without an area once `Area` is used.
+- Store the value (a JSON object of booleans) with the connection, never with the account. Every Allow
+  writes it whole, so connecting again starts from "ask first". A change that already waits keeps
+  waiting when the person switches its area off.
+- Work out `offered` on the server from what the app may reach, never from the request. Read
+  the posted form only (`PostForm`): the app itself wrote the address of the connect page. In the
+  Settings route refuse a body whose boolean is missing or null: Go reads `null` as `false`, which
+  here means "without asking".
+- An app that named itself (`Requester.Unverified`) gets `DefaultChoices` at Allow, and no list on the
+  connect screen. The person can change it later in Settings.
+- Only the signed-in session reads or writes the choices; no tool does. When `kind != ""` and the call
+  was not held, mark it in the product's activity list as saved without asking.
 
 What the kit cannot check, for each product's adoption:
 
