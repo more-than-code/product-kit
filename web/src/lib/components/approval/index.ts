@@ -10,6 +10,7 @@ import ApprovalStory from "./approval-story.svelte";
 import ApprovalSwitches, { type ApprovalSwitch } from "./approval-switches.svelte";
 import { APPROVAL_TOUCHES, type ApprovalImpact, type ApprovalSeverity, type ApprovalTouch } from "./impact.js";
 import type { Story } from "./story.js";
+import type { ApprovalText } from "./texts.js";
 
 export {
 	APPROVAL_TOUCHES,
@@ -30,6 +31,7 @@ export {
 	type ApprovalSeverity,
 	type ApprovalStatus,
 	type ApprovalSwitch,
+	type ApprovalText,
 	type ApprovalTouch,
 	type Story,
 	type Who,
