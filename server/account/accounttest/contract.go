@@ -41,8 +41,9 @@ type Fixture struct {
 // nothing once the account moved to another address or is already verified; an email change
 // deletes an unverified holder, stops at a verified one, and signs every
 // device but the kept one out; a reset deletes
-// every session and link; a password change voids reset links and signs the
-// other devices out only when asked; linking an identity takes an
+// every session and link; a password change voids reset links, signs the
+// other devices out only when asked, and sets the first password of an account
+// that has none, also after its address changed; linking an identity takes an
 // unverified account over, joins a verified one only when allowed and leaves
 // the rest of it alone, refuses a second subject of one provider, an identity
 // of another account and an account that moved to another address, and puts an
@@ -483,6 +484,32 @@ func Run(t *testing.T, newFixture func(t *testing.T) Fixture) {
 		}
 		if user(t, f, id).PasswordHash != "hash-3" || !liveSession(t, f, keepHash) || liveSession(t, f, s2) || liveSession(t, f, s3) {
 			t.Error("only the kept session must remain")
+		}
+	})
+
+	t.Run("set a first password", func(t *testing.T) {
+		f := newFixture(t)
+		id, created, err := f.Store.CreateUser(ctx, account.NewUser{
+			Email: "a@example.com", Name: "Name", Verified: true, Identity: &account.Identity{Provider: "google", Subject: "s1", Label: "a@example.com"},
+		})
+		if err != nil || !created {
+			t.Fatalf("CreateUser = %q, %v, %v", id, created, err)
+		}
+		keep, keepHash := mkSession(t, f, id)
+		if res, err := f.Store.ConfirmEmailChange(ctx, id, "new@example.com", keep); err != nil || res != account.EmailChanged {
+			t.Fatalf("ConfirmEmailChange = %v, %v", res, err)
+		}
+		if n, err := f.Store.ChangePassword(ctx, id, "hash-1", keep, false); err != nil || n != 0 {
+			t.Fatalf("ChangePassword = %d, %v", n, err)
+		}
+		if u := user(t, f, id); u.Email != "new@example.com" || !u.Verified || u.PasswordHash != "hash-1" {
+			t.Errorf("an account that had no password: %+v", u)
+		}
+		if ids := identities(t, f, id); len(ids) != 1 || ids[0].Provider != "google" || !liveSession(t, f, keepHash) {
+			t.Errorf("the identity and the kept session must stay: %+v", ids)
+		}
+		if u, err := f.Store.UserByIdentity(ctx, "google", "s1"); err != nil || u == nil || u.ID != id {
+			t.Errorf("the identity finds %+v, %v", u, err)
 		}
 	})
 

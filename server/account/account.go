@@ -4,7 +4,8 @@
 // password, change email, confirm the owner before a destructive step
 // (an account deletion), sign in with an identity a provider proved (Google,
 // GitHub), with the rule for joining it to an existing account, and list, add
-// and remove the ways to sign in to an account.
+// and remove the ways to sign in to an account, an address with a password
+// among them.
 //
 // The product keeps its routes, request bodies, error and status codes, its
 // tables, the mail it sends and its text, the age box and terms, and the
@@ -46,6 +47,9 @@
 //   - Adding or removing a way in needs a fresh proof (Proof), the last way in
 //     is never removed, and the account's address is told. Accounts are never
 //     merged.
+//   - An account has one address. Adding email sign-in with another one
+//     (AddEmailSignIn) moves the account there; whether that address is taken
+//     is told only by a mail to it.
 //
 // The kit ships no schema. Package accounttest has an in-memory Store and
 // Run, the contract a product's Store must pass.
@@ -118,6 +122,9 @@ const (
 	// password came with the request (or the account has none: the person
 	// signs in again).
 	ErrProofNeeded Refusal = "proof_needed"
+	// ErrHasPassword: the account to add email sign-in to has a password, so
+	// it has that already.
+	ErrHasPassword Refusal = "has_password"
 	// ErrLastMethod: it is the only way in to the account, so it stays.
 	ErrLastMethod Refusal = "last_method"
 	// ErrHumanCheckNeeded: the day is busy, or this network's part of it, and the
@@ -222,7 +229,7 @@ const (
 	// PurposeReset sets a new password.
 	PurposeReset Purpose = "reset"
 	// PurposeChangeEmail moves the account to the address the link was
-	// sent to.
+	// sent to: a change of address, or email sign-in added with another one.
 	PurposeChangeEmail Purpose = "change_email"
 )
 
@@ -316,10 +323,11 @@ const (
 // Emails arrive normalised. Token hashes are SHA-256 (token.Hash); the store
 // never sees a link token or a password.
 //
-// ConfirmLink, ConfirmRegistration, ConfirmEmailChange and Reset use a link up
-// (ConsumeLink) and then run the step (Store.ConfirmRegistration,
-// ConfirmEmailChange, ResetPassword) as a second call: if that call fails, the link is spent and the person asks for a
-// new one. A store may run both in one transaction when its ConsumeLink
+// ConfirmLink, ConfirmRegistration, ConfirmEmailChange, ConfirmEmailSignIn and
+// Reset use a link up (ConsumeLink) and then run the step
+// (Store.ConfirmRegistration, ConfirmEmailChange, ResetPassword) as a second
+// call: if that call fails, the link is spent and the person asks for a new
+// one. A store may run both in one transaction when its ConsumeLink
 // opens one that the step's method commits; the kit does not require it.
 type Store interface {
 	// UserByEmail, UserByID and UserByIdentity return nil when there is no
@@ -372,9 +380,10 @@ type Store interface {
 	// and disconnects whatever else the product lets a password guard (MCP
 	// grants), all or nothing.
 	ResetPassword(ctx context.Context, userID, email, passwordHash string) (bool, error)
-	// ChangePassword sets the password and deletes the user's unused reset
-	// links. With signOutOthers it also deletes every session of the user
-	// except keepSessionID and returns how many went.
+	// ChangePassword sets the password, also of an account that has none, and
+	// deletes the user's unused reset links. With signOutOthers it also
+	// deletes every session of the user except keepSessionID and returns how
+	// many went.
 	ChangePassword(ctx context.Context, userID, passwordHash, keepSessionID string, signOutOthers bool) (signedOut int, err error)
 	// LinkIdentity puts j's identity on j.UserID, deciding under a lock on
 	// the account, in this order:

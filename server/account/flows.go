@@ -23,6 +23,13 @@ const (
 	// account that someone, probably they, signed up with its address, and how
 	// the account signs in. Only with Config.TellOwner.
 	MailAlreadyRegistered MailKind = "already_registered"
+	// MailAddEmail carries the link of AddEmailSignIn to the address to add. Its
+	// page asks for a password and calls ConfirmEmailSignIn.
+	MailAddEmail MailKind = "add_email"
+	// MailAddressTaken carries no link. It tells the owner of a confirmed
+	// account that someone, probably they, tried to add its address to another
+	// account, that this is not possible, and how the account signs in.
+	MailAddressTaken MailKind = "address_taken"
 )
 
 // Mail is a mail for the product to send: it writes the text, and for a link
@@ -31,8 +38,8 @@ const (
 type Mail struct {
 	Kind  MailKind
 	To    string
-	Token string // "" for MailAlreadyRegistered
-	// Ways is set for MailAlreadyRegistered only.
+	Token string // "" for MailAlreadyRegistered and MailAddressTaken
+	// Ways is set for MailAlreadyRegistered and MailAddressTaken only.
 	Ways *Ways
 }
 
@@ -245,11 +252,17 @@ func (s *Service) createRegistration(ctx context.Context, email, name, hash stri
 
 // alreadyRegistered is the mail that tells the owner of a confirmed account
 // that someone signed up with its address; nil when the product does not want
-// it, or the address had its share for the day.
+// it, or as ownerMail.
 func (s *Service) alreadyRegistered(ctx context.Context, u *User) (*Mail, error) {
 	if !s.c.TellOwner {
 		return nil, nil
 	}
+	return s.ownerMail(ctx, u, MailAlreadyRegistered)
+}
+
+// ownerMail is a mail of kind that tells u how their account signs in; nil when
+// the address had its share for the day.
+func (s *Service) ownerMail(ctx context.Context, u *User, kind MailKind) (*Mail, error) {
 	ids, err := s.c.Store.Identities(ctx, u.ID)
 	if err != nil {
 		return nil, err
@@ -265,7 +278,7 @@ func (s *Service) alreadyRegistered(ctx context.Context, u *User) (*Mail, error)
 			ways.Providers = append(ways.Providers, id.Provider)
 		}
 	}
-	return &Mail{Kind: MailAlreadyRegistered, To: u.Email, Ways: ways}, nil
+	return &Mail{Kind: kind, To: u.Email, Ways: ways}, nil
 }
 
 // admitSignUp is admitCaller for a sign-up mail, first or resent.
@@ -306,8 +319,8 @@ func (s *Service) total(ctx context.Context, r Rule) error {
 	return rl
 }
 
-// Confirmed is the outcome of ConfirmRegistration, ConfirmLink and
-// ConfirmEmailChange.
+// Confirmed is the outcome of ConfirmRegistration, ConfirmLink,
+// ConfirmEmailChange and ConfirmEmailSignIn.
 type Confirmed struct {
 	Purpose Purpose // PurposeVerify or PurposeChangeEmail
 	UserID  string
@@ -423,29 +436,43 @@ func (s *Service) ConfirmEmailChange(ctx context.Context, userID, keepSessionID,
 	if err := s.c.Limiter.IP(ctx, s.c.Limits.Verify, ip); err != nil {
 		return nil, err
 	}
-	if !token.WellFormed(tok, s.c.LinkPrefix) {
-		return nil, ErrInvalidToken
-	}
-	// Compared before the link is used, so another account does not burn it.
-	// A link's user never changes, so the check holds for the consume below.
-	link, err := s.c.Store.PeekLink(ctx, token.Hash(tok), PurposeChangeEmail, s.c.Now())
+	u, _, err := s.changeLink(ctx, userID, tok)
 	if err != nil {
 		return nil, err
 	}
+	return s.moveEmail(ctx, u, keepSessionID, tok)
+}
+
+// changeLink reads a change-email link that belongs to userID, and its user,
+// without using it up, so another account does not burn it.
+func (s *Service) changeLink(ctx context.Context, userID, tok string) (*User, *Link, error) {
+	if !token.WellFormed(tok, s.c.LinkPrefix) {
+		return nil, nil, ErrInvalidToken
+	}
+	link, err := s.c.Store.PeekLink(ctx, token.Hash(tok), PurposeChangeEmail, s.c.Now())
+	if err != nil {
+		return nil, nil, err
+	}
 	if link == nil {
-		return nil, ErrInvalidToken
+		return nil, nil, ErrInvalidToken
 	}
 	if link.UserID != userID {
-		return nil, ErrWrongAccount
+		return nil, nil, ErrWrongAccount
 	}
 	u, err := s.c.Store.UserByID(ctx, userID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if u == nil {
-		return nil, ErrInvalidToken
+		return nil, nil, ErrInvalidToken
 	}
-	link, err = s.consume(ctx, tok, PurposeChangeEmail)
+	return u, link, nil
+}
+
+// moveEmail uses up a link that changeLink read for u and moves the account to
+// its address. A link's user never changes, so the check there still holds.
+func (s *Service) moveEmail(ctx context.Context, u *User, keepSessionID, tok string) (*Confirmed, error) {
+	link, err := s.consume(ctx, tok, PurposeChangeEmail)
 	if err != nil {
 		return nil, err
 	}
