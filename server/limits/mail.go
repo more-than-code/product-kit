@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/more-than-code/product-kit/server/mail"
+	"github.com/more-than-code/product-kit/server/ratelimit"
 )
 
 const (
@@ -22,6 +23,9 @@ const (
 	retryAfter = time.Hour
 	// sendTimeout is for one mail and the record of it.
 	sendTimeout = 30 * time.Second
+	// mailsPerDay is what all accounts together are mailed in a day, unless the
+	// product says otherwise.
+	mailsPerDay = 10
 )
 
 // Mailed is the record of the last mail about one limit. The zero value is no mail.
@@ -63,13 +67,25 @@ type MailerConfig struct {
 	Link, ServerLink string
 	// Text writes the mail; nil means DefaultText.
 	Text func(Notice) (subject, text string)
+	// MailsPerDay is how many mails Account sends in a UTC day, to all people
+	// together, so that a robot with many accounts cannot use up what the mail
+	// provider sends; 0 means 10. One past it goes out later, as one that
+	// failed: the error is a mail.ErrLimited. Mails to operators are not
+	// counted.
+	MailsPerDay int
+	// Limiter counts them. Nil counts in this process, which is enough where
+	// one process does the mailing; otherwise pass the product's own.
+	Limiter *ratelimit.Limiter
 	// Now is the clock; nil means time.Now.
 	Now func() time.Time
 }
 
 // Mailer sends a mail when a limit is Near and another when it is Full. Safe for concurrent use, in
 // several instances of a product too.
-type Mailer struct{ c MailerConfig }
+type Mailer struct {
+	c      MailerConfig
+	people mail.Sender // c.Sender with the day's share
+}
 
 // NewMailer checks the configuration.
 func NewMailer(c MailerConfig) (*Mailer, error) {
@@ -82,7 +98,21 @@ func NewMailer(c MailerConfig) (*Mailer, error) {
 	if c.Now == nil {
 		c.Now = time.Now
 	}
-	return &Mailer{c}, nil
+	if c.MailsPerDay == 0 {
+		c.MailsPerDay = mailsPerDay
+	}
+	if c.Limiter == nil {
+		l, err := ratelimit.New(ratelimit.NewMemStore(1), c.Now)
+		if err != nil {
+			return nil, err
+		}
+		c.Limiter = l
+	}
+	people, err := mail.Limit(c.Sender, c.Limiter, ratelimit.Rule{Kind: "limit-mails", Window: 24 * time.Hour, Limit: c.MailsPerDay})
+	if err != nil {
+		return nil, err
+	}
+	return &Mailer{c, people}, nil
 }
 
 // Account mails a person about their own limits, from their Summary, when a mail is due: once when a
@@ -140,7 +170,11 @@ func (m *Mailer) check(ctx context.Context, account, to string, uses []Use) erro
 		return nil
 	}
 	subject, text := m.c.Text(n)
-	if err := m.c.Sender.Send(ctx, mail.Message{To: to, Subject: subject, Text: text}); err != nil {
+	sender := m.people
+	if n.Server {
+		sender = m.c.Sender
+	}
+	if err := sender.Send(ctx, mail.Message{To: to, Subject: subject, Text: text}); err != nil {
 		return fmt.Errorf("limits: the mail did not go out: %w", err)
 	}
 	var errs []error // one record that fails must not have the others mailed about again

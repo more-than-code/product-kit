@@ -4,6 +4,17 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## v0.64.0 — 2026-12-26
+
+- `account`: every mail it causes is limited by day, without a setting, so a robot cannot use up what the mail provider sends (Product Kit aagz; README, "Limits on mail"). For the whole product: 40 sign-ups, 20 password resets, and 10 changes of address or added sign-in methods a day, counted apart. Also by client address, by mail address and by person. **Behaviour changes on upgrade:** requests past these limits, accepted until now, are refused with `*RateLimited`, which `AddIdentity` could not answer before. Check that its caller handles that, choose the numbers for the product's mail plan, and raise them in test suites that make many accounts.
+- `account.Limits`: 12 new rules, and any part left unset takes its default, so an override names one number. A rule longer than 24 hours or below zero is refused by `New`; before, it failed at the first request.
+- `account.RateLimited.Everyone` says the whole product's total is full, not the caller's own; `Config.OnFull` is told once a window (unset, one warning in the log).
+- `account.RegisterLater` answers before it looks the address up, and `Config.TellOwner` lets it and `ResendVerification` return the new `MailAlreadyRegistered`, which tells the owner of a taken address how they sign in (README, "Telling the owner of a taken address"). Off unless set.
+- `account`: past an address's sign-up limit no link is stored any more; before, one was made that nobody received.
+- New `mail.Limit`: a `Sender` with a daily share for one kind of the product's own mail.
+- `limits.Mailer`: mails all people together at most 10 times a day (`MailsPerDay`); the rest go out later.
+- Not breaking for the Go API: no signature, `Store` method or table changes. No new dependency.
+
 ## v0.63.1 — 2026-12-26
 
 - `comments/commentstest`: "the list" no longer fails at random on a database that sorts text by its language, as Postgres's own image and Supabase do (Product Kit 78r2). Two threads that started at the same moment may come in the store's own order of their ids, as long as every page keeps to it; `comments.Store` now says so. A product changes nothing: its SQL and its data are right as they are, and `COLLATE "C"` on the ids is not needed, nor in the way.

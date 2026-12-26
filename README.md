@@ -57,7 +57,7 @@ its own.
 | `server/signin/google` | The Google sign-in handshake (go-oidc, x/oauth2): `Handshake.Start` (state, nonce and PKCE S256 in a signed, ten-minute state cookie; `prompt=select_account`) and `Callback` (state, code exchange, ID token signature, issuer, audience, expiry and nonce checked), returning an `account.Identity`, `Next` and `Data`; typed `Error`s. With `Scopes` or `Offline` set it also returns the OAuth token (`Result.Token`), with `Refresh` and `Revoke` (from `server/v0.28.0`). `Verifier.Verify` checks the ID token a product's own iPhone or Android app gets from Google's SDK and returns the same identity (from `server/v0.29.0`) | `server/v0.7.0` |
 | `server/signin/github` | The GitHub sign-in handshake (x/oauth2): `Handshake.Start` (signed state cookie, PKCE S256, returns GitHub's URL) and `Callback` (the person's `ID` and `Login`; the access token is used once and dropped). No permission and no email are asked for, unless `Email` is set: then `Result.Email` is the verified primary address (from `server/v0.57.0`). Know people by `ID`: a login can pass to someone else. GitHub's addresses can be set, for GitHub Enterprise. `githubtest` has a fake GitHub for a product's tests | `server/v0.43.0` |
 | `server/signin/apple` | Sign in with Apple. For a website: `Start`, `Return` (the form Apple posts back) and `Callback`, returning an `account.Identity`, `Next` and `Data`. For the product's iPhone app: `App` trades the authorization code. `Revoke` ends the sign-in when the person deletes their account, from the `Grant` each sign-in returns. The client secret is made fresh from the team's key for every call, so nothing has to be renewed. `appletest` has a fake Apple for a product's tests | `server/v0.60.0` |
-| `server/mail` | One account mail through a provider: `Message`, the one-method `Sender`, `NewResend(Config)` (Resend over net/http, 10 s timeout, `ErrNotConfigured` when the key or sender is missing, `*StatusError` with the status only, no retry, never logs); `mailtest.Recorder` for tests. The mail text stays in the product | `server/v0.8.0` |
+| `server/mail` | One account mail through a provider: `Message`, the one-method `Sender`, `NewResend(Config)` (Resend over net/http, 10 s timeout, `ErrNotConfigured` when the key or sender is missing, `*StatusError` with the status only, no retry, never logs), and `Limit`, a `Sender` with a daily share for one kind of mail; `mailtest.Recorder` for tests. The mail text stays in the product | `server/v0.8.0` |
 | `server/release` | Release notes from one Markdown changelog format (`## vX.Y.Z — YYYY-MM-DD` or `## name — YYYY-MM-DD`, `## Unreleased` first, `- ` changes): `Release`, `Parse`, `ParseSet` (one file per language, same releases), `Latest`, `Released`, `Highlights` (the MCP instructions line), `IsUnseen`, `Anchor` | `server/v0.10.0` |
 | `server/clientip` | The caller's address behind proxies: `Resolver{Trusted, Header}.Addr(r)` (the peer, or the nearest `X-Forwarded-For` hop that is not a trusted proxy; `Header` for a platform that sets the address itself, such as Vercel), `Key(addr)` (the address, or the /64 for IPv6) and `ParsePrefixes` | `server/v0.9.0` |
 | `server/ratelimit` | Fixed clock-aligned windows behind a product `Store`: `Rule`, `Limiter.Allow(ctx, rule, key)` with the wait for `Retry-After`, `MemStore` for a one-process server (bounded; when full it forgets a low bucket and never refuses a new caller, from `server/v0.10.1`), `Hash(salt, value)` for keys that reach a table, the `PerIP` middleware (the product writes its own 429), and `Limiter.Blocked`, which checks a window without taking a slot so only failed attempts count (the Store must be a `Counter`; `MemStore` is one; from `server/v0.15.0`) | `server/v0.9.0` |
@@ -584,6 +584,76 @@ func TestAccountStoreContract(t *testing.T) {
 	})
 }
 ```
+
+#### Limits on mail
+
+A robot must not use up what the product's mail provider sends in a day, so every mail this package causes is
+limited without a setting. The defaults are sized for a plan of 100 mails a day: the three totals come to 90
+mails at most, and `limits.Mailer` adds 10. Notices of `MethodNoticeDay`, the mail after `ConfirmOwner` and the
+product's own mails come on top, so a product with many of those lowers a total or takes a larger plan. A day
+is a UTC day, as at Resend.
+
+| Rule in `account.Limits` | Counts | Default |
+|---|---|---|
+| `SignUpMails` | sign-ups and "send again", the whole product | 40 a day |
+| `ResetMails` | password resets, the whole product | 20 a day |
+| `ChangeMails` | changes of address and added sign-in methods, the whole product; a change of address sends up to three mails | 10 a day |
+| `SignUpHour`, `SignUpDay` | sign-ups and "send again" together, per client address | 10 an hour, 30 a day |
+| `ForgotIP`, `ForgotDay` | resets, per client address | 3 an hour, 5 a day |
+| `SignUpEmailDay`, `ForgotEmailDay`, `TakenEmailDay` | mails to one address: sign-up, reset, "you have an account" | 5, 6 and 3 a day |
+| `ChangeDay` | one person's part of `ChangeMails` | 4 a day |
+| `ConfirmOwnerDay` | `ConfirmOwner`, per person | 10 a day |
+| `MethodNoticeDay` | notices to one person that a method was removed, or joined at a sign-in | 6 a day |
+
+Set only what differs. The rest of a rule, and every other rule, keeps its default:
+
+```go
+accounts, err := account.New(account.Config{
+	// ...
+	Limits: account.Limits{SignUpMails: account.Rule{Limit: 500}, SignUpDay: account.Rule{Limit: 10}},
+	OnFull: func(r account.Rule, wait time.Duration) { /* tell the operators: once a window, in each process */ },
+})
+```
+
+- A total counts requests before the address is looked up, so what a caller sees says nothing about an
+  account. When it is full, every address gets the same `*RateLimited` with `Everyone` set: answer 429, and
+  say "Too many sign-ups right now", not "too many tries". Nothing is stored or hashed then.
+- Over one address's own limit the answer stays the same and nothing is mailed.
+- A change that would send a security notice is refused before it happens when there is no room for the notice, so
+  nobody can use the day up to silence it. Removing a sign-in method is never refused.
+- A robot with several client addresses can still use up the day's sign-ups or resets, and one with a few
+  accounts the day's changes. Each total closes alone: the others, and the product's own mails, go on.
+- Raise the limits in test suites that make many accounts, and before a launch.
+
+The product's own mails, such as alerts, get a share of their own from `mail.Limit`. What does not fit is refused
+with `mail.ErrLimited`, for the product to log or to send the next day:
+
+```go
+limiter, err := ratelimit.New(limitStore, nil)
+alerts, err := mail.Limit(sender, limiter, ratelimit.Rule{Kind: "alert-mails", Window: 24 * time.Hour, Limit: 20})
+```
+
+Send the mails of `account` with the plain `Sender`: they were counted before the change was made.
+
+#### Telling the owner of a taken address
+
+A sign-up page that shows every address the same answer leaves someone who forgot their account waiting for a
+mail. `RegisterLater` answers first and does the rest after it, as `Forgot` does. With `TellOwner` set it, and
+`ResendVerification`, return a `MailAlreadyRegistered` for a confirmed account:
+
+```go
+later, err := accounts.RegisterLater(ctx, body.Email, body.Name, clientIP) // refuses only for limits or a bad address
+// answer, then:
+m, err := later(context.WithoutCancel(ctx))
+switch {
+case err != nil || m == nil:
+case m.Kind == account.MailAlreadyRegistered: // no token; m.Ways has the providers, and whether there is a password
+case m.Kind == account.MailVerify: // the link, as from Register
+}
+```
+
+Write that mail's text before setting `TellOwner`: code that treats every mail as a sign-up link would send one
+without a token.
 
 `signin/google` runs the Google handshake and hands the proven identity to `account`:
 
@@ -2901,6 +2971,9 @@ err = mails.Server(ctx, operatorsAddress, serverLimits.Summary(ctx))
   the next person.
 - One look sends one mail, with everything that is due in it. `Text` replaces the words, for a product that
   writes in the person's language.
+- All people together are mailed at most 10 times in a UTC day (`MailsPerDay`), so that a robot with many
+  accounts cannot use the mail provider's day up. The rest go out later, as after a failure; the error is
+  `mail.ErrLimited`. Mails to operators are not counted. The count is in this process unless `Limiter` is set.
 - Use only an address the person has confirmed. Delete a person's rows with the account.
 - `limitstest.RunMails` checks the product's `MailStore` on a real database.
 

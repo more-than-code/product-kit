@@ -3,6 +3,7 @@ package account
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/more-than-code/product-kit/server/password"
 	"github.com/more-than-code/product-kit/server/token"
@@ -18,14 +19,30 @@ const (
 	MailReset MailKind = "reset"
 	// MailChangeEmail carries a change-email link to the new address.
 	MailChangeEmail MailKind = "change_email"
+	// MailAlreadyRegistered carries no link. It tells the owner of a confirmed
+	// account that someone, probably they, signed up with its address, and how
+	// the account signs in. Only with Config.TellOwner.
+	MailAlreadyRegistered MailKind = "already_registered"
 )
 
-// Mail is a link for the product to send: it builds the URL of its own page
-// around Token and writes the text. Token is shown once here; never log it.
+// Mail is a mail for the product to send: it writes the text, and for a link
+// builds the URL of its own page around Token. Token is shown once here;
+// never log it.
 type Mail struct {
 	Kind  MailKind
 	To    string
-	Token string
+	Token string // "" for MailAlreadyRegistered
+	// Ways is set for MailAlreadyRegistered only.
+	Ways *Ways
+}
+
+// Ways is how an account signs in, for the mail to its owner. It has no names
+// of accounts at the providers.
+type Ways struct {
+	Providers []string // "google", "github", "apple"; each once
+	// Password is false when the account has none. "Forgot password" sets one,
+	// also for an account that has no other way in.
+	Password bool
 }
 
 // Later is the part of a flow that looks the account up and issues a link.
@@ -43,7 +60,7 @@ type Registration struct {
 	Email  string // normalised
 	// Mail is the verify link to send now, so the product can say when the
 	// send fails. It is nil when the address has had its sign-up mails for
-	// this hour (the answer stays the same), and with SkipVerification.
+	// this hour or day (the answer stays the same), and with SkipVerification.
 	Mail *Mail
 	// SignedIn is true only with SkipVerification: open the session now.
 	SignedIn bool
@@ -60,12 +77,20 @@ type Registration struct {
 // the link chooses the password then (ConfirmRegistration). A sign-up page
 // that asks for no password uses RegisterWithoutPassword.
 func (s *Service) Register(ctx context.Context, email, plain, name, ip string) (*Registration, error) {
-	return s.register(ctx, email, name, ip, func() (string, error) {
-		if weak(plain) {
-			return "", ErrWeakPassword
-		}
-		return s.hash(plain)
-	})
+	var refuse error
+	if weak(plain) {
+		refuse = ErrWeakPassword
+	}
+	email, mailable, err := s.admitRegistration(ctx, email, ip, refuse)
+	if err != nil {
+		return nil, err
+	}
+	// Before the lookup, so a taken address costs the same scrypt as a free one.
+	hash, err := s.hash(plain)
+	if err != nil {
+		return nil, err
+	}
+	return s.createRegistration(ctx, email, name, hash, mailable)
 }
 
 // RegisterWithoutPassword is Register for a sign-up page that asks for no
@@ -80,37 +105,103 @@ func (s *Service) Register(ctx context.Context, email, plain, name, ip string) (
 //
 // It runs no scrypt, for a taken address or a free one. A free one still takes
 // longer, since it writes the account and its link, and here no scrypt hides
-// that. A product that does not tell people an address is taken answers before
-// it calls this, or accepts the difference.
+// that. A product that does not tell people an address is taken uses
+// RegisterLater.
 //
 // The link's Pending has an empty PasswordHash. Set
 // accounttest.Fixture.WithoutPassword, so the contract checks that the store
 // keeps the registration's name on such a link.
 func (s *Service) RegisterWithoutPassword(ctx context.Context, email, name, ip string) (*Registration, error) {
-	return s.register(ctx, email, name, ip, func() (string, error) {
-		if s.c.SkipVerification {
-			return "", ErrWeakPassword
-		}
-		return "", nil
-	})
-}
-
-// register is both registrations. passwordHash checks the password and
-// returns its stored form, "" for none.
-func (s *Service) register(ctx context.Context, email, name, ip string, passwordHash func() (string, error)) (*Registration, error) {
-	if err := s.c.Limiter.IP(ctx, s.c.Limits.Register, ip); err != nil {
-		return nil, err
-	}
-	email, ok := NormalEmail(email)
-	if !ok {
-		return nil, ErrInvalid
-	}
-	// Before the lookup, so with Register a taken address costs the same
-	// scrypt as a free one.
-	hash, err := passwordHash()
+	email, mailable, err := s.admitRegistration(ctx, email, ip, s.needsPassword())
 	if err != nil {
 		return nil, err
 	}
+	return s.createRegistration(ctx, email, name, "", mailable)
+}
+
+// RegisterLater is RegisterWithoutPassword for a product that does not tell
+// people an address is taken. The refusals are *RateLimited, ErrInvalid, and
+// ErrWeakPassword with SkipVerification; none depends on the account.
+// Otherwise the product answers the same whatever the address and runs the
+// Later after it, which makes the account and returns the mail to send:
+// MailVerify, or for a taken address MailAlreadyRegistered with
+// Config.TellOwner and nothing without it.
+func (s *Service) RegisterLater(ctx context.Context, email, name, ip string) (Later, error) {
+	email, mailable, err := s.admitRegistration(ctx, email, ip, s.needsPassword())
+	if err != nil {
+		return nil, err
+	}
+	if !mailable {
+		return nothing, nil
+	}
+	return func(ctx context.Context) (*Mail, error) {
+		reg, err := s.createRegistration(ctx, email, name, "", true)
+		if errors.Is(err, ErrEmailTaken) {
+			u, err := s.c.Store.UserByEmail(ctx, email)
+			if err != nil || u == nil || !u.Verified {
+				// Not verified: another registration of the address came
+				// first a moment ago, and it sends the link.
+				return nil, err
+			}
+			return s.alreadyRegistered(ctx, u)
+		}
+		if err != nil {
+			return nil, err
+		}
+		return reg.Mail, nil
+	}, nil
+}
+
+// needsPassword refuses a registration without a password where no link
+// follows to choose one by.
+func (s *Service) needsPassword() error {
+	if s.c.SkipVerification {
+		return ErrWeakPassword
+	}
+	return nil
+}
+
+// admitRegistration takes a registration's limits and returns the normalised
+// address, before anything is looked up, hashed or stored: what it answers
+// does not depend on the account. refuse is the caller's own refusal, which
+// comes after the ones for the caller's pace and a bad address. mailable is
+// false when the address had its sign-up mails for now: the product's answer
+// stays the same, and nothing is sent.
+func (s *Service) admitRegistration(ctx context.Context, email, ip string, refuse error) (normal string, mailable bool, err error) {
+	if err := s.c.Limiter.IP(ctx, s.c.Limits.Register, ip); err != nil {
+		return "", false, err
+	}
+	email, ok := NormalEmail(email)
+	if !ok {
+		return "", false, ErrInvalid
+	}
+	if refuse != nil {
+		return "", false, refuse
+	}
+	if s.c.SkipVerification {
+		return email, true, nil // nothing is mailed
+	}
+	if err := s.signUpIP(ctx, ip); err != nil {
+		return "", false, err
+	}
+	// Before the address's own limits, which refuse nothing: a full product
+	// refuses every address alike, and stores no account.
+	if err := s.total(ctx, s.c.Limits.SignUpMails); err != nil {
+		return "", false, err
+	}
+	switch err := s.email(ctx, email, s.c.Limits.RegisterEmail, s.c.Limits.SignUpEmailDay); {
+	case err == nil:
+		return email, true, nil
+	case limited(err):
+		return email, false, nil
+	default:
+		return "", false, err
+	}
+}
+
+// createRegistration is the part of a registration that looks the account up
+// and stores it, and its link when mailable. hash is "" for no password.
+func (s *Service) createRegistration(ctx context.Context, email, name, hash string, mailable bool) (*Registration, error) {
 	prior, err := s.c.Store.UserByEmail(ctx, email)
 	if err != nil {
 		return nil, err
@@ -139,20 +230,80 @@ func (s *Service) register(ctx context.Context, email, name, ip string, password
 		reg.SignedIn = true
 		return reg, nil
 	}
+	if !mailable {
+		return reg, nil
+	}
 	tok, err := s.issueLink(ctx, userID, PurposeVerify, email, &Pending{PasswordHash: hash, Name: name})
 	if err != nil {
 		return nil, err
 	}
-	// A few sign-up mails an hour to one address, so registering it again
-	// cannot flood an inbox. Past that the answer is unchanged, and
-	// ResendVerification (its own limit) still works.
-	switch err := s.c.Limiter.Email(ctx, s.c.Limits.RegisterEmail, email); {
-	case err == nil:
-		reg.Mail = &Mail{Kind: MailVerify, To: email, Token: tok}
-	case !limited(err):
+	reg.Mail = &Mail{Kind: MailVerify, To: email, Token: tok}
+	return reg, nil
+}
+
+// alreadyRegistered is the mail that tells the owner of a confirmed account
+// that someone signed up with its address; nil when the product does not want
+// it, or the address had its share for the day.
+func (s *Service) alreadyRegistered(ctx context.Context, u *User) (*Mail, error) {
+	if !s.c.TellOwner {
+		return nil, nil
+	}
+	ids, err := s.c.Store.Identities(ctx, u.ID)
+	if err != nil {
 		return nil, err
 	}
-	return reg, nil
+	if err := s.c.Limiter.Email(ctx, s.c.Limits.TakenEmailDay, u.Email); limited(err) {
+		return nil, nil
+	} else if err != nil {
+		return nil, err
+	}
+	ways := &Ways{Password: u.PasswordHash != ""}
+	for _, id := range ids {
+		if !slices.Contains(ways.Providers, id.Provider) { // an older account may have two of one
+			ways.Providers = append(ways.Providers, id.Provider)
+		}
+	}
+	return &Mail{Kind: MailAlreadyRegistered, To: u.Email, Ways: ways}, nil
+}
+
+// signUpIP takes the caller's hour and day of sign-up mails, first or resent.
+func (s *Service) signUpIP(ctx context.Context, ip string) error {
+	if err := s.c.Limiter.IP(ctx, s.c.Limits.SignUpHour, ip); err != nil {
+		return err
+	}
+	return s.c.Limiter.IP(ctx, s.c.Limits.SignUpDay, ip)
+}
+
+// email takes an address's slots, stopping at the first limit that is full.
+func (s *Service) email(ctx context.Context, email string, rules ...Rule) error {
+	for _, r := range rules {
+		if err := s.c.Limiter.Email(ctx, r, email); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// total takes one mail of the whole product's, and tells OnFull the first time
+// in a window that there is none left.
+func (s *Service) total(ctx context.Context, r Rule) error {
+	err := s.c.Limiter.all(ctx, r)
+	var rl *RateLimited
+	if !errors.As(err, &rl) {
+		return err
+	}
+	rl.Everyone = true
+	now := s.c.Now()
+	s.mu.Lock()
+	first := !now.Before(s.full[r.Kind])
+	if first {
+		s.full[r.Kind] = now.Add(rl.RetryAfter)
+	}
+	s.mu.Unlock()
+	if first {
+		s.c.OnFull(r, rl.RetryAfter)
+	}
+	return rl
 }
 
 // Confirmed is the outcome of ConfirmRegistration, ConfirmLink and
@@ -309,9 +460,10 @@ func (s *Service) ConfirmEmailChange(ctx context.Context, userID, keepSessionID,
 }
 
 // ResendVerification is "send the link again". The only refusal is
-// *RateLimited, per IP; a bad address, an address with no account, a
+// *RateLimited, per IP or for everyone; a bad address, an address with no account, a
 // verified one and one over its own limit all return a Later with nothing
-// to send, and the product answers the same. A resent link carries no
+// to send, and the product answers the same. With Config.TellOwner a verified
+// one gets a MailAlreadyRegistered. A resent link carries no
 // registration, and is confirmed like any verify link.
 func (s *Service) ResendVerification(ctx context.Context, email, ip string) (Later, error) {
 	if err := s.c.Limiter.IP(ctx, s.c.Limits.Verify, ip); err != nil {
@@ -321,13 +473,22 @@ func (s *Service) ResendVerification(ctx context.Context, email, ip string) (Lat
 	if !ok {
 		return nothing, nil
 	}
-	if err := s.c.Limiter.Email(ctx, s.c.Limits.VerifyResendEmail, email); err != nil {
+	if err := s.signUpIP(ctx, ip); err != nil {
+		return nil, err
+	}
+	if err := s.total(ctx, s.c.Limits.SignUpMails); err != nil {
+		return nil, err
+	}
+	if err := s.email(ctx, email, s.c.Limits.VerifyResendEmail, s.c.Limits.SignUpEmailDay); err != nil {
 		return quiet(err)
 	}
 	return func(ctx context.Context) (*Mail, error) {
 		u, err := s.c.Store.UserByEmail(ctx, email)
-		if err != nil || u == nil || u.Verified {
+		if err != nil || u == nil {
 			return nil, err
+		}
+		if u.Verified {
+			return s.alreadyRegistered(ctx, u)
 		}
 		tok, err := s.issueLink(ctx, u.ID, PurposeVerify, email, nil)
 		if err != nil {
@@ -337,8 +498,8 @@ func (s *Service) ResendVerification(ctx context.Context, email, ip string) (Lat
 	}, nil
 }
 
-// Forgot is "forgot password". The only refusal is *RateLimited, per IP;
-// otherwise the product answers the same whatever the address and runs the
+// Forgot is "forgot password". The only refusal is *RateLimited, per IP or
+// for everyone; otherwise the product answers the same whatever the address and runs the
 // Later after it.
 func (s *Service) Forgot(ctx context.Context, email, ip string) (Later, error) {
 	if err := s.c.Limiter.IP(ctx, s.c.Limits.ForgotIP, ip); err != nil {
@@ -348,7 +509,13 @@ func (s *Service) Forgot(ctx context.Context, email, ip string) (Later, error) {
 	if !ok {
 		return nothing, nil
 	}
-	if err := s.c.Limiter.Email(ctx, s.c.Limits.ForgotEmail, email); err != nil {
+	if err := s.c.Limiter.IP(ctx, s.c.Limits.ForgotDay, ip); err != nil {
+		return nil, err
+	}
+	if err := s.total(ctx, s.c.Limits.ResetMails); err != nil {
+		return nil, err
+	}
+	if err := s.email(ctx, email, s.c.Limits.ForgotEmail, s.c.Limits.ForgotEmailDay); err != nil {
 		return quiet(err)
 	}
 	return func(ctx context.Context) (*Mail, error) {
@@ -476,6 +643,13 @@ func (s *Service) ChangeEmail(ctx context.Context, userID, newEmail, current str
 	if newEmail == u.Email {
 		return nil, ErrSameEmail
 	}
+	if err := s.c.Limiter.User(ctx, s.c.Limits.ChangeDay, userID); err != nil {
+		return nil, err
+	}
+	// Also for an address that is taken, so the answer does not tell.
+	if err := s.total(ctx, s.c.Limits.ChangeMails); err != nil {
+		return nil, err
+	}
 	holder, err := s.c.Store.UserByEmail(ctx, newEmail)
 	if err != nil {
 		return nil, err
@@ -498,9 +672,10 @@ func (s *Service) CancelEmailChange(ctx context.Context, userID string) error {
 }
 
 // ConfirmOwner asks a signed-in user to confirm a destructive step, such as
-// scheduling the account's deletion, and returns the account's address. It changes nothing and issues nothing: the product takes its step
-// only when err is nil, in the same request. Refusals: *RateLimited,
-// ErrInvalid, ErrNoAccount, ErrWrongPassword.
+// scheduling the account's deletion, and returns the account's address. It
+// changes nothing and issues nothing: the product takes its step only when err
+// is nil, in the same request. Refusals: *RateLimited, ErrInvalid,
+// ErrNoAccount, ErrWrongPassword.
 //
 // userID is the session's user, never a value from the request. An account
 // with a password must give it, also when it signs in with a provider as
@@ -514,11 +689,13 @@ func (s *Service) CancelEmailChange(ctx context.Context, userID string) error {
 // So the product keeps the step reversible for a while and mails the returned
 // address about it.
 //
-// Every call takes a slot of Limits.ConfirmOwner, before anything is checked
-// and whatever the outcome.
+// Every call takes a slot of Limits.ConfirmOwner and ConfirmOwnerDay, before
+// anything is checked and whatever the outcome.
 func (s *Service) ConfirmOwner(ctx context.Context, userID, current, typedEmail string) (email string, err error) {
-	if err := s.c.Limiter.User(ctx, s.c.Limits.ConfirmOwner, userID); err != nil {
-		return "", err
+	for _, r := range []Rule{s.c.Limits.ConfirmOwner, s.c.Limits.ConfirmOwnerDay} {
+		if err := s.c.Limiter.User(ctx, r, userID); err != nil {
+			return "", err
+		}
 	}
 	if tooLong(current) {
 		return "", ErrInvalid

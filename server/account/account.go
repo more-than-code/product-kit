@@ -21,6 +21,8 @@
 //   - Limits count every address, existing or not, so a refusal says nothing
 //     about whether an account exists. Addresses and IPs are stored only as
 //     an HMAC.
+//   - What a robot can make the product mail in a day is bounded per caller,
+//     per address and in total (Limits), without the product setting anything.
 //   - Emailed links are single use, stored as a SHA-256, and bounded in shape
 //     before hashing. The page the link opens posts the token, so a mail
 //     scanner opening the link does not use it up.
@@ -52,6 +54,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
+	"sync"
 	"time"
 
 	"github.com/more-than-code/product-kit/server/password"
@@ -121,6 +125,10 @@ const (
 type RateLimited struct {
 	// RetryAfter is the time left in the window, at least a second.
 	RetryAfter time.Duration
+	// Everyone says that the whole product reached its total for the window
+	// (Limits.SignUpMails, ResetMails, ChangeMails), not this caller: a page can then
+	// say "Too many sign-ups right now" in place of "too many tries".
+	Everyone bool
 }
 
 func (e *RateLimited) Error() string {
@@ -394,9 +402,21 @@ type Store interface {
 type Config struct {
 	Store   Store
 	Limiter *Limiter
-	// Limits are the limits each flow takes; the zero value means
+	// Limits are the limits each flow takes; what is unset is as in
 	// DefaultLimits.
 	Limits Limits
+	// OnFull is told when a total of the whole product (Limits.SignUpMails,
+	// Limits.ResetMails, Limits.ChangeMails) first turns a mail away: once in each window and
+	// process, during the request, so it must not block. Nil writes a warning
+	// to slog.Default. Either a robot is at work or the product has outgrown
+	// the limit.
+	OnFull func(r Rule, retryAfter time.Duration)
+	// TellOwner makes RegisterLater and ResendVerification return a
+	// MailAlreadyRegistered for an address that has a confirmed account, so
+	// its owner is not left waiting for a link. Set it once the product has a
+	// text for that kind: code that treats every mail as a verify link would
+	// send one without a token.
+	TellOwner bool
 	// LinkPrefix starts every link token, such as "tte_". It must differ
 	// from the session prefix and every other token prefix the product has.
 	LinkPrefix string
@@ -413,6 +433,9 @@ type Service struct {
 	c      Config
 	hash   func(plain string) (string, error)
 	verify func(plain, stored string) bool
+
+	mu   sync.Mutex
+	full map[string]time.Time // by Rule.Kind: until when OnFull has been told
 }
 
 // New checks c and returns a Service.
@@ -426,17 +449,17 @@ func New(c Config) (*Service, error) {
 	if c.LinkPrefix == "" {
 		return nil, errors.New("account: LinkPrefix is required")
 	}
-	if c.Limits == (Limits{}) {
-		c.Limits = DefaultLimits()
+	var err error
+	if c.Limits, err = c.Limits.withDefaults(); err != nil {
+		return nil, err
 	}
-	if c.Limits.ConfirmOwner == (Rule{}) {
-		c.Limits.ConfirmOwner = DefaultLimits().ConfirmOwner
-	}
-	if c.Limits.Methods == (Rule{}) {
-		c.Limits.Methods = DefaultLimits().Methods
+	if c.OnFull == nil {
+		c.OnFull = func(r Rule, retryAfter time.Duration) {
+			slog.Default().Warn("account: the product's limit is reached, mails are held back", "limit", r.Kind, "max", r.Limit, "retry_after", retryAfter)
+		}
 	}
 	if c.Now == nil {
 		c.Now = time.Now
 	}
-	return &Service{c: c, hash: password.Hash, verify: password.Verify}, nil
+	return &Service{c: c, hash: password.Hash, verify: password.Verify, full: map[string]time.Time{}}, nil
 }
