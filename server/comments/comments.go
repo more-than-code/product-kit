@@ -149,11 +149,13 @@ type Store[DB any] interface {
 	// its own). It returns ErrRecordFull when the record has maxOpen open threads. Threads that start
 	// at the same moment may pass that by a few.
 	Insert(ctx context.Context, db DB, t Thread, maxOpen int) error
-	// Get is the record's thread with this id and all its comments, ordered by At, then ID, or nil.
+	// Get is the record's thread with this id and all its comments, ordered by At, then ID in the
+	// store's own order, or nil.
 	Get(ctx context.Context, db DB, r Record, id string) (*Thread, error)
 	// List is the record's threads that are open, or those that are closed, with one of these
 	// audiences and all their comments, the last started first (by the time of the first comment,
-	// then the id), at most limit. With before, only those after that thread in this order.
+	// then the id in the store's own order), at most limit. With before, only those after that thread
+	// in the same order.
 	List(ctx context.Context, db DB, r Record, audiences []string, closed bool, before string, limit int) ([]Thread, error)
 	// Add stores c in the thread, or returns ErrClosed when the thread is closed and
 	// ErrFull when it has maxComments. Comments at the same moment may pass that by a few.
