@@ -42,23 +42,31 @@
 	let email = $state(untrack(() => first));
 	let badEmail = $state(false);
 	let field = $state<HTMLInputElement | null>(null);
+	/** The address that goes out. */
+	let address = "";
+
+	/** Takes the form as it stands now, or says what is wrong with it. */
+	function ready(): boolean {
+		address = email.trim();
+		badEmail = !looksLikeEmail(address);
+		if (held) onheld?.(); // It stands above, so it takes the focus; a bad address is marked too.
+		else if (badEmail) void tick().then(() => field?.focus()); // So the field names its error when it gets the focus.
+		return !held && !badEmail;
+	}
+
+	/** The form stays open while the check waits, so what goes out is read again after it. */
+	function stillReady(): boolean {
+		if (ready()) return true;
+		attempt.release();
+		return false;
+	}
 
 	async function submit(event: SubmitEvent) {
 		event.preventDefault();
 		if (attempt.busy) return;
 		attempt.clear();
-		const address = email.trim();
-		badEmail = !looksLikeEmail(address);
-		if (held) {
-			onheld?.(); // It stands above, so it takes the focus; a bad address is marked too.
-			return;
-		}
-		if (badEmail) {
-			await tick(); // So the field names its error when it gets the focus.
-			field?.focus();
-			return;
-		}
-		if ((await attempt.run(() => gate.send((token) => (token ? onsubmit(address, token) : onsubmit(address))))).ok) onsent(address);
+		if (!ready()) return;
+		if ((await attempt.run(() => gate.send((token) => (token ? onsubmit(address, token) : onsubmit(address)), stillReady))).ok) onsent(address);
 	}
 </script>
 

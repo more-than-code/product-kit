@@ -28,7 +28,7 @@ export function createAttempt() {
 		clear(): void {
 			failure = null;
 		},
-		/** For a page the browser brings back from its cache after a sign-in left it busy. */
+		/** For a page the browser brings back from its cache after a sign-in left it busy, and a call that is dropped unsent. */
 		release(): void {
 			busy = false;
 		},

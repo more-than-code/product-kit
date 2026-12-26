@@ -37,9 +37,14 @@ export function createHumanGate(options: () => HumanCheckOptions | undefined, ac
 		waiting = undefined;
 	}
 
-	async function sendWithToken<T>(call: (token: string) => Promise<T>): Promise<T> {
+	async function sendWithToken<T>(call: (token: string) => Promise<T>, still: () => boolean): Promise<T> {
 		try {
-			const value = await call(await pass());
+			const token = await pass();
+			if (!still()) {
+				ready = token;
+				return new Promise(() => {});
+			}
+			const value = await call(token);
 			hide();
 			return value;
 		} catch (error) {
@@ -81,8 +86,11 @@ export function createHumanGate(options: () => HumanCheckOptions | undefined, ac
 		},
 		/** The form went away, or the person took another way in, and its call with it. */
 		leave: hide,
-		/** Makes the product's call, with a token when the server wants one. */
-		async send<T>(call: (token?: string) => Promise<T>): Promise<T> {
+		/**
+		 * Makes the product's call, with a token when the server wants one. After the wait for the person
+		 * `still` says whether the call may go. If not it is dropped, and its token waits for the next one.
+		 */
+		async send<T>(call: (token?: string) => Promise<T>, still: () => boolean = () => true): Promise<T> {
 			if (!options()?.siteKey) return call();
 			if (!needed) {
 				try {
@@ -92,7 +100,7 @@ export function createHumanGate(options: () => HumanCheckOptions | undefined, ac
 					needed = true;
 				}
 			}
-			return sendWithToken(call);
+			return sendWithToken(call, still);
 		},
 	};
 }

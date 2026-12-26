@@ -3811,7 +3811,8 @@ where to go next. The password is asked for once, on the page the mailed link op
 | `PASSWORD_MIN`, `PASSWORD_MAX` | 10 and 1024, as in `server/password` |
 
 Every card also takes `title`, `lead` (not `SetPasswordCard`), `footer` (a snippet: the terms, a
-`LanguageSwitch`) and `class`, and `humanCheck` (["A check on a busy day"](#a-check-on-a-busy-day)).
+`LanguageSwitch`) and `class`. Each card that sends a mail also takes `humanCheck` (["A check on a busy day"](#a-check-on-a-busy-day)): all but
+`SetPasswordCard` with `purpose="reset"`.
 
 ```svelte
 <!-- src/routes/signin/+page.svelte -->
@@ -3902,7 +3903,7 @@ Every card also takes `title`, `lead` (not `SetPasswordCard`), `footer` (a snipp
 
 From `web/v0.72.0`: the page's half of ["Asking for a person on a busy day"](#asking-for-a-person-on-a-busy-day). With `humanCheck`, a
 card that is refused with `human_check_needed` shows Cloudflare Turnstile's box, and sends the form again by itself
-once the check passed. The person types and presses nothing twice, and can still take Google, Apple or GitHub instead. Before that nothing shows, and nothing loads from
+once the check passed. The person types and presses nothing twice, and can still take Google, Apple or GitHub instead. What they change while the box waits is what goes out. Before that nothing shows, and nothing loads from
 Cloudflare.
 
 ```svelte
@@ -3920,7 +3921,7 @@ Cloudflare.
 <ForgotPasswordCard {humanCheck} onsubmit={(email, humanToken) => post('/auth/forgot', { email, humanToken })} signInHref="/signin" />
 ```
 
-- **Every card with "send again" needs it**: `SignInCard` and `SetPasswordCard` too, whose `onresend` gets the token the
+- **Every card with "send again" needs it**: `SignInCard` and `SetPasswordCard` with `purpose="verify"` too, whose `onresend` gets the token the
   same way. Without it a card says "Confirm you’re a person, then try again" on a busy day, and has no box to do it in.
 - **Release the page before the server's key.** With the key set and no `humanCheck` on the page, a busy day refuses everybody.
 - **A Content-Security-Policy** needs `https://challenges.cloudflare.com` in `script-src` and `frame-src`.

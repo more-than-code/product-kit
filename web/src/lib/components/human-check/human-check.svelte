@@ -80,7 +80,7 @@
 
 {#if !failed}
 	<div data-slot="human-check" role="group" aria-labelledby="{uid}-text" class={cn("flex w-full flex-col gap-2", className)}>
-		<p id="{uid}-text" role="status" class="text-sm">{kitText("human_check")}</p>
+		<p id="{uid}-text" class="text-sm">{kitText("human_check")}</p>
 		<div bind:this={box} class={narrow ? "min-h-35" : "min-h-16.25"}></div>
 	</div>
 {:else if !onfail}

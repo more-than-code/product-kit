@@ -1,5 +1,5 @@
 // The check that a person is there (Product Kit q203): Turnstile's box, and the sign-in cards that ask for it.
-import { mount, unmount } from "svelte";
+import { createRawSnippet, mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HumanCheck } from "../lib/components/human-check/index.js";
 import { turnstileLanguage } from "../lib/components/human-check/turnstile.js";
@@ -101,6 +101,16 @@ describe("a script that does not load", () => {
 });
 
 describe("HumanCheck", () => {
+	// First: the script has not arrived in any test before this one.
+	it("draws nothing when the page was left before the script arrived", async () => {
+		await show(HumanCheck, { siteKey: "k", action: "contact", onpass: vi.fn() });
+		expect(script()).not.toBeNull();
+		await unmount(app!);
+		app = undefined;
+		await arrive();
+		expect(boxes).toEqual([]);
+	});
+
 	const props = (more = {}) => ({ siteKey: "site-key", action: "contact", onpass: vi.fn(), ...more });
 
 	it("draws the box for its form, in the page's theme and language, and takes it away", async () => {
@@ -226,6 +236,69 @@ describe("SignUpCard on a busy day", () => {
 		expect(p.onresend.mock.calls).toEqual([["ann@b.co", "t2"]]);
 		expect(q("[data-slot=mail-resent]")!.textContent).toContain("newest");
 		expect(box()).toBeNull();
+	});
+
+	const type = (field: string, value: string) => {
+		const input = q<HTMLInputElement>(`input[name=${field}]`)!;
+		input.value = value;
+		input.dispatchEvent(new Event("input", { bubbles: true }));
+	};
+
+	it("says to a screen reader that it waits, in an element that was there before", async () => {
+		await show(SignUpCard, props());
+		const status = q("[data-slot=human-status]")!;
+		expect([status.getAttribute("role"), status.textContent]).toEqual(["status", ""]);
+		await send();
+		expect(q("[data-slot=human-status]")).toBe(status);
+		expect(status.textContent).toBe("Confirm you’re a person");
+	});
+
+	it("sends the form as it stands when the check passes, not as it was at the press", async () => {
+		const p = props();
+		await show(SignUpCard, p);
+		await send("typo@b.co", "Ann");
+		await arrive();
+		type("email", "right@b.co");
+		type("name", "Bob");
+		boxes[0].callback("t1");
+		await settle();
+		expect(p.onsubmit).toHaveBeenLastCalledWith({ name: "Bob", email: "right@b.co", humanToken: "t1" });
+		expect(q("[data-slot=account-card]")!.textContent).toContain("right@b.co");
+	});
+
+	it("sends nothing for an address that is no longer one, and keeps the token for the next press", async () => {
+		const p = props();
+		await show(SignUpCard, p);
+		await send("ann@b.co");
+		await arrive();
+		type("email", "ann@");
+		boxes[0].callback("t1");
+		await settle();
+		const email = q<HTMLInputElement>("input[name=email]")!;
+		expect([p.onsubmit.mock.calls.length, view(), email.getAttribute("aria-invalid"), document.activeElement === email]).toEqual([1, "form", "true", true]);
+		expect(q("button[type=submit]")!.hasAttribute("aria-busy")).toBe(false);
+		await send("ann@b.co");
+		expect(p.onsubmit).toHaveBeenLastCalledWith({ name: "", email: "ann@b.co", humanToken: "t1" });
+		expect([view(), boxes.length]).toEqual(["sent", 1]);
+	});
+
+	it("sends nothing once the agreement is no longer ticked", async () => {
+		const p = props({ agreement: createRawSnippet(() => ({ render: () => "<span>I agree</span>" })) });
+		await show(SignUpCard, p);
+		const tick = () => q<HTMLElement>("[role=checkbox], input[type=checkbox]")!.click();
+		tick();
+		await send();
+		await arrive();
+		tick();
+		await settle();
+		boxes[0].callback("t1");
+		await settle();
+		expect([p.onsubmit.mock.calls.length, view()]).toEqual([1, "form"]);
+		expect(document.body.textContent).toContain("Tick this box first.");
+		tick();
+		await send();
+		expect(p.onsubmit).toHaveBeenLastCalledWith({ name: "", email: "ann@b.co", humanToken: "t1" });
+		expect(view()).toBe("sent");
 	});
 
 	it("leaves the other ways in open while it waits, and drops its call when one is taken", async () => {
