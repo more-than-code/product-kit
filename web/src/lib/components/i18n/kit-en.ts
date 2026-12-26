@@ -166,6 +166,7 @@ export const en = {
 	methods_email: "Email and password",
 	methods_email_add: "Add email and password",
 	methods_email_lead: "We send a link to this address. Open it to choose a password. The main email of your account stays the same.",
+	methods_email_remove_lead: "{email} will no longer sign you in to this account. Your other devices are signed out. The password stays: if you did not add this address yourself, change the password too.",
 	methods_email_second: "Second email",
 	methods_email_sent: "We’re sending an email to {email}. Open it to go on.",
 	methods_not_added: "Not added",

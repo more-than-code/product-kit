@@ -168,6 +168,7 @@ export const zhCN: KitTable = {
 	methods_email: "邮箱和密码",
 	methods_email_add: "添加邮箱和密码",
 	methods_email_lead: "我们会向此邮箱发送链接。打开链接即可设置密码。你账户的主邮箱不会改变。",
+	methods_email_remove_lead: "你将无法再使用 {email} 登录此账户。你的其他设备会退出登录。密码保持不变：如果此邮箱不是你自己添加的，请同时更改密码。",
 	methods_email_second: "第二个邮箱",
 	methods_email_sent: "我们正在向 {email} 发送邮件。请打开邮件以继续。",
 	methods_not_added: "未添加",

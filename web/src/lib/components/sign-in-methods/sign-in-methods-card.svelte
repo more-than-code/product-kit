@@ -83,7 +83,7 @@
 	const wrong = $derived(attempt.code === "wrong_password");
 	const asks = $derived.by(() => {
 		if (proof === "sign-in") return { title: kitText("methods_again_title"), message: kitText("methods_again_lead"), confirm: kitText("signin_title") };
-		if (asked.remove) return { title: kitText("methods_remove_title", { method: name }), message: kitText("methods_remove_lead", { method: name }), confirm: kitText("methods_remove") };
+		if (asked.remove) return { title: kitText("methods_remove_title", { method: name }), message: asked.provider === EMAIL_PROVIDER ? kitText("methods_email_remove_lead", { email: name }) : kitText("methods_remove_lead", { method: name }), confirm: kitText("methods_remove") };
 		if (addsEmail) return { title: kitText("methods_email_add"), message: kitText("methods_email_lead"), confirm: kitText("signin_send_link") };
 		return { title: kitText("methods_add_name", { method: name }), message: kitText("methods_add_lead", { method: name }), confirm: kitText("methods_continue") };
 	});

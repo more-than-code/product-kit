@@ -253,6 +253,7 @@ describe("SignInMethodsCard", () => {
 			await settle();
 			await press(named("Remove ada@work.example"));
 			expect(dialog()!.textContent).toContain("ada@work.example will no longer sign you in to this account.");
+			expect(dialog()!.textContent).toContain("if you did not add this address yourself, change the password too");
 			await press(inDialog("Remove"));
 			await vi.waitFor(() => expect(dialog()).toBeNull());
 			expect(props.onremove).toHaveBeenCalledWith("email", "");
