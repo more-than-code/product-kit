@@ -19,7 +19,7 @@
 	import { AccountMenu } from "../lib/components/account-menu/index.js";
 	import { ActivityList } from "../lib/components/activity-list/index.js";
 	import { AppShell } from "../lib/components/app-shell/index.js";
-	import { ApprovalCard, ApprovalWho } from "../lib/components/approval/index.js";
+	import { APPROVAL_TOUCHES, ApprovalCard, ApprovalClaim, ApprovalEffects, ApprovalLevel, ApprovalTouches, ApprovalWho } from "../lib/components/approval/index.js";
 	import { BottomSheet } from "../lib/components/bottom-sheet/index.js";
 	import * as Breadcrumb from "../lib/components/breadcrumb/index.js";
 	import * as Command from "../lib/components/command/index.js";
@@ -99,6 +99,11 @@
 	<AppShell brand={word} account={word} {nav} pathname="/1">字</AppShell>
 {:else if part === "approval"}
 	<ApprovalCard title="标题" status="pending" statusText="状态" note="" who={{ scope: "product", owner: "甲", notFor: "乙", affects: "丙", role: "丁", account: "戊" }} unverified onapprove={nothing} ondecline={nothing}>字</ApprovalCard>
+	{#each ["low", "medium", "high"] as const as severity (severity)}<ApprovalLevel impact={{ severity, reason: "字" }} />{/each}
+	<ApprovalTouches impact={{ severity: "low", touches: Object.fromEntries(APPROVAL_TOUCHES.map((touch) => [touch, false])) }} />
+	<ApprovalEffects effects={[{ key: "1", label: "字", headline: null }]} />
+	<ApprovalClaim text="字" />
+	<ApprovalClaim text="" />
 	<ApprovalWho who={{ scope: "organization", owner: "甲", verified: { kind: "operator", by: "己" }, affects: "丙", role: "丁", account: "戊" }} />
 {:else if part === "bell"}
 	<NotificationsBell {open} rows={[{ key: "1", href: "/1", title: "甲", unread: true, urgent: true }]} onmarkall={nothing} />

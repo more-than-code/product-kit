@@ -190,7 +190,8 @@ describe("package layout", () => {
 			for (const f of readdirSync(join(dir, name))) {
 				if (`${name}/${f}` === "sign-in/google-button.svelte") continue; // Google fixes its button's colours.
 				const src = readFileSync(join(dir, name, f), "utf8");
-				expect(src, `${name}/${f}`).not.toMatch(/#[0-9a-f]{6}\b|rgb\(|oklch\(|hsl\(/i);
+				// `oklch(from_currentColor …)` is worked out from a token, not written.
+				expect(src, `${name}/${f}`).not.toMatch(/#[0-9a-f]{6}\b|rgb\(|oklch\((?!from_currentColor_)|hsl\(/i);
 			}
 		}
 	});
