@@ -3601,7 +3601,7 @@ Every card also takes `title`, `lead` (not `SetPasswordCard`), `footer` (a snipp
   </SignUpCard>
   ```
 
-- **The order** is the kit's, the same in every product: Google, Apple, GitHub, then email. `methods` only says
+- **The order** (`web/v0.66.0`) is the kit's, the same in every product: Google, Apple, GitHub, then email. `methods` only says
   which of them show.
 - **GitHub's button** has GitHub's logo, the unchanged mark of its own [icon set](https://github.com/primer/octicons),
   black on a light page and white on a dark one (as the only way in, the button's text colour). GitHub's [logo rules](https://github.com/logos) apply to it.

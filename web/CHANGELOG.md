@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
-## Unreleased
+## v0.66.0 — 2026-12-26
 
 - One order for the ways to sign in, in every product: Google, Apple, GitHub, then email (Product Kit wurm). `SignInCard` and `SignUpCard` had GitHub first. `SignInMethodsCard` has the password last, and `providers` only says which sign-ins the product offers: their order there changes nothing. `signInMethodsText` answers "Google, Password" where it had "Password, Google"; a product's test that reads that text needs the new one.
 - `sign-in`: the "Continue with GitHub" button has GitHub's logo (Product Kit edjp).
