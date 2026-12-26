@@ -146,6 +146,17 @@ describe("ApprovalClaim", () => {
 		show(ApprovalClaim, { text: hostile, by: hostile });
 		expectText();
 	});
+
+	it("shows characters that print nothing or turn the line around as their codes", () => {
+		show(ApprovalClaim, { text: "Run \u202etxt.exe\u200b", by: "Clau\u200bde\u202e" });
+		expect(q("blockquote")!.textContent).toBe("Run U+202Etxt.exeU+200B");
+		expect(all("p").map((p) => p.textContent)).toEqual(["What ClauU+200BdeU+202E says it is for", "Written by ClauU+200BdeU+202E. Nobody has checked it."]);
+	});
+
+	it("does the same in a title of the product's own", () => {
+		show(ApprovalClaim, { text: null, title: "What \u202eClaude wants" });
+		expect(q("p")!.textContent).toBe("What U+202EClaude wants");
+	});
 });
 
 describe("the cards' impact", () => {

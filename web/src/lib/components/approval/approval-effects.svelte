@@ -3,7 +3,7 @@
 		key: string;
 		/** What the row answers, the same on every page: "Writes on the host". */
 		label: string;
-		/** What happens, in a few words: "2 lines in the policy file". `null` says "Nothing". */
+		/** What happens, in a few words: "2 lines in the policy file". `null` says "Nothing", and is the only way to: never pass "". */
 		headline: string | null;
 		/** One or two sentences more. Say it for "Nothing" too: "The policy file stays as it is." */
 		detail?: string;

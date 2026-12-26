@@ -3519,8 +3519,9 @@ export function changeImpact(change: Change): Impact {
 - `ApprovalEffects` goes in the card's `children` where approving does more than change the record shown:
   the same rows on every page, in one order, a row where nothing happens saying "Nothing".
   `null` means the product knows that nothing happens. A value it could not read says so in the
-  `headline`; never pass `null` for it or leave the row out.
-- What an agent wrote about its request goes in `ApprovalClaim`, after the facts, never among them.
+  `headline`; never pass `null` or an empty string for it, or leave the row out.
+- What an agent wrote about its request goes in `ApprovalClaim`, after the facts, never among them. It
+  shows characters that print nothing or turn the line around as their codes.
 - The colours are the product's own tokens, as for the `Badge` tones. Without `--color-success` in its
   `app.css`, Low is grey. The kit darkens the words and shapes towards `--foreground`, so they read on
   the tint; the tint needs a browser with relative colours (2024 or newer) and is left out in an older one.
