@@ -53,7 +53,7 @@ its own.
 | `server/turns` | Stop for a chat turn on any instance: `IsTurnID`, `Registry` (`Start`, `Stop`) over the product's two-method stop-flag `Store`, polled once a second; `MemoryStore` for tests | `server/v0.6.0` |
 | `server/password` | Personal-account passwords in the apps' stored scrypt format (`saltHex:hashHex`, N=16384, r=8, p=1, 64-byte key): `Hash`, `Verify` (one scrypt whatever is stored, constant-time compare), `DummyHash`, `MinLength`, `MaxLength`, `Len` | `server/v0.7.0` |
 | `server/session` | Personal-account sessions behind a product `Store`: one opaque prefixed token for the web cookie and the mobile bearer, only its SHA-256 stored; `Manager` with `Issue`, `Start`, `End`, `Resolve`, `List` (the devices list), `Revoke`, `RevokeOthers`, `CrossSiteWrite`; `sessiontest` has an in-memory store and `Run`, the Store contract suite | `server/v0.7.0` |
-| `server/account` | Personal-account sign-in rules as flows over a product `Store`: `Register`, `RegisterWithoutPassword`, `InspectVerify`, `ConfirmRegistration`, `ConfirmLink`, `ConfirmEmailChange`, `ResendVerification`, `SignIn`, `Forgot`, `InspectReset`, `Reset`, `ChangePassword`, `ChangeEmail`, `CancelEmailChange`, `ConfirmOwner` (the check before an account deletion), `SignInWithIdentity` (the rule for joining an account), `Methods`, `ProveOwner`, `AddIdentity` and `RemoveIdentity` (the ways to sign in, listed and changed); typed `Refusal`s and `*RateLimited`; `Limiter` (fixed windows, HMAC keys) over a `LimitStore`; `Config.HumanCheck` with `WithHumanToken`, a check that a person is there on a busy day; `NormalEmail`; `accounttest` has an in-memory store and `Run`, the Store contract suite | `server/v0.7.0`; `RegisterWithoutPassword` and `InspectVerify` `server/v0.47.0`; the four for sign-in methods `server/v0.58.0`; `HumanCheck` `server/v0.65.0` |
+| `server/account` | Personal-account sign-in rules as flows over a product `Store`: `Register`, `RegisterWithoutPassword`, `InspectVerify`, `ConfirmRegistration`, `ConfirmLink`, `ConfirmEmailChange`, `ResendVerification`, `SignIn`, `Forgot`, `InspectReset`, `Reset`, `ChangePassword`, `ChangeEmail`, `CancelEmailChange`, `ConfirmOwner` (the check before an account deletion), `SignInWithIdentity` (the rule for joining an account), `Methods`, `ProveOwner`, `AddIdentity` and `RemoveIdentity` (the ways to sign in, listed and changed), `AddEmailSignIn`, `InspectEmailSignIn` and `ConfirmEmailSignIn` (a second address with a password); typed `Refusal`s and `*RateLimited`; `Limiter` (fixed windows, HMAC keys) over a `LimitStore`; `Config.HumanCheck` with `WithHumanToken`, a check that a person is there on a busy day; `NormalEmail`; `accounttest` has an in-memory store and `Run`, the Store contract suite | `server/v0.7.0`; `RegisterWithoutPassword` and `InspectVerify` `server/v0.47.0`; the four for sign-in methods `server/v0.58.0`; `HumanCheck` `server/v0.65.0`; the three for a second address: next release |
 | `server/humancheck` | Is a person there, or a robot: the one-method `Checker` and `NewTurnstile(secret, hosts...)`, which asks Cloudflare about the token of its widget (5 s timeout, only for the product's own hosts and the form's action, sends the token and the key only); `humanchecktest` has checkers that pass, fail or cannot ask | `server/v0.65.0` |
 | `server/signin/google` | The Google sign-in handshake (go-oidc, x/oauth2): `Handshake.Start` (state, nonce and PKCE S256 in a signed, ten-minute state cookie; `prompt=select_account`) and `Callback` (state, code exchange, ID token signature, issuer, audience, expiry and nonce checked), returning an `account.Identity`, `Next` and `Data`; typed `Error`s. With `Scopes` or `Offline` set it also returns the OAuth token (`Result.Token`), with `Refresh` and `Revoke` (from `server/v0.28.0`). `Verifier.Verify` checks the ID token a product's own iPhone or Android app gets from Google's SDK and returns the same identity (from `server/v0.29.0`) | `server/v0.7.0` |
 | `server/signin/github` | The GitHub sign-in handshake (x/oauth2): `Handshake.Start` (signed state cookie, PKCE S256, returns GitHub's URL) and `Callback` (the person's `ID` and `Login`; the access token is used once and dropped). No permission and no email are asked for, unless `Email` is set: then `Result.Email` is the verified primary address (from `server/v0.57.0`). Know people by `ID`: a login can pass to someone else. GitHub's addresses can be set, for GitHub Enterprise. `githubtest` has a fake GitHub for a product's tests | `server/v0.43.0` |
@@ -598,10 +598,10 @@ is a UTC day, as at Resend.
 |---|---|---|
 | `SignUpMails` | sign-ups and "send again", the whole product | 40 a day |
 | `ResetMails` | password resets, the whole product | 20 a day |
-| `ChangeMails` | changes of address and added sign-in methods, the whole product; a change of address sends up to three mails | 10 a day |
+| `ChangeMails` | changes of address and added sign-in methods, the whole product; a change of address or an added address sends up to three mails | 10 a day |
 | `SignUpHour`, `SignUpDay` | sign-ups and "send again" together, per client address | 10 an hour, 30 a day |
 | `ForgotIP`, `ForgotDay` | resets, per client address | 3 an hour, 5 a day |
-| `SignUpEmailDay`, `ForgotEmailDay`, `TakenEmailDay` | mails to one address: sign-up, reset, "you have an account" | 5, 6 and 3 a day |
+| `SignUpEmailDay`, `ForgotEmailDay`, `TakenEmailDay` | mails to one address: sign-up, reset, "you have an account" or "this address is taken" | 5, 6 and 3 a day |
 | `ChangeDay` | one person's part of `ChangeMails` | 4 a day |
 | `ConfirmOwnerDay` | `ConfirmOwner`, per person | 10 a day |
 | `MethodNoticeDay` | notices to one person that a method was removed, or joined at a sign-in | 6 a day |
@@ -779,6 +779,46 @@ notice, err := accounts.RemoveIdentity(ctx, current.UserID, "google", current.ID
   `AddIdentity` with `account.AddData(current.UserID)`.
 - The store keeps a `Label` with each identity (the Google address, the GitHub login): one nullable text column.
   `UnlinkIdentity` and `LinkIdentity` lock the account's row before they decide; `accounttest.Run` checks the races.
+
+**A second address, with a password.** A person who signs in with Google, GitHub or Apple and has no password can
+add an address that no account has, their work address say, and sign in with it and a password too. The account's
+own address never changes by it: the product goes on writing there and finds the person by it, for invitations as
+well. The added one only signs in, and gets the reset link when "forgot password" is asked with it.
+
+```go
+// POST /api/account/methods/email, on the session and the write check
+req, err := accounts.AddEmailSignIn(ctx, current.UserID, body.Email,
+	account.Proof{SignedInAt: current.CreatedAt, Password: body.Password})
+// a Refusal: proof_needed, invalid, has_password, or *RateLimited; none says whether the address is taken
+// answer the same for every address, and mail req.NoticeTo unless it is "": someone asked to add an address
+m, err := req.Later(context.WithoutCancel(ctx))
+switch {
+case err != nil || m == nil:
+case m.Kind == account.MailAddEmail:     // the link; its page asks for a password
+case m.Kind == account.MailAddressTaken: // no token: "you have an account already", with m.Ways
+case m.Kind == account.MailReset:        // they typed the account's own address: the usual reset link
+}
+
+// the link's page, for the signed-in person (signed out: sign in and come back)
+email, err := accounts.InspectEmailSignIn(ctx, current.UserID, token, clientIP) // "for you@work.example"
+done, err := accounts.ConfirmEmailSignIn(ctx, current.UserID, current.ID, body.Token, body.Password, clientIP)
+if done != nil { /* mail done.NoticeTo that it is done, also when err is set */ }
+```
+
+- An address that another account has is refused, and accounts are never merged. The page answers the same for every
+  address: only a mail to a taken one says so, to its owner.
+- The link works only for the account that asked. It opens a page of its own: `ConfirmEmailChange` refuses it, so it
+  cannot move the account's address. Finishing signs the other devices out.
+- The password is the account's: it signs in with either address. An account that has one gets `ErrHasPassword`.
+- `Methods` returns the address as `added_email`, not among the providers. `RemoveIdentity` with
+  `account.EmailProvider` takes it off again; the password stays.
+- It is stored with the other identities: provider `email`, the address as subject and label. No new table or
+  `Store` method. A table that allows only some providers must allow `email` first. A page or a mail of the product's
+  own that lists identities skips that provider. Set `EmailSignIn: true` in the contract test's `Fixture`.
+- The link has the purpose `change_email`. A product that shows a waiting change of address from its link table
+  shows an address waiting to be added there too.
+- From then on every flow counts the address as taken: sign-up, a change of address, and a new outside sign-in with
+  it, which joins that account or answers `ErrSignInFirst`, as in the table above.
 
 To connect a Google API on the person's behalf (a read-only Gmail connection, say), make a second
 handshake with its own callback and cookie, and set `Scopes` and `Offline`:

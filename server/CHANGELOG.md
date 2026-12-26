@@ -4,6 +4,13 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## Unreleased
+
+- `account`: a person who signs in with Google, GitHub or Apple and has no password can add another, unused address with a password as one more way in (Product Kit qilu; README, "A second address, with a password"). `AddEmailSignIn` asks, `InspectEmailSignIn` and `ConfirmEmailSignIn` are for the page the link opens. The account's own address stays, and product mail with it. New `MailAddEmail` and `MailAddressTaken`, `ErrHasPassword`, `EmailProvider`, and `Methods.AddedEmail` (`added_email`).
+- `account`: an added address signs in, resets the password, and counts as taken for sign-up, a change of address and an outside sign-in. Each of these asks the store one more question, `UserByIdentity`. An `Identity` with the provider `email` is refused.
+- `accounttest.Fixture.EmailSignIn`: set it when the product calls `AddEmailSignIn`, to check that its store takes the provider `email`.
+- Not breaking: additions only, and no `Store` method changes. A product that does not call `AddEmailSignIn` behaves as before. To use it, a table that allows only some providers must allow `email`. No new dependency.
+
 ## v0.66.0 — 2026-12-26
 
 - `approval`: a person can choose, for each connected app and each area of the product, what it may save without asking (Product Kit 5y33; README, "A choice for each connected app"). `Gate.Area` names each edit tool's area, `Choices` is what the person chose for one connection, `ParseChoices` and `Choices.Set` read it from the connect screen and Settings and refuse an area that was not offered, and `Gate.DecideFor` decides a call with it. Every delete waits there, whatever was chosen.
