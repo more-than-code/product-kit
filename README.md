@@ -1000,7 +1000,7 @@ var gate = approval.Gate{
 }
 
 // Allow on the connect screen. offered: the areas this app may reach now, and "creates" when that row was shown.
-choices, err := approval.ParseChoices(offered, r.Form["without_asking"]) // approval.ErrNotOffered: refuse, store nothing
+choices, err := approval.ParseChoices(offered, r.PostForm["without_asking"]) // approval.ErrNotOffered: refuse, store nothing
 // One switch of the app's list in Settings:
 choices, err = choices.Set(offered, "library", false)
 // In the MCP server, in place of Decide:
@@ -1016,7 +1016,8 @@ kind, held := gate.DecideFor(choices, tool, readOnly, args)
 - Store the value (a JSON object of booleans) with the connection, never with the account. Every Allow
   writes it whole, so connecting again starts from "ask first". A change that already waits keeps
   waiting when the person switches its area off.
-- Work out `offered` on the server from what the app may reach, never from the request. In the
+- Work out `offered` on the server from what the app may reach, never from the request. Read
+  the posted form only (`PostForm`): the app itself wrote the address of the connect page. In the
   Settings route refuse a body whose boolean is missing or null: Go reads `null` as `false`, which
   here means "without asking".
 - An app that named itself (`Requester.Unverified`) gets `DefaultChoices` at Allow, and no list on the

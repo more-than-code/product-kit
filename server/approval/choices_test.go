@@ -52,17 +52,19 @@ func TestDecideFor(t *testing.T) {
 	g := Gate{
 		Gated: map[string]Kind{
 			"update_note": Edits, "update_cv": Edits, "forgotten": Edits, "publish": Edits, "create_note": Creates,
-			"draft_report": Creates, "delete_note": Deletes, "save_page": Creates, "change_pattern": Edits,
+			"draft_report": Creates, "delete_note": Deletes, "save_page": Creates, "change_pattern": Edits, "misnamed": Edits,
 		},
 		NotGated: map[string]string{"send_message": "changes no record", "excused_always": "wrongly listed twice"},
 		Always:   map[string]string{"publish": "shows it to others", "draft_report": "sends it out", "excused_always": "shares"},
-		Area:     map[string]string{"update_note": "library", "update_cv": "cvs", "publish": "cvs", "delete_note": "library", "change_pattern": "library"},
+		Area:     map[string]string{"update_note": "library", "update_cv": "cvs", "publish": "cvs", "delete_note": "library", "change_pattern": "library", "misnamed": "creates"},
 		KindOf: func(tool string, args json.RawMessage) Kind {
 			switch {
 			case tool == "save_page" && string(args) == `{"base":1}`:
 				return Edits
 			case tool == "change_pattern" && string(args) == `{"op":"delete"}`:
 				return Deletes
+			case tool == "delete_note" && string(args) != `{}`:
+				return Kind(args[1 : len(args)-1])
 			}
 			return ""
 		},
@@ -89,6 +91,9 @@ func TestDecideFor(t *testing.T) {
 		"always, a new record":                      {free, "draft_report", false, `{}`, Creates, true},
 		"always, not gated":                         {free, "excused_always", false, `{}`, Edits, true},
 		"unlisted, everything switched off":         {free, "new_tool", false, `{}`, Edits, true},
+		"KindOf: a delete tool made a create":       {free, "delete_note", false, `{creates}`, Creates, true},
+		"KindOf: a delete tool made an edit":        {free, "delete_note", false, `{edits}`, Edits, true},
+		"an area named like a kind":                 {free, "misnamed", false, `{}`, Edits, true},
 		"read-only":                                 {nil, "get_note", true, `{}`, "", false},
 		"not gated":                                 {nil, "send_message", false, `{}`, "", false},
 		"gated, wrongly marked read-only":           {DefaultChoices(), "update_note", true, `{}`, Edits, true},

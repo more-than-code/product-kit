@@ -24,7 +24,7 @@ func DefaultChoices() Choices { return Choices{string(Creates): false} }
 
 // ParseChoices is what the connect screen posts, read back. offered are the keys it listed: the areas
 // this app may reach, and "creates" when it had that row. withoutAsking are the keys the person set to
-// save without asking, as ApprovalChoices posts them. An offered key that is not among them waits, so
+// save without asking. An offered key that is not among them waits, so
 // a field that got lost asks too often, never too rarely. A key that was not offered is
 // ErrNotOffered, and then nothing is to be stored.
 func ParseChoices(offered, withoutAsking []string) (Choices, error) {
@@ -61,10 +61,12 @@ func (c Choices) Waits(key string) bool {
 
 // DecideFor is Decide for a connection with its own choices. A tool in Always and every delete wait,
 // a new record follows its own choice, and an edit follows its tool's area; an edit whose tool has no
-// area waits.
+// area waits. A tool listed as Deletes waits whatever KindOf makes of the call, since KindOf reads the
+// assistant's arguments.
 func (g Gate) DecideFor(c Choices, tool string, readOnly bool, args json.RawMessage) (Kind, bool) {
 	kind, held := g.Decide(nil, tool, readOnly, args) // nil Settings: every kind waits
-	if _, gated := g.Gated[tool]; !gated || !held || g.always(tool) {
+	listed, gated := g.Gated[tool]
+	if !gated || !held || listed == Deletes || g.always(tool) {
 		return kind, held
 	}
 	switch kind {
@@ -72,7 +74,7 @@ func (g Gate) DecideFor(c Choices, tool string, readOnly bool, args json.RawMess
 		return kind, c.Waits(string(Creates))
 	case Edits:
 		area, ok := g.Area[tool]
-		return kind, !ok || c.Waits(area)
+		return kind, !ok || Kind(area).known() || c.Waits(area)
 	}
 	return kind, true
 }
