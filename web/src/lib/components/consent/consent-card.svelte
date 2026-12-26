@@ -65,7 +65,7 @@
 		/** Who it is for, who it affects and in what role the person decides; it follows what is picked on the card. */
 		who: Who;
 		/** How serious it is and what it touches, from the product's own rule; it follows what is picked on the card. */
-		impact?: ApprovalImpact;
+		impact: ApprovalImpact;
 		/** What was asked, what waits for this decision and what follows; only where something does. */
 		story?: Story;
 		/** The product's grant choices. */
@@ -116,7 +116,7 @@
 			{#if lead}<Card.Description>{@render lead()}</Card.Description>{/if}
 		</Card.Header>
 		<Card.Content class="flex flex-col gap-5">
-			{#if impact}<ApprovalLevel {impact} />{/if}
+			<ApprovalLevel {impact} />
 			{#if unverified}
 				<Alert.Root data-slot="consent-unverified" class="border-warning/40">
 					<TriangleAlert class="text-warning" />
@@ -125,7 +125,7 @@
 				</Alert.Root>
 			{/if}
 			<ApprovalWho {who} />
-			{#if impact}<ApprovalTouches {impact} />{/if}
+			<ApprovalTouches {impact} />
 			{#if story}<ApprovalStory {story} status="pending" />{/if}
 			<dl class="flex flex-col gap-3 text-sm">
 				<div>

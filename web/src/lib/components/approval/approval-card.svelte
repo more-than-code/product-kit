@@ -69,7 +69,7 @@
 		/** Who it is for, who it affects and in what role the person approves. Shown while it waits. */
 		who: Who;
 		/** How serious it is and what it touches, from the product's own rule. Shown while it waits. */
-		impact?: ApprovalImpact;
+		impact: ApprovalImpact;
 		/** What was asked, what waits for this decision and what follows. It stays after the decision, in its new state. */
 		story?: Story;
 		/** Shows the warning. Required, so each product decides in code. */
@@ -135,7 +135,7 @@
 		{#if meta}<Card.Description data-slot="approval-meta">{meta}</Card.Description>{/if}
 	</Card.Header>
 	<Card.Content class="flex flex-col gap-4">
-		{#if pending && impact}<ApprovalLevel {impact} />{/if}
+		{#if pending}<ApprovalLevel {impact} />{/if}
 		{#if unverified}
 			<Alert.Root data-slot="approval-unverified" class="border-warning/40">
 				<TriangleAlert class="text-warning" />
@@ -145,7 +145,7 @@
 		{/if}
 		{#if pending}
 			<ApprovalWho {who} />
-			{#if impact}<ApprovalTouches {impact} />{/if}
+			<ApprovalTouches {impact} />
 		{/if}
 		{#if story}<ApprovalStory {story} {status} />{/if}
 		<p data-slot="approval-status" role="status" class="text-sm wrap-anywhere">{statusText}</p>

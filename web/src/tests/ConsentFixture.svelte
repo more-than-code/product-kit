@@ -5,7 +5,7 @@
 	let {
 		unverified = false,
 		who = { scope: "organization", owner: "Example", affects: "Its members.", role: "Owner of Example", account: "ann@example.com" },
-		impact,
+		impact = { severity: "medium", reason: "Lets an app in", touches: { access: true } },
 		story,
 		problem,
 		error,

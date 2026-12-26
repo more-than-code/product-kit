@@ -176,11 +176,6 @@ describe("the cards' impact", () => {
 		flushSync();
 		expect(q("[data-slot=approval-level]")!.dataset.severity).toBe("low");
 	});
-
-	it("neither card changes without one", () => {
-		show(ApprovalFixture, {});
-		expect(slots()).toEqual(["approval-card", "approval-who", "approval-status", "approval-fields"]);
-	});
 });
 
 it("speaks Chinese", async () => {

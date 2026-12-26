@@ -1554,6 +1554,8 @@ the touches each one's strip needs:
 - `ApprovalStory` (Deploybot's amendment A2, bot-control-plane PR 280, approved by Joe 2026-12-26) fits where an
   approval makes something possible later or an agent left a note: Deploybot's setup, the agent consents. A
   delete or a single edit, as in Briefed and Tutored, is the whole story by itself and shows none.
+- The cards require `impact`, and the guard's `decision-impact` rule asks a page with a form of its own for both
+  pieces (Joe, 2026-12-26). It cannot see Tutored's consent page, which draws neither card nor `ApprovalWho`.
 
 ### `web/`: report card and connection panel (`/report-card`, `/connection`, DD 9wg9)
 

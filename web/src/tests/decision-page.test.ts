@@ -1,5 +1,6 @@
 // @vitest-environment node
 // The guard's decision-page rule (Product Kit w8u5): a page with an approval or a consent card stands alone.
+// And decision-impact (d26j): a page with a form of its own shows the level and the touches.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -59,7 +60,7 @@ describe("checkKitGuard: decision-page", () => {
 
 	it.each([
 		["ConsentCard", `<script>import { ConsentCard } from "${KIT}/consent";</script><ConsentCard />`],
-		["ApprovalWho", `<script>import { ApprovalWho as Lines } from "${KIT}/approval";</script><Lines />`],
+		["ApprovalWho", `<script>import { ApprovalWho as Lines, ApprovalLevel, ApprovalTouches } from "${KIT}/approval";</script><Lines />`],
 		["ConsentCard", `<script>import * as Consent from "${KIT}/consent";</script><Consent.ConsentCard />`],
 		["ApprovalCard", `<script module>import { ApprovalCard } from "${KIT}/approval";</script><ApprovalCard />`],
 	])("sees %s however it is imported", (card, source) => {
@@ -94,5 +95,57 @@ describe("checkKitGuard: decision-page", () => {
 		const key = `decision-page:${page}`;
 		expect(run({ [page]: approval }, { allow: { [key]: "moves in DD 12ab" } })).toEqual([]);
 		expect(run({ [page]: approval }, { allow: { [key]: "moves in DD 12ab" }, bareRoutes: () => true })).toMatchObject([{ rule: "unused-allow", file: key }]);
+	});
+});
+
+describe("checkKitGuard: decision-impact", () => {
+	const page = "src/routes/setup/[id]/+page.svelte";
+	const parts = (...names: string[]) => `<script lang="ts">\n\timport { ${names.join(", ")} } from "${KIT}/approval";\n</script>`;
+	const check = (files: Record<string, string>, allow?: Record<string, string>) => run(files, { bareRoutes: () => true, allow });
+
+	it.each([
+		["both", ["ApprovalWho"], "ApprovalLevel and ApprovalTouches"],
+		["the touches", ["ApprovalWho", "ApprovalLevel"], "ApprovalTouches"],
+		["the level", ["ApprovalTouches", "ApprovalWho"], "ApprovalLevel"],
+	])("is on by default, and names what is missing: %s", (_, names, missing) => {
+		expect(check({ [page]: parts(...names) })).toEqual([
+			{
+				rule: "decision-impact",
+				file: page,
+				line: 2,
+				detail: `shows ApprovalWho without ${missing}: a decision page says how serious it is and what it touches`,
+			},
+		]);
+	});
+
+	it.each([
+		["all three", parts("ApprovalWho", "ApprovalLevel", "ApprovalTouches")],
+		["a card, which draws them", parts("ApprovalCard")],
+		["the three through a namespace", `<script>import * as A from "${KIT}/approval";</script><A.ApprovalWho /><A.ApprovalLevel /><A.ApprovalTouches />`],
+		["the level without the lines", parts("ApprovalLevel")],
+	])("passes %s", (_, source) => expect(check({ [page]: source })).toEqual([]));
+
+	it("reports a namespace that draws only the lines", () => {
+		const source = `<script>import * as A from "${KIT}/approval";</script><A.ApprovalLevel /><A.ApprovalWho />`;
+		expect(check({ [page]: source })).toMatchObject([{ rule: "decision-impact", detail: expect.stringContaining("without ApprovalTouches:") }]);
+	});
+
+	it("reports a page whose card does not cover the lines beside it", () => {
+		expect(check({ [page]: parts("ApprovalCard", "ApprovalWho") })).toMatchObject([{ rule: "decision-impact" }]);
+	});
+
+	it("follows the page's components: each part may come from another", () => {
+		const files = { [page]: uses("$lib/Who.svelte"), "src/lib/Who.svelte": parts("ApprovalWho") };
+		expect(check(files)).toMatchObject([{ rule: "decision-impact", file: page, line: 2, detail: expect.stringContaining("(in src/lib/Who.svelte)") }]);
+		const both = `<script lang="ts">\n\timport Who from "$lib/Who.svelte";\n\timport Impact from "$lib/Impact.svelte";\n</script>`;
+		expect(check({ ...files, [page]: both, "src/lib/Impact.svelte": parts("ApprovalLevel", "ApprovalTouches") })).toEqual([]);
+	});
+
+	it("holds beside decision-page, each with an exception of its own", () => {
+		expect(run({ [page]: parts("ApprovalWho") }).map((v) => v.rule).sort()).toEqual(["decision-impact", "decision-page"]);
+		const allow = { [`decision-impact:${page}`]: "comes with DD 12ab" };
+		expect(check({ [page]: parts("ApprovalWho") }, allow)).toEqual([]);
+		expect(run({ [page]: parts("ApprovalWho") }, { allow })).toMatchObject([{ rule: "decision-page" }]);
+		expect(check({ [page]: parts("ApprovalCard") }, allow)).toMatchObject([{ rule: "unused-allow", file: `decision-impact:${page}` }]);
 	});
 });

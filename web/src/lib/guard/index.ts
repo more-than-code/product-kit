@@ -15,6 +15,8 @@
  *   README, "Page width"), or
  * - shows an approval or a consent card on a page that has the app around it (`decision-page`,
  *   `decision-page.ts`; README, "Approve pages"), or
+ * - shows `ApprovalWho` by itself without the level and the touches (`decision-impact`,
+ *   `decision-page.ts`; README, "The level and the touches"), or
  * - lacks a translation, or has English typed into a page it has translated (`i18n`, `i18n.ts`;
  *   README, "Translation"). Only for a product that passes its tables as `i18n`.
  *
@@ -37,7 +39,7 @@
 import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { decisionCards, routePath } from "./decision-page.js";
+import { decisionPages, routePath, type DecisionCard } from "./decision-page.js";
 import { findKitTextProblems, findTableProblems, findUntranslated, type GuardI18n } from "./i18n.js";
 import { findActionsBelowLists, type ActionBelowList } from "./page-actions.js";
 import { findOwnPageWidths } from "./page-width.js";
@@ -48,13 +50,13 @@ export { findActionsBelowLists, type ActionBelowList } from "./page-actions.js";
 export { findOwnPageWidths, type OwnPageWidth } from "./page-width.js";
 export { findSettingsPageProblems, type SettingsPageProblem } from "./settings-page.js";
 
-export type GuardRule = "local-copy" | "colour" | "action-below-list" | "settings-page" | "page-width" | "decision-page" | "i18n" | "unused-allow" | "bad-allow";
+export type GuardRule = "local-copy" | "colour" | "action-below-list" | "settings-page" | "page-width" | "decision-page" | "decision-impact" | "i18n" | "unused-allow" | "bad-allow";
 
 export type GuardViolation = {
 	rule: GuardRule;
 	/** Relative to `root`, with `/` separators; for a text a language lacks, the language's id. */
 	file: string;
-	/** 1-based, for `colour`, `action-below-list`, `settings-page`, `page-width`, `decision-page` and typed-in English. */
+	/** 1-based, for `colour`, `action-below-list`, `settings-page`, `page-width`, `decision-page`, `decision-impact` and typed-in English. */
 	line?: number;
 	detail: string;
 };
@@ -65,7 +67,7 @@ export type GuardOptions = {
 	/**
 	 * Exceptions, each with its reason: `ui/<name>` allows that local copy, a file path relative to
 	 * `root` (such as `src/routes/brand/+page.svelte`) allows colour literals in that file,
-	 * and `action-below-list:`, `settings-page:`, `page-width:`, `decision-page:` or `i18n:` before a file path allows what that rule reports in that file.
+	 * and `action-below-list:`, `settings-page:`, `page-width:`, `decision-page:`, `decision-impact:` or `i18n:` before a file path allows what that rule reports in that file.
 	 */
 	allow?: Record<string, string>;
 	/**
@@ -227,7 +229,7 @@ export function checkKitGuard(options: GuardOptions): GuardViolation[] {
 		if (!existsSync(join(root, folder))) throw new Error(`kit guard: no ${folder}, listed in i18n.folders`);
 	}
 	const translated = (file: string) => folders.some((folder) => file === folder || file.startsWith(`${folder.replace(/\/$/, "")}/`));
-	const decision = decisionCards(root);
+	const decision = decisionPages(root);
 	for (const path of files) {
 		const file = rel(path);
 		if (file.startsWith(`${UI_DIR}/`)) continue;
@@ -265,15 +267,26 @@ export function checkKitGuard(options: GuardOptions): GuardViolation[] {
 			})),
 		);
 		const route = routePath(file);
-		const card = route === null || options.bareRoutes?.(route) ? null : decision(path);
+		const card = route === null || options.bareRoutes?.(route) ? null : decision.card(path);
+		const shown = (hit: DecisionCard) => `shows ${hit.card}${hit.via ? ` (in ${rel(hit.via)})` : ""}`;
 		if (card) {
-			const shown = `shows ${card.card}${card.via ? ` (in ${rel(card.via)})` : ""}`;
 			report(`decision-page:${file}`, [
 				{
 					rule: "decision-page",
 					file,
 					line: card.line,
-					detail: `${shown} with the app around it: ${route} must be a bare route, which the layout draws alone and bareRoutes knows`,
+					detail: `${shown(card)} with the app around it: ${route} must be a bare route, which the layout draws alone and bareRoutes knows`,
+				},
+			]);
+		}
+		const who = route === null ? null : decision.bareWho(path);
+		if (who) {
+			report(`decision-impact:${file}`, [
+				{
+					rule: "decision-impact",
+					file,
+					line: who.line,
+					detail: `${shown(who)} without ${who.missing.join(" and ")}: a decision page says how serious it is and what it touches`,
 				},
 			]);
 		}

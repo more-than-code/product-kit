@@ -17,7 +17,7 @@ const q = (s: string) => document.querySelector<HTMLElement>(s);
 const all = (s: string) => [...document.querySelectorAll<HTMLElement>(s)];
 const clean = (e: Element | null) => e?.textContent?.replace(/\s+/g, " ").trim();
 /** Each step as [step, mark, word, text]. */
-const steps = () => all("li").map((li) => [li.dataset.step, li.dataset.mark, ...[...li.querySelectorAll("p")].map(clean)]);
+const steps = () => all("li[data-step]").map((li) => [li.dataset.step, li.dataset.mark, ...[...li.querySelectorAll("p")].map(clean)]);
 
 function show<P extends Record<string, unknown>>(component: Component<any>, initial: P): P {
 	const props = $state(initial);
