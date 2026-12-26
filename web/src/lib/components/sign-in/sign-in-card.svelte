@@ -12,7 +12,7 @@
 	import TextLink from "./text-link.svelte";
 
 	/**
-	 * The sign-in page's card: GitHub, Google, Apple, an email address and password, or several, as `methods` says. An
+	 * The sign-in page's card: Google, Apple, GitHub, an email address and password, or several, as `methods` says, always in that order. An
 	 * account whose address is not confirmed yet gets "Confirm your email first" with a new link.
 	 *
 	 * Each callback makes the product's call and rejects with the refusal (`postAccount` does both).

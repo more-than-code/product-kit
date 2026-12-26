@@ -2147,6 +2147,11 @@ mention either.
 The button is `web/`'s, on `SignInCard` and `SignUpCard`. Apple allows no logo but its own files, which are not
 the kit's to pass on under its licence, so the product passes them in.
 
+The order and the logos are the kit's in every product since 2026-12-26 (DD wurm, edjp; Joe's choice): Google, Apple,
+GitHub, then email, on both cards and on `SignInMethodsCard`, which had taken its order from the product. Apple's
+[rules](https://developer.apple.com/design/human-interface-guidelines/sign-in-with-apple) allow its logo only in a
+button, so its Settings row has a plain icon. GitHub's mark is `mark-github-24` of its own icon set, unchanged.
+
 Left out until a product needs it: Apple's
 [notifications](https://developer.apple.com/documentation/signinwithapple/processing-changes-for-sign-in-with-apple-accounts)
 to the server when a person stops using Apple with the app or turns off mail forwarding.

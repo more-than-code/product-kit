@@ -359,6 +359,34 @@ describe("SignUpCard with an agreement and other ways in", () => {
 	});
 });
 
+describe("the ways to sign in", () => {
+	const base = { onsubmit: async () => {}, onresend: async () => {}, googleHref: "/g", githubHref: "/h", apple: { logo: { black: "/b.svg", white: "/w.svg" }, href: "/a" } };
+	const cards = [
+		["sign in", SignInCard, base],
+		["sign up", SignUpCard, { ...base, signInHref: "/signin" }],
+	] as const;
+	const order = () => [...document.querySelectorAll("a, button, form")].map((e) => (e.tagName === "FORM" ? "email" : e.textContent!.trim())).filter((name) => name === "email" || name.startsWith("Continue with"));
+
+	it.each(cards)("are Google, Apple, GitHub, then email, in every product: %s", async (_, card, props) => {
+		await show(card, { ...props, methods: { github: true, apple: true, email: true, google: true } });
+		expect(order()).toEqual(["Continue with Google", "Continue with Apple", "Continue with GitHub", "email"]);
+		await unmount(app!);
+		await show(card, { ...props, methods: { github: true, email: true, google: true } });
+		expect(order()).toEqual(["Continue with Google", "Continue with GitHub", "email"]);
+	});
+
+	it.each(cards)("give GitHub's button its logo, hidden from screen readers: %s", async (_, card, props) => {
+		await show(card, { ...props, methods: { github: true, email: true, google: false } });
+		const logo = press("Continue with GitHub").querySelector("svg[data-logo=github]")!;
+		expect(logo.getAttribute("aria-hidden")).toBe("true");
+		expect([...logo.classList]).toEqual(expect.arrayContaining(["size-5", "text-black", "dark:text-white"]));
+		await unmount(app!);
+		// The only way in is the product's main button, whose text colour the logo takes.
+		await show(card, { ...props, methods: { github: true, email: false, google: false } });
+		expect(press("Continue with GitHub").querySelector("svg[data-logo=github]")!.classList.contains("text-black")).toBe(false);
+	});
+});
+
 describe("Google's button", () => {
 	it.each([
 		[SignInCard, { methods: { email: false, google: true } }],

@@ -4,6 +4,13 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## Unreleased
+
+- One order for the ways to sign in, in every product: Google, Apple, GitHub, then email (Product Kit wurm). `SignInCard` and `SignUpCard` had GitHub first. `SignInMethodsCard` has the password last, and `providers` only says which sign-ins the product offers: their order there changes nothing. `signInMethodsText` answers "Google, Password" where it had "Password, Google"; a product's test that reads that text needs the new one.
+- `sign-in`: the "Continue with GitHub" button has GitHub's logo (Product Kit edjp).
+- `sign-in-methods`: each row has an icon: Google's and GitHub's logo, a key for the password, and a plain sign-in icon for Apple, whose rules allow its logo only inside its own button. A Content-Security-Policy needs `data:` in its `img-src` on this page too, as on the sign-in page.
+- Not breaking.
+
 ## v0.65.0 — 2026-12-25
 
 - New `comments` entry: `CommentPanel`, a record's comment threads with a box for a new one, answers, Close and Reopen; `CommentButton`, the button with the open count beside a line; and `createComments`, the state both share, over the product's six routes (README, "Comments beside a record"; Product Kit svqn). A changed line says so, and comments on a line that is gone are listed apart. They read what `comments` of the Go module answers.

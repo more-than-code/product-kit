@@ -2134,7 +2134,7 @@ Page pieces (`web/v0.13.0`), each its own entry; every word is a prop with an En
 | `/limits-card` (`web/v0.59.0`) | `LimitsCard` (`limits`, `title`, `description`, `words(limit)`, `format(value, use)`, `formatTime(iso)`): how much a person has used of what they may have, one bar for each limit, amber from 80 % and red when full. See "The limits card" below |
 | `/page-body` (`web/v0.44.0`) | `PageBody` (`width`, `class`, children; other attributes go on the element): a page's content column, with its width and the space around it. `page` (768 px, the default), `wide` (1152 px) or `narrow` (448 px). See "Page width" below |
 | `/form-dialog` | `FormDialog`: a button that opens a dialog holding one form, for "Add member" or "Create project" in a header's `actions`. `label`, `icon` (default a plus, `null` for none), `variant` and `id` for the button; `title`, `description`, `bind:open`, `failed`, `holdOutside`, `cancelLabel`, `onCloseComplete`. Its children snippet gets `settle(result)` and the `cancel` button: `"success"` or `"redirect"` closes it, `"failure"` or `"error"` keeps it open with what was typed. `Confirm` stays for yes-or-no questions |
-| `/sign-in-methods` (`web/v0.62.0`) | `SignInMethodsCard` (`methods`, `providers`, `email`, `passwordHref`, `refusal`, `onadd(provider, password)`, `onremove(provider, password)`, `onsigninagain`): the ways to sign in to an account, with Add and Remove, and the question for the password. `signInMethodsText(methods)` is "Password, Google" for the Settings row. See "Sign-in methods" below |
+| `/sign-in-methods` (`web/v0.62.0`) | `SignInMethodsCard` (`methods`, `providers`, `email`, `passwordHref`, `refusal`, `onadd(provider, password)`, `onremove(provider, password)`, `onsigninagain`): the ways to sign in to an account, with Add and Remove, and the question for the password. `signInMethodsText(methods)` is "Google, Password" for the Settings row. See "Sign-in methods" below |
 | `/settings` (`web/v0.28.0`) | `SettingsGroup` (`title`, `kind`, `description`, `id` for an anchor) and `SettingsRow` (`title`, `description`, `error`; snippets `leading`, `trailing`): the only two pieces a Settings page needs. A row with `href` is one link with a chevron; one with a `control` snippet holds a switch, select or toggle group; with neither it is a line of information. `control` gets the `id` and `aria-*` that name the control by the row's text and make a press on the text work it: spread them on a switch or select, and leave them off a button, which keeps its own name. See "Settings pages" below |
 | `/sheet-resize` | `SheetResize` (`bind:width`, `min`, `max`, `label`, `oncommit(width)`, and from `web/v0.16.0` `step` and `largeStep` (default 20 and 80 px) and `onreset()`, called on a double-click): the drag handle for a side sheet's `after` slot; pointer drag and arrow keys (Shift for `largeStep`; Home the narrowest, End the widest), hidden below 768 px; the product saves the width, and on reset sets its default and forgets the saved one. From `web/v0.16.1` it sets `aria-valuemax` (`max`, or the window less 48 px, following a window resize) and a lost pointer capture ends the drag and commits the width reached |
 | `/badge` tone (`web/v0.17.0`) | `Badge` takes `tone`: `neutral`, `info`, `success`, `warning` or `error` (the `Notice` names and theme colours). With `variant="outline"` it tints the border and text, with any other variant it is a soft fill; without `tone` nothing changes. `badgeToneClass` holds the classes; from `web/v0.17.1` a toned link badge hovers in its tone. The product keeps its own map from status word to tone |
@@ -3601,6 +3601,10 @@ Every card also takes `title`, `lead` (not `SetPasswordCard`), `footer` (a snipp
   </SignUpCard>
   ```
 
+- **The order** is the kit's, the same in every product: Google, Apple, GitHub, then email. `methods` only says
+  which of them show.
+- **GitHub's button** has GitHub's logo, the unchanged mark of its own [icon set](https://github.com/primer/octicons),
+  black on a light page and white on a dark one (as the only way in, the button's text colour). GitHub's [logo rules](https://github.com/logos) apply to it.
 - **Google's button** follows Google's [branding rules](https://developers.google.com/identity/branding-guidelines),
   which its app verification asks for: Google's logo, and Google's light or dark colours in place of the
   product's. Only the font is the product's own. A product adds no logo and needs no guard exception; a
@@ -3660,7 +3664,10 @@ Entry `/sign-in-methods`, the web half of `server/account`'s `Methods`, `AddIden
 ```
 
 - `methods` is the server's answer as it is: `{ password, identities: [{ provider, label }], fresh }`.
-  `providers` are the ones the product offers. One the account still has from before shows too, with Remove.
+  `providers` are the ones the product offers, in any order: the rows are always Google, Apple, GitHub, then the
+  password. One the account still has from before shows too, with Remove.
+- **The icons** are the kit's. Google's is a `data:` picture (`img-src`). Apple's row has a plain sign-in icon,
+  because Apple allows its logo only inside a Sign in with Apple button.
 - **The proof.** With `fresh` an add starts at once. Otherwise the card asks for the password, or, on an
   account without one, for a new sign-in (`onsigninagain`: sign out, sign in, come back to this page). The server
   decides: when it answers `proof_needed` on a page left open, the card asks then.

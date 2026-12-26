@@ -17,7 +17,7 @@
 	 * password: the person chooses it on the page the mailed link opens (`SetPasswordCard`). The
 	 * text after sending is the same for a new and a taken address.
 	 *
-	 * With `methods` it also has `SignInCard`'s GitHub, Google and Apple buttons. With `agreement` it has a box to
+	 * With `methods` it also has `SignInCard`'s Google, Apple and GitHub buttons. With `agreement` it has a box to
 	 * tick, and until then nothing here makes an account: neither the form nor a button calls the product.
 	 */
 	let {
