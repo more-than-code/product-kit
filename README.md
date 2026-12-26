@@ -3518,6 +3518,8 @@ export function changeImpact(change: Change): Impact {
   strikes a touch out. A kind of request the table does not know must not show a card at all.
 - `ApprovalEffects` goes in the card's `children` where approving does more than change the record shown:
   the same rows on every page, in one order, a row where nothing happens saying "Nothing".
+  `null` means the product knows that nothing happens. A value it could not read says so in the
+  `headline`; never pass `null` for it or leave the row out.
 - What an agent wrote about its request goes in `ApprovalClaim`, after the facts, never among them.
 - The colours are the product's own tokens, as for the `Badge` tones. Without `--color-success` in its
   `app.css`, Low is grey. The kit darkens the words and shapes towards `--foreground`, so they read on
