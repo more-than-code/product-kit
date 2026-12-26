@@ -1551,6 +1551,9 @@ the touches each one's strip needs:
   dark: every word and shape of these pieces has at least 4.5:1 (lowest 4.54:1, Tutored's muted text).
 - Tutored's consent page (`/oauth/consent`) has its own markup, so it adopts `ApprovalLevel` and
   `ApprovalTouches`, not the card's `impact`.
+- `ApprovalStory` (Deploybot's amendment A2, bot-control-plane PR 280, approved by Joe 2026-12-26) fits where an
+  approval makes something possible later or an agent left a note: Deploybot's setup, the agent consents. A
+  delete or a single edit, as in Briefed and Tutored, is the whole story by itself and shows none.
 
 ### `web/`: report card and connection panel (`/report-card`, `/connection`, DD 9wg9)
 

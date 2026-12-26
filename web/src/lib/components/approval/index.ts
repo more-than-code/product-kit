@@ -6,8 +6,10 @@ import ApprovalLevel from "./approval-level.svelte";
 import ApprovalRecords, { type ApprovalRecord } from "./approval-records.svelte";
 import ApprovalTouches from "./approval-touches.svelte";
 import ApprovalWho, { type Who } from "./approval-who.svelte";
+import ApprovalStory from "./approval-story.svelte";
 import ApprovalSwitches, { type ApprovalSwitch } from "./approval-switches.svelte";
 import { APPROVAL_TOUCHES, type ApprovalImpact, type ApprovalSeverity, type ApprovalTouch } from "./impact.js";
+import type { Story } from "./story.js";
 
 export {
 	APPROVAL_TOUCHES,
@@ -17,6 +19,7 @@ export {
 	ApprovalFields,
 	ApprovalLevel,
 	ApprovalRecords,
+	ApprovalStory,
 	ApprovalSwitches,
 	ApprovalTouches,
 	ApprovalWho,
@@ -28,5 +31,6 @@ export {
 	type ApprovalStatus,
 	type ApprovalSwitch,
 	type ApprovalTouch,
+	type Story,
 	type Who,
 };

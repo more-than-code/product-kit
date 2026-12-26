@@ -6,9 +6,11 @@
 	import { Button } from "../button/index.js";
 	import * as Card from "../card/index.js";
 	import ApprovalLevel from "../approval/approval-level.svelte";
+	import ApprovalStory from "../approval/approval-story.svelte";
 	import ApprovalTouches from "../approval/approval-touches.svelte";
 	import ApprovalWho, { type Who } from "../approval/approval-who.svelte";
 	import type { ApprovalImpact } from "../approval/impact.js";
+	import type { Story } from "../approval/story.js";
 	import { Notice } from "../notice/index.js";
 	import { cn } from "../../utils.js";
 	import { kitText } from "../i18n/kit-text.svelte.js";
@@ -35,6 +37,7 @@
 		returnsToLabel,
 		who,
 		impact,
+		story,
 		children,
 		problem,
 		error,
@@ -63,6 +66,8 @@
 		who: Who;
 		/** How serious it is and what it touches, from the product's own rule; it follows what is picked on the card. */
 		impact?: ApprovalImpact;
+		/** What was asked, what waits for this decision and what follows; only where something does. */
+		story?: Story;
 		/** The product's grant choices. */
 		children?: Snippet;
 		/** Why Allow is off: non-empty disables Allow and describes it. */
@@ -121,6 +126,7 @@
 			{/if}
 			<ApprovalWho {who} />
 			{#if impact}<ApprovalTouches {impact} />{/if}
+			{#if story}<ApprovalStory {story} status="pending" />{/if}
 			<dl class="flex flex-col gap-3 text-sm">
 				<div>
 					<dt class="text-muted-foreground">{returnsToLabel ?? kitText("consent_returns_to")}</dt>
