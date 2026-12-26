@@ -228,6 +228,21 @@ describe("SignUpCard on a busy day", () => {
 		expect(box()).toBeNull();
 	});
 
+	it("leaves the other ways in open while it waits, and drops its call when one is taken", async () => {
+		const onsubmit = vi.fn(() => refuse("human_check_needed"));
+		const ongoogle = vi.fn(() => new Promise<void>(() => {}));
+		await show(SignUpCard, { humanCheck, methods: { email: true, google: true, github: true }, ongoogle, githubHref: "/github", onsubmit, onresend: vi.fn(), signInHref: "/signin" });
+		await send();
+		await arrive();
+		const off = (text: string) => [...document.querySelectorAll("button, a")].find((b) => b.textContent?.trim() === text)!.hasAttribute("aria-disabled");
+		expect([off("Continue with Google"), off("Continue with GitHub"), off("Continue")]).toEqual([false, false, true]);
+		await press("Continue with Google");
+		boxes[0].callback("late");
+		await settle();
+		expect([ongoogle.mock.calls.length, onsubmit.mock.calls.length, box()]).toEqual([1, 1, null]);
+		expect(off("Continue with GitHub")).toBe(true);
+	});
+
 	it("shows a fresh box when the token did not pass", async () => {
 		const server = busy(["bad"]);
 		const p = props({ onsubmit: vi.fn((v: { humanToken?: string }) => server(v.humanToken)) });

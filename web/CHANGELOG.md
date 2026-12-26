@@ -4,6 +4,14 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## Unreleased
+
+- `sign-in`: on a busy day the cards ask for a person instead of turning everybody away (README, "A check on a busy day"; Product Kit q203). `SignUpCard`, `ForgotPasswordCard`, `SignInCard` and `SetPasswordCard` take `humanCheck={{ siteKey }}`. When the server answers `human_check_needed`, the card shows Cloudflare Turnstile's box and sends the form again by itself; `onsubmit` and `onresend` then get a `humanToken`, which the product passes to `account.WithHumanToken`. Needs `server/v0.65.0`.
+- `human-check`: `HumanCheck`, the same box for a form of the product's own.
+- A Content-Security-Policy needs `https://challenges.cloudflare.com` in `script-src` and `frame-src` on pages with `humanCheck`.
+- The kit's own text has 4 new texts for this (`human_check` and those that start with `human_check_error`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.
+- Not breaking: a card without `humanCheck` behaves as before.
+
 ## v0.69.0 — 2026-12-26
 
 - Breaking: `impact` is required on `ApprovalCard` and `ConsentCard`, so every decision page shows how serious it is and what it touches (Product Kit d26j). To move: write one table in the product that turns a stored request into its `ApprovalImpact`, and pass it (README, "The level and the touches").

@@ -118,7 +118,7 @@
 		<RefusalNotice {attempt} {error} {refusal} {contact} />
 		<!-- Above every way in, since it holds them all. -->
 		{#if agreement}<AgreementBox {labelId} error={agreementError} bind:checked={agreed} bind:missing bind:ref={box}>{@render agreement()}</AgreementBox>{/if}
-		<ProviderButtons {links} {attempt} {held} heldBy={labelId} {onheld} />
+		<ProviderButtons {links} {attempt} {held} heldBy={labelId} {onheld} {gate} />
 		{#if methods.email}
 			<!-- The mailed link is the form's; beside a button that needs none it stands with the form. -->
 			{#if others && !lead}<p class="text-sm text-muted-foreground">{kitText("signin_signup_lead")}</p>{/if}

@@ -2250,6 +2250,7 @@ Page pieces (`web/v0.13.0`), each its own entry; every word is a prop with an En
 | `/limits-card` (`web/v0.59.0`) | `LimitsCard` (`limits`, `title`, `description`, `words(limit)`, `format(value, use)`, `formatTime(iso)`): how much a person has used of what they may have, one bar for each limit, amber from 80 % and red when full. See "The limits card" below |
 | `/page-body` (`web/v0.44.0`) | `PageBody` (`width`, `class`, children; other attributes go on the element): a page's content column, with its width and the space around it. `page` (768 px, the default), `wide` (1152 px) or `narrow` (448 px). See "Page width" below |
 | `/form-dialog` | `FormDialog`: a button that opens a dialog holding one form, for "Add member" or "Create project" in a header's `actions`. `label`, `icon` (default a plus, `null` for none), `variant` and `id` for the button; `title`, `description`, `bind:open`, `failed`, `holdOutside`, `cancelLabel`, `onCloseComplete`. Its children snippet gets `settle(result)` and the `cancel` button: `"success"` or `"redirect"` closes it, `"failure"` or `"error"` keeps it open with what was typed. `Confirm` stays for yes-or-no questions |
+| `/human-check` (next `web` release) | `HumanCheck` (`siteKey`, `action`, `onpass(token)`, `onfail`, `class`): Cloudflare Turnstile's box, for a form of the product's own. The sign-in cards show it themselves. See "A check on a busy day" below |
 | `/sign-in-methods` (`web/v0.62.0`) | `SignInMethodsCard` (`methods`, `providers`, `email`, `passwordHref`, `refusal`, `onadd(provider, password)`, `onremove(provider, password)`, `onsigninagain`): the ways to sign in to an account, with Add and Remove, and the question for the password. `signInMethodsText(methods)` is "Google, Password" for the Settings row. See "Sign-in methods" below |
 | `/settings` (`web/v0.28.0`) | `SettingsGroup` (`title`, `kind`, `description`, `id` for an anchor) and `SettingsRow` (`title`, `description`, `error`; snippets `leading`, `trailing`): the only two pieces a Settings page needs. A row with `href` is one link with a chevron; one with a `control` snippet holds a switch, select or toggle group; with neither it is a line of information. `control` gets the `id` and `aria-*` that name the control by the row's text and make a press on the text work it: spread them on a switch or select, and leave them off a button, which keeps its own name. See "Settings pages" below |
 | `/sheet-resize` | `SheetResize` (`bind:width`, `min`, `max`, `label`, `oncommit(width)`, and from `web/v0.16.0` `step` and `largeStep` (default 20 and 80 px) and `onreset()`, called on a double-click): the drag handle for a side sheet's `after` slot; pointer drag and arrow keys (Shift for `largeStep`; Home the narrowest, End the widest), hidden below 768 px; the product saves the width, and on reset sets its default and forgets the saved one. From `web/v0.16.1` it sets `aria-valuemax` (`max`, or the window less 48 px, following a window resize) and a lost pointer capture ends the drag and commits the width reached |
@@ -3778,7 +3779,7 @@ where to go next. The password is asked for once, on the page the mailed link op
 | `PASSWORD_MIN`, `PASSWORD_MAX` | 10 and 1024, as in `server/password` |
 
 Every card also takes `title`, `lead` (not `SetPasswordCard`), `footer` (a snippet: the terms, a
-`LanguageSwitch`) and `class`.
+`LanguageSwitch`) and `class`, and `humanCheck` (["A check on a busy day"](#a-check-on-a-busy-day)).
 
 ```svelte
 <!-- src/routes/signin/+page.svelte -->
@@ -3858,6 +3859,40 @@ Every card also takes `title`, `lead` (not `SetPasswordCard`), `footer` (a snipp
   after that shows the dead-link view, and the mailed link still works. The page needs JavaScript.
 - **Text** is the kit's own (`signin_…` in `kitEnglish`), in English and Simplified Chinese. For other
   languages add those keys to the product's `kit` file ("Translation" below).
+
+#### A check on a busy day
+
+The page's half of ["Asking for a person on a busy day"](#asking-for-a-person-on-a-busy-day). With `humanCheck`, a
+card that is refused with `human_check_needed` shows Cloudflare Turnstile's box, and sends the form again by itself
+once the check passed. The person types and presses nothing twice, and can still take Google, Apple or GitHub instead. Before that nothing shows, and nothing loads from
+Cloudflare.
+
+```svelte
+<script lang="ts">
+	// The site key is public; it comes with the page's settings, so a product without one passes undefined: no check.
+	const humanCheck = data.turnstileSiteKey ? { siteKey: data.turnstileSiteKey } : undefined;
+</script>
+
+<SignUpCard
+	{humanCheck}
+	onsubmit={(values) => post('/auth/signup', values)}
+	onresend={(email, humanToken) => post('/auth/verify/resend', { email, humanToken })}
+	signInHref="/signin"
+/>
+<ForgotPasswordCard {humanCheck} onsubmit={(email, humanToken) => post('/auth/forgot', { email, humanToken })} signInHref="/signin" />
+```
+
+- **Every card with "send again" needs it**: `SignInCard` and `SetPasswordCard` too, whose `onresend` gets the token the
+  same way. Without it a card says "Confirm you’re a person, then try again" on a busy day, and has no box to do it in.
+- **Release the page before the server's key.** With the key set and no `humanCheck` on the page, a busy day refuses everybody.
+- **A Content-Security-Policy** needs `https://challenges.cloudflare.com` in `script-src` and `frame-src`.
+- **When the box cannot load** (blocked, offline, a wrong key), the card says to sign in another way or to come back tomorrow.
+- **A form of the product's own** shows the box itself, and asks its server with `humancheck.Checker`. A token works once and
+  lasts five minutes; `null` means it ran out, and the box starts again by itself. For a second token, show a new box with `{#key}`:
+
+  ```svelte
+  <HumanCheck siteKey={data.turnstileSiteKey} action="contact" onpass={(token) => (humanToken = token)} />
+  ```
 
 ### Sign-in methods: more than one way in to an account
 

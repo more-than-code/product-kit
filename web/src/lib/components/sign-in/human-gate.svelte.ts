@@ -19,7 +19,7 @@ export function createHumanGate(options: () => HumanCheckOptions | undefined, ac
 	/** Another number is a new box, since a token works once. */
 	let round = $state(0);
 	let ready: string | null = null;
-	let waiting: { resolve: (token: string) => void; reject: (error: unknown) => void } | undefined;
+	let waiting = $state.raw<{ resolve: (token: string) => void; reject: (error: unknown) => void } | undefined>();
 
 	function pass(): Promise<string> {
 		if (ready) {
@@ -60,6 +60,10 @@ export function createHumanGate(options: () => HumanCheckOptions | undefined, ac
 		get shown(): boolean {
 			return shown;
 		},
+		/** The call waits for the person, so another way in is open to them. */
+		get asking(): boolean {
+			return !!waiting;
+		},
 		get round(): number {
 			return round;
 		},
@@ -75,7 +79,7 @@ export function createHumanGate(options: () => HumanCheckOptions | undefined, ac
 			waiting?.reject(new AccountRefusal("human_check_unavailable", 0));
 			hide();
 		},
-		/** The form went away, and its call with it. */
+		/** The form went away, or the person took another way in, and its call with it. */
 		leave: hide,
 		/** Makes the product's call, with a token when the server wants one. */
 		async send<T>(call: (token?: string) => Promise<T>): Promise<T> {

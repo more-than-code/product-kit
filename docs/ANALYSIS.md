@@ -2167,6 +2167,10 @@ too".
   an error, not a failed check.
 - New: `account` asks only after a day's number of requests without a check. Deploybot's demo can move to
   `Check(ctx, "demo", token)`.
+- The page's half, `web`'s `human-check`, is lifted from the same demo (`demo/web/src/lib/HumanCheck.svelte`): the
+  script loaded on demand, the wording for a screen reader and giving up on a wrong key. Changed: it loads again after a
+  failure, gives up after 20 s, follows the page's language and theme, and is compact where the wide box would not fit.
+  New: the sign-in cards show it when the server asks, and send the form again themselves.
 
 What stays in each product: the two keys, the Content-Security-Policy and the privacy policy.
 
