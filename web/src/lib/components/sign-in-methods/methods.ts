@@ -12,9 +12,14 @@ export type LinkedIdentity = {
 export type AccountMethods = {
 	password: boolean;
 	identities: LinkedIdentity[];
+	/** A second address that signs in with the password, beside the account's own. Not among the identities. */
+	added_email?: string;
 	/** The person signed in minutes ago, so a change needs no password. */
 	fresh: boolean;
 };
+
+/** `server/account`'s `EmailProvider`: what `onremove` gets for the second address. */
+export const EMAIL_PROVIDER = "email";
 
 const NAMES: Record<string, string> = { google: "Google", github: "GitHub", apple: "Apple" };
 

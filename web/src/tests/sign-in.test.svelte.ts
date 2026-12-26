@@ -489,12 +489,12 @@ describe("ForgotPasswordCard", () => {
 });
 
 describe("SetPasswordCard", () => {
-	const props = (purpose: "verify" | "reset", more: Record<string, unknown> = {}) => ({
+	const props = (purpose: "verify" | "reset" | "add", more: Record<string, unknown> = {}) => ({
 		purpose,
 		oninspect: vi.fn(async () => ({ email: "ann@b.co" })),
 		onsubmit: vi.fn(async () => {}),
 		signInHref: "/signin",
-		...(purpose === "verify" ? { onresend: vi.fn(async () => {}) } : { forgotHref: "/forgot" }),
+		...(purpose === "verify" ? { onresend: vi.fn(async () => {}) } : purpose === "reset" ? { forgotHref: "/forgot" } : { methodsHref: "/methods" }),
 		...more,
 	});
 	const openAt = (hash: string) => history.replaceState({ router: 1 }, "", `/verify?a=1#${hash}`);
@@ -554,6 +554,47 @@ describe("SetPasswordCard", () => {
 		await show(SetPasswordCard, props("reset", { oninspect: async () => Promise.reject(refuse("invalid_token")) }));
 		expect(view()).toBe("dead");
 		expect(press("Get a new link").getAttribute("href")).toBe("/forgot");
+	});
+
+	it("add: sets the password for the signed-in person, and stays busy while the product goes on", async () => {
+		openAt(TOKEN);
+		const p = props("add");
+		await show(SetPasswordCard, p);
+		expect(heading().textContent).toBe("Choose your password");
+		expect(document.body.textContent).toContain("For ann@b.co");
+		type("password", GOOD);
+		await submit();
+		expect(p.onsubmit).toHaveBeenCalledWith({ token: TOKEN, password: GOOD });
+		expect([view(), q("button[type=submit]")!.textContent!.trim(), q("button[type=submit]")!.getAttribute("aria-busy")]).toEqual(["ready", "Save password", "true"]);
+	});
+
+	it.each([
+		["invalid_token", "It was used, has expired or was not copied in full.", "Get a new link"],
+		["has_password", "This account already has a password.", "Go back"],
+		["email_taken", "Another account has this address, so it was not added.", "Go back"],
+	])("add: %s ends the link and leads back to the methods", async (code, lead, button) => {
+		openAt(TOKEN);
+		await show(SetPasswordCard, props("add", { onsubmit: async () => Promise.reject(refuse(code)) }));
+		type("password", GOOD);
+		await submit();
+		expect(view()).toBe("dead");
+		expect(document.body.textContent).toContain(lead);
+		expect(press(button).getAttribute("href")).toBe("/methods");
+		expect(press("Back to sign in")).toBeUndefined();
+	});
+
+	it("add: asks a signed-out person to sign in first, and says when it is another account", async () => {
+		openAt(TOKEN);
+		const oninspect = vi.fn().mockRejectedValueOnce(refuse("unauthorized")).mockRejectedValueOnce(new AccountRefusal("wrong_account", 403));
+		await show(SetPasswordCard, props("add", { oninspect }));
+		expect([view(), heading().textContent]).toEqual(["signed-out", "Sign in first"]);
+		expect(document.body.textContent).toContain("Then open the link in the email again.");
+		expect(press("Sign in").getAttribute("href")).toBe("/signin");
+		openAt(TOKEN);
+		window.dispatchEvent(new HashChangeEvent("hashchange"));
+		await settle();
+		expect(view()).toBe("retry");
+		expect(alert()).toContain("started from another account");
 	});
 
 	it("keeps the link through a lost connection", async () => {

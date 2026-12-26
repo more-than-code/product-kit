@@ -3,7 +3,7 @@
 	export const PARTS = [
 		"account", "activity", "shell", "approval", "bell", "bell-empty", "bell-loading", "breadcrumbs", "command", "confirm", "consent", "consent-unavailable",
 		"copy", "dialog", "filters", "form-dialog", "limits", "load-more", "markdown", "notice", "pager", "orgs", "pager-empty", "refresh", "release-list",
-		"release-list-empty", "resize", "secret", "section-nav", "set-password", "sheet", "bottom-sheet", "sidebar", "sign-in", "sign-in-methods", "sign-in-methods-one", "sign-up", "forgot-password", "delete-account", "deletion-wait", "states", "table", "text-diff", "toaster", "users", "users-empty", "versions", "version-compare", "comments", "comments-failed", "comments-line",
+		"release-list-empty", "resize", "secret", "section-nav", "set-password", "sheet", "bottom-sheet", "sidebar", "sign-in", "sign-in-methods", "sign-in-methods-one", "sign-in-methods-email", "sign-up", "forgot-password", "delete-account", "deletion-wait", "states", "table", "text-diff", "toaster", "users", "users-empty", "versions", "version-compare", "comments", "comments-failed", "comments-line",
 	] as const;
 	export type Part = (typeof PARTS)[number];
 </script>
@@ -167,6 +167,8 @@
 	<SignInCard methods={{ email: true, google: true, github: true, apple: true }} apple={{ logo: { black: "/b.svg", white: "/w.svg" }, href: "/a" }} googleHref="/g" githubHref="/h" onsubmit={later} onresend={later} signUpHref="/u" forgotHref="/f" />
 {:else if part === "sign-in-methods"}
 	<SignInMethodsCard methods={{ password: true, identities: [{ provider: "google", label: "@" }], fresh: true }} providers={["google", "github"]} passwordHref="/p" onadd={later} onremove={later} onsigninagain={later} />
+{:else if part === "sign-in-methods-email"}
+	<SignInMethodsCard methods={{ password: true, identities: [], fresh: true, added_email: "@" }} providers={["google"]} passwordHref="/p" onadd={later} onaddemail={later} onremove={later} onsigninagain={later} />
 {:else if part === "sign-in-methods-one"}
 	<SignInMethodsCard methods={{ password: false, identities: [{ provider: "google", label: "@" }], fresh: true }} providers={["google"]} passwordHref="/p" onadd={later} onremove={later} onsigninagain={later} />
 {:else if part === "sign-up"}

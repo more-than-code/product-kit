@@ -3844,7 +3844,7 @@ where to go next. The password is asked for once, on the page the mailed link op
 | `SignInCard` | `methods` (`{ email, google, github, apple }`, as the server says), `onsubmit({ email, password })`, `onresend(email)`, `googleHref` (a route that sends the browser on) or `ongoogle()`, `githubHref` or `ongithub()` the same for GitHub, `apple` (below), `error` (why the last sign-in failed; gone at the next try) or `refusal` (its code, such as `signup_full` or `account_blocked`: the card has the sentence) with `contact` (the address a blocked person can write to), `signUpHref`, `forgotHref`. An address that is not confirmed yet gets its own view with a new link |
 | `SignUpCard` | `onsubmit({ name, email })`, `onresend(email)`, `signInHref`, `forgotHref`, and what `SignInCard` takes for its buttons and an opening refusal: `methods` (email only when left out), `googleHref` or `ongoogle()`, `githubHref` or `ongithub()`, `apple`, `error`, `refusal`, `contact`. `agreement` adds a box to tick first (below). No password field. Afterwards the text is the same for a new and a taken address; with `tellsOwner` it promises an email to either (below). The name may be empty: the server fills it in |
 | `ForgotPasswordCard` | `onsubmit(email)`, also called by Send again; `signInHref` |
-| `SetPasswordCard` | The page a mailed link opens. `purpose` (`verify` or `reset`), `oninspect(token)` (resolves to `{ email }`, without using the link up), `onsubmit({ token, password })`, `signInHref`, and `onresend(email)` for `verify` or `forgotHref` for `reset` |
+| `SetPasswordCard` | The page a mailed link opens. `purpose` (`verify`, `reset` or `add`), `oninspect(token)` (resolves to `{ email }`, without using the link up), `onsubmit({ token, password })`, `signInHref`, and `onresend(email)` for `verify`, `forgotHref` for `reset` or `methodsHref` for `add` (["A second email"](#a-second-email-with-a-password)) |
 | `postAccount(url, body, fetchFn?)` | Posts JSON and returns the answer (or an envelope's `payload`); rejects with an `AccountRefusal` (`code`, `status`, `retryAfter`) |
 | `accountErrorText(error)` | The sentence for a refusal of `server/account`, `server/signup` or `server/standing`, in the current language |
 | `PASSWORD_MIN`, `PASSWORD_MAX` | 10 and 1024, as in `server/password` |
@@ -4018,6 +4018,38 @@ Entry `/sign-in-methods`, the web half of `server/account`'s `Methods`, `AddIden
   `wrong_account`). On the sign-in page, `SignInCard`'s `refusal="sign_in_first"` says to sign in as before.
 - With 6 rows in the Account group already, leave Password out: this page links to it.
 - **Text** is the kit's own (`methods_…`), in English and Simplified Chinese.
+
+#### A second email with a password
+
+The page's half of `server/account`'s `AddEmailSignIn`, `InspectEmailSignIn` and `ConfirmEmailSignIn`. With `onaddemail`,
+a person who signs in with Google, GitHub or Apple and has no password gets **Add** beside "Email and password". They
+type an address, their account's own is filled in, and choose the password on the page the mailed link opens.
+The account's main email stays what it was.
+
+```svelte
+<SignInMethodsCard … onaddemail={(email) => postAccount('/api/account/methods/email', { email })} />
+
+<!-- src/routes/add-email/+page.svelte, which the link opens: https://app.example/add-email#<token> -->
+<SetPasswordCard
+	purpose="add"
+	oninspect={(token) => postAccount('/api/account/methods/email/inspect', { token })}
+	onsubmit={async (values) => {
+		await postAccount('/api/account/methods/email/confirm', values);
+		location.assign('/settings/sign-in');
+	}}
+	methodsHref="/settings/sign-in"
+	signInHref="/signin"
+/>
+```
+
+- **Every address gets the same answer.** The card says that an email is on its way; only a mail to a taken address says
+  that it has an account. So the route answers the same too.
+- **The added address** has a row of its own, "Second email", from `added_email` in the server's answer. Its Remove
+  calls `onremove("email", password)`. The password stays, and works with the account's own address.
+- **The link's page is for the signed-in person.** Leave it out of the product's redirect to the sign-in page: that would lose
+  the token. The card itself says "Sign in first" when `oninspect` is refused with a 401 other than `invalid_token`; the link
+  still works after that. `invalid_token`, `has_password` and `email_taken` lead back to `methodsHref`.
+- Without `onaddemail` the card looks as before.
 
 ### Deleting an account
 

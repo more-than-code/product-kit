@@ -107,6 +107,8 @@ export function accountErrorText(error: unknown): string {
 			return kitText("signin_error_wrong_account");
 		case "proof_needed":
 			return kitText("signin_error_proof_needed");
+		case "has_password":
+			return kitText("signin_error_has_password");
 		case "last_method":
 			return kitText("signin_error_last_method");
 		case "human_check_needed":
