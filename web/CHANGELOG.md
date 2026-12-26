@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## Unreleased
+
+- `approval`: `ApprovalCard` takes `texts`, the texts of more than one line that a change sets (README, "Long texts"; Product Kit 7mmb). A long comparison starts closed, as a row above the buttons that says how many lines change and that the person has not opened it; it opens under the buttons, which stay at the top while they read. A short one is shown open.
+- The kit's own text has 5 new texts for this (those that start with `approval_text`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.
+- Not breaking: a card without `texts` looks as before.
+
 ## v0.69.0 — 2026-12-26
 
 - Breaking: `impact` is required on `ApprovalCard` and `ConsentCard`, so every decision page shows how serious it is and what it touches (Product Kit d26j). To move: write one table in the product that turns a stored request into its `ApprovalImpact`, and pass it (README, "The level and the touches").
