@@ -5,6 +5,7 @@
 	import { createAttempt, looksLikeEmail } from "./attempt.svelte.js";
 	import CheckMail from "./check-mail.svelte";
 	import Field from "./field.svelte";
+	import { createHumanGate, type HumanCheckOptions } from "./human-gate.svelte.js";
 	import ProviderButtons from "./provider-buttons.svelte";
 	import type { AppleSignIn, SignInMethods } from "./providers.js";
 	import RefusalNotice from "./refusal-notice.svelte";
@@ -30,6 +31,7 @@
 		googleHref,
 		ongoogle,
 		apple,
+		humanCheck,
 		onsubmit,
 		onresend,
 		signUpHref,
@@ -56,9 +58,11 @@
 		ongoogle?: () => Promise<unknown> | void;
 		/** Apple's button, with the logo files the product has from Apple. */
 		apple?: AppleSignIn;
+		/** The check that a person is there, for when the server asks for one before it sends the confirmation link again. Signing in never needs it. Without it none shows. */
+		humanCheck?: HumanCheckOptions;
 		onsubmit?: (values: { email: string; password: string }) => Promise<unknown>;
-		/** Sends a new confirmation link. */
-		onresend?: (email: string) => Promise<unknown>;
+		/** Sends a new confirmation link. The token comes with a passed check, for `account.WithHumanToken`. */
+		onresend?: (email: string, humanToken?: string) => Promise<unknown>;
 		signUpHref?: string;
 		forgotHref?: string;
 		/** Under everything: the terms, a language switch. */
@@ -67,6 +71,7 @@
 	} = $props();
 
 	const attempt = createAttempt();
+	const gate = createHumanGate(() => humanCheck, "sign-up");
 	let unverified = $state(false);
 	let email = $state("");
 	let password = $state("");
@@ -113,7 +118,7 @@
 	class={className}
 >
 	{#if unverified}
-		<CheckMail onresend={() => onresend!(email.trim())} onother={() => (unverified = false)} />
+		<CheckMail {gate} onresend={(token) => (token ? onresend!(email.trim(), token) : onresend!(email.trim()))} onother={() => (unverified = false)} />
 	{:else}
 		<RefusalNotice {attempt} {error} {refusal} {contact} />
 		<ProviderButtons {links} {attempt} />

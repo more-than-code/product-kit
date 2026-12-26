@@ -4,6 +4,8 @@
 	import { kitText } from "../i18n/kit-text.svelte.js";
 	import { createAttempt, looksLikeEmail } from "./attempt.svelte.js";
 	import Field from "./field.svelte";
+	import HumanGateBox from "./human-gate-box.svelte";
+	import type { HumanGate } from "./human-gate.svelte.js";
 	import SubmitButton from "./submit-button.svelte";
 
 	/** A form that ends in "check your email": the address, what stands above it, and one button. */
@@ -13,6 +15,7 @@
 		held = false,
 		heldBy,
 		onheld,
+		gate,
 		submitLabel,
 		onsubmit,
 		onsent,
@@ -26,8 +29,10 @@
 		/** The id of the text that says what. */
 		heldBy?: string;
 		onheld?: () => void;
+		/** The card's check that a person is there. */
+		gate: HumanGate;
 		submitLabel: string;
-		onsubmit: (email: string) => Promise<unknown>;
+		onsubmit: (email: string, humanToken?: string) => Promise<unknown>;
 		onsent: (email: string) => void;
 		/** Fields above the address. */
 		children?: Snippet;
@@ -53,7 +58,7 @@
 			field?.focus();
 			return;
 		}
-		if ((await attempt.run(() => onsubmit(address))).ok) onsent(address);
+		if ((await attempt.run(() => gate.send((token) => (token ? onsubmit(address, token) : onsubmit(address))))).ok) onsent(address);
 	}
 </script>
 
@@ -62,5 +67,6 @@
 	{#if !shared && attempt.error}<Notice tone="error" text={attempt.error} />{/if}
 	{@render children?.()}
 	<Field type="email" name="email" label={kitText("signin_email")} autocomplete="email" bind:value={email} bind:ref={field} error={badEmail ? kitText("signin_error_email") : ""} />
+	<HumanGateBox {gate} />
 	<SubmitButton busy={attempt.busy} {held} {heldBy}>{submitLabel}</SubmitButton>
 </form>
