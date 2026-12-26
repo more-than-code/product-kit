@@ -4021,7 +4021,7 @@ Entry `/sign-in-methods`, the web half of `server/account`'s `Methods`, `AddIden
 
 #### A second email with a password
 
-The page's half of `server/account`'s `AddEmailSignIn`, `InspectEmailSignIn` and `ConfirmEmailSignIn`. With `onaddemail`,
+From `web/v0.74.0`, with `server/v0.67.0`: the page's half of `server/account`'s `AddEmailSignIn`, `InspectEmailSignIn` and `ConfirmEmailSignIn`. With `onaddemail`,
 a person who signs in with Google, GitHub or Apple and has no password gets **Add** beside "Email and password". They
 type an address, their account's own is filled in, and choose the password on the page the mailed link opens.
 The account's main email stays what it was.
@@ -4045,7 +4045,8 @@ The account's main email stays what it was.
 - **Every address gets the same answer.** The card says that an email is on its way; only a mail to a taken address says
   that it has an account. So the route answers the same too.
 - **The added address** has a row of its own, "Second email", from `added_email` in the server's answer. Its Remove
-  calls `onremove("email", password)`. The password stays, and works with the account's own address.
+  calls `onremove("email", password)`. The password stays, and works with the account's own
+  address, so the question before it tells a person who did not add the address to change the password too.
 - **The link's page is for the signed-in person.** Leave it out of the product's redirect to the sign-in page: that would lose
   the token. The card itself says "Sign in first" when `oninspect` is refused with a 401 other than `invalid_token`; the link
   still works after that. `invalid_token`, `has_password` and `email_taken` lead back to `methodsHref`.

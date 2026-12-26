@@ -4,11 +4,11 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
-## Unreleased
+## v0.74.0 — 2026-12-26
 
-- `sign-in-methods`: `SignInMethodsCard` takes `onaddemail`, so a person who signs in with Google, GitHub or Apple and has no password can add an email address, a different one if they like, with a password (README, "A second email with a password"; Product Kit qilu). The added address shows as "Second email", with Remove (`AccountMethods.added_email`). It needs the server release that has `AddEmailSignIn`.
+- `sign-in-methods`: `SignInMethodsCard` takes `onaddemail`, so a person who signs in with Google, GitHub or Apple and has no password can add an email address, a different one if they like, with a password (README, "A second email with a password"; Product Kit qilu). The added address shows as "Second email", with Remove (`AccountMethods.added_email`). It needs `server/v0.67.0`.
 - `sign-in`: `SetPasswordCard` takes `purpose="add"` with `methodsHref`, for the page that link opens. `accountErrorText` knows the code `has_password`.
-- The kit's own text has 11 new texts for this (those that start with `methods_email` and `signin_add`, `signin_error_added_taken` and `signin_error_has_password`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.
+- The kit's own text has 12 new texts for this (those that start with `methods_email` and `signin_add`, `signin_error_added_taken` and `signin_error_has_password`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.
 - Not breaking: a card without `onaddemail` looks as before.
 
 ## v0.72.0 — 2026-12-26
