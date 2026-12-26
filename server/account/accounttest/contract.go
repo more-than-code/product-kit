@@ -25,6 +25,10 @@ type Fixture struct {
 	// the suite also checks that an unverified account with no password can be
 	// stored, and that a verify link without one keeps its registration's name.
 	WithoutPassword bool
+	// EmailSignIn says that the product calls AddEmailSignIn: the suite also
+	// checks that the store takes an identity of account.EmailProvider and a
+	// first password on an account that has none.
+	EmailSignIn bool
 }
 
 // Run is the account.Store contract (and the account.LimitStore contract
@@ -41,9 +45,8 @@ type Fixture struct {
 // nothing once the account moved to another address or is already verified; an email change
 // deletes an unverified holder, stops at a verified one, and signs every
 // device but the kept one out; a reset deletes
-// every session and link; a password change voids reset links, signs the
-// other devices out only when asked, and sets the first password of an account
-// that has none, also after its address changed; linking an identity takes an
+// every session and link; a password change voids reset links and signs the
+// other devices out only when asked; linking an identity takes an
 // unverified account over, joins a verified one only when allowed and leaves
 // the rest of it alone, refuses a second subject of one provider, an identity
 // of another account and an account that moved to another address, and puts an
@@ -53,7 +56,8 @@ type Fixture struct {
 // bucket and window, also under concurrency.
 //
 // With Fixture.WithoutPassword one more subtest runs, on a registration that
-// has no password.
+// has no password, and with Fixture.EmailSignIn one on an address added as a
+// way in.
 func Run(t *testing.T, newFixture func(t *testing.T) Fixture) {
 	t.Helper()
 	ctx := context.Background()
@@ -129,7 +133,8 @@ func Run(t *testing.T, newFixture func(t *testing.T) Fixture) {
 
 	// Asked once outside the subtests: one that does not apply is not run,
 	// rather than skipped.
-	withoutPassword := newFixture(t).WithoutPassword
+	asked := newFixture(t)
+	withoutPassword, emailSignIn := asked.WithoutPassword, asked.EmailSignIn
 
 	t.Run("users", func(t *testing.T) {
 		f := newFixture(t)
@@ -487,31 +492,56 @@ func Run(t *testing.T, newFixture func(t *testing.T) Fixture) {
 		}
 	})
 
-	t.Run("set a first password", func(t *testing.T) {
-		f := newFixture(t)
-		id, created, err := f.Store.CreateUser(ctx, account.NewUser{
-			Email: "a@example.com", Name: "Name", Verified: true, Identity: &account.Identity{Provider: "google", Subject: "s1", Label: "a@example.com"},
+	if emailSignIn {
+		t.Run("an address added as a way in", func(t *testing.T) {
+			f := newFixture(t)
+			id, created, err := f.Store.CreateUser(ctx, account.NewUser{
+				Email: "a@example.com", Name: "Name", Verified: true, Identity: &account.Identity{Provider: "google", Subject: "s1", Label: "a@example.com"},
+			})
+			if err != nil || !created {
+				t.Fatalf("CreateUser = %q, %v, %v", id, created, err)
+			}
+			keep, keepHash := mkSession(t, f, id)
+			_, device := mkSession(t, f, id)
+			const added = "new@example.com"
+			join := account.Join{UserID: id, Provider: account.EmailProvider, Subject: added, Label: added, AllowProven: true}
+			if res, err := f.Store.LinkIdentity(ctx, join); err != nil || res != account.IdentityLinked {
+				t.Fatalf("LinkIdentity = %v, %v", res, err)
+			}
+			if n, err := f.Store.ChangePassword(ctx, id, "hash-1", keep, true); err != nil || n != 1 {
+				t.Fatalf("ChangePassword = %d, %v; want the other device signed out", n, err)
+			}
+			if u := user(t, f, id); u.Email != "a@example.com" || !u.Verified || u.PasswordHash != "hash-1" {
+				t.Errorf("the account's own address stays, with a password now: %+v", u)
+			}
+			if !liveSession(t, f, keepHash) || liveSession(t, f, device) {
+				t.Error("only the kept session must survive")
+			}
+			if u, err := f.Store.UserByEmail(ctx, added); err != nil || u != nil {
+				t.Errorf("UserByEmail finds the added address: %+v, %v", u, err)
+			}
+			if u, err := f.Store.UserByIdentity(ctx, account.EmailProvider, added); err != nil || u == nil || u.ID != id {
+				t.Errorf("UserByIdentity = %+v, %v", u, err)
+			}
+			labels := map[string]string{}
+			for _, i := range identities(t, f, id) {
+				labels[i.Provider] = i.Label
+			}
+			if len(labels) != 2 || labels["google"] != "a@example.com" || labels[account.EmailProvider] != added {
+				t.Errorf("Identities = %v", labels)
+			}
+			join.UserID = mkUser(t, f, "b@example.com", true)
+			if res, err := f.Store.LinkIdentity(ctx, join); err != nil || res != account.IdentityTaken {
+				t.Errorf("the address on a second account = %v, %v; want IdentityTaken", res, err)
+			}
+			if ok, err := f.Store.ResetPassword(ctx, id, "a@example.com", "hash-2"); err != nil || !ok {
+				t.Fatalf("ResetPassword = %v, %v", ok, err)
+			}
+			if u, _ := f.Store.UserByIdentity(ctx, account.EmailProvider, added); u == nil || u.PasswordHash != "hash-2" {
+				t.Errorf("after a reset the added address finds %+v", u)
+			}
 		})
-		if err != nil || !created {
-			t.Fatalf("CreateUser = %q, %v, %v", id, created, err)
-		}
-		keep, keepHash := mkSession(t, f, id)
-		if res, err := f.Store.ConfirmEmailChange(ctx, id, "new@example.com", keep); err != nil || res != account.EmailChanged {
-			t.Fatalf("ConfirmEmailChange = %v, %v", res, err)
-		}
-		if n, err := f.Store.ChangePassword(ctx, id, "hash-1", keep, false); err != nil || n != 0 {
-			t.Fatalf("ChangePassword = %d, %v", n, err)
-		}
-		if u := user(t, f, id); u.Email != "new@example.com" || !u.Verified || u.PasswordHash != "hash-1" {
-			t.Errorf("an account that had no password: %+v", u)
-		}
-		if ids := identities(t, f, id); len(ids) != 1 || ids[0].Provider != "google" || !liveSession(t, f, keepHash) {
-			t.Errorf("the identity and the kept session must stay: %+v", ids)
-		}
-		if u, err := f.Store.UserByIdentity(ctx, "google", "s1"); err != nil || u == nil || u.ID != id {
-			t.Errorf("the identity finds %+v, %v", u, err)
-		}
-	})
+	}
 
 	t.Run("link an identity", func(t *testing.T) {
 		f := newFixture(t)

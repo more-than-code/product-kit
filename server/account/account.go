@@ -47,9 +47,10 @@
 //   - Adding or removing a way in needs a fresh proof (Proof), the last way in
 //     is never removed, and the account's address is told. Accounts are never
 //     merged.
-//   - An account has one address. Adding email sign-in with another one
-//     (AddEmailSignIn) moves the account there; whether that address is taken
-//     is told only by a mail to it.
+//   - An account has one address of its own, which the product writes to. A
+//     person who signs in with a provider can add another one with a password
+//     (AddEmailSignIn): it only signs in, and the own one stays. Whether an
+//     address is taken is told only by a mail to it.
 //
 // The kit ships no schema. Package accounttest has an in-memory Store and
 // Run, the contract a product's Store must pass.
@@ -86,7 +87,8 @@ const (
 	// ErrEmailUnverified: the password matched an account whose address is
 	// not proven yet, or such an account asked for one more way to sign in.
 	ErrEmailUnverified Refusal = "email_unverified"
-	// ErrEmailTaken: the address belongs to a verified account.
+	// ErrEmailTaken: the address belongs to a verified account, as its own or
+	// added to it.
 	ErrEmailTaken Refusal = "email_taken"
 	// ErrInvalidToken: the link is unknown, used, expired, of another
 	// purpose, or the account moved to another address or was verified
@@ -229,7 +231,8 @@ const (
 	// PurposeReset sets a new password.
 	PurposeReset Purpose = "reset"
 	// PurposeChangeEmail moves the account to the address the link was
-	// sent to: a change of address, or email sign-in added with another one.
+	// sent to, or adds that address as one more way in (AddEmailSignIn): the
+	// store treats both the same.
 	PurposeChangeEmail Purpose = "change_email"
 )
 
@@ -256,8 +259,8 @@ type NewLink struct {
 	UserID    string
 	Purpose   Purpose
 	TokenHash []byte // token.Hash of the link token; unique
-	// Email is the address the link was sent to: the account's own, or the
-	// new address of a change.
+	// Email is the address the link was sent to: the account's own, the one
+	// added to it, or the new address of a change.
 	Email     string
 	Pending   *Pending // verify links of a registration only
 	CreatedAt time.Time
@@ -326,9 +329,10 @@ const (
 // ConfirmLink, ConfirmRegistration, ConfirmEmailChange, ConfirmEmailSignIn and
 // Reset use a link up (ConsumeLink) and then run the step
 // (Store.ConfirmRegistration, ConfirmEmailChange, ResetPassword) as a second
-// call: if that call fails, the link is spent and the person asks for a new
-// one. A store may run both in one transaction when its ConsumeLink
-// opens one that the step's method commits; the kit does not require it.
+// call (ConfirmEmailSignIn: LinkIdentity and ChangePassword): if that call
+// fails, the link is spent and the person asks for a new one. A store may run
+// both in one transaction when its ConsumeLink opens one that the step's method
+// commits; the kit does not require it.
 type Store interface {
 	// UserByEmail, UserByID and UserByIdentity return nil when there is no
 	// such user.

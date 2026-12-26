@@ -16,6 +16,9 @@ const ProofTTL = 10 * time.Minute
 // addPrefix starts the note an "add this method" handshake carries.
 const addPrefix = "account-add:"
 
+// maxSubject bounds an identity's subject, for the store.
+const maxSubject = 255
+
 // IdentitySignIn is SignInWithIdentity's outcome.
 type IdentitySignIn struct {
 	UserID string
@@ -45,7 +48,8 @@ type IdentitySignIn struct {
 //   - An account proved it: the identity joins only when the provider runs the
 //     mailbox (Identity.HostsMailbox), and the product mails NoticeTo about it.
 //     Otherwise it is ErrSignInFirst: a provider can have checked an address
-//     years ago that is someone else's now.
+//     years ago that is someone else's now. The address added to an account
+//     (AddEmailSignIn) counts as one it proved.
 //
 // An account already linked to another subject of the same provider is not
 // linked again: an address can pass to another person at the provider, and
@@ -80,7 +84,7 @@ func (s *Service) SignInWithIdentity(ctx context.Context, id Identity, allowCrea
 		if !ok {
 			return nil, ErrInvalid
 		}
-		u, err = s.c.Store.UserByEmail(ctx, email)
+		u, err = s.byAddress(ctx, email)
 		if err != nil {
 			return nil, err
 		}
@@ -100,8 +104,17 @@ func (s *Service) SignInWithIdentity(ctx context.Context, id Identity, allowCrea
 			}
 			continue
 		}
+		found := email
+		if u.Verified && email != lowerTrim(u.Email) {
+			// Found by the address added to it (AddEmailSignIn), which is proven
+			// too; the store knows the account by its own.
+			if !id.HostsMailbox {
+				return nil, ErrSignInFirst
+			}
+			found = u.Email
+		}
 		res, err := s.c.Store.LinkIdentity(ctx, Join{
-			UserID: u.ID, Provider: id.Provider, Subject: id.Subject, Label: label, Email: email,
+			UserID: u.ID, Provider: id.Provider, Subject: id.Subject, Label: label, Email: found,
 			// Only for an account read as proven: one proved since then comes
 			// back as IdentityProven, so NoticeTo is never missed.
 			AllowProven: id.HostsMailbox && u.Verified,
@@ -132,7 +145,10 @@ func (s *Service) SignInWithIdentity(ctx context.Context, id Identity, allowCrea
 type Methods struct {
 	// Password says the account has one.
 	Password bool `json:"password"`
-	// Identities is never nil.
+	// AddedEmail is the address added as one more way in (AddEmailSignIn),
+	// which signs in with the same password as the account's own; "" for none.
+	AddedEmail string `json:"added_email,omitempty"`
+	// Identities are the providers, without EmailProvider. Never nil.
 	Identities []LinkedIdentity `json:"identities"`
 	// Fresh says that this session is itself the proof a change needs, so the
 	// page asks for no password.
@@ -153,10 +169,15 @@ func (s *Service) Methods(ctx context.Context, userID string, signedInAt time.Ti
 	if err != nil {
 		return nil, err
 	}
-	if ids == nil {
-		ids = []LinkedIdentity{}
+	m := &Methods{Password: u.PasswordHash != "", Identities: []LinkedIdentity{}, Fresh: s.fresh(signedInAt)}
+	for _, id := range ids {
+		if id.Provider == EmailProvider {
+			m.AddedEmail = id.Label
+		} else {
+			m.Identities = append(m.Identities, id)
+		}
 	}
-	return &Methods{Password: u.PasswordHash != "", Identities: ids, Fresh: s.fresh(signedInAt)}, nil
+	return m, nil
 }
 
 // Proof is what a signed-in person shows before a change to the ways in:
@@ -337,7 +358,8 @@ func (s *Service) noticeTo(ctx context.Context, u *User) string {
 }
 
 func (id Identity) wellFormed() bool {
-	return id.Provider != "" && id.Subject != "" && len(id.Provider) <= 64 && len(id.Subject) <= 255
+	// EmailProvider is AddEmailSignIn's own: no provider speaks for it.
+	return id.Provider != "" && id.Provider != EmailProvider && id.Subject != "" && len(id.Provider) <= 64 && len(id.Subject) <= maxSubject
 }
 
 // label is what the list of methods shows, bounded for the store.

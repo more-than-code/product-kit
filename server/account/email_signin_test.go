@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -31,6 +32,17 @@ func (e *env) addEmail(userID, email string) (*account.EmailSignInRequest, *acco
 	return req, e.run(req.Later, nil)
 }
 
+// withAdded is viaGoogle with one more address added, and goodPass.
+func (e *env) withAdded(subject, email, added string) string {
+	e.t.Helper()
+	id := e.viaGoogle(subject, email)
+	_, mail := e.addEmail(id, added)
+	if _, err := e.svc.ConfirmEmailSignIn(ctx, id, "", mail.Token, goodPass, ip); err != nil {
+		e.t.Fatalf("ConfirmEmailSignIn(%s): %v", added, err)
+	}
+	return id
+}
+
 func TestAddEmailSignIn(t *testing.T) {
 	e := setup(t, nil)
 	id := e.viaGoogle("s1", "ada@gmail.com")
@@ -53,28 +65,28 @@ func TestAddEmailSignIn(t *testing.T) {
 	wantErr(t, err, account.ErrWeakPassword)
 
 	done, err := e.svc.ConfirmEmailSignIn(ctx, id, e.live(sess).ID, mail.Token, goodPass, ip)
-	if err != nil || done.UserID != id || done.Email != "ada@work.example" || done.NoticeTo != "ada@gmail.com" {
+	if err != nil || done.Email != "ada@work.example" || done.NoticeTo != "ada@gmail.com" {
 		t.Fatalf("ConfirmEmailSignIn = %+v, %v", done, err)
+	}
+	if u := e.user("ada@gmail.com"); u == nil || u.ID != id || e.user("ada@work.example") != nil {
+		t.Error("the account's own address moved")
 	}
 	if e.live(sess) == nil || e.live(elsewhere) != nil {
 		t.Error("only the confirming device must stay signed in")
 	}
-	// Both ways open the same account.
-	if got, err := e.svc.SignIn(ctx, "ada@work.example", goodPass, ip); err != nil || got != id {
-		t.Errorf("SignIn = %q, %v", got, err)
+	// Every way opens the same account.
+	for _, email := range []string{"Ada@work.example", "ada@gmail.com"} {
+		if got, err := e.svc.SignIn(ctx, email, goodPass, ip); err != nil || got != id {
+			t.Errorf("SignIn(%s) = %q, %v", email, got, err)
+		}
+		_, err := e.svc.SignIn(ctx, email, "not the password", ip)
+		wantErr(t, err, account.ErrInvalidCredentials)
 	}
 	if in, err := e.svc.SignInWithIdentity(ctx, gmail("s1", "ada@gmail.com"), true); err != nil || in.UserID != id || in.Created {
 		t.Errorf("SignInWithIdentity = %+v, %v", in, err)
 	}
-	if m := e.methods(id, e.now); !m.Password || len(m.Identities) != 1 {
+	if m := e.methods(id, e.now); !m.Password || m.AddedEmail != "ada@work.example" || len(m.Identities) != 1 || m.Identities[0].Provider != "google" {
 		t.Errorf("methods = %+v", m)
-	}
-	// A reset goes to the one address the account has now.
-	if m := e.run(e.svc.Forgot(ctx, "ada@gmail.com", ip)); m != nil {
-		t.Errorf("the old address still gets a reset link: %+v", m)
-	}
-	if m := e.run(e.svc.Forgot(ctx, "ada@work.example", ip)); m == nil || m.Kind != account.MailReset {
-		t.Errorf("reset for the new address = %+v", m)
 	}
 	_, err = e.svc.ConfirmEmailSignIn(ctx, id, "", mail.Token, goodPass, ip)
 	wantErr(t, err, account.ErrInvalidToken) // single use
@@ -146,6 +158,7 @@ func TestAddEmailSignInOverAnUnconfirmedRegistration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	squatReset := e.run(e.svc.Forgot(ctx, "new@example.com", ip))
 	_, mail := e.addEmail(id, "new@example.com")
 	if mail == nil || mail.Kind != account.MailAddEmail {
 		t.Fatalf("mail = %+v", mail)
@@ -153,12 +166,142 @@ func TestAddEmailSignInOverAnUnconfirmedRegistration(t *testing.T) {
 	if _, err := e.svc.ConfirmEmailSignIn(ctx, id, "", mail.Token, goodPass, ip); err != nil {
 		t.Fatal(err)
 	}
-	if u, _ := e.store.UserByID(ctx, squat.UserID); u != nil {
-		t.Error("the unconfirmed registration is still stored")
+	// The registration proves nothing, so it takes nothing: not the sign-in, not
+	// a reset, and its own links no longer confirm it.
+	if got, err := e.svc.SignIn(ctx, "new@example.com", goodPass, ip); err != nil || got != id {
+		t.Errorf("SignIn = %q, %v", got, err)
 	}
-	if u := e.user("new@example.com"); u.ID != id || u.PasswordHash != fakeHash(goodPass) {
-		t.Errorf("after the confirmation: %+v", u)
+	_, err = e.svc.SignIn(ctx, "new@example.com", "the squatter's password", ip)
+	wantErr(t, err, account.ErrInvalidCredentials)
+	_, err = e.svc.ConfirmRegistration(ctx, squat.Mail.Token, goodPass, ip)
+	wantErr(t, err, account.ErrInvalidToken)
+	_, err = e.svc.Reset(ctx, squatReset.Token, goodPass, ip)
+	wantErr(t, err, account.ErrInvalidToken)
+	if u, _ := e.store.UserByID(ctx, squat.UserID); u == nil || u.Verified {
+		t.Errorf("the registration = %+v", u)
 	}
+}
+
+// The added address counts as the account's wherever an address is asked for.
+func TestAnAddedAddressIsTaken(t *testing.T) {
+	e := setup(t, func(c *account.Config) { c.TellOwner = true })
+	id := e.withAdded("s1", "ada@gmail.com", "ada@work.example")
+	other := e.verified("bob@example.com")
+
+	_, err := e.svc.Register(ctx, "ada@work.example", goodPass, "", ip)
+	wantErr(t, err, account.ErrEmailTaken)
+	told := func(m *account.Mail, kind account.MailKind) {
+		t.Helper()
+		if m == nil || m.Kind != kind || m.To != "ada@work.example" || m.Token != "" ||
+			m.Ways == nil || !m.Ways.Password || !slices.Equal(m.Ways.Providers, []string{"google"}) {
+			t.Errorf("mail = %+v, want %s to the address itself", m, kind)
+		}
+	}
+	told(e.run(e.svc.RegisterLater(ctx, "ada@work.example", "", ip)), account.MailAlreadyRegistered)
+	told(e.run(e.svc.ResendVerification(ctx, "ada@work.example", ip)), account.MailAlreadyRegistered)
+	carol := e.viaGoogle("s3", "carol@gmail.com")
+	_, m := e.addEmail(carol, "ada@work.example")
+	told(m, account.MailAddressTaken)
+
+	if req, err := e.svc.ChangeEmail(ctx, other, "ada@work.example", goodPass); err != nil || req.Mail != nil {
+		t.Errorf("ChangeEmail = %+v, %v, want no link", req, err)
+	}
+	// Google for Ada's work address is not a new account: hers has it.
+	_, err = e.svc.SignInWithIdentity(ctx, account.Identity{Provider: "github", Subject: "7", Email: "ada@work.example", EmailVerified: true}, true)
+	wantErr(t, err, account.ErrSignInFirst)
+	in, err := e.svc.SignInWithIdentity(ctx, account.Identity{Provider: "apple", Subject: "8", Email: "ada@work.example", EmailVerified: true, HostsMailbox: true}, true)
+	if err != nil || in.UserID != id || in.Created || !in.Linked || in.NoticeTo != "ada@gmail.com" {
+		t.Errorf("a provider that runs the mailbox = %+v, %v", in, err)
+	}
+	_, err = e.svc.SignInWithIdentity(ctx, account.Identity{Provider: "google", Subject: "s9", Email: "ada@work.example", EmailVerified: true, HostsMailbox: true}, true)
+	wantErr(t, err, account.ErrIdentityConflict)
+}
+
+// A change of address asked for before another account added that address.
+func TestConfirmEmailChangeToAnAddedAddress(t *testing.T) {
+	e := setup(t, nil)
+	bob := e.verified("bob@example.com")
+	req, err := e.svc.ChangeEmail(ctx, bob, "ada@work.example", goodPass)
+	if err != nil || req.Mail == nil {
+		t.Fatalf("ChangeEmail = %+v, %v", req, err)
+	}
+	ada := e.withAdded("s1", "ada@gmail.com", "ada@work.example")
+	_, err = e.svc.ConfirmEmailChange(ctx, bob, "", req.Mail.Token, ip)
+	wantErr(t, err, account.ErrEmailTaken)
+
+	// Ada herself may make it her account's own address.
+	req, err = e.svc.ChangeEmail(ctx, ada, "ada@work.example", goodPass)
+	if err != nil || req.Mail == nil {
+		t.Fatalf("ChangeEmail to the own added address = %+v, %v", req, err)
+	}
+	if done, err := e.svc.ConfirmEmailChange(ctx, ada, "", req.Mail.Token, ip); err != nil || done.Email != "ada@work.example" {
+		t.Errorf("ConfirmEmailChange = %+v, %v", done, err)
+	}
+}
+
+// "Forgot password" works with either address, and the link goes to the one
+// that was typed.
+func TestForgotWithTheAddedAddress(t *testing.T) {
+	e := setup(t, nil)
+	id := e.withAdded("s1", "ada@gmail.com", "ada@work.example")
+	for i, email := range []string{"ada@work.example", "ada@gmail.com"} {
+		m := e.run(e.svc.Forgot(ctx, email, ip))
+		if m == nil || m.Kind != account.MailReset || m.To != email {
+			t.Fatalf("Forgot(%s) = %+v", email, m)
+		}
+		if got, err := e.svc.InspectReset(ctx, m.Token, ip); err != nil || got != email {
+			t.Errorf("InspectReset = %q, %v", got, err)
+		}
+		plain := goodPass + string(rune('a'+i))
+		if got, err := e.svc.Reset(ctx, m.Token, plain, ip); err != nil || got != id {
+			t.Fatalf("Reset = %q, %v", got, err)
+		}
+		if got, err := e.svc.SignIn(ctx, "ada@work.example", plain, ip); err != nil || got != id {
+			t.Errorf("SignIn = %q, %v", got, err)
+		}
+	}
+	// Taken off the account, it signs in no more, and its open link is void.
+	m := e.run(e.svc.Forgot(ctx, "ada@work.example", ip))
+	if to, err := e.svc.RemoveIdentity(ctx, id, account.EmailProvider, "", account.Proof{SignedInAt: e.now}); err != nil || to != "ada@gmail.com" {
+		t.Fatalf("RemoveIdentity = %q, %v", to, err)
+	}
+	_, err := e.svc.Reset(ctx, m.Token, goodPass, ip)
+	wantErr(t, err, account.ErrInvalidToken)
+	_, err = e.svc.SignIn(ctx, "ada@work.example", goodPass+"b", ip)
+	wantErr(t, err, account.ErrInvalidCredentials)
+}
+
+// The two kinds of link share a purpose. Neither page takes the other's, or a
+// link to add an address could move the account's own.
+func TestAddAndChangeLinksDoNotMix(t *testing.T) {
+	e := setup(t, nil)
+	id := e.viaGoogle("s1", "ada@gmail.com")
+	_, mail := e.addEmail(id, "new@example.com")
+	_, err := e.svc.ConfirmEmailChange(ctx, id, "", mail.Token, ip)
+	wantErr(t, err, account.ErrInvalidToken)
+	if _, err := e.svc.InspectEmailSignIn(ctx, id, mail.Token, ip); err != nil {
+		t.Errorf("the refused page used the link up: %v", err)
+	}
+	req, err := e.svc.ChangeEmail(ctx, id, "new@example.com", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = e.svc.ConfirmEmailSignIn(ctx, id, "", req.Mail.Token, goodPass, ip)
+	wantErr(t, err, account.ErrInvalidToken)
+	if e.user("ada@gmail.com").PasswordHash != "" {
+		t.Error("a password was set")
+	}
+}
+
+// Nothing from outside may speak for an address.
+func TestNoProviderIsNamedEmail(t *testing.T) {
+	e := setup(t, nil)
+	id := e.viaGoogle("s1", "ada@gmail.com")
+	fake := account.Identity{Provider: account.EmailProvider, Subject: "bob@example.com", Email: "bob@example.com", EmailVerified: true, HostsMailbox: true}
+	_, err := e.svc.SignInWithIdentity(ctx, fake, true)
+	wantErr(t, err, account.ErrInvalid)
+	_, err = e.svc.AddIdentity(ctx, id, account.AddData(id), fake)
+	wantErr(t, err, account.ErrInvalid)
 }
 
 func TestAddEmailSignInRefusals(t *testing.T) {
@@ -182,6 +325,7 @@ func TestAddEmailSignInRefusals(t *testing.T) {
 		"unproven":            {unproven, "new@example.com", fresh, account.ErrEmailUnverified},
 		"unproven, its own":   {unproven, "eve@example.com", fresh, account.ErrEmailUnverified},
 		"password, its own":   {withPassword, "bob@example.com", fresh, account.ErrHasPassword},
+		"too long to store":   {id, strings.Repeat("a", 250) + "@example.com", fresh, account.ErrInvalid},
 		"password, too long":  {id, "new@example.com", account.Proof{SignedInAt: e.now, Password: string(make([]byte, 2000))}, account.ErrInvalid},
 		"old session, no one": {"", "new@example.com", old, account.ErrNoAccount},
 	} {
@@ -282,8 +426,8 @@ func (noPassword) ChangePassword(context.Context, string, string, string, bool) 
 	return 0, errStore
 }
 
-// The address has moved all the same, so its old one is still to be told, and
-// "forgot password" with the new one finishes it.
+// The address is on the account all the same, so its owner is still to be told;
+// "forgot password" with it, or adding it again, finishes it.
 func TestConfirmEmailSignInWhenThePasswordFails(t *testing.T) {
 	e := setup(t, func(c *account.Config) { c.Store = noPassword{c.Store} })
 	id := e.viaGoogle("s1", "ada@gmail.com")
@@ -291,8 +435,14 @@ func TestConfirmEmailSignInWhenThePasswordFails(t *testing.T) {
 	done, err := e.svc.ConfirmEmailSignIn(ctx, id, "", mail.Token, goodPass, ip)
 	wantErr(t, err, errStore)
 	if done == nil || done.NoticeTo != "ada@gmail.com" || done.Email != "new@example.com" {
-		t.Fatalf("Confirmed = %+v", done)
+		t.Fatalf("ConfirmEmailSignIn = %+v", done)
 	}
+	if _, m := e.addEmail(id, "new@example.com"); m == nil || m.Kind != account.MailReset || m.To != "new@example.com" {
+		t.Errorf("adding it again = %+v", m)
+	}
+	_, mail = e.addEmail(id, "third@example.com")
+	_, err = e.svc.ConfirmEmailSignIn(ctx, id, "", mail.Token, goodPass, ip)
+	wantErr(t, err, account.ErrIdentityConflict)
 	reset := e.run(e.svc.Forgot(ctx, "new@example.com", ip))
 	if got, err := e.svc.Reset(ctx, reset.Token, goodPass, ip); err != nil || got != id {
 		t.Errorf("Reset = %q, %v", got, err)
