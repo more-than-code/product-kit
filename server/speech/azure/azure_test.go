@@ -82,7 +82,9 @@ func TestRequest(t *testing.T) {
 }
 
 func TestCutAtTenMinutes(t *testing.T) {
-	c := serve(t, func(w http.ResponseWriter, _ *http.Request) { w.Write(speechtest.Silence(10*time.Minute - time.Second)) })
+	c := serve(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Write(speechtest.Silence(10*time.Minute - time.Second))
+	})
 	res, err := c.Speak(t.Context(), speech.Request{Text: "Hi", Voice: jenny})
 	if err == nil || res.MP3 != nil || res.Counts.Chars != 2 {
 		t.Errorf("%v, %d bytes, %+v", err, len(res.MP3), res.Counts)
