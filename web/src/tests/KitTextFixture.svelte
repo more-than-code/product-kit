@@ -98,7 +98,7 @@
 {:else if part === "shell"}
 	<AppShell brand={word} account={word} {nav} pathname="/1">字</AppShell>
 {:else if part === "approval"}
-	<ApprovalCard title="标题" status="pending" statusText="状态" note="" who={{ scope: "product", owner: "甲", notFor: "乙", affects: "丙", role: "丁", account: "戊" }} unverified onapprove={nothing} ondecline={nothing}>字</ApprovalCard>
+	<ApprovalCard title="标题" status="pending" statusText="状态" note="" who={{ scope: "product", owner: "甲", notFor: "乙", affects: "丙", role: "丁", account: "戊" }} impact={{ severity: "low", reason: "字", touches: { data: true, access: false } }} unverified onapprove={nothing} ondecline={nothing}>字</ApprovalCard>
 	{#each ["low", "medium", "high"] as const as severity (severity)}<ApprovalLevel impact={{ severity, reason: "字" }} />{/each}
 	<ApprovalTouches impact={{ severity: "low", touches: Object.fromEntries(APPROVAL_TOUCHES.map((touch) => [touch, false])) }} />
 	<ApprovalEffects effects={[{ key: "1", label: "字", headline: null }]} />
@@ -120,7 +120,7 @@
 {:else if part === "confirm"}
 	<Confirm {open} title="标题" message="字" confirmLabel="确定" onconfirm={nothing} />
 {:else if part === "consent"}
-	<ConsentCard title="标题" headingId="h" unverified returnsTo="http://127.0.0.1" who={{ scope: "project", owner: "甲", affects: "丙", role: "丁", account: "戊" }} onallow={nothing} ondeny={nothing}>字</ConsentCard>
+	<ConsentCard title="标题" headingId="h" unverified returnsTo="http://127.0.0.1" who={{ scope: "project", owner: "甲", affects: "丙", role: "丁", account: "戊" }} impact={{ severity: "low", reason: "字", touches: { data: true, access: false } }} onallow={nothing} ondeny={nothing}>字</ConsentCard>
 {:else if part === "consent-unavailable"}
 	<ConsentUnavailable title="标题" message="字" retryHref="/1" homeHref="/" homeLabel="首页" />
 {:else if part === "copy"}

@@ -4,6 +4,11 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## v0.69.0 — 2026-12-26
+
+- Breaking: `impact` is required on `ApprovalCard` and `ConsentCard`, so every decision page shows how serious it is and what it touches (Product Kit d26j). To move: write one table in the product that turns a stored request into its `ApprovalImpact`, and pass it (README, "The level and the touches").
+- Breaking: the guard has a new rule, `decision-impact`, on by default: a route page that shows `ApprovalWho` for a form of its own shows `ApprovalLevel` and `ApprovalTouches` too. To move: draw both beside it, or allow `decision-impact:<file>` with the reason.
+
 ## v0.68.0 — 2026-12-26
 
 - `approval`: `ApprovalStory`, the whole story of a decision as a small flow: who asked, the decision everything waits for, what it makes possible, and what the agent says comes next, dashed because nobody checked it (README, "The whole story"; Product Kit d26j). `ApprovalCard` and `ConsentCard` take `story`; on `ApprovalCard` it stays after the decision, in its new state.
