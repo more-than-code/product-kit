@@ -120,6 +120,7 @@
 	const seen = new SvelteSet<string>();
 	const reading = $derived(shown.some((text) => text.long && open.has(text.id)));
 	let heading: HTMLElement;
+	let buttons: HTMLElement;
 	let pressed: HTMLElement | null = null;
 
 	function decide(event: MouseEvent, run?: () => void) {
@@ -135,7 +136,9 @@
 		await tick();
 		const text = document.getElementById(element);
 		// Only when it opened out of sight: on a phone, or under another open text.
-		if (text && text.getBoundingClientRect().top > window.innerHeight * 0.75) text.scrollIntoView({ block: "start" });
+		if (!text || text.getBoundingClientRect().top <= window.innerHeight * 0.75) return;
+		text.style.scrollMarginTop = `${buttons.offsetHeight + 12}px`; // under the buttons, taller with an error
+		text.scrollIntoView({ block: "start" });
 	}
 
 	// A disabled or removed button drops the focus to the page. Once the product has its answer, give
@@ -196,17 +199,19 @@
 						onclick={() => toggle(text.id, `${uid}-text-${i}`)}
 					>
 						<FileDiff class="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
-						<span class="min-w-0 flex-1 wrap-anywhere">
-							<span class="block font-semibold">{text.label}</span>
-							<span class="flex flex-wrap gap-x-3">
-								{#if text.added}<span class="text-success">{kitText("approval_text_added", { count: text.added })}</span>{/if}
-								{#if text.removed}<span class="text-destructive">{kitText("approval_text_removed", { count: text.removed })}</span>{/if}
+						<span class="flex min-w-0 flex-1 flex-col gap-1 sm:flex-row sm:items-center sm:gap-3">
+							<span class="min-w-0 flex-1 wrap-anywhere">
+								<span class="block font-semibold">{text.label}</span>
+								<span class="flex flex-wrap gap-x-3">
+									{#if text.added}<span class="text-success">{kitText("approval_text_added", { count: text.added })}</span>{/if}
+									{#if text.removed}<span class="text-destructive">{kitText("approval_text_removed", { count: text.removed })}</span>{/if}
+								</span>
+								{#if !seen.has(text.id)}<span data-slot="approval-text-unread" class="block text-muted-foreground">{kitText("approval_text_unread")}</span>{/if}
 							</span>
-							{#if !seen.has(text.id)}<span data-slot="approval-text-unread" class="block text-muted-foreground">{kitText("approval_text_unread")}</span>{/if}
-						</span>
-						<span class="flex shrink-0 items-center gap-1 font-medium">
-							{kitText(open.has(text.id) ? "approval_text_hide" : "approval_text_show")}
-							<ChevronRight class={cn("size-4", open.has(text.id) && "rotate-90")} aria-hidden="true" />
+							<span class="flex shrink-0 items-center gap-1 font-medium">
+								{kitText(open.has(text.id) ? "approval_text_hide" : "approval_text_show")}
+								<ChevronRight class={cn("size-4", open.has(text.id) && "rotate-90")} aria-hidden="true" />
+							</span>
 						</span>
 					</button>
 				{:else}
@@ -230,6 +235,7 @@
 			{#if hint}<p id="{uid}-hint" data-slot="approval-hint" class="-mb-1 text-xs text-muted-foreground wrap-anywhere">{hint}</p>{/if}
 			<div
 				data-decision
+				bind:this={buttons}
 				class={cn(
 					"flex flex-col gap-3",
 					reading && "sticky top-0 z-10 -mx-(--card-spacing) border-y bg-card px-(--card-spacing) py-3",
@@ -255,7 +261,7 @@
 			</div>
 			{#each shown as text, i (text.key)}
 				{#if text.long && open.has(text.id)}
-					<div id="{uid}-text-{i}" data-slot="approval-text" class="min-w-0 scroll-mt-20 [&_button]:scroll-mt-20">
+					<div id="{uid}-text-{i}" data-slot="approval-text" class="min-w-0 [&_button]:scroll-mt-20">
 						<p class="mb-1 font-semibold wrap-anywhere">{text.label}</p>
 						{@render diff(text)}
 					</div>

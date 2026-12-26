@@ -126,6 +126,10 @@ describe("ApprovalCard texts", () => {
 		flushSync();
 		expect(rows()[0].getAttribute("aria-expanded")).toBe("false");
 		expect(q("[data-slot=approval-text-unread]")).not.toBeNull();
+		await press(rows()[0]);
+		props.texts = [{ ...long, before: numbered(30, "older"), after: numbered(30, "other") }]; // only what is there now moved on
+		flushSync();
+		expect(rows()[0].getAttribute("aria-expanded")).toBe("false");
 	});
 
 	it("shows a failed decision beside the buttons while a text is open", async () => {
