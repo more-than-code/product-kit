@@ -4,6 +4,21 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## v0.74.0 — 2026-12-27
+
+- `sign-in-methods`: `SignInMethodsCard` takes `onaddemail`, so a person who signs in with Google, GitHub or Apple and has no password can add an email address, a different one if they like, with a password (README, "A second email with a password"; Product Kit qilu). The added address shows as "Second email", with Remove (`AccountMethods.added_email`). It needs `server/v0.67.0`.
+- `sign-in`: `SetPasswordCard` takes `purpose="add"` with `methodsHref`, for the page that link opens. `accountErrorText` knows the code `has_password`.
+- The kit's own text has 12 new texts for this (those that start with `methods_email` and `signin_add`, `signin_error_added_taken` and `signin_error_has_password`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.
+- Not breaking: a card without `onaddemail` looks as before.
+
+## v0.73.0 — 2026-12-26
+
+- `approval`: `ApprovalChoices`, what one connected app may save without asking: a closed line that says how it stands, and a switch for each area under it, for the connect screen and for each app in Settings (README, "The choices of a connected app"; Product Kit 5y33). It goes with `Choices` in `server/v0.66.0`. `withoutAsking` gives the list a form or a JSON body sends.
+- `approval`: an `ApprovalSwitches` item takes `locked`, a row that always asks and has no switch, and the component takes `name`, to post the kinds that are off with a form.
+- `approval`: `ApprovalCard` takes `choices`, one line with a link to the app's choices in Settings, shown once a change is approved.
+- The kit's own text has 8 new texts for this (`approval_always_asks` and those that start with `approval_choices`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.
+- Not breaking: switches and cards without the new props look as before.
+
 ## v0.72.0 — 2026-12-26
 
 - `sign-in`: on a busy day the cards ask for a person instead of turning everybody away (README, "A check on a busy day"; Product Kit q203). `SignUpCard`, `ForgotPasswordCard`, `SignInCard` and `SetPasswordCard` take `humanCheck={{ siteKey }}`. When the server answers `human_check_needed`, the card shows Cloudflare Turnstile's box and sends the form again by itself; `onsubmit` and `onresend` then get a `humanToken`, which the product passes to `account.WithHumanToken`. Needs `server/v0.65.0`.

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import KeyRound from "@lucide/svelte/icons/key-round";
+	import Mail from "@lucide/svelte/icons/mail";
 	import LogIn from "@lucide/svelte/icons/log-in";
 	import GitHubLogo from "../sign-in/github-logo.svelte";
 	import { GOOGLE_LOGO } from "../sign-in/google-logo.js";
@@ -17,6 +18,8 @@
 	<GitHubLogo class="text-black dark:text-white" />
 {:else if method === "password"}
 	<KeyRound class="text-muted-foreground size-5 shrink-0" aria-hidden="true" />
+{:else if method === "email"}
+	<Mail class="text-muted-foreground size-5 shrink-0" aria-hidden="true" />
 {:else}
 	<LogIn class="text-muted-foreground size-5 shrink-0" aria-hidden="true" />
 {/if}

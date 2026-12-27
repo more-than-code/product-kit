@@ -2523,7 +2523,7 @@ wording the outcome stay in the product.
 
 | Export | What it is |
 |---|---|
-| `ApprovalCard` | `title` (required: who asks to do what), `headingId`, `level` (1 or 2, default 1), `meta` (one muted line), `status` (required: `pending`, `approved`, `declined`, `failed` or `expired`, set as `data-status`), `statusText` (required, a `role="status"` line), `who` (required from `web/v0.52.0`: who the approval is for, see "Approve pages"; shown while pending), `impact` (required from `web/v0.69.0`; optional in `web/v0.66.0`: how serious it is and what it touches, an `ApprovalImpact`; shown while pending), `story` (from `web/v0.68.0`: what was asked, what waits for the decision and what follows, a `Story`; it stays after the decision, in its new state), `unverified` (required: the "Unverified app" warning, `unverifiedTitle`, `unverifiedHint`), `children` (the change, shown while pending), `texts` (from `web/v0.71.0`: the texts of more than one line that the change sets, `ApprovalText`s of `{ key, label, before?, after }`; a long one starts closed, see "Long texts"), `note` (bind a string to show a one-line note field; `noteLabel`, `noteMaxLength`), `hint` (the line above the buttons: what approving does), `after` (snippet shown once it is not pending), `error` (an error `Notice`), `busy` (disables both buttons), `approveLabel`, `declineLabel` ("Refuse" for a review), `onapprove`, `ondecline`, `class`. The buttons exist only while `status` is `pending`. After a decision, focus that the pressed button lost goes to the heading, or back to the button when the change still waits |
+| `ApprovalCard` | `title` (required: who asks to do what), `headingId`, `level` (1 or 2, default 1), `meta` (one muted line), `status` (required: `pending`, `approved`, `declined`, `failed` or `expired`, set as `data-status`), `statusText` (required, a `role="status"` line), `who` (required from `web/v0.52.0`: who the approval is for, see "Approve pages"; shown while pending), `impact` (required from `web/v0.69.0`; optional in `web/v0.66.0`: how serious it is and what it touches, an `ApprovalImpact`; shown while pending), `story` (from `web/v0.68.0`: what was asked, what waits for the decision and what follows, a `Story`; it stays after the decision, in its new state), `unverified` (required: the "Unverified app" warning, `unverifiedTitle`, `unverifiedHint`), `children` (the change, shown while pending), `texts` (from `web/v0.71.0`: the texts of more than one line that the change sets, `ApprovalText`s of `{ key, label, before?, after }`; a long one starts closed, see "Long texts"), `note` (bind a string to show a one-line note field; `noteLabel`, `noteMaxLength`), `hint` (the line above the buttons: what approving does), `after` (snippet shown once it is not pending), `choices` (from `web/v0.73.0`: `{ text, href, label? }`, one line with a link to the app's choices, shown once approved; see "The choices of a connected app"), `error` (an error `Notice`), `busy` (disables both buttons), `approveLabel`, `declineLabel` ("Refuse" for a review), `onapprove`, `ondecline`, `class`. The buttons exist only while `status` is `pending`. After a decision, focus that the pressed button lost goes to the heading, or back to the button when the change still waits |
 | `ApprovalWho` (`web/v0.52.0`) | `who`, `class`: the three lines alone, for a decision page with a form of its own. Both cards draw it from their `who` |
 | `ApprovalLevel`, `ApprovalTouches` (`web/v0.66.0`) | `impact`, `class`: the level banner and the strip of touch icons alone, for a decision page with a form of its own. Both cards draw them from their `impact` |
 | `ApprovalEffects` (`web/v0.66.0`) | `effects` of `{ key, label, headline, detail?, mark? }`, `title` ("What approving does"), `class`: what approving does, in rows that are always the same. `headline: null` says "Nothing"; `mark` is a count or `"time"` (a clock) |
@@ -2531,7 +2531,9 @@ wording the outcome stay in the product.
 | `ApprovalStory` (`web/v0.68.0`) | `story`, `status`, `class`: the whole story as a small flow, for a decision page with a form of its own. Both cards draw it from their `story`; see "The whole story" |
 | `ApprovalFields` | `fields` of `{ key, label, before?, after }`, `value` (snippet that draws one field, such as a word diff), `class`. Without `value` it shows `after` only, line breaks kept. A text of more than one line goes in the card's `texts` instead |
 | `ApprovalRecords` | `label`, `records` of `{ title, href? }`, `emptyText`, `class`: what a delete removes. A title is a link only when `href` is a path on this site or an absolute `https:` address |
-| `ApprovalSwitches` | `items` of `{ kind, label, hint? }`, `values` (kind to boolean; a missing kind shows on), `disabled`, `error`, `onchange(kind, checked)`, `class`. It shows `values` and never flips by itself: save, then pass the saved `values` back. It draws its own box, so it goes on a second page such as Connected apps, not inside a `SettingsGroup` |
+| `ApprovalSwitches` | `items` of `{ kind, label, hint?, locked? }` (`locked`, from `web/v0.73.0`: the row says "Always asks" and has no switch), `values` (kind to boolean; a missing kind shows on), `disabled`, `error`, `name` (from `web/v0.73.0`: a form around it posts one field of that name for each kind that is off), `onchange(kind, checked)`, `class`. It shows `values` and never flips by itself: save, then pass the saved `values` back. It draws its own box, so it goes on a second page such as Connected apps, not inside a `SettingsGroup` |
+| `ApprovalChoices` (`web/v0.73.0`) | What one connected app may save without asking: a closed line that says how it stands now, and `ApprovalSwitches` under it. `items`, `values`, `disabled`, `error`, `name` and `onchange` as there, `title` ("Changes it makes"), `hint`, `open` (bindable), `class`; see "The choices of a connected app" |
+| `withoutAsking(items, values)` (`web/v0.73.0`) | The kinds that are off, without the `locked` ones: what a connect screen that posts JSON sends |
 
 ```svelte
 <script lang="ts">
@@ -3818,6 +3820,36 @@ each text of more than one line to the card in `texts`, and the one-line fields 
 - The buttons stay at the top of the nearest element that scrolls, so nothing between it and the card may have
   `overflow-hidden`, and no `class` on the card may set it.
 
+#### The choices of a connected app
+
+The web half of `server/approval`'s "A choice for each connected app": the person says, for each app and each
+area, whether its changes ask first (Joe, 2026-12-26). On the connect screen it goes in the card's children,
+after the permissions:
+
+```svelte
+<ConsentCard {title} unverified={app.unverified} {returnsTo} {who} {impact}>
+	<ConsentScopes {legend} bind:value={scopes} items={permissions} />
+	{#if !app.unverified}
+		<ApprovalChoices {items} {values} name="without_asking" onchange={(kind, asks) => (values[kind] = asks)} />
+	{/if}
+</ConsentCard>
+```
+
+- **`values` come from the server**, `DefaultChoices` for a new connection: `{ creates: false }`, as new records
+  save at once until the person switches that on. The closed line then says so. An empty object
+  shows every switch on, so new records would ask too: another start than the default.
+- **`items`**: the areas this app may reach, in the product's words, then `creates`, then one `locked` row for what
+  always asks ("Deleting, sharing and sending"). An app that can add records always gets the `creates` row: the
+  closed line knows only the rows it is given, and without that one it says "It asks you first" while new records
+  save at once. When the person unticks a permission, take its area out of the
+  list: `ParseChoices` refuses an area that was not offered.
+- **An app that named itself gets no list here**, only the "Unverified app" warning. It is in Settings.
+- **In Settings**, each app has its own `ApprovalChoices`, without `name`: `onchange` saves one switch, and the
+  product passes the saved `values` back.
+- **After an approval**, give `ApprovalCard` `choices` with a link to that app in Settings, only for a change that
+  has a switch: not for a delete, nor for a tool that always asks. It is a link and not a one-tap switch, so that
+  saying yes once never means yes from now on.
+
 ### Settings pages: a short list of named groups
 
 The rule for every product (Joe, 2026-12-22), for each page whose job is to change how the product
@@ -3898,7 +3930,7 @@ where to go next. The password is asked for once, on the page the mailed link op
 | `SignInCard` | `methods` (`{ email, google, github, apple }`, as the server says), `onsubmit({ email, password })`, `onresend(email)`, `googleHref` (a route that sends the browser on) or `ongoogle()`, `githubHref` or `ongithub()` the same for GitHub, `apple` (below), `error` (why the last sign-in failed; gone at the next try) or `refusal` (its code, such as `signup_full` or `account_blocked`: the card has the sentence) with `contact` (the address a blocked person can write to), `signUpHref`, `forgotHref`. An address that is not confirmed yet gets its own view with a new link |
 | `SignUpCard` | `onsubmit({ name, email })`, `onresend(email)`, `signInHref`, `forgotHref`, and what `SignInCard` takes for its buttons and an opening refusal: `methods` (email only when left out), `googleHref` or `ongoogle()`, `githubHref` or `ongithub()`, `apple`, `error`, `refusal`, `contact`. `agreement` adds a box to tick first (below). No password field. Afterwards the text is the same for a new and a taken address; with `tellsOwner` it promises an email to either (below). The name may be empty: the server fills it in |
 | `ForgotPasswordCard` | `onsubmit(email)`, also called by Send again; `signInHref` |
-| `SetPasswordCard` | The page a mailed link opens. `purpose` (`verify` or `reset`), `oninspect(token)` (resolves to `{ email }`, without using the link up), `onsubmit({ token, password })`, `signInHref`, and `onresend(email)` for `verify` or `forgotHref` for `reset` |
+| `SetPasswordCard` | The page a mailed link opens. `purpose` (`verify`, `reset` or `add`), `oninspect(token)` (resolves to `{ email }`, without using the link up), `onsubmit({ token, password })`, `signInHref`, and `onresend(email)` for `verify`, `forgotHref` for `reset` or `methodsHref` for `add` (["A second email"](#a-second-email-with-a-password)) |
 | `postAccount(url, body, fetchFn?)` | Posts JSON and returns the answer (or an envelope's `payload`); rejects with an `AccountRefusal` (`code`, `status`, `retryAfter`) |
 | `accountErrorText(error)` | The sentence for a refusal of `server/account`, `server/signup` or `server/standing`, in the current language |
 | `PASSWORD_MIN`, `PASSWORD_MAX` | 10 and 1024, as in `server/password` |
@@ -4072,6 +4104,40 @@ Entry `/sign-in-methods`, the web half of `server/account`'s `Methods`, `AddIden
   `wrong_account`). On the sign-in page, `SignInCard`'s `refusal="sign_in_first"` says to sign in as before.
 - With 6 rows in the Account group already, leave Password out: this page links to it.
 - **Text** is the kit's own (`methods_…`), in English and Simplified Chinese.
+
+#### A second email with a password
+
+From `web/v0.74.0`, with `server/v0.67.0`: the page's half of `server/account`'s `AddEmailSignIn`, `InspectEmailSignIn` and `ConfirmEmailSignIn`. With `onaddemail`,
+a person who signs in with Google, GitHub or Apple and has no password gets **Add** beside "Email and password". They
+type an address, their account's own is filled in, and choose the password on the page the mailed link opens.
+The account's main email stays what it was.
+
+```svelte
+<SignInMethodsCard … onaddemail={(email) => postAccount('/api/account/methods/email', { email })} />
+
+<!-- src/routes/add-email/+page.svelte, which the link opens: https://app.example/add-email#<token> -->
+<SetPasswordCard
+	purpose="add"
+	oninspect={(token) => postAccount('/api/account/methods/email/inspect', { token })}
+	onsubmit={async (values) => {
+		await postAccount('/api/account/methods/email/confirm', values);
+		location.assign('/settings/sign-in');
+	}}
+	methodsHref="/settings/sign-in"
+	signInHref="/signin"
+/>
+```
+
+- **Every address gets the same answer.** The card says that an email is on its way; only a mail to a taken address says
+  that it has an account. So the route answers the same too.
+- **The added address** has a row of its own, "Second email", from `added_email` in the server's answer. Its Remove
+  calls `onremove("email", password)`. The password stays, and works with the account's own
+  address, so the question before it sends a person who did not add the address to the password reset: changing
+  the password needs the current one, which they do not know.
+- **The link's page is for the signed-in person.** Leave it out of the product's redirect to the sign-in page: that would lose
+  the token. The card itself says "Sign in first" when `oninspect` is refused with a 401 other than `invalid_token`; the link
+  still works after that. `invalid_token`, `has_password` and `email_taken` lead back to `methodsHref`.
+- Without `onaddemail` the card looks as before.
 
 ### Deleting an account
 

@@ -184,6 +184,87 @@ describe("SignInMethodsCard", () => {
 		await press(named("Add Google"));
 		expect(text()).not.toContain("already belongs");
 	});
+
+	describe("a second address with a password", () => {
+		const emailRow = () => text().match(/Email and password (.*?) (Add|Change)/)?.[1];
+		const address = () => dialog()?.querySelector<HTMLInputElement>("input[name=email]");
+		const typeAddress = async (value: string) => {
+			address()!.value = value;
+			address()!.dispatchEvent(new Event("input", { bubbles: true }));
+			await settle();
+		};
+		const outside = { password: false, identities: [google] };
+
+		it("asks for an address, the account's own first, and says where the link went", async () => {
+			const onaddemail = vi.fn(async () => {});
+			const { onadd } = await show(outside, { onaddemail, passwordHref: "/set" });
+			expect(emailRow()).toBe("Not added");
+			expect(named("Set a password")).toBeUndefined();
+			await press(named("Add email and password"));
+			expect(address()!.value).toBe("ada@example.com");
+			expect(dialog()!.textContent).toContain("The main email of your account stays the same.");
+			await typeAddress("not an address");
+			await press(inDialog("Send a link"));
+			expect(onaddemail).not.toHaveBeenCalled();
+			expect(dialog()!.textContent).toContain("Enter a valid email address.");
+			expect(document.activeElement).toBe(address());
+			await typeAddress(" ada@work.example ");
+			await press(inDialog("Send a link"));
+			expect(onaddemail.mock.calls).toEqual([["ada@work.example"]]);
+			await vi.waitFor(() => expect(dialog()).toBeNull());
+			expect(document.querySelector("[data-slot=notice]")!.textContent).toContain("We’re sending an email to ada@work.example.");
+			await vi.waitFor(() => expect(document.activeElement).toBe(named("Add email and password")));
+			expect(onadd).not.toHaveBeenCalled();
+			await press(named("Add GitHub"));
+			expect(text()).not.toContain("We’re sending");
+		});
+
+		it("keeps the dialog open with the reason, a daily limit's wait too", async () => {
+			const onaddemail = vi.fn(async () => {}).mockRejectedValueOnce(refuse("invalid")).mockRejectedValueOnce(new AccountRefusal("rate_limited", 429, 14 * 3600));
+			await show(outside, { onaddemail });
+			await press(named("Add email and password"));
+			await press(inDialog("Send a link"));
+			expect(dialog()!.textContent).toContain("Enter a valid email address.");
+			await press(inDialog("Send a link"));
+			expect(dialog()!.textContent).toContain("Try again in 14 hours.");
+			expect(dialog()!.textContent).not.toContain("Enter a valid email address.");
+		});
+
+		it("asks for a new sign-in when the session is older, also when only the server knows", async () => {
+			const onaddemail = vi.fn().mockRejectedValue(refuse("proof_needed"));
+			const { onsigninagain } = await show(outside, { onaddemail });
+			await press(named("Add email and password"));
+			await press(inDialog("Send a link"));
+			expect(dialog()!.textContent).toContain("Sign in again first");
+			expect(address()).toBeFalsy();
+			await press(inDialog("Sign in"));
+			expect(onsigninagain).toHaveBeenCalledOnce();
+			expect(onaddemail).toHaveBeenCalledOnce();
+		});
+
+		it("shows the added address on a row of its own, and removes it", async () => {
+			const props = await show({ identities: [google], added_email: "ada@work.example" }, { onaddemail: async () => {}, passwordHref: "/password" });
+			expect(emailRow()).toBe("ada@example.com");
+			expect(named("Add email and password")).toBeUndefined();
+			expect(row("email")).toBe("Second email ada@work.example Remove");
+			const titles: string[] = [];
+			props.onremove = vi.fn(async () => {
+				props.methods = { password: true, identities: [google], fresh: true };
+				await settle();
+				titles.push(dialog()!.textContent!);
+			});
+			await settle();
+			await press(named("Remove ada@work.example"));
+			expect(dialog()!.textContent).toContain("ada@work.example will no longer sign you in to this account.");
+			expect(dialog()!.textContent).toContain("use “Forgot your password?” to choose a new one");
+			await press(inDialog("Remove"));
+			await vi.waitFor(() => expect(dialog()).toBeNull());
+			expect(titles[0]).toContain("Remove ada@work.example?");
+			expect(props.onremove).toHaveBeenCalledWith("email", "");
+			expect(row("email")).toBeUndefined();
+			expect(document.querySelector("[role=status].sr-only")!.textContent).toBe("ada@work.example removed");
+		});
+	});
 });
 
 describe("signInMethodsText", () => {
@@ -200,7 +281,7 @@ describe("signInMethodsText", () => {
 
 describe("accountErrorText", () => {
 	it("has a sentence of its own for each refusal of an outside sign-in", () => {
-		const codes = ["sign_in_first", "identity_unverified", "identity_conflict", "identity_taken", "wrong_account", "proof_needed", "last_method"];
+		const codes = ["sign_in_first", "identity_unverified", "identity_conflict", "identity_taken", "wrong_account", "proof_needed", "last_method", "has_password"];
 		const sentences = codes.map((code) => accountErrorText({ code }));
 		expect(new Set([...sentences, kitText("error_general")]).size).toBe(codes.length + 1);
 		expect(sentences[0]).toContain("Sign in the way you did before");

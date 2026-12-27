@@ -3,7 +3,7 @@
 	export const PARTS = [
 		"account", "activity", "shell", "approval", "bell", "bell-empty", "bell-loading", "breadcrumbs", "command", "confirm", "consent", "consent-unavailable",
 		"copy", "dialog", "filters", "form-dialog", "limits", "load-more", "markdown", "notice", "pager", "orgs", "pager-empty", "refresh", "release-list",
-		"release-list-empty", "resize", "secret", "section-nav", "set-password", "sheet", "bottom-sheet", "sidebar", "sign-in", "sign-in-methods", "sign-in-methods-one", "sign-up", "forgot-password", "delete-account", "deletion-wait", "states", "table", "text-diff", "toaster", "users", "users-empty", "versions", "version-compare", "comments", "comments-failed", "comments-line",
+		"release-list-empty", "resize", "secret", "section-nav", "set-password", "sheet", "bottom-sheet", "sidebar", "sign-in", "sign-in-methods", "sign-in-methods-one", "sign-in-methods-email", "sign-up", "forgot-password", "delete-account", "deletion-wait", "states", "table", "text-diff", "toaster", "users", "users-empty", "versions", "version-compare", "comments", "comments-failed", "comments-line",
 	] as const;
 	export type Part = (typeof PARTS)[number];
 </script>
@@ -19,7 +19,7 @@
 	import { AccountMenu } from "../lib/components/account-menu/index.js";
 	import { ActivityList } from "../lib/components/activity-list/index.js";
 	import { AppShell } from "../lib/components/app-shell/index.js";
-	import { APPROVAL_TOUCHES, ApprovalCard, ApprovalClaim, ApprovalEffects, ApprovalLevel, ApprovalStory, ApprovalTouches, ApprovalWho } from "../lib/components/approval/index.js";
+	import { APPROVAL_TOUCHES, ApprovalCard, ApprovalChoices, ApprovalClaim, ApprovalEffects, ApprovalLevel, ApprovalStory, ApprovalTouches, ApprovalWho } from "../lib/components/approval/index.js";
 	import { BottomSheet } from "../lib/components/bottom-sheet/index.js";
 	import * as Breadcrumb from "../lib/components/breadcrumb/index.js";
 	import * as Command from "../lib/components/command/index.js";
@@ -102,6 +102,8 @@
 	{#each ["low", "medium", "high"] as const as severity (severity)}<ApprovalLevel impact={{ severity, reason: "字" }} />{/each}
 	<ApprovalTouches impact={{ severity: "low", touches: Object.fromEntries(APPROVAL_TOUCHES.map((touch) => [touch, false])) }} />
 	<ApprovalEffects effects={[{ key: "1", label: "字", headline: null }]} />
+	{#each [true, false] as asks (asks)}<ApprovalChoices items={[{ kind: "a", label: "字" }, { kind: "b", label: "字", locked: true }]} values={{ a: asks }} onchange={nothing} />{/each}
+	<ApprovalCard choices={{ text: "字", href: "/1" }} title="标题" status="approved" statusText="状态" who={{ scope: "account", owner: "甲", affects: "丙", role: "丁", account: "戊" }} impact={{ severity: "low", reason: "字", touches: {} }} unverified={false} />
 	<ApprovalClaim text="字" />
 	<ApprovalClaim text="" />
 	{#each ["pending", "approved", "declined", "expired", "failed"] as const as status (status)}<ApprovalStory {status} story={{ asked: "字", act: "字", next: "字", claim: "字" }} />{/each}
@@ -167,6 +169,8 @@
 	<SignInCard methods={{ email: true, google: true, github: true, apple: true }} apple={{ logo: { black: "/b.svg", white: "/w.svg" }, href: "/a" }} googleHref="/g" githubHref="/h" onsubmit={later} onresend={later} signUpHref="/u" forgotHref="/f" />
 {:else if part === "sign-in-methods"}
 	<SignInMethodsCard methods={{ password: true, identities: [{ provider: "google", label: "@" }], fresh: true }} providers={["google", "github"]} passwordHref="/p" onadd={later} onremove={later} onsigninagain={later} />
+{:else if part === "sign-in-methods-email"}
+	<SignInMethodsCard methods={{ password: true, identities: [], fresh: true, added_email: "@" }} providers={["google"]} passwordHref="/p" onadd={later} onaddemail={later} onremove={later} onsigninagain={later} />
 {:else if part === "sign-in-methods-one"}
 	<SignInMethodsCard methods={{ password: false, identities: [{ provider: "google", label: "@" }], fresh: true }} providers={["google"]} passwordHref="/p" onadd={later} onremove={later} onsigninagain={later} />
 {:else if part === "sign-up"}
