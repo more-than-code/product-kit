@@ -88,6 +88,7 @@ its own.
 | `server/speech`, `server/speech/openai`, `server/speech/google`, `server/speech/azure` | Text to speech: a `Speaker` reads a text aloud (`Speak`) and lists its `Voices` with the languages they speak. The answer is an MP3, its length, the model and what the service charges for, in the form `server/usage` records, also when the call failed. OpenAI is a chat model that speaks, so its transcript is compared with the text, audio too short for the text is thrown away, and it is asked twice at most. Google has the Chirp 3 HD voices, and Azure (since `server/v0.63.0`) its neural voices. No prices: those rows are the product's. `speechtest` has a pretend service for all three. See "Text to speech" below | `server/v0.62.0` |
 | `server/live` | Tells an open page that something it shows has changed; the page then reads it through the product's own API. A signal carries a topic and a stamp, never data. `Publisher`, with two implementations: `Hub` (streams held in this process, for a product on a long-running server; checks each listener) and `Supabase` (one request per change through Supabase Realtime, for a product on short-lived functions). `Topics` makes unguessable topic names for the second. The web half is `/live` | `server/v0.36.0` |
 | `server/storage` | A product's files in one Supabase Storage bucket: `New(Config)`, then `Put` (streamed, with a size and a content type; a taken key is `ErrExists` unless `Overwrite`), `Get`, `List`, `Delete` and `SignDownload` (a download link that expires). It uses a token of the product's own Postgres role and refuses any other, so a pasted service key stops the server. An expired token is an error and never `ErrNotFound`. Errors name no key, bucket or credential | `server/v0.41.0` |
+| `server/uploadlink` | A temporary link through which an agent sends files to a product, when they are too big for a tool call: `New(Config)`, then `Make(Request)` for the product's tool, and the handler for `PUT <path>/{name}`. The link is sealed (no table), ends in an hour at most and can only add files; its secret is a header, never the address. The product supplies `Allowed` (asked for every file) and `Take` (checks and stores it). `uploadlinktest` has a pretend sender. See "Upload links for agents" below | `server/v0.72.0` |
 | `server/llm/anthropic` (module `server/llm`) | The `agent.Model` for Claude on the Messages API (official Go SDK): adaptive thinking with summarized reasoning, effort, cached system prompt and conversation, eager tool input, web search 20260318 with its code execution step, `tool_choice` none on the final step; the app shapes provider tool output with `ServerToolOutput`; since `server/llm/v0.2.0` each step reports the answering model and the 1-hour cache writes (for `server/usage`); `Call` runs one call with no tools (text, optional text-delta callback, answering model, usage; no cache mark for the conversation or `System` since `server/llm/v0.3.1`), `Fallbacks` sends the server-side refusal fallback, `RefusalText` ends a refused step with a text and `content-filter`, `SystemBlocks` sends the system prompt as blocks with or without a cache mark; `CheckKey` checks a key and a model without sending a message | `server/llm/v0.1.0` |
 
 ## Versions and tags
@@ -3403,6 +3404,71 @@ What the kit cannot check, for each product's adoption:
 - Keys are `A-Z a-z 0-9 . _ -` and single slashes. Keep the name a person gave the file in a table.
 
 `server/storage/supabase_test.go` runs all of it against a real Storage server (build tag `supabase`).
+
+### Upload links for agents
+
+An agent can't type a recording or a PDF into a tool call. With `server/uploadlink` the product's tool answers a
+temporary link, and the agent sends each file to it with an ordinary HTTP PUT. Who may ask for a link, which files
+are accepted, checking what is in them and storing them stay the product's.
+
+```go
+import "github.com/more-than-code/product-kit/server/uploadlink"
+
+box, err := seal.Parse(os.Getenv("UPLOAD_LINK_KEY")) // "k1:" + openssl rand -base64 32; a key of its own
+uploads, err := uploadlink.New(uploadlink.Config{    // stops the server on a wrong setting
+	Box: box, Purpose: "recording", URL: "https://mcp.example.com/uploads", MaxBytes: 1 << 20,
+	Limiter: limiter, Client: clientIP, // as the product's other routes
+	Allowed: func(ctx context.Context, c uploadlink.Claims) (bool, error) { // for every file, before it is read
+		return stillConnected(ctx, c.Subject)
+	},
+	Take: func(ctx context.Context, f *uploadlink.File) (any, error) {
+		mp3, err := f.Bytes() // or read f as a stream; f.SHA256() after its end
+		if err != nil {
+			return nil, err
+		}
+		if !isMP3(mp3) { // from the bytes: the kit passes on no type that the sender claims
+			return nil, &uploadlink.Refusal{Status: 400, Code: "invalid_audio"}
+		}
+		return store(ctx, f.Link.Subject, f.Name, mp3) // the sender's answer, as JSON
+	},
+})
+mux.Handle("PUT /uploads/{name}", uploads) // on the agents' host, with no session or CORS around it
+
+// In the tool, once the product has checked that this person may ask:
+link, err := uploads.Make(uploadlink.Request{Subject: subject, Life: time.Hour}) // 15 minutes when Life is zero
+```
+
+`Link` is the tool's answer as it stands. The agent adds a slash and the file's name to `upload_url` and sends the
+`headers` with every file; `example` is a ready `curl` command:
+
+```json
+{"upload_url": "https://mcp.example.com/uploads", "method": "PUT", "headers": {"Authorization": "Bearer v1.k1.…"},
+ "expires_at": "2026-12-27T10:00:00Z", "max_bytes": 1048576, "example": "curl …"}
+```
+
+- **The subject** is the product's own note (at most 4,096 bytes, JSON for instance): who asked, over which connection, and where the
+  files go. The sender can't read or change it.
+- **`Allowed` is where a link ends early.** Answer false when the person is blocked, lost the role or disconnected
+  the agent. To end every link at once, change the key.
+- **One file for each link:** store `f.Link.ID` with the file, under a unique index, and refuse the second with a
+  `Refusal`. Do it in the step that stores the file: two uploads can arrive together.
+- **Names** are letters, digits, dot, dash and underscore. Look the record up by the name and make no path of it.
+- **Storing as it arrives:** do not keep the file until the read ended in `io.EOF`. A sender that stops early or is too
+  slow gives another error, and the sender is told that whatever `Take` answers.
+- **Limits**, all in `Config`: 2 minutes for one file, 8 files at once in this process, 120 files a minute for each
+  link, 20 bad links a minute for each address. Bad links never hold up a good one from the same address. When the
+  limiter's store is a database, set `Salt`.
+- **Memory:** `Bytes` holds the whole file, so `MaxBytes` times `AtOnce` is what the process may need.
+- **Answers:** 404 `not_found` for every bad link (forged, expired, another purpose, no longer allowed), 400 `invalid_name`,
+  `empty_file` or `incomplete_file`, 408 `too_slow`, 411 `length_required`, 413 `too_large`, 429 `rate_limited`, 503 `busy`, 500 `internal`,
+  and the product's own refusals.
+- **The secret and logs:** a `Link` prints and logs without its secret, but its JSON has it. Do not log a tool's
+  answer, and do not put the secret in an address.
+- **Hosts:** the body passes through the product's server, so the host's own size limit counts too (Vercel refuses
+  more than 4.5 MB). The server must be able to cut off a slow sender: Go's own can, also behind middleware whose
+  writer has `Unwrap`. Elsewhere, `httptest.ResponseRecorder` included, every file is refused with 500 and a log line.
+- **Tests:** `uploadlinktest.Send(t, handler, link, name, body)` sends a file through the product's whole handler as an
+  agent does. Test that a link stops when the person loses access.
 
 ### Text to speech
 
