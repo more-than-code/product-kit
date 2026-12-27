@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
-## Unreleased
+## v0.70.0 — 2026-12-27
 
 - `mail`: one look for all of a product's mails (Product Kit 58yu; README, "Branded mails"). `NewLayout` takes the product's `Brand` (name, logo, light and dark colours, site, support address) and refuses colours that do not read. `Layout.Message` takes a mail's `Content` (title, text, rows with a level, a button, a quiet box, a reason and an opt-out link) and returns a `Message` with both the HTML and the plain text, every value escaped. The layout's own words are in English, Simplified and Traditional Chinese.
 - Not breaking: additions only, and a `Message` written by hand goes out as before. No new dependency.

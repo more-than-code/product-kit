@@ -258,3 +258,78 @@ func TestNewLayoutRefusesABrand(t *testing.T) {
 		})
 	}
 }
+
+// Each pair that a mail draws is checked: here every other pair reads.
+func TestNewLayoutChecksEveryPair(t *testing.T) {
+	for _, c := range []struct {
+		says   string
+		change func(*mail.Colors)
+	}{
+		{"Text on Page", func(c *mail.Colors) { c.Text, c.Page = "#767676", "#eeeeee" }},
+		{"Text on Card", func(c *mail.Colors) { c.Text, c.Card = "#767676", "#eeeeee" }},
+		{"Text on Quiet", func(c *mail.Colors) { c.Text, c.Quiet = "#767676", "#eeeeee" }},
+		{"Muted on Page", func(c *mail.Colors) { c.Muted, c.Page = "#767676", "#eeeeee" }},
+		{"Muted on Card", func(c *mail.Colors) { c.Muted, c.Card = "#767676", "#eeeeee" }},
+		{"Muted on Quiet", func(c *mail.Colors) { c.Muted, c.Quiet = "#767676", "#eeeeee" }},
+		{"Primary on Page", func(c *mail.Colors) { c.Primary, c.Page = "#767676", "#eeeeee" }},
+		{"Primary on Card", func(c *mail.Colors) { c.Primary, c.Card = "#767676", "#eeeeee" }},
+		{"Primary on Quiet", func(c *mail.Colors) { c.Primary, c.Quiet = "#767676", "#eeeeee" }},
+		{"OnPrimary on Primary", func(c *mail.Colors) { c.OnPrimary = "#666666" }},
+		{"Bad on Quiet", func(c *mail.Colors) { c.Bad, c.Quiet = "#949494", "#eeeeee" }},
+		{"Warning on Quiet", func(c *mail.Colors) { c.Warning, c.Quiet = "#949494", "#eeeeee" }},
+	} {
+		t.Run(c.says, func(t *testing.T) {
+			colors := mail.Colors{
+				Page: "#ffffff", Card: "#ffffff", Quiet: "#ffffff", Text: "#000000", Muted: "#000000", Border: "#ffffff",
+				Primary: "#000000", OnPrimary: "#ffffff", Bad: "#000000", Warning: "#000000",
+			}
+			b := brand()
+			b.Light, b.Dark = colors, colors
+			if _, err := mail.NewLayout(b); err != nil {
+				t.Fatal(err)
+			}
+			c.change(&b.Dark)
+			if _, err := mail.NewLayout(b); err == nil || !strings.Contains(err.Error(), "dark colours: "+c.says+" ") {
+				t.Errorf("got %v, want an error with %q", err, c.says)
+			}
+		})
+	}
+}
+
+// A class with no dark rule keeps its light colour among dark ones.
+func TestLayoutHasADarkRuleForEveryClass(t *testing.T) {
+	head, body, _ := strings.Cut(write(t, brand(), full()).HTML, "</head>")
+	seen := map[string]bool{}
+	for _, attr := range regexp.MustCompile(`class="([^"]*)"`).FindAllStringSubmatch(body, -1) {
+		for _, class := range strings.Fields(attr[1]) {
+			seen[class] = true
+			if !strings.Contains(head, "."+class+" {") {
+				t.Errorf("no dark rule for %s", class)
+			}
+		}
+	}
+	if len(seen) != 11 {
+		t.Errorf("%d classes: %v, want the 11 the layout has", len(seen), seen)
+	}
+}
+
+func TestLayoutHasWhatOnlySomeAppsShow(t *testing.T) {
+	h := write(t, brand(), full()).HTML
+	for _, part := range []string{
+		`<!--[if mso]><table role="presentation" width="560"`, `<!--[if mso]></td></tr></table><![endif]-->`,
+		`<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">First.</div>`,
+	} {
+		if strings.Count(h, part) != 1 {
+			t.Errorf("want one %s", part)
+		}
+	}
+}
+
+func TestLayoutCleansTypedText(t *testing.T) {
+	const typed = "a\u202eb\u2066c\u2069\x00d\x1b \u2028e \U0001f469\u200d\U0001f52c"
+	const want = "abc d e \U0001f469\u200d\U0001f52c" // the joiner stays: emoji need it
+	m := write(t, brand(), mail.Content{To: "ada@example.com", Subject: typed, Text: []string{typed}})
+	if m.Subject != want || !strings.HasPrefix(m.Text, want+"\n\n--\n") || !strings.Contains(m.HTML, ">"+want+"</h1>") {
+		t.Errorf("subject %q, text %q", m.Subject, m.Text)
+	}
+}

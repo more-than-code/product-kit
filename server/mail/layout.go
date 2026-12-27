@@ -240,8 +240,15 @@ func (c Content) check() error {
 }
 
 // oneLine turns each run of spaces, line breaks and control characters into
-// one space.
+// one space, and drops the characters that change the text's direction: one
+// in a typed name would turn round the words after it.
 func oneLine(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if (r >= '\u202a' && r <= '\u202e') || (r >= '\u2066' && r <= '\u2069') {
+			return -1
+		}
+		return r
+	}, s)
 	return strings.Join(strings.FieldsFunc(s, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }), " ")
 }
 

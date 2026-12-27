@@ -931,8 +931,8 @@ err = sender.Send(ctx, msg)
 - `Subject` is also the title in the mail. `Rows` list problems, each with a `Level` (`LevelBad`,
   `LevelWarning`) that only colours its edge, so its `Title` must say what is wrong. `Reason` and `OptOut` say why
   the person gets the mail and where to turn it off.
-- `NewLayout` refuses colours that do not read: 4.5 to 1 for text and links on each background, 3 to 1 for a
-  row's edge, in both sets.
+- `NewLayout` refuses colours that do not read: 4.5 to 1 for text and links on each background, 3 to 1 for the
+  edge of a row with a level, in both sets.
 - Every value is plain text. The layout escapes it and puts it on one line, so a name that a person typed adds no
   markup and no line of its own. A mail app can still make a link of a typed `evil.example`, so leave out names that a
   stranger chose.
