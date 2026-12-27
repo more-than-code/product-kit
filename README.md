@@ -56,6 +56,7 @@ its own.
 | `server/password` | Personal-account passwords in the apps' stored scrypt format (`saltHex:hashHex`, N=16384, r=8, p=1, 64-byte key): `Hash`, `Verify` (one scrypt whatever is stored, constant-time compare), `DummyHash`, `MinLength`, `MaxLength`, `Len` | `server/v0.7.0` |
 | `server/session` | Personal-account sessions behind a product `Store`: one opaque prefixed token for the web cookie and the mobile bearer, only its SHA-256 stored; `Manager` with `Issue`, `Start`, `End`, `Resolve`, `List` (the devices list), `Revoke`, `RevokeOthers`, `CrossSiteWrite`; `sessiontest` has an in-memory store and `Run`, the Store contract suite | `server/v0.7.0` |
 | `server/account` | Personal-account sign-in rules as flows over a product `Store`: `Register`, `RegisterWithoutPassword`, `InspectVerify`, `ConfirmRegistration`, `ConfirmLink`, `ConfirmEmailChange`, `ResendVerification`, `SignIn`, `Forgot`, `InspectReset`, `Reset`, `ChangePassword`, `ChangeEmail`, `CancelEmailChange`, `ConfirmOwner` (the check before an account deletion), `SignInWithIdentity` (the rule for joining an account), `Methods`, `ProveOwner`, `AddIdentity` and `RemoveIdentity` (the ways to sign in, listed and changed), `AddEmailSignIn`, `InspectEmailSignIn` and `ConfirmEmailSignIn` (a second address with a password); typed `Refusal`s and `*RateLimited`; `Limiter` (fixed windows, HMAC keys) over a `LimitStore`; `Config.HumanCheck` with `WithHumanToken`, a check that a person is there on a busy day; `NormalEmail`; `accounttest` has an in-memory store and `Run`, the Store contract suite | `server/v0.7.0`; `RegisterWithoutPassword` and `InspectVerify` `server/v0.47.0`; the four for sign-in methods `server/v0.58.0`; `HumanCheck` `server/v0.65.0`; the three for a second address: `server/v0.67.0` |
+| `server/profile` | What people give about themselves: `Name(raw)` (trimmed, 1 to 100 characters on one line, no control or direction characters) and `CheckPicture(bytes)` (a still, square PNG, JPEG or WebP, at most 256 KiB and 512 px a side, its metadata taken out). See "A person's profile" below | `server/v0.73.0` |
 | `server/humancheck` | Is a person there, or a robot: the one-method `Checker` and `NewTurnstile(secret, hosts...)`, which asks Cloudflare about the token of its widget (5 s timeout, only for the product's own hosts and the form's action, sends the token and the key only), with `ErrSecretKey` for a key that Cloudflare does not know; `humanchecktest` has checkers that pass, fail or cannot ask | `server/v0.65.0` |
 | `server/signin/google` | The Google sign-in handshake (go-oidc, x/oauth2): `Handshake.Start` (state, nonce and PKCE S256 in a signed, ten-minute state cookie; `prompt=select_account`) and `Callback` (state, code exchange, ID token signature, issuer, audience, expiry and nonce checked), returning an `account.Identity`, `Next` and `Data`; typed `Error`s. With `Scopes` or `Offline` set it also returns the OAuth token (`Result.Token`), with `Refresh` and `Revoke` (from `server/v0.28.0`). `Verifier.Verify` checks the ID token a product's own iPhone or Android app gets from Google's SDK and returns the same identity (from `server/v0.29.0`) | `server/v0.7.0` |
 | `server/signin/github` | The GitHub sign-in handshake (x/oauth2): `Handshake.Start` (signed state cookie, PKCE S256, returns GitHub's URL) and `Callback` (the person's `ID` and `Login`; the access token is used once and dropped). No permission and no email are asked for, unless `Email` is set: then `Result.Email` is the verified primary address (from `server/v0.57.0`). Know people by `ID`: a login can pass to someone else. GitHub's addresses can be set, for GitHub Enterprise. `githubtest` has a fake GitHub for a product's tests | `server/v0.43.0` |
@@ -2281,7 +2282,7 @@ and project menus, the bell and start-up logic (who is signed in, which project)
 | Entry | What it is |
 |---|---|
 | `/app-shell` | `AppShell`: skip link, header (snippets `brand`, `context` for the org and project menus, `actions` for the bell, `account`), page navigation, `<main id="content">`, optional `footer`. Props `nav` (`NavItem[]`: `href`, `label`, `icon` (required: the phone bar shows it), `short?`, `group?`: consecutive items with the same group form a section, divided on the tabs and listed under its heading there and in the More sheet; the bottom bar ignores it), `pathname`, `isCurrent?`, `barMax` (5), `width` (`wide`, 1152 px, the default, or `full`; `6xl` is the older name of `wide`; see "Page width"), and from `web/v0.52.0` `bare`: only the brand and the page, for a page that asks for one decision (see "Approve pages"). Below 640 px the header is one sticky row. Also `AppNav` alone, `splitNav`, `groupNav`, `isCurrentPath` (a page and the paths below it; `/` only itself), `BAR_MAX`. |
-| `/account-menu` | `AccountMenu`: `user` (`name`, `detail?`, `avatarUrl?`, https only, initial as fallback), `links` (`href`, `label`, `icon`, `meta?`), `extra` snippet (called with `"menu"` or `"sheet"`), `i18n` (shows a Language row, `web/v0.31.0`), `theme` (shows `ThemeSwitch`), `onsignout`. An avatar-and-name dropdown from 640 px, an avatar button and bottom sheet below. Also `avatarSrc`, `avatarInitial`. |
+| `/account-menu` | `AccountMenu`: `user` (`name`, `detail?`, `avatarUrl?`: https, or from `web/v0.78.0` a path on the app's own origin; initial as fallback), `links` (`href`, `label`, `icon`, `meta?`), `extra` snippet (called with `"menu"` or `"sheet"`), `i18n` (shows a Language row, `web/v0.31.0`), `theme` (shows `ThemeSwitch`), `onsignout`. An avatar-and-name dropdown from 640 px, an avatar button and bottom sheet below. Also `avatarSrc`, `avatarInitial` and `Avatar` (`name`, `src`, `class` for the size; `web/v0.78.0`): the round picture or initial alone. |
 
 `AppNav` is a row of tabs under the header from 640 px; below, a bottom tab bar (icon over
 label, never scrolling, the first four and "More" past five, safe-area padding). With no items it
@@ -2392,6 +2393,7 @@ Page pieces (`web/v0.13.0`), each its own entry; every word is a prop with an En
 | `/page-body` (`web/v0.44.0`) | `PageBody` (`width`, `class`, children; other attributes go on the element): a page's content column, with its width and the space around it. `page` (768 px, the default), `wide` (1152 px) or `narrow` (448 px). See "Page width" below |
 | `/form-dialog` | `FormDialog`: a button that opens a dialog holding one form, for "Add member" or "Create project" in a header's `actions`. `label`, `icon` (default a plus, `null` for none), `variant` and `id` for the button; `title`, `description`, `bind:open`, `failed`, `holdOutside`, `cancelLabel`, `onCloseComplete`. Its children snippet gets `settle(result)` and the `cancel` button: `"success"` or `"redirect"` closes it, `"failure"` or `"error"` keeps it open with what was typed. `Confirm` stays for yes-or-no questions |
 | `/human-check` (`web/v0.72.0`) | `HumanCheck` (`siteKey`, `action`, `onpass(token)`, `onfail`, `class`): Cloudflare Turnstile's box, for a form of the product's own. The sign-in cards show it themselves. See "A check on a busy day" below |
+| `/profile` (`web/v0.78.0`) | `ProfileCard` (`name`, `picture`, `email`, `methodsHref`, `onsavename(name)`, `onsavepicture(blob)`, `onremovepicture()`, `class`): a person's own picture and name, to change. See "A person's profile" below |
 | `/sign-in-methods` (`web/v0.62.0`) | `SignInMethodsCard` (`methods`, `providers`, `email`, `passwordHref`, `helpHref`, `refusal`, `onadd(provider, password)`, `onremove(provider, password)`, `onsigninagain`): the ways to sign in to an account, with Add and Remove, and the question for the password. `signInMethodsText(methods)` is "Google, Password" for the Settings row. `SignInMethodsHelp` is the help page's text. See "Sign-in methods" below |
 | `/settings` (`web/v0.28.0`) | `SettingsGroup` (`title`, `kind`, `description`, `id` for an anchor) and `SettingsRow` (`title`, `description`, `error`; snippets `leading`, `trailing`): the only two pieces a Settings page needs. A row with `href` is one link with a chevron; one with a `control` snippet holds a switch, select or toggle group; with neither it is a line of information. `control` gets the `id` and `aria-*` that name the control by the row's text and make a press on the text work it: spread them on a switch or select, and leave them off a button, which keeps its own name. See "Settings pages" below |
 | `/sheet-resize` | `SheetResize` (`bind:width`, `min`, `max`, `label`, `oncommit(width)`, and from `web/v0.16.0` `step` and `largeStep` (default 20 and 80 px) and `onreset()`, called on a double-click): the drag handle for a side sheet's `after` slot; pointer drag and arrow keys (Shift for `largeStep`; Home the narrowest, End the widest), hidden below 768 px; the product saves the width, and on reset sets its default and forgets the saved one. From `web/v0.16.1` it sets `aria-valuemax` (`max`, or the window less 48 px, following a window resize) and a lost pointer capture ends the drag and commits the width reached |
@@ -4513,6 +4515,79 @@ The account's main email stays what it was.
   the token. The card itself says "Sign in first" when `oninspect` is refused with a 401 other than `invalid_token`; the link
   still works after that. `invalid_token`, `has_password` and `email_taken` lead back to `methodsHref`.
 - Without `onaddemail` the card looks as before.
+
+### A person's profile
+
+Entry `/profile` and package `server/profile`. A row in Settings' Account group opens a page of its own, with the
+picture, the name others see, and the email address, which is changed under Sign-in methods:
+
+```svelte
+<script lang="ts">
+	import { ProfileCard } from '@more-than-code/product-kit-web/profile';
+</script>
+
+<PageHeader title="Profile" />
+<ProfileCard
+	name={user.name}
+	picture={user.picture_url}
+	email={user.email}
+	methodsHref="/settings/sign-in"
+	onsavename={async (name) => {
+		await api.put('/api/me/name', { name });
+		await invalidateAll();
+	}}
+	onsavepicture={async (picture) => {
+		await api.put('/api/me/picture', picture); // the Blob is the request's body
+		await invalidateAll();
+	}}
+	onremovepicture={async () => {
+		await api.delete('/api/me/picture');
+		await invalidateAll();
+	}}
+/>
+```
+
+- **Each callback** rejects with the API's refusal (an `AccountRefusal`, or an error with its `code`), and reads the person
+  again, so the page and the account menu show what was saved. The card has a sentence for `invalid_name`,
+  `invalid_picture` and `picture_too_large`; anything else shows as on the sign-in pages.
+- **The picture.** The person picks a PNG, JPEG or WebP of any size, moves and zooms it under a circle, and the browser sends
+  a JPEG of 256 by 256, about 30 KB. The photo itself, with its place and time, never leaves the device. No `blob:` or
+  `data:` address is used, so the content security policy needs nothing new for a picture on the product's own origin.
+- **A picture from a sign-in provider** shows until the person sets their own. The product decides what Remove leaves; the
+  card says that the first letter shows, so don't fall back to the provider's picture after it.
+- **Text** is the kit's own (`profile_…`), in English and Simplified Chinese.
+
+The server does not trust the browser. It checks both again, and keeps what `CheckPicture` returns, not what was sent:
+
+```go
+func (s *Server) putPicture(w http.ResponseWriter, r *http.Request) {
+	// One byte over the limit is enough to know.
+	body, err := io.ReadAll(io.LimitReader(r.Body, profile.MaxPictureBytes+1))
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "bad_request")
+		return
+	}
+	picture, err := profile.CheckPicture(body)
+	switch {
+	case errors.Is(err, profile.ErrPictureTooLarge):
+		writeError(w, http.StatusRequestEntityTooLarge, "picture_too_large")
+	case err != nil:
+		writeError(w, http.StatusBadRequest, "invalid_picture")
+	default:
+		s.savePicture(w, r, picture) // the bytes, the content type and a new version
+	}
+}
+```
+
+- **`profile.Name`** answers the name to store, or `ErrName` (`invalid_name`). Run it on a name from a sign-in provider too, and keep
+  the old rule for names stored before. Names are not unique: show the address or the unique name where it
+  matters who somebody is.
+- **Storage is the product's**: a table with the bytes, or a private bucket. Take the picture along when the account
+  is deleted.
+- **Serve it** from the product's own origin with the stored content type, `X-Content-Type-Options: nosniff` and
+  `Content-Security-Policy: default-src 'none'; sandbox`, to signed-in people who may see that person. With a version in the
+  address (`/api/users/7/picture?v=3`) it can be `Cache-Control: private, max-age=31536000, immutable`: a new picture has a new address.
+- Limit how often a person may save (`server/ratelimit`), and check the write as any other (`server/writecheck`).
 
 ### Deleting an account
 

@@ -7,6 +7,8 @@ whether it breaks anything; a breaking change starts with `Breaking:` and says h
 ## Unreleased
 
 - Comments, examples and test data name no product. No code changed.
+- `profile`: a new package that checks what people give about themselves (README, "A person's profile"). `Name` answers a typed name as it is stored: trimmed, 1 to 100 characters on one line, without control or direction characters. `CheckPicture` takes a still, square PNG, JPEG or WebP of at most 256 KiB and 512 pixels a side, reads its type from the bytes, and takes out its metadata.
+- Not breaking: a new package, no new dependency. `feedback` cleans its pictures with the same code as before, which moved to an internal package.
 
 ## v0.72.0 — 2026-12-27
 
