@@ -22,7 +22,7 @@
 <Dialog.Root bind:open={dialogOpen}>
 	<Dialog.Content {showCloseButton}>
 		<Dialog.Header>
-			<Dialog.Title>Rename CV</Dialog.Title>
+			<Dialog.Title>Rename report</Dialog.Title>
 			<Dialog.Description>Give it a name you will find later.</Dialog.Description>
 		</Dialog.Header>
 		<Dialog.Footer showCloseButton />

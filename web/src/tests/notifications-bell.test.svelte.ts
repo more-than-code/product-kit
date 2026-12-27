@@ -33,7 +33,7 @@ const markAll = () => q<HTMLButtonElement>("[data-bell-mark-all]");
 const rowKeys = () => [...document.querySelectorAll("[data-notification]")].map((a) => a.getAttribute("data-notification"));
 
 const ROWS: BellRow[] = [
-	{ key: "p1", title: "Host pi4 is offline", detail: "Since 10:02", href: "/hosts/pi4", unread: true, urgent: true, time: "open 25 min", timeTitle: "14 Dec 10:02", at: "2026-12-14T10:02:00Z" },
+	{ key: "p1", title: "Host host-1 is offline", detail: "Since 10:02", href: "/hosts/host-1", unread: true, urgent: true, time: "open 25 min", timeTitle: "14 Dec 10:02", at: "2026-12-14T10:02:00Z" },
 	{ key: "r1", title: "Example v0.2.57 is out", href: "/whats-new#v0.2.57", unread: true, time: "24 Nov" },
 	{ key: "d1", title: "Deploy finished", detail: "api", href: "/deploys/1", unread: false },
 ];
@@ -67,7 +67,7 @@ describe("NotificationsBell", () => {
 		render({ rows: ROWS });
 		expect(rowKeys()).toEqual(["p1", "r1", "d1"]);
 		const first = q("[data-notification=p1]")!;
-		expect(first.getAttribute("href")).toBe("/hosts/pi4");
+		expect(first.getAttribute("href")).toBe("/hosts/host-1");
 		expect(first.querySelector("time")?.getAttribute("datetime")).toBe("2026-12-14T10:02:00Z");
 		expect(first.querySelector("time")?.getAttribute("title")).toBe("14 Dec 10:02");
 		expect(first.querySelector("[data-testid=icon-p1]")).not.toBeNull();

@@ -57,21 +57,21 @@ describe("RecordHeader", () => {
 		const h = slot("record-header-title")!;
 		expect(h.tagName).toBe("H2");
 		expect(h.id).toBe("defect-title");
-		expect(h.textContent?.trim()).toBe("Senior Platform Engineer CV");
+		expect(h.textContent?.trim()).toBe("Senior Platform Engineer report");
 	});
 
 	it("writes the id, a middle dot only between two parts, and the product's context", () => {
 		app = mount(RecordHeaderFixture, { target: document.body, props: {} });
 		const line = slot("record-header-context")!;
-		expect(line.textContent?.replace(/\s+/g, " ").trim()).toBe("CV 305 · for Acme · Platform Engineer");
-		expect(line.querySelector("a")?.getAttribute("href")).toBe("/postings/1");
+		expect(line.textContent?.replace(/\s+/g, " ").trim()).toBe("report 305 · for Acme · Platform Engineer");
+		expect(line.querySelector("a")?.getAttribute("href")).toBe("/projects/1");
 	});
 
 	it("names the labels list in the product's words and holds no English of its own", () => {
 		app = mount(RecordHeaderFixture, { target: document.body, props: {} });
 		const list = slot("record-header-labels")!;
 		expect(list.tagName).toBe("UL");
-		expect(list.getAttribute("aria-label")).toBe("About this CV");
+		expect(list.getAttribute("aria-label")).toBe("About this report");
 		expect([...list.children].every((c) => c.tagName === "LI")).toBe(true);
 		unmount(app);
 		app = mount(RecordHeaderFixture, { target: document.body, props: { full: false, onlyActions: true } });

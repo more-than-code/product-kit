@@ -9,15 +9,15 @@ import (
 )
 
 func TestParseChoices(t *testing.T) {
-	offered := []string{"library", "cvs", "creates"}
+	offered := []string{"library", "reports", "creates"}
 	for name, c := range map[string]struct {
 		offered, without []string
 		want             Choices
 		err              error
 	}{
-		"as the screen opens":    {offered, []string{"creates"}, Choices{"library": true, "cvs": true, "creates": false}, nil},
-		"one area switched off":  {offered, []string{"library", "creates"}, Choices{"library": false, "cvs": true, "creates": false}, nil},
-		"nothing arrived":        {offered, nil, Choices{"library": true, "cvs": true, "creates": true}, nil},
+		"as the screen opens":    {offered, []string{"creates"}, Choices{"library": true, "reports": true, "creates": false}, nil},
+		"one area switched off":  {offered, []string{"library", "creates"}, Choices{"library": false, "reports": true, "creates": false}, nil},
+		"nothing arrived":        {offered, nil, Choices{"library": true, "reports": true, "creates": true}, nil},
 		"no row for new records": {[]string{"library"}, nil, Choices{"library": true, "creates": false}, nil},
 		"an area not shown":      {offered, []string{"library", "profile"}, nil, ErrNotOffered},
 		"creates not shown":      {[]string{"library"}, []string{"creates"}, nil, ErrNotOffered},
@@ -40,7 +40,7 @@ func TestChoicesSet(t *testing.T) {
 	if !maps.Equal(before, DefaultChoices()) {
 		t.Error("Set changed the choices it was called on")
 	}
-	if got, err := before.Set([]string{"library"}, "cvs", false); got != nil || !errors.Is(err, ErrNotOffered) {
+	if got, err := before.Set([]string{"library"}, "reports", false); got != nil || !errors.Is(err, ErrNotOffered) {
 		t.Errorf("Set of a key not offered = %v, %v", got, err)
 	}
 	if got, err := Choices(nil).Set([]string{"library"}, "library", true); err != nil || !got.Waits("library") {
@@ -51,12 +51,12 @@ func TestChoicesSet(t *testing.T) {
 func TestDecideFor(t *testing.T) {
 	g := Gate{
 		Gated: map[string]Kind{
-			"update_note": Edits, "update_cv": Edits, "forgotten": Edits, "publish": Edits, "create_note": Creates,
+			"update_note": Edits, "update_report": Edits, "forgotten": Edits, "publish": Edits, "create_note": Creates,
 			"draft_report": Creates, "delete_note": Deletes, "save_page": Creates, "change_pattern": Edits, "misnamed": Edits,
 		},
 		NotGated: map[string]string{"send_message": "changes no record", "excused_always": "wrongly listed twice"},
 		Always:   map[string]string{"publish": "shows it to others", "draft_report": "sends it out", "excused_always": "shares"},
-		Area:     map[string]string{"update_note": "library", "update_cv": "cvs", "publish": "cvs", "delete_note": "library", "change_pattern": "library", "misnamed": "creates"},
+		Area:     map[string]string{"update_note": "library", "update_report": "reports", "publish": "reports", "delete_note": "library", "change_pattern": "library", "misnamed": "creates"},
 		KindOf: func(tool string, args json.RawMessage) Kind {
 			switch {
 			case tool == "save_page" && string(args) == `{"base":1}`:
@@ -69,8 +69,8 @@ func TestDecideFor(t *testing.T) {
 			return ""
 		},
 	}
-	free := Choices{"library": false, "cvs": false, "creates": false, "deletes": false, "edits": false, "": false}
-	library := Choices{"library": false, "cvs": true, "creates": true}
+	free := Choices{"library": false, "reports": false, "creates": false, "deletes": false, "edits": false, "": false}
+	library := Choices{"library": false, "reports": true, "creates": true}
 	for name, c := range map[string]struct {
 		c        Choices
 		tool     string
@@ -81,7 +81,7 @@ func TestDecideFor(t *testing.T) {
 	}{
 		"edit in an area that asks":                 {DefaultChoices(), "update_note", false, `{}`, Edits, true},
 		"edit in an area switched off":              {library, "update_note", false, `{}`, Edits, false},
-		"edit in another area":                      {library, "update_cv", false, `{}`, Edits, true},
+		"edit in another area":                      {library, "update_report", false, `{}`, Edits, true},
 		"edit without an area":                      {free, "forgotten", false, `{}`, Edits, true},
 		"new record as it starts":                   {DefaultChoices(), "create_note", false, `{}`, Creates, false},
 		"new record that asks":                      {library, "create_note", false, `{}`, Creates, true},

@@ -3,7 +3,7 @@
 	import { cn } from "../../utils.js";
 
 	/**
-	 * The heading block of one record or document (a CV, a defect, a host). Five rows in a fixed
+	 * The heading block of one record or document (a report, a defect, a host). Five rows in a fixed
 	 * order, each left out when nothing is passed for it: the title (full width, nothing beside
 	 * it), a context line (`recordId` and the product's own `context` words), the `labels` (a list
 	 * of `RecordLabel`s named by `labelsLabel`), one muted `details` line, and a toolbar with

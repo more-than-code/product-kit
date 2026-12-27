@@ -37,7 +37,7 @@ describe("row menu helpers", () => {
 
 	it("drops the row's name in the phone sheet and names blocked items with their reason", () => {
 		expect(sheetItemLabel("Deploy api", ["api"])).toBe("Deploy");
-		expect(sheetItemLabel("Restart web on pi4", ["api", "web on pi4"])).toBe("Restart");
+		expect(sheetItemLabel("Restart web on host-1", ["api", "web on host-1"])).toBe("Restart");
 		expect(sheetItemLabel("Copy digest", ["api"])).toBe("Copy digest");
 		expect(itemName({ label: "Start api", disabledReason: "No host" })).toBe("Start api. No host");
 	});
@@ -84,7 +84,7 @@ describe("RowMenu on a wide screen", () => {
 
 	it("opens a newTab link item in a new tab, and other links in the same tab", async () => {
 		const items: RowMenuItem[] = [
-			{ key: "print", label: "Print", href: "/cvs/1/print", newTab: true },
+			{ key: "print", label: "Print", href: "/reports/1/print", newTab: true },
 			{ key: "docs", label: "Docs", href: "/docs/api" },
 		];
 		app = mount(RowFixture, { target: document.body, props: { items, onrow: vi.fn() } });

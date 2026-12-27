@@ -11,9 +11,9 @@
 </script>
 
 {#if full}
-	<RecordHeader title="Senior Platform Engineer CV" recordId="CV 305" labelsLabel="About this CV" {level} {headingId}>
-		{#snippet before()}<nav data-testid="crumbs">CVs</nav>{/snippet}
-		{#snippet context()}for <a href="/postings/1">Acme · Platform Engineer</a>{/snippet}
+	<RecordHeader title="Senior Platform Engineer report" recordId="report 305" labelsLabel="About this report" {level} {headingId}>
+		{#snippet before()}<nav data-testid="crumbs">Reports</nav>{/snippet}
+		{#snippet context()}for <a href="/projects/1">Acme · Platform Engineer</a>{/snippet}
 		{#snippet labels()}
 			<RecordLabel label="82 / 100" tone="success" name="Review: 82 out of 100">
 				{#snippet popover()}<p data-testid="breakdown">Match 88</p>{/snippet}

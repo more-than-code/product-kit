@@ -143,14 +143,14 @@ func Run(t *testing.T, newStore func(t *testing.T) skillstore.Store) {
 
 	t.Run("round trip", func(t *testing.T) {
 		s := newStore(t)
-		v := mustVersion(t, "cv", "0.1.0", "Write the CV.\n", map[string]string{"rubric.json": `{"a":1}`})
+		v := mustVersion(t, "report", "0.1.0", "Write the report.\n", map[string]string{"rubric.json": `{"a":1}`})
 		if err := s.Put(ctx, v); err != nil {
 			t.Fatal(err)
 		}
-		if err := s.Pin(ctx, "cv", "0.1.0"); err != nil {
+		if err := s.Pin(ctx, "report", "0.1.0"); err != nil {
 			t.Fatal(err)
 		}
-		got, err := s.Pinned(ctx, "cv")
+		got, err := s.Pinned(ctx, "report")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -183,13 +183,13 @@ func Run(t *testing.T, newStore func(t *testing.T) skillstore.Store) {
 
 	t.Run("not found", func(t *testing.T) {
 		s := newStore(t)
-		if _, err := s.Pinned(ctx, "cv"); !errors.Is(err, skillstore.ErrNotFound) {
+		if _, err := s.Pinned(ctx, "report"); !errors.Is(err, skillstore.ErrNotFound) {
 			t.Fatalf("Pinned with no pin = %v, want ErrNotFound", err)
 		}
-		if err := s.Pin(ctx, "cv", "9.9.9"); !errors.Is(err, skillstore.ErrNotFound) {
+		if err := s.Pin(ctx, "report", "9.9.9"); !errors.Is(err, skillstore.ErrNotFound) {
 			t.Fatalf("Pin of an unknown version = %v, want ErrNotFound", err)
 		}
-		list, err := s.Versions(ctx, "cv")
+		list, err := s.Versions(ctx, "report")
 		if err != nil || len(list) != 0 {
 			t.Fatalf("Versions = %v, %v, want none", list, err)
 		}
@@ -197,21 +197,21 @@ func Run(t *testing.T, newStore func(t *testing.T) skillstore.Store) {
 
 	t.Run("put is idempotent and never overwrites", func(t *testing.T) {
 		s := newStore(t)
-		v := mustVersion(t, "cv", "0.1.0", "one", nil)
+		v := mustVersion(t, "report", "0.1.0", "one", nil)
 		if err := s.Put(ctx, v); err != nil {
 			t.Fatal(err)
 		}
 		if err := s.Put(ctx, v); err != nil {
 			t.Fatalf("Put again = %v, want nil", err)
 		}
-		other := mustVersion(t, "cv", "0.1.0", "two", nil)
+		other := mustVersion(t, "report", "0.1.0", "two", nil)
 		if err := s.Put(ctx, other); !errors.Is(err, skillstore.ErrConflict) {
 			t.Fatalf("Put of other text = %v, want ErrConflict", err)
 		}
-		if err := s.Pin(ctx, "cv", "0.1.0"); err != nil {
+		if err := s.Pin(ctx, "report", "0.1.0"); err != nil {
 			t.Fatal(err)
 		}
-		got, err := s.Pinned(ctx, "cv")
+		got, err := s.Pinned(ctx, "report")
 		if err != nil || got.Content != "one" {
 			t.Fatalf("Pinned = %q, %v, want the first text", got.Content, err)
 		}
@@ -220,7 +220,7 @@ func Run(t *testing.T, newStore func(t *testing.T) skillstore.Store) {
 	t.Run("pin switch, rollback and versions kept", func(t *testing.T) {
 		s := newStore(t)
 		for _, ver := range []string{"0.1.0", "0.2.0"} {
-			if err := s.Put(ctx, mustVersion(t, "cv", ver, "text "+ver, nil)); err != nil {
+			if err := s.Put(ctx, mustVersion(t, "report", ver, "text "+ver, nil)); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -228,15 +228,15 @@ func Run(t *testing.T, newStore func(t *testing.T) skillstore.Store) {
 			t.Fatal(err)
 		}
 		for _, ver := range []string{"0.2.0", "0.1.0"} {
-			if err := s.Pin(ctx, "cv", ver); err != nil {
+			if err := s.Pin(ctx, "report", ver); err != nil {
 				t.Fatal(err)
 			}
-			got, err := s.Pinned(ctx, "cv")
+			got, err := s.Pinned(ctx, "report")
 			if err != nil || got.Version != ver {
 				t.Fatalf("after Pin %s: Pinned = %s, %v", ver, got.Version, err)
 			}
 		}
-		list, err := s.Versions(ctx, "cv")
+		list, err := s.Versions(ctx, "report")
 		if err != nil {
 			t.Fatal(err)
 		}

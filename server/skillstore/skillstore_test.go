@@ -25,7 +25,7 @@ func (c *clock) advance(d time.Duration) { c.t = c.t.Add(d) }
 
 func version(t *testing.T, ver, content string) skillstore.Version {
 	t.Helper()
-	v, err := skillstore.NewVersion("cv", ver, "", content, nil)
+	v, err := skillstore.NewVersion("report", ver, "", content, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +38,7 @@ func setup(t *testing.T, s skillstore.Store) (*skillstore.Loader, *clock, *bytes
 	c := &clock{t: time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)}
 	l := &skillstore.Loader{
 		Store:    s,
-		Embedded: map[string]skillstore.Version{"cv": version(t, "embedded", "embedded text")},
+		Embedded: map[string]skillstore.Version{"report": version(t, "embedded", "embedded text")},
 		Logger:   slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
 		Now:      c.now,
 	}
@@ -47,7 +47,7 @@ func setup(t *testing.T, s skillstore.Store) (*skillstore.Loader, *clock, *bytes
 
 func get(t *testing.T, l *skillstore.Loader) skillstore.Loaded {
 	t.Helper()
-	got, err := l.Get(context.Background(), "cv")
+	got, err := l.Get(context.Background(), "report")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +82,7 @@ func TestPinSwitchAfterTTL(t *testing.T) {
 		t.Fatalf("after TTL: Get = %s, want 0.2.0", got.Version.Version)
 	}
 	// Rollback: pin the old version again.
-	if err := s.Pin(context.Background(), "cv", "0.1.0"); err != nil {
+	if err := s.Pin(context.Background(), "report", "0.1.0"); err != nil {
 		t.Fatal(err)
 	}
 	c.advance(skillstore.DefaultTTL)
@@ -108,7 +108,7 @@ func TestHashMismatchFallsBack(t *testing.T) {
 	s := &skillstoretest.MemStore{}
 	l, _, logs := setup(t, s)
 	putPin(t, s, version(t, "0.1.0", "one"))
-	s.Tamper("cv", "0.1.0", "changed in the database")
+	s.Tamper("report", "0.1.0", "changed in the database")
 	got := get(t, l)
 	if got.Live || got.Fallback != skillstore.FallbackHashMismatch || got.Content != "embedded text" {
 		t.Fatalf("Get = %+v, want the embedded copy for a hash mismatch", got)
@@ -181,7 +181,7 @@ func TestCanceledLoadIsNotCached(t *testing.T) {
 	l, _, _ := setup(t, bs)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	got, err := l.Get(ctx, "cv")
+	got, err := l.Get(ctx, "report")
 	if err != nil || got.Fallback != skillstore.FallbackStoreError {
 		t.Fatalf("Get = %+v, %v, want the embedded copy", got, err)
 	}
@@ -242,14 +242,14 @@ func TestNewVersionRejects(t *testing.T) {
 		"NUL":        {"a\x00b": "x"},
 		"newline":    {"a\nb": "x"},
 	} {
-		if _, err := skillstore.NewVersion("cv", "1", "", "c", files); !errors.Is(err, skillstore.ErrInvalid) {
+		if _, err := skillstore.NewVersion("report", "1", "", "c", files); !errors.Is(err, skillstore.ErrInvalid) {
 			t.Errorf("%s: err = %v, want ErrInvalid", name, err)
 		}
 	}
 	if _, err := skillstore.NewVersion("", "1", "", "c", nil); !errors.Is(err, skillstore.ErrInvalid) {
 		t.Errorf("no skill: err = %v", err)
 	}
-	if _, err := skillstore.NewVersion("cv", "", "", "c", nil); !errors.Is(err, skillstore.ErrInvalid) {
+	if _, err := skillstore.NewVersion("report", "", "", "c", nil); !errors.Is(err, skillstore.ErrInvalid) {
 		t.Errorf("no version: err = %v", err)
 	}
 }

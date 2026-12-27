@@ -75,7 +75,7 @@ var (
 
 // Version is one stored version of a skill.
 type Version struct {
-	// Skill names the skill, such as "cv-authoring".
+	// Skill names the skill, such as "report-authoring".
 	Skill string
 	// Version is the skill's version, such as Skill Forge's "0.3.1".
 	Version string

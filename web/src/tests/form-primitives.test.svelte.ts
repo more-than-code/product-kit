@@ -18,7 +18,7 @@ describe("Dialog", () => {
 		await tick();
 		const content = document.querySelector<HTMLElement>("[data-slot=dialog-content]")!;
 		expect(content.getAttribute("role")).toBe("dialog");
-		expect(content.querySelector("[data-slot=dialog-title]")?.textContent).toBe("Rename CV");
+		expect(content.querySelector("[data-slot=dialog-title]")?.textContent).toBe("Rename report");
 		expect(content.querySelector("[data-slot=dialog-description]")?.textContent).toContain("find later");
 		expect(content.querySelector("[data-slot=dialog-close] .sr-only")?.textContent).toBe("Close");
 		expect(document.querySelector("[data-slot=dialog-overlay]")).not.toBeNull();

@@ -66,7 +66,7 @@ describe("AppNav functions", () => {
 	});
 });
 
-// Example Ops' nine pages: work pages, a "Reference" section, then the rest.
+// Example's nine pages: work pages, a "Reference" section, then the rest.
 const opsNav: NavItem[] = ["Packs", "Images", "Jobs", "PDF", "Templates", "Audios", "Library", "Analytics", "Settings"].map((label, i) => ({
 	href: `/${label.toLowerCase()}`,
 	label,

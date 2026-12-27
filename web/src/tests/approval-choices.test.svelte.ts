@@ -27,11 +27,11 @@ function show<P extends Record<string, unknown>>(component: Component<any>, init
 
 const items = [
 	{ kind: "library", label: "Library notes and files" },
-	{ kind: "cvs", label: "CVs and cover letters" },
+	{ kind: "reports", label: "Reports and summaries" },
 	{ kind: "creates", label: "New records", hint: "Save at once today" },
 	{ kind: "always", label: "Deleting and sharing", locked: true },
 ];
-const start = { library: true, cvs: true, creates: false };
+const start = { library: true, reports: true, creates: false };
 const hostile = '<img src=x onerror=alert(1)> [click](https://evil.example)';
 
 describe("withoutAsking", () => {
@@ -48,7 +48,7 @@ describe("ApprovalChoices", () => {
 		expect(q<HTMLDetailsElement>("details")!.open).toBe(false);
 		expect(q("summary")!.textContent).toContain("Changes it makes");
 		expect(now()).toBe("It asks you first, except for: New records");
-		props.values = { library: false, cvs: true, creates: false };
+		props.values = { library: false, reports: true, creates: false };
 		flushSync();
 		expect(now()).toBe("It asks you first, except for: Library notes and files, New records");
 		props.values = {};

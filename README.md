@@ -1601,7 +1601,7 @@ takes the ownership from whoever has it. A column, index and query to start from
 
 #### Kept versions of a record
 
-`versions` keeps every save of a record whole: a role-play pack, a proposal, a skill. A person or an agent
+`versions` keeps every save of a record whole: a price list, a proposal, a skill. A person or an agent
 always saves from the version they read, so two people can't overwrite each other without noticing. The
 product owns the table:
 
@@ -2542,17 +2542,17 @@ product's; the kit adds none.
 	import { Button } from '@more-than-code/product-kit-web/button';
 </script>
 
-<RecordHeader title={cv.title} recordId="CV {cv.number}" labelsLabel={t('cv.facts')}>
-	{#snippet context()}{t('cv.for')} <a href="/postings/{p.id}">{p.company} · {p.role}</a>{/snippet}
+<RecordHeader title={report.title} recordId="report {report.number}" labelsLabel={t('report.facts')}>
+	{#snippet context()}{t('report.for')} <a href="/projects/{p.id}">{p.company} · {p.role}</a>{/snippet}
 	{#snippet labels()}
-		<RecordLabel label="{cv.score} / 100" tone={scoreTone(cv.score)} name={t('cv.review', cv.score)}>
-			{#snippet popover()}<ScoreBreakdown {cv} />{/snippet}
+		<RecordLabel label="{report.score} / 100" tone={scoreTone(report.score)} name={t('report.review', report.score)}>
+			{#snippet popover()}<ScoreBreakdown {report} />{/snippet}
 		</RecordLabel>
-		<RecordLabel href="/templates/{cv.template.id}" variant="outline" label={cv.template.name} />
+		<RecordLabel href="/templates/{report.template.id}" variant="outline" label={report.template.name} />
 	{/snippet}
-	{#snippet details()}<Time value={cv.updatedAt} />{/snippet}
+	{#snippet details()}<Time value={report.updatedAt} />{/snippet}
 	{#snippet controls()}<ViewSwitch bind:view />{/snippet}
-	{#snippet actions()}<Button onclick={edit}>{t('cv.edit')}</Button>{/snippet}
+	{#snippet actions()}<Button onclick={edit}>{t('report.edit')}</Button>{/snippet}
 </RecordHeader>
 ```
 
@@ -3755,7 +3755,7 @@ person has to see a change before they approve it, or look back at one.
 
 <TextDiff label="SKILL.md" before={current.text} after={proposed.text} />
 <!-- Prose: mark the changed words inside a line too, in the page's own font. -->
-<TextDiff label="Summary" before={cv.old} after={cv.new} words class="font-sans text-sm leading-6" />
+<TextDiff label="Summary" before={report.old} after={report.new} words class="font-sans text-sm leading-6" />
 ```
 
 - **`label`** names what is compared, for a screen reader. A heading above it is the page's own.
