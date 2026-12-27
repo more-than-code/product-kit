@@ -4,6 +4,11 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## v0.68.0 — 2026-12-27
+
+- `account`: the reset mail (`MailReset`) says in `Mail.Ways` how the account signs in, as the mail to the owner of a taken address does (Product Kit lyjq; README, "The reset mail"). The product can then write "This account has no password yet. You sign in with Google." to a person who never had one. `Ways` is nil when it could not be read, and the mail goes out all the same.
+- Not breaking: no signature, `Store` method or table changes, and a mail text that ignores `Ways` stays as it is. A product that takes any mail with `Ways` for one without a link must look at `Kind` instead. No new dependency.
+
 ## v0.67.0 — 2026-12-26
 
 - `account`: a person who signs in with Google, GitHub or Apple and has no password can add another, unused address with a password as one more way in (Product Kit qilu; README, "A second address, with a password"). `AddEmailSignIn` asks, `InspectEmailSignIn` and `ConfirmEmailSignIn` are for the page the link opens. The account's own address stays, and product mail with it. New `MailAddEmail` and `MailAddressTaken`, `ErrHasPassword`, `EmailProvider`, and `Methods.AddedEmail` (`added_email`).

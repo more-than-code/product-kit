@@ -3,6 +3,7 @@ package account
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"slices"
 
 	"github.com/more-than-code/product-kit/server/password"
@@ -15,7 +16,8 @@ type MailKind string
 const (
 	// MailVerify carries a verify link to a new registration's address.
 	MailVerify MailKind = "verify"
-	// MailReset carries a reset link.
+	// MailReset carries a reset link, and in Ways how the account signs in, so
+	// the mail can say that it has no password yet.
 	MailReset MailKind = "reset"
 	// MailChangeEmail carries a change-email link to the new address.
 	MailChangeEmail MailKind = "change_email"
@@ -39,14 +41,18 @@ type Mail struct {
 	Kind  MailKind
 	To    string
 	Token string // "" for MailAlreadyRegistered and MailAddressTaken
-	// Ways is set for MailAlreadyRegistered and MailAddressTaken only.
+	// Ways is set for MailAlreadyRegistered, MailAddressTaken and MailReset. On
+	// a MailReset it is nil when it could not be read: the link works all the same.
 	Ways *Ways
 }
 
 // Ways is how an account signs in, for the mail to its owner. It has no names
 // of accounts at the providers.
 type Ways struct {
-	Providers []string // "google", "github", "apple"; each once
+	// Providers is "google", "github", "apple", each once. It is empty for an
+	// account with only a password, and on a MailReset also for one with no way
+	// in yet, neither a provider nor a password.
+	Providers []string
 	// Password is false when the account has none. "Forgot password" sets one,
 	// also for an account that has no other way in.
 	Password bool
@@ -263,13 +269,36 @@ func (s *Service) alreadyRegistered(ctx context.Context, u *User, email string) 
 // ownerMail is a mail of kind to email, an address of u's, that tells u how
 // their account signs in; nil when the address had its share for the day.
 func (s *Service) ownerMail(ctx context.Context, u *User, email string, kind MailKind) (*Mail, error) {
-	ids, err := s.c.Store.Identities(ctx, u.ID)
+	ways, err := s.ways(ctx, u)
 	if err != nil {
 		return nil, err
 	}
 	if err := s.c.Limiter.Email(ctx, s.c.Limits.TakenEmailDay, email); limited(err) {
 		return nil, nil
 	} else if err != nil {
+		return nil, err
+	}
+	return &Mail{Kind: kind, To: email, Ways: ways}, nil
+}
+
+// resetMail is the mail with a new reset link to email, an address of u's.
+func (s *Service) resetMail(ctx context.Context, u *User, email string) (*Mail, error) {
+	tok, err := s.issueLink(ctx, u.ID, PurposeReset, email, nil)
+	if err != nil {
+		return nil, err
+	}
+	ways, err := s.ways(ctx, u)
+	if err != nil {
+		// Ways only adds a sentence, and the person waits for the link.
+		slog.Default().WarnContext(ctx, "account: a reset mail goes out without how the account signs in", "error", err)
+	}
+	return &Mail{Kind: MailReset, To: email, Token: tok, Ways: ways}, nil
+}
+
+// ways is how u signs in.
+func (s *Service) ways(ctx context.Context, u *User) (*Ways, error) {
+	ids, err := s.c.Store.Identities(ctx, u.ID)
+	if err != nil {
 		return nil, err
 	}
 	ways := &Ways{Password: u.PasswordHash != ""}
@@ -279,7 +308,7 @@ func (s *Service) ownerMail(ctx context.Context, u *User, email string, kind Mai
 			ways.Providers = append(ways.Providers, id.Provider)
 		}
 	}
-	return &Mail{Kind: kind, To: email, Ways: ways}, nil
+	return ways, nil
 }
 
 // admitSignUp is admitCaller for a sign-up mail, first or resent.
@@ -556,11 +585,7 @@ func (s *Service) Forgot(ctx context.Context, email, ip string) (Later, error) {
 		if err != nil || u == nil {
 			return nil, err
 		}
-		tok, err := s.issueLink(ctx, u.ID, PurposeReset, email, nil)
-		if err != nil {
-			return nil, err
-		}
-		return &Mail{Kind: MailReset, To: email, Token: tok}, nil
+		return s.resetMail(ctx, u, email)
 	}, nil
 }
 

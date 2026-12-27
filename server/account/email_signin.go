@@ -75,17 +75,11 @@ func (s *Service) AddEmailSignIn(ctx context.Context, userID, email string, p Pr
 	if err := s.total(ctx, s.c.Limits.ChangeMails); err != nil {
 		return nil, err
 	}
-	// For an address of the account, which is proven: only a password is missing.
-	reset := func(ctx context.Context, email string) (*Mail, error) {
-		tok, err := s.issueLink(ctx, userID, PurposeReset, email, nil)
-		if err != nil {
-			return nil, err
-		}
-		return &Mail{Kind: MailReset, To: email, Token: tok}, nil
-	}
+	// An address of the account is proven, and only a password is missing: a
+	// reset link sets one.
 	if email == lowerTrim(u.Email) {
 		return &EmailSignInRequest{Email: email, Later: func(ctx context.Context) (*Mail, error) {
-			return reset(ctx, u.Email)
+			return s.resetMail(ctx, u, u.Email)
 		}}, nil
 	}
 	return &EmailSignInRequest{Email: email, NoticeTo: u.Email, Later: func(ctx context.Context) (*Mail, error) {
@@ -95,7 +89,7 @@ func (s *Service) AddEmailSignIn(ctx context.Context, userID, email string, p Pr
 		}
 		if holder != nil && holder.ID == userID {
 			// Added before, and its password was not stored (ConfirmEmailSignIn).
-			return reset(ctx, email)
+			return s.resetMail(ctx, holder, email)
 		}
 		// Also for an address that is taken: a new link voids the user's older
 		// one, and an older one that still worked would tell them.

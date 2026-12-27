@@ -535,6 +535,7 @@ if err == nil {
 	writeOK(w)
 	go func() { if mail, err := later(context.WithoutCancel(ctx)); err == nil && mail != nil { send(mail) } }()
 }
+// the mail has mail.Ways, how the account signs in: "The reset mail" below
 
 // Google, after signin/google checked the ID token
 res, err := accounts.SignInWithIdentity(ctx, identity, ageBoxTicked)
@@ -543,6 +544,17 @@ res, err := accounts.SignInWithIdentity(ctx, identity, ageBoxTicked)
 email, err := accounts.ConfirmOwner(ctx, current.UserID, body.CurrentPassword, body.ConfirmEmail)
 if err == nil { /* schedule the deletion, then mail its date to email */ }
 ```
+
+**The reset mail.** Someone who signs in with Google and asks for a reset reads "your password stays as it is" as
+their address being refused. So `MailReset` says in `Ways` how the account signs in (from `server/v0.68.0`), and the mail
+names it. Only the mail does: the page's answer stays the same for every address.
+
+| `mail.Ways` | The mail says, beside the link |
+|---|---|
+| `Password` true | Choose a new password. The old one works until then |
+| `Password` false, some `Providers` | This account has no password yet. You sign in with Google or GitHub. Open the link to add a password as well |
+| `Password` false, no `Providers` | Choose a password |
+| nil: it could not be read | The product's usual reset text |
 
 `ConfirmOwner` asks an account with a password for it, also when the account signs in with Google
 as well; only an account without a password types its own address. The typed address stops an
@@ -736,7 +748,7 @@ never the address. For a number not seen before, the provider must have verified
 | None | A new one, if the product allows it (`allowCreate`) |
 | One that never proved the address | Taken over: its password, sessions and links go |
 | One that proved it, and the provider runs the mailbox (`Identity.HostsMailbox`) | Joined, and `NoticeTo` is told |
-| One that proved it, any other mailbox | `ErrSignInFirst`: nothing is stored. The person signs in as before and adds it in Settings |
+| One that proved it, any other mailbox | `ErrSignInFirst`: nothing is stored. The person signs in as before and adds it on the Sign-in methods page |
 
 Google runs a mailbox when the address ends in `@gmail.com`, or is verified and the ID token names a Workspace
 domain (`hd`): [Google's own rule](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token).
