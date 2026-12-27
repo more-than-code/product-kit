@@ -1,0 +1,11 @@
+/* DocsNav's mark on the section being read, in Chrome and Edge. Here and not in the component, because
+   svelte-check does not know scroll-target-group yet. */
+[data-site-docs-nav] .sections {
+	scroll-target-group: auto;
+}
+/* A rule of its own: a browser that does not know the selector drops the whole rule. */
+[data-site-docs-nav] .sections a:target-current {
+	border-left-color: var(--site-accent, var(--site-primary));
+	color: var(--site-accent, var(--site-primary));
+	font-weight: 600;
+}

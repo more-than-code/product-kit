@@ -26,7 +26,7 @@ Packages are named by platform (a `mobile/` package may join later).
   versions; raise a pin only together with the products. Components use the shadcn token names,
   never literal colours.
 - `site/`: `@more-than-code/product-kit-site`, the frame of the landing page sites (header, footer, way
-  back, head tags, video, Updated date). Svelte 5 with plain scoped CSS: no Tailwind, no literal
+  back, docs navigation, head tags, video, Updated date). Svelte 5 with plain scoped CSS: no Tailwind, no literal
   colours (`--site-*` values), no inline styles, and it must work with no JavaScript.
 - `site-check/`: `@more-than-code/product-kit-site-check`, the check the landing page sites run on
   their built pages. Plain Node (`.mjs` and a hand-written `index.d.ts`), no dependencies, no build. The

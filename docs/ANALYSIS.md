@@ -2740,6 +2740,24 @@ It was built into local copies of all five sites before release: every site buil
 
 Stays in each site: the words, the sections, the pictures, the covers and films, and the look.
 
+### Docs navigation (`DocsNav`, 2026-12-27)
+
+Joe chose one side navigation for the docs and guide pages of all five sites (Product Kit uksu). What they had, at
+the commits above (Deploybot d1605a9):
+
+| Page | Sections | Its own list |
+|---|---|---|
+| Deploybot `/docs` | 7 | chips at the top |
+| Deploybot `/docs/security`, `/guides/defect-drainer-worker`, Chinese install and security | 6 to 10 | none |
+| Defect Drainer `/docs` | 6 | links at the top |
+| Skill Forge `/docs` | 4 or 5 | none |
+| Briefed `/docs` | 4 | a box of links at the top |
+| Tutored `/docs` | 4 | none |
+
+It is not `web`'s `section-nav`, which needs JavaScript and Tailwind. The mark on the section being read is CSS only
+(`scroll-target-group`, `:target-current`), so Safari and Firefox show none for now. The phone list is open while its
+mark is the page's `:target`, because a `<details>` would stay open over the section after a choice.
+
 Sister products in the footer (Joe, 2026-12-27): Deploybot, Defect Drainer and Skill Forge, the products for
 engineers, list each other. Briefed and Tutored list none.
 

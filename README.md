@@ -4716,14 +4716,14 @@ Each product moves to a shared piece in its own repository, in its own PR, after
 
 ## Landing page frame (`site`)
 
-What every landing page site shares around its own content: the header, the footer, the way back, the head
-tags, the video and the Updated date. The order, the labels and the behaviour are the kit's; the look and
+What every landing page site shares around its own content: the header, the footer, the way back, the
+navigation of its docs pages, the head tags, the video and the Updated date. The order, the labels and the behaviour are the kit's; the look and
 the words are the site's. The components are Svelte 5 with their own scoped CSS, so a site needs no
 Tailwind. Nothing needs JavaScript, and no component writes an inline style, so a strict content security
 policy holds.
 
 ```bash
-pnpm add -D https://github.com/more-than-code/product-kit/releases/download/site/v0.1.0/more-than-code-product-kit-site-0.1.0.tgz
+pnpm add -D https://github.com/more-than-code/product-kit/releases/download/site/v0.2.0/more-than-code-product-kit-site-0.2.0.tgz
 ```
 
 The look is a few values on `body`, in the site's stylesheet. They usually point at the site's own tokens,
@@ -4749,6 +4749,7 @@ body {
 | `--site-header-font-size`, `--site-header-gap` | `1rem`, `8px` |
 | `--site-button-weight`, `--site-menu-weight` | `600` |
 | `--site-menu-border`, `--site-menu-divider` | none, `1px solid var(--site-border)` |
+| `--site-accent`: the section being read in `DocsNav`, when the brand colour is too light for text (under 4.5:1 on the page) | `--site-primary` |
 | `--site-video-radius` | `12px` |
 | `--site-play-place`, `--site-play-margin`: where the play sign sits on the cover (`place-self`, `margin`) | `center`, `0` |
 
@@ -4780,12 +4781,50 @@ The header and the footer go in the root layout, once:
   them: Deploybot, Defect Drainer and Skill Forge list each other, Briefed and Tutored list none. What is
   between the tags (a licence line, say) stands under the links.
 - **Way back.** `<WayBack href="/docs" label="Docs" />`, right above the title of a page under another page.
+- **Docs navigation.** `DocsNav` goes around every docs and guide page: see [Docs pages](#docs-pages).
 - **Head tags.** Keep what every page shares in one place and wrap it once:
   `<SiteHead site={{ origin, name, image: '/og.png', imageAlt }} title="…" description="…" path="/docs" />`.
   The picture is a 1200x630 PNG. `alternates` lists the page in each language.
 - **Updated date.** `siteUpdated(['src', 'static'], { repo })` from `@more-than-code/product-kit-site/updated`, in
   `+layout.server.js` or `vite.config.js`: the day of the last commit that changed those paths, in UTC. Cloudflare
   Pages clones one commit, so it fetches the rest from `repo`; when git gives no day, the build fails.
+
+#### Docs pages
+
+Every docs and guide page, however short, stands inside `DocsNav` (Joe, 2026-12-27; not privacy and terms).
+From 1024 px it is a bar on the left that stays in view; below that, a row "On this page" under the header
+that opens the same list. It replaces a list of sections of the page's own.
+
+```svelte
+<main class="page"><!-- as wide as the header: --site-width, with --site-pad at the sides, no space at the top -->
+	<DocsNav
+		sections={[{ id: 'start', label: 'Get started' }, { id: 'safety', label: 'Safety' }]}
+		pages={[{ href: '/docs', label: 'Overview' }, { href: '/docs/security', label: 'Security' }]}
+		path="/docs"
+	>
+		<h1>Docs</h1>
+		<section id="start">…</section>
+		<section id="safety">…</section>
+	</DocsNav>
+</main>
+```
+
+- `sections`: each `id` stands on the section or its heading. Short labels read best; a long one wraps.
+- `pages` and `path` only where the site has more than one docs page in that language. The build fails when
+  `path` is not one of them. `<WayBack>` stays, as the first thing inside.
+- `labels`: `page`, `docs` and `more`, in the page's language.
+- The space above the page's first line is the component's. The text is about 270 px narrower than the header
+  from 1024 px on, so check rows and drawings that filled the whole width there.
+- Below 1024 px the ids `on-this-page` and `on-this-page-closed` open and close the list, so Back closes it too.
+  Nothing between `DocsNav` and the page may clip (`overflow: hidden`), or the bar scrolls away.
+- When a page scrolls inside `body` (`overflow-x: hidden` on both `html` and `body`), set the header's
+  `scroll-padding-top` on `body` too.
+- Chrome and Edge mark the section being read. Safari and Firefox do not have that part of CSS yet: there the
+  links work and nothing is marked. Near the end of a page, the mark can be on the section after the one
+  chosen, when the page can't scroll any further. Lightning CSS may warn that it does not know
+  `target-current`; it keeps the rule.
+
+#### Video
 
 The video is a cover that opens a small page of the site in a frame, whose `<video>` plays at once with the
 browser's own controls. Nothing of the film loads before that:

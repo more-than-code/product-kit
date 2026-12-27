@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createRawSnippet, type Component, type ComponentProps } from "svelte";
@@ -7,7 +7,7 @@ import { afterAll, describe, expect, test } from "vitest";
 // @ts-expect-error Plain JavaScript; its types stand beside it.
 import { checkSite } from "../../../site-check/index.mjs";
 import type { Settings } from "../../../site-check/index.js";
-import { PitchVideo, SiteFooter, SiteHead, SiteHeader, WayBack } from "../lib/index.js";
+import { DocsNav, PitchVideo, SiteFooter, SiteHead, SiteHeader, WayBack } from "../lib/index.js";
 import { PLAYER_STYLE_HASH, playerPage } from "../lib/player.js";
 
 const logo = createRawSnippet(() => ({ render: () => '<img src="/mark.svg" alt="">' }));
@@ -73,6 +73,62 @@ describe("SiteFooter", () => {
 	});
 });
 
+describe("DocsNav", () => {
+	const children = createRawSnippet(() => ({ render: () => '<section id="start"></section>' }));
+	const sections = [
+		{ id: "start", label: "Get started" },
+		{ id: "safety", label: "Safety" },
+	];
+	const pages = [
+		{ href: "/docs", label: "Overview" },
+		{ href: "/docs/security", label: "Security" },
+	];
+
+	test("lists the page's sections for a phone, then for a computer, before the page itself", () => {
+		const body = plain(html(DocsNav, { sections, children }));
+		expect(hrefs(body)).toEqual(["#on-this-page", "#on-this-page-closed", "#start", "#safety", "#start", "#safety"]);
+		expect(body).toContain('<nav aria-label="On this page" data-site-docs-nav');
+		expect(body.indexOf("</nav>")).toBeLessThan(body.indexOf('<section id="start">'));
+	});
+
+	test("opens and closes without JavaScript: each link leads to a mark that comes before the list and is never shown", () => {
+		const body = plain(html(DocsNav, { sections, children }));
+		for (const [id, expanded] of [["on-this-page", "false"], ["on-this-page-closed", "true"]]) {
+			expect(body).toMatch(new RegExp(`<a class="toggle \\w+" href="#${id}" aria-expanded="${expanded}">`));
+			const mark = body.match(new RegExp(`<span id="${id}" hidden(="")?>`));
+			expect(mark?.index).toBeLessThan(body.indexOf('class="toggle'));
+		}
+	});
+
+	test("opens the list on the mark that the opening link leads to", () => {
+		const css = readFileSync(new URL("../lib/DocsNav.svelte", import.meta.url), "utf8").split("<style>")[1];
+		expect([...css.matchAll(/(\S+):target ~ (\S+)/g)].map((rule) => rule.slice(1))).toEqual([
+			["#on-this-page", ".open"],
+			["#on-this-page", ".close"],
+			["#on-this-page", ".drop"],
+		]);
+	});
+
+	test("with several docs pages, has this page's sections under it, and on a phone the others after them", () => {
+		const body = plain(html(DocsNav, { sections, pages, path: "/docs/security", children }));
+		expect(hrefs(body).slice(2)).toEqual(["#start", "#safety", "/docs", "/docs", "/docs/security", "#start", "#safety"]);
+		expect(body).toContain('<a href="/docs/security" aria-current="page">Security</a>');
+		expect(body.match(/aria-current/g)).toHaveLength(1);
+		expect(body).toMatch(/<nav aria-label="Docs".*>More docs</s);
+	});
+
+	test("fails the build when the page is not among the pages", () => {
+		expect(() => html(DocsNav, { sections, pages, path: "/docs/", children })).toThrow(/no page in "pages" has the "path" \/docs\//);
+	});
+
+	test("speaks the page's language", () => {
+		const body = plain(html(DocsNav, { sections, pages, path: "/docs", labels: { page: "本页内容", docs: "文档", more: "更多文档" }, children }));
+		expect(body).toContain('aria-label="文档"');
+		for (const words of ["本页内容", ">文档<", ">更多文档<"]) expect(body).toContain(words);
+		expect(body).not.toMatch(/On this page|More docs/);
+	});
+});
+
 test("PitchVideo loads the film's page only when opened, and lets it play", () => {
 	const body = html(PitchVideo, { player: "/video/player", cover: "/cover.webp", title: "Example", length: "1:00", words: ["Hello."] });
 	const frame = body.match(/<iframe[^>]*>/)?.[0];
@@ -132,9 +188,10 @@ describe("with site-check", () => {
 		png.writeUInt32BE(1200, 16);
 		png.writeUInt32BE(630, 20);
 		const video = html(PitchVideo, { player: "/video/player", cover: "/cover.webp", title: "Example in a minute", length: "1:00", words: ["Hello."], note: "Made up." });
+		const docs = html(DocsNav, { sections: [{ id: "start", label: "Start" }], pages: [{ href: "/docs", label: "Overview" }, { href: "/docs/security", label: "Security" }], path: "/docs", children: createRawSnippet(() => ({ render: () => '<div><h1>Docs</h1><h2 id="start">Start</h2></div>' })) });
 		const files = {
 			"index.html": page("/", "Example", `<h1>Hi</h1>${video}<section id="how-it-works"></section>`),
-			"docs.html": page("/docs", "Docs", "<h1>Docs</h1>"),
+			"docs.html": page("/docs", "Docs", docs),
 			"docs/security.html": page("/docs/security", "Security", `${html(WayBack, { href: "/docs", label: "Docs" })}<h1>Security</h1>`),
 			"zh-cn.html": page("/zh-cn", "例子", "<h1>你好</h1>", "zh-CN"),
 			"404.html": "<!doctype html><title>Not found</title>",
@@ -167,6 +224,6 @@ describe("with site-check", () => {
 		writeFileSync(join(dir, "_headers"), files._headers.split("\n\n")[0]);
 		expect(checkSite(dir, settings).problems.join("\n")).toContain("/video/player needs X-Frame-Options: SAMEORIGIN");
 		// Strict headers hold only while no component writes an inline style.
-		expect(files["index.html"]).not.toMatch(/\sstyle=/);
+		expect(files["index.html"] + files["docs.html"]).not.toMatch(/\sstyle=/);
 	});
 });
