@@ -3655,7 +3655,7 @@ too**: check a link in it before it becomes a button.
 **The box.** Enter sends, Shift+Enter starts a line. `maxLength` counts as Go's `utf8.RuneCountInString` does; the count
 shows from 80 %, and nothing is sent over it. `notice` is the line above the box and `hint` the one under it; refresh a
 count of messages left in `onend`. A button that goes away when it is pressed (a starter, Send, Stop, Try again) hands
-the focus to the box, and on a phone to the conversation, so no keyboard opens. `before` and `after` are for the product's own buttons.
+the focus to the box; on a phone it stays in the chat, without opening the keyboard. `before` and `after` are for the product's own buttons.
 
 **One account, one session.** The session outlives a closed panel, with its draft. Make a new one for each account
 (`{#key user?.id}` around the component that makes it), or the next person on the device finds the last one's chat.
