@@ -21,6 +21,10 @@ import (
 // busyWait is what a sender waits when this process reads its limit of files.
 const busyWait = 5 * time.Second
 
+// refusedTime is how long a refused sender may still hold the connection.
+// Go reads the rest of a small body before it sends the answer.
+const refusedTime = 2 * time.Second
+
 // nameRe has no leading dot, so no name is a hidden file, "." or "..".
 var nameRe = regexp.MustCompile(`^[A-Za-z0-9_-][A-Za-z0-9._-]{0,127}$`)
 
@@ -67,9 +71,11 @@ func (f *File) Read(p []byte) (int, error) {
 	f.sum.Write(p[:n])
 	f.read += int64(n)
 	switch {
-	case err == nil:
-	case errors.Is(err, io.EOF) && f.read == f.Size:
+	case f.read == f.Size && (err == nil || errors.Is(err, io.EOF)):
+		// Without waiting for the end to be told: HTTP/2 may tell it apart
+		// from the last bytes, and a reader of exactly Size bytes never asks.
 		f.err = io.EOF
+	case err == nil:
 	case errors.Is(err, os.ErrDeadlineExceeded):
 		f.err = errSlow
 	default:
@@ -111,8 +117,10 @@ func (l *Links) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		l.failed(w, r, "this server can't cut off a slow sender", err)
 		return
 	}
+	refused := func() { _ = conn.SetReadDeadline(time.Now().Add(min(refusedTime, l.c.UploadTime))) }
 	claims, ok := l.admit(w, r)
 	if !ok || !l.fits(w, r, claims) {
+		refused()
 		return
 	}
 	select {
@@ -120,6 +128,7 @@ func (l *Links) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		defer func() { <-l.slots }()
 	default:
 		tooMany(w, http.StatusServiceUnavailable, "busy", busyWait)
+		refused()
 		return
 	}
 	f := &File{

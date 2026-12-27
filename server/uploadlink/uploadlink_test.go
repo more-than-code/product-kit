@@ -283,12 +283,81 @@ func TestSlowSenderIsCutOff(t *testing.T) {
 	}
 }
 
-// A refused sender that never sends its file is answered at once and does not
-// hold the connection for longer than an upload may take.
+// A refused sender that never sends its file does not hold the connection for
+// as long as an upload may take.
 func TestRefusedSenderCannotHoldTheConnection(t *testing.T) {
-	p := newProduct(t, func(c *uploadlink.Config) { c.UploadTime = 200 * time.Millisecond })
-	res := raw(t, p, "PUT /uploads/a.mp3 HTTP/1.1\r\nHost: x\r\nContent-Length: 100\r\n\r\n", false)
+	p := newProduct(t, func(c *uploadlink.Config) { c.UploadTime = time.Minute })
+	res := raw(t, p, "PUT /uploads/a.mp3 HTTP/1.1\r\nHost: x\r\nContent-Length: 100\r\n\r\n", false) // gives up after 10 s
 	wantAnswer(t, res, 404, "not_found")
+}
+
+// A product that reads exactly the stated size has read the whole file, over
+// HTTP/2 too, where the end may arrive after the last bytes.
+func TestReadingExactlyTheSize(t *testing.T) {
+	p := newProduct(t, func(c *uploadlink.Config) {
+		c.Take = func(_ context.Context, f *uploadlink.File) (any, error) {
+			_, err := io.ReadFull(f, make([]byte, f.Size))
+			return nil, err
+		}
+	})
+	link := p.make(t, uploadlink.Request{})
+	srv := httptest.NewUnstartedServer(p)
+	srv.EnableHTTP2 = true
+	srv.StartTLS()
+	defer srv.Close()
+	body, send := io.Pipe()
+	req, _ := http.NewRequest("PUT", srv.URL+"/uploads/a", body)
+	req.ContentLength = 3
+	req.Header.Set("Authorization", link.Headers["Authorization"])
+	go func() {
+		_, _ = io.WriteString(send, "abc")
+		time.Sleep(100 * time.Millisecond) // the end comes later
+		send.Close()
+	}()
+	res, err := srv.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	if res.ProtoMajor != 2 || res.Header.Get("Cache-Control") != "no-store" {
+		t.Errorf("HTTP/%d, Cache-Control %q", res.ProtoMajor, res.Header.Get("Cache-Control"))
+	}
+	wantAnswer(t, res, 200, "sha256")
+}
+
+func TestOneShortAuthorizationHeader(t *testing.T) {
+	p := newProduct(t, nil)
+	link := p.make(t, uploadlink.Request{})
+	res := raw(t, p, request(link, "Authorization: Bearer other\r\nContent-Length: 1\r\n\r\nx"), false)
+	wantAnswer(t, res, 404, "not_found")
+	// A genuine seal, but longer than any Make returns.
+	huge := box(t, "a").Seal(`{"id":"x","exp":4000000000,"max":9}`+"\n"+strings.Repeat("x", 6000), "uploadlink/recording")
+	if status, _ := uploadlinktest.Send(t, p, withSecret(link, "Bearer "+huge), "a", []byte("x")); status != 404 {
+		t.Errorf("a header over the limit: %d", status)
+	}
+}
+
+// buckets notes which keys the limiter counts under.
+type buckets struct {
+	*ratelimit.MemStore
+	seen []string
+}
+
+func (b *buckets) Take(ctx context.Context, bucket string, start time.Time, limit int) (bool, error) {
+	b.seen = append(b.seen, bucket)
+	return b.MemStore.Take(ctx, bucket, start, limit)
+}
+
+func TestSaltHidesTheAddress(t *testing.T) {
+	store := &buckets{MemStore: ratelimit.NewMemStore(0)}
+	p := newProduct(t, func(c *uploadlink.Config) {
+		c.Salt = []byte("salt")
+		c.Limiter, _ = ratelimit.New(store, c.Now)
+	})
+	uploadlinktest.Send(t, p, withSecret(p.make(t, uploadlink.Request{}), "Bearer no"), "a", []byte("x"))
+	if want := "uploadlink-bad:" + ratelimit.Hash([]byte("salt"), "127.0.0.1"); len(store.seen) != 1 || store.seen[0] != want {
+		t.Errorf("counted under %q, want %q", store.seen, want)
+	}
 }
 
 func TestCutOffFileIsRefused(t *testing.T) {
