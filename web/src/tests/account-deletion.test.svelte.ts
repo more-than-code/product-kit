@@ -53,6 +53,7 @@ describe("SignInCard with GitHub", () => {
 		["signup_invite_only", "info", "by invitation"],
 		["signup_closed", "info", "cannot be made right now"],
 		["signup_full", "info", "tomorrow"],
+		["sign_in_first", "info", "Sign in the way you did before, then add this sign-in under “Sign-in methods”."],
 		["account_blocked", "error", "This account is blocked."],
 		["state", "error", "Something went wrong"],
 	])("says why it was refused: %s", async (refusal, tone, sentence) => {

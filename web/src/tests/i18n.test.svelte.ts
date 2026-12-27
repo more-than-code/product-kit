@@ -521,13 +521,13 @@ describe("the kit's own text", () => {
 		// The move's dialog and refusals: move-project.test.svelte.ts.
 		const moves = /^move_(?!to$|project$)/;
 		// The account cards' refusals and later views: sign-in.test.svelte.ts walks through them.
-		const afterSending = /^signin_(add|agreement|error|mail|link_dead|reset_done|unverified)_|^signin_(forgot_sent|get_link|new_password|password_for|password_hint|link_checking|reset_submit|reset_title|signup_sent(_owner)?|verify_sent|verify_submit|verify_title)$/;
+		const afterSending = /^signin_(add|agreement|error|first|mail|link_dead|reset_done|unverified)_|^signin_(forgot_sent|get_link|new_password|password_for|password_hint|link_checking|reset_submit|reset_title|signup_sent(_owner)?|verify_sent|verify_submit|verify_title)$/;
 		// What stands in the way of a deletion, and what comes after it: account-deletion.test.svelte.ts.
 		const deletion = /^deletion_(check|checking|confirm|lead_day|leaving|mismatch|need_\w+|scheduled_lead|started|try_again)$|^signin_contact$/;
 		// What a badge's tip says was proved: verified-badge.test.svelte.ts.
 		const badges = /^verified_/;
 		// The dialogs of the sign-in methods, and the lists' separator: sign-in-methods.test.svelte.ts.
-		const methods = /^methods_(add_lead|again_\w+|comma|continue|email_(add|lead|remove_lead|sent)|remove_lead|remove_title|removed)$/;
+		const methods = /^methods_(add_lead|again_\w+|comma|continue|email_(add|lead|remove_lead|sent)|help_\w+|remove_lead|remove_title|removed)$/;
 		// A restore's question and refusals, older versions that did not load, and the options, which words() leaves out: version-history.test.svelte.ts.
 		const versions = /^version_(conflict|empty|option|restore_(failed|message|title))$|^versions_older_failed$/;
 		// What a press brings in the comments, closed threads and refusals: comments.test.svelte.ts.

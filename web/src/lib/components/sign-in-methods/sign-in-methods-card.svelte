@@ -7,6 +7,7 @@
 	import { createAttempt, looksLikeEmail } from "../sign-in/attempt.svelte.js";
 	import Field from "../sign-in/field.svelte";
 	import RefusalNotice from "../sign-in/refusal-notice.svelte";
+	import TextLink from "../sign-in/text-link.svelte";
 	import { kitText } from "../i18n/kit-text.svelte.js";
 	import { cn } from "../../utils.js";
 	import { inOrder } from "../sign-in/providers.js";
@@ -25,6 +26,7 @@
 		providers,
 		email,
 		passwordHref,
+		helpHref,
 		refusal,
 		onadd,
 		onaddemail,
@@ -40,6 +42,8 @@
 		email?: string;
 		/** The page where the password is changed, or set for the first time. */
 		passwordHref?: string;
+		/** The product's page with `SignInMethodsHelp`: a link to it stands under the list. */
+		helpHref?: string;
 		/** The code the provider's callback was refused with, when the page was opened with it. Gone at the next try. */
 		refusal?: string;
 		/** Starts the provider's sign-in, and takes the browser there; the card stays busy until then. `password` is "" when none was asked. */
@@ -229,6 +233,7 @@
 		{/if}
 	</div>
 	{#if only}<p class="text-muted-foreground px-1 text-xs">{kitText("methods_only")}</p>{/if}
+	{#if helpHref}<div class="text-muted-foreground px-1 text-sm"><TextLink href={helpHref}>{kitText("methods_help_link")}</TextLink></div>{/if}
 	<p role="status" class="sr-only">{removed}</p>
 </div>
 

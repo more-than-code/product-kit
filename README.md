@@ -2347,7 +2347,7 @@ Page pieces (`web/v0.13.0`), each its own entry; every word is a prop with an En
 | `/page-body` (`web/v0.44.0`) | `PageBody` (`width`, `class`, children; other attributes go on the element): a page's content column, with its width and the space around it. `page` (768 px, the default), `wide` (1152 px) or `narrow` (448 px). See "Page width" below |
 | `/form-dialog` | `FormDialog`: a button that opens a dialog holding one form, for "Add member" or "Create project" in a header's `actions`. `label`, `icon` (default a plus, `null` for none), `variant` and `id` for the button; `title`, `description`, `bind:open`, `failed`, `holdOutside`, `cancelLabel`, `onCloseComplete`. Its children snippet gets `settle(result)` and the `cancel` button: `"success"` or `"redirect"` closes it, `"failure"` or `"error"` keeps it open with what was typed. `Confirm` stays for yes-or-no questions |
 | `/human-check` (`web/v0.72.0`) | `HumanCheck` (`siteKey`, `action`, `onpass(token)`, `onfail`, `class`): Cloudflare Turnstile's box, for a form of the product's own. The sign-in cards show it themselves. See "A check on a busy day" below |
-| `/sign-in-methods` (`web/v0.62.0`) | `SignInMethodsCard` (`methods`, `providers`, `email`, `passwordHref`, `refusal`, `onadd(provider, password)`, `onremove(provider, password)`, `onsigninagain`): the ways to sign in to an account, with Add and Remove, and the question for the password. `signInMethodsText(methods)` is "Google, Password" for the Settings row. See "Sign-in methods" below |
+| `/sign-in-methods` (`web/v0.62.0`) | `SignInMethodsCard` (`methods`, `providers`, `email`, `passwordHref`, `helpHref`, `refusal`, `onadd(provider, password)`, `onremove(provider, password)`, `onsigninagain`): the ways to sign in to an account, with Add and Remove, and the question for the password. `signInMethodsText(methods)` is "Google, Password" for the Settings row. `SignInMethodsHelp` is the help page's text. See "Sign-in methods" below |
 | `/settings` (`web/v0.28.0`) | `SettingsGroup` (`title`, `kind`, `description`, `id` for an anchor) and `SettingsRow` (`title`, `description`, `error`; snippets `leading`, `trailing`): the only two pieces a Settings page needs. A row with `href` is one link with a chevron; one with a `control` snippet holds a switch, select or toggle group; with neither it is a line of information. `control` gets the `id` and `aria-*` that name the control by the row's text and make a press on the text work it: spread them on a switch or select, and leave them off a button, which keeps its own name. See "Settings pages" below |
 | `/sheet-resize` | `SheetResize` (`bind:width`, `min`, `max`, `label`, `oncommit(width)`, and from `web/v0.16.0` `step` and `largeStep` (default 20 and 80 px) and `onreset()`, called on a double-click): the drag handle for a side sheet's `after` slot; pointer drag and arrow keys (Shift for `largeStep`; Home the narrowest, End the widest), hidden below 768 px; the product saves the width, and on reset sets its default and forgets the saved one. From `web/v0.16.1` it sets `aria-valuemax` (`max`, or the window less 48 px, following a window resize) and a lost pointer capture ends the drag and commits the width reached |
 | `/badge` tone (`web/v0.17.0`) | `Badge` takes `tone`: `neutral`, `info`, `success`, `warning` or `error` (the `Notice` names and theme colours). With `variant="outline"` it tints the border and text, with any other variant it is a soft fill; without `tone` nothing changes. `badgeToneClass` holds the classes; from `web/v0.17.1` a toned link badge hovers in its tone. The product keeps its own map from status word to tone |
@@ -3927,7 +3927,7 @@ where to go next. The password is asked for once, on the page the mailed link op
 
 | Export | What it is |
 |---|---|
-| `SignInCard` | `methods` (`{ email, google, github, apple }`, as the server says), `onsubmit({ email, password })`, `onresend(email)`, `googleHref` (a route that sends the browser on) or `ongoogle()`, `githubHref` or `ongithub()` the same for GitHub, `apple` (below), `error` (why the last sign-in failed; gone at the next try) or `refusal` (its code, such as `signup_full` or `account_blocked`: the card has the sentence) with `contact` (the address a blocked person can write to), `signUpHref`, `forgotHref`. An address that is not confirmed yet gets its own view with a new link |
+| `SignInCard` | `methods` (`{ email, google, github, apple }`, as the server says), `onsubmit({ email, password })`, `onresend(email)`, `googleHref` (a route that sends the browser on) or `ongoogle()`, `githubHref` or `ongithub()` the same for GitHub, `apple` (below), `error` (why the last sign-in failed; gone at the next try) or `refusal` (its code, such as `signup_full` or `account_blocked`: the card has the sentence) with `contact` (the address a blocked person can write to) and `signInFirst` ("An address that already has an account" below), `signUpHref`, `forgotHref`. An address that is not confirmed yet gets its own view with a new link |
 | `SignUpCard` | `onsubmit({ name, email })`, `onresend(email)`, `signInHref`, `forgotHref`, and what `SignInCard` takes for its buttons and an opening refusal: `methods` (email only when left out), `googleHref` or `ongoogle()`, `githubHref` or `ongithub()`, `apple`, `error`, `refusal`, `contact`. `agreement` adds a box to tick first (below). No password field. Afterwards the text is the same for a new and a taken address; with `tellsOwner` it promises an email to either (below). The name may be empty: the server fills it in |
 | `ForgotPasswordCard` | `onsubmit(email)`, also called by Send again; `signInHref` |
 | `SetPasswordCard` | The page a mailed link opens. `purpose` (`verify`, `reset` or `add`), `oninspect(token)` (resolves to `{ email }`, without using the link up), `onsubmit({ token, password })`, `signInHref`, and `onresend(email)` for `verify`, `forgotHref` for `reset` or `methodsHref` for `add` (["A second email"](#a-second-email-with-a-password)) |
@@ -3995,6 +3995,22 @@ Every card also takes `title`, `lead` (not `SetPasswordCard`), `footer` (a snipp
 - **When the day's sign-ups are used up** (`RateLimited.Everyone` from a sign-up), answer with the code `sign_ups_full`:
   the form says "Too many sign-ups right now. Try again later." `rate_limited` says "too many tries" and when to
   come back, in hours when that is more than 90 minutes away.
+- **An address that already has an account** (`web/v0.75.0`). When `server/account` answers `ErrSignInFirst` to an outside
+  sign-in, the callback sends the person back here with the code and the provider, and the notice says what to do next:
+
+  ```svelte
+  <!-- /signin?error=sign_in_first&provider=github -->
+  <SignInCard … refusal={page.url.searchParams.get('error') ?? undefined}
+  	signInFirst={{ provider: page.url.searchParams.get('provider'), opensMethods: true }} />
+  ```
+
+  It reads "This email address already has an account. Sign in below the way you did before. We then take you to
+  “Sign-in methods”, where you can add GitHub." Set `opensMethods` only when the product does open that page after this
+  sign-in; without it the text is "…, then add GitHub under “Sign-in methods”". Nothing joins by itself: adding stays a step of
+  the signed-in person. A provider the kit does not know is not shown, since anyone can type one in the address bar, and
+  the page cannot say how the account signs in: only the mail to its owner does (`TellOwner`). A product
+  that calls the page something else gives its own text for `signin_first_opens`, `signin_first_with`, `signin_error_first` and
+  `signin_error_identity_conflict`.
 - **The order** (`web/v0.67.0`) is the kit's, the same in every product: Google, Apple, GitHub, then email. `methods` only says
   which of them show.
 - **GitHub's button** has GitHub's logo, the unchanged mark of its own [icon set](https://github.com/primer/octicons),
@@ -4101,9 +4117,26 @@ Entry `/sign-in-methods`, the web half of `server/account`'s `Methods`, `AddIden
   decides: when it answers `proof_needed` on a page left open, the card asks then.
 - **The only way in has no Remove**, and the card says why.
 - `refusal` is the code the provider's callback came back with (`identity_taken`, `identity_conflict`,
-  `wrong_account`). On the sign-in page, `SignInCard`'s `refusal="sign_in_first"` says to sign in as before.
+  `wrong_account`). On the sign-in page, `SignInCard`'s `refusal="sign_in_first"` says to sign in as before, and with `signInFirst` which one to add here afterwards.
 - With 6 rows in the Account group already, leave Password out: this page links to it.
 - **Text** is the kit's own (`methods_…`), in English and Simplified Chinese.
+
+#### The help text
+
+`SignInMethodsHelp` (`web/v0.75.0`) is the explanation for the product's help or documentation page, the same in every product: one
+account can have several ways in, each with an email address of its own, and the same button opens the same account on the sign-up page too; how to add one; that the main email, the one
+the person signed up with, is the one shown; and that two accounts are never merged. It has four `h2` sections, in the
+page's language. Give the page's address to `SignInMethodsCard` as `helpHref`: a link stands under its list.
+
+```svelte
+<!-- src/routes/help/sign-in/+page.svelte, open without signing in -->
+<PageHeader title="Signing in" />
+<SignInMethodsHelp providers={['google', 'github']} />
+```
+
+Use it once the product offers a second email too (`onaddemail`, below), or "each can have a different email address" is not
+true of the password. Show the main email everywhere (the account menu, members, mail); the addresses of the
+other ways in stand only on the Sign-in methods page, where the person needs them to know what they added.
 
 #### A second email with a password
 

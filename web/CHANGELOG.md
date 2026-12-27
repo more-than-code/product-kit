@@ -4,6 +4,14 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## v0.75.0 — 2026-12-27
+
+- `sign-in`: when an outside sign-in is refused because its address already has an account (`sign_in_first`), `SignInCard` says what to do next (Product Kit lhrg; README, "An address that already has an account"). `signInFirst={{ provider, opensMethods }}` names the way in that was refused and, when the product opens its Sign-in methods page after this sign-in, says so: "Sign in below the way you did before. We then take you to “Sign-in methods”, where you can add GitHub." It is a blue notice now, on `SignUpCard` too, not a red error: nothing went wrong.
+- `sign-in`: the sentences for `sign_in_first` and `identity_conflict` name the page “Sign-in methods”, no longer "Settings", which not every product has (Product Kit 6s4l). A product with its own text for `signin_error_first` or `signin_error_identity_conflict` checks what its page is called there.
+- `sign-in-methods`: `SignInMethodsHelp`, the explanation for a product's help page (Product Kit 801p; README, "The help text"): one account can have several ways in with different email addresses, the same button opens the same account on the sign-up page too, how to add one, that the main email is the one shown, and that two accounts can't be merged. `SignInMethodsCard` takes `helpHref` and links to it.
+- The kit's own text has 12 new texts for this (`signin_first_opens`, `signin_first_with` and those that start with `methods_help`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.
+- Not breaking: a card without `signInFirst` says it in general words, "then add this sign-in under “Sign-in methods”".
+
 ## v0.74.0 — 2026-12-27
 
 - `sign-in-methods`: `SignInMethodsCard` takes `onaddemail`, so a person who signs in with Google, GitHub or Apple and has no password can add an email address, a different one if they like, with a password (README, "A second email with a password"; Product Kit qilu). The added address shows as "Second email", with Remove (`AccountMethods.added_email`). It needs `server/v0.67.0`.
