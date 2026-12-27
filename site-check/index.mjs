@@ -378,9 +378,7 @@ function scriptProblems(site) {
 function policyProblems({ html, files, dir, goatcounter }) {
 	if (goatcounter === undefined) return [];
 	const policies = html.filter(carriesScripts).flatMap((page) =>
-		page.tags
-			.filter((tag) => tag.name === 'meta' && /^content-security-policy$/i.test(tag.attrs['http-equiv'] ?? ''))
-			.map((tag) => ({ file: page.file, policy: tag.attrs.content ?? '' }))
+		metaPolicies(page).map((policy) => ({ file: page.file, policy }))
 	);
 	let path;
 	const headers = files.has('_headers') ? readFileSync(join(dir, '_headers'), 'utf8') : '';
@@ -401,6 +399,11 @@ function policyProblems({ html, files, dir, goatcounter }) {
 			return [`${file}: the content security policy stops GoatCounter: ${names.at(-2)} must allow ${host}`];
 		});
 	});
+}
+
+/** The content security policies a page carries itself, as SvelteKit's `kit.csp` writes them. */
+function metaPolicies({ tags }) {
+	return tags.filter((tag) => tag.name === 'meta' && /^content-security-policy$/i.test(tag.attrs['http-equiv'] ?? '')).map((tag) => tag.attrs.content ?? '');
 }
 
 /** An SVG animation that writes a link, which could be a script. */
@@ -807,20 +810,29 @@ function videoProblems(page, site, fail) {
 	const outer = headersOf(new URL(page.url).pathname, site);
 	const inner = headersOf(url.pathname, site);
 	const self = (source) => source === '*' || source === "'self'" || source === 'https:' || isUnder(url.href, source);
-	const refuses = (headers, names, allows) =>
-		(headers.get('content-security-policy') ?? []).some((policy) => {
+	const refuses = (policies, names, allows) =>
+		policies.some((policy) => {
 			const directives = policy.split(';').map((directive) => directive.trim().split(/\s+/));
 			const [name, ...sources] = names.map((want) => directives.find(([name]) => name.toLowerCase() === want)).find(Boolean) ?? [];
-			return name !== undefined && !sources.some(allows);
+			return name !== undefined && !sources.some((source) => allows(source, sources));
 		});
 	const where = `_headers: the video on ${page.file} can't play:`;
-	if (refuses(outer, ['frame-src', 'child-src', 'default-src'], self)) fail(`${where} the page's content security policy needs frame-src 'self'`);
 	if ((inner.get('x-frame-options') ?? []).some((value) => !/^sameorigin$/i.test(value))) fail(`${where} ${url.pathname} needs X-Frame-Options: SAMEORIGIN`);
-	if (refuses(inner, ['frame-ancestors'], self)) fail(`${where} ${url.pathname} needs frame-ancestors 'self'`);
-	if (refuses(inner, ['media-src', 'default-src'], self)) fail(`${where} ${url.pathname} needs media-src 'self'`);
-	for (const style of player.tags.filter((tag) => tag.name === 'style')) {
-		const hash = `'${hashOf(style.body)}'`;
-		if (refuses(inner, ['style-src-elem', 'style-src', 'default-src'], (source) => source === hash || source === "'unsafe-inline'")) fail(`${where} ${url.pathname} needs style-src ${hash}`);
+	const innerPolicies = inner.get('content-security-policy') ?? [];
+	// A browser reads frame-ancestors and X-Frame-Options in headers only.
+	if (refuses(innerPolicies, ['frame-ancestors'], self)) fail(`${where} ${url.pathname} needs frame-ancestors 'self'`);
+	const hashes = player.tags.filter((tag) => tag.name === 'style').map((style) => `'${hashOf(style.body)}'`);
+	// 'unsafe-inline' counts for nothing beside a hash or a nonce.
+	const inline = (source, sources) => source === "'unsafe-inline'" && !sources.some((other) => /^'(sha\d+|nonce)-/i.test(other));
+	for (const [policies, start] of [
+		[{ page: outer.get('content-security-policy') ?? [], player: innerPolicies }, where],
+		[{ page: metaPolicies(page), player: metaPolicies(player) }, "the video can't play:"]
+	]) {
+		if (refuses(policies.page, ['frame-src', 'child-src', 'default-src'], self)) fail(`${start} the page's content security policy needs frame-src 'self'`);
+		if (refuses(policies.player, ['media-src', 'default-src'], self)) fail(`${start} ${url.pathname} needs media-src 'self'`);
+		for (const hash of hashes) {
+			if (refuses(policies.player, ['style-src-elem', 'style-src', 'default-src'], (source, sources) => source === hash || inline(source, sources))) fail(`${start} ${url.pathname} needs style-src ${hash}`);
+		}
 	}
 }
 

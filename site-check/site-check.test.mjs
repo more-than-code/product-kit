@@ -519,6 +519,7 @@ describe('the shared frame', () => {
 		['the wrong Sign in', changed('docs.html', `${FRAME.signIn}" data-site-sign-in`, 'https://app.example.com/other" data-site-sign-in'), /Sign in in the header must lead to/],
 		['no GitHub in Menu', changed('docs.html', 'data-site-github="menu"', ''), /GitHub in the header's Menu must lead to/],
 		['no footer', changed('docs.html', 'data-site-footer>', '>'), /needs the shared footer once/],
+		['two footers', changed('docs.html', '</main>', `</main>${FOOTER}`), /needs the shared footer once, has it 2 times/],
 		['no email', changed('docs.html', 'data-site-footer-link="email"', ''), /the footer's email link must lead to mailto:hi@example\.com, has none/],
 		['no date', changed('docs.html', 'datetime="2026-12-27"', 'datetime="2026-13-40"'), /needs one Updated date, has 2026-13-40/],
 		['a legal page the footer leaves out', { 'privacy.html': framed('/privacy', '<h1>Privacy</h1>'), 'sitemap.xml': FRAMED['sitemap.xml'].replace('</urlset>', `<url><loc>${ORIGIN}/privacy</loc></url></urlset>`) }, ...Array(7).fill(/the footer's privacy link must lead to \/privacy, has none/)],
@@ -527,6 +528,14 @@ describe('the shared frame', () => {
 		['no way back', changed('docs/security.html', wayBack('/docs'), ''), /^docs\/security\.html: needs one way back, to \/docs, has none/],
 		['a way back past the parent', changed('docs/security.html', wayBack('/docs'), wayBack('/')), /needs one way back, to \/docs, has \//],
 		['a way back to the page itself', changed('guides/worker.html', wayBack('/docs'), wayBack('/guides/worker')), /needs one way back, to the page it belongs to/],
+		[
+			'a way back past the nearest parent',
+			{
+				'docs/security/keys.html': framed('/docs/security/keys', `${wayBack('/docs')}<h1>Keys</h1>`),
+				'sitemap.xml': FRAMED['sitemap.xml'].replace('</urlset>', `<url><loc>${ORIGIN}/docs/security/keys</loc></url></urlset>`)
+			},
+			/^docs\/security\/keys\.html: needs one way back, to \/docs\/security, has \/docs$/
+		],
 		['a way back under the title', changed('docs/security.html', `${wayBack('/docs')}<h1>Security</h1>`, `<h1>Security</h1>${wayBack('/docs')}`), /the way back must be above the title/],
 		['a section the ranking table does not have', changed('index.html', '<section id="how"', '<section id="faq"></section><section id="how"'), /the sections are value, faq, how, not value, how/],
 		['a video frame with no video', { 'player.html': FRAMED['player.html'].replace(/<video.*<\/video>/, '') }, /the video's frame must hold a page of this site with a <video>/]
@@ -548,9 +557,9 @@ describe('the shared frame', () => {
 		test('each thing in the way is named', () => {
 			assertOnly(
 				frameProblems({ _headers: strict }),
-				/the page's content security policy needs frame-src 'self'/,
 				/\/player needs X-Frame-Options: SAMEORIGIN/,
 				/\/player needs frame-ancestors 'self'/,
+				/the page's content security policy needs frame-src 'self'/,
 				/\/player needs media-src 'self'/,
 				/\/player needs style-src 'sha256-/
 			);
@@ -558,6 +567,24 @@ describe('the shared frame', () => {
 
 		test('a rule for the player and frame-src on the page let it play', () => {
 			assert.deepEqual(frameProblems({ _headers: strict.replace("'none'; frame-anc", "'none'; frame-src 'self'; frame-anc") + player }), []);
+		});
+
+		test("'unsafe-inline' does not help beside another hash", () => {
+			const open = strict.replace("'none'; frame-anc", "'none'; frame-src 'self'; frame-anc");
+			const styles = (value) => ({ _headers: open + player.replace(`'${hash}'`, value) });
+			assert.deepEqual(frameProblems(styles("'unsafe-inline'")), []);
+			assertOnly(frameProblems(styles("'unsafe-inline' 'sha256-other'")), /_headers: .* \/player needs style-src 'sha256-/);
+		});
+
+		test('a policy in the page itself or in the player is read too', () => {
+			const meta = (policy) => `<meta http-equiv="Content-Security-Policy" content="${policy}">`;
+			const home = (policy) => changed('index.html', '<head>', `<head>${meta(policy)}`);
+			const film = (policy) => changed('player.html', '<style>', `${meta(policy)}<style>`);
+			assertOnly(frameProblems(home("frame-src 'none'")), /^index\.html: the video can't play: the page's content security policy needs frame-src 'self'/);
+			assertOnly(frameProblems(film("default-src 'none'")), /the video can't play: \/player needs media-src 'self'/, /the video can't play: \/player needs style-src 'sha256-/);
+			assert.deepEqual(frameProblems({ ...home("default-src 'self'"), ...film(`default-src 'none'; media-src 'self'; style-src '${hash}'`) }), []);
+			// Only a header can hold frame-ancestors; browsers skip it here.
+			assert.deepEqual(frameProblems(film("frame-ancestors 'none'")), []);
 		});
 
 		test('a rule for a preview host does not count', () => {

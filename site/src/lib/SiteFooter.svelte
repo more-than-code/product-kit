@@ -156,8 +156,14 @@
 		padding: 0;
 		list-style: none;
 	}
+	/* A line that wraps keeps its rows close: the link's 44 px reach over the row instead of making it high. */
 	li {
 		margin: 0;
+		padding: 12px 0;
+	}
+	li a {
+		display: inline;
+		padding: 14px 0;
 	}
 	li span {
 		margin-left: 8px;

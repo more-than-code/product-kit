@@ -4673,8 +4673,9 @@ It also fails when:
   round. Docs, Privacy and Terms must be in the footer when those pages are built.
 - **Way back**: a page whose address has a parent (`/docs/security`) does not lead back to it, once, above its
   title. When no parent is built (`/guides/worker` with no `/guides`), any other page of the site will do.
-- **Video**: the player page has no video, or `_headers` stops it: a browser then shows an empty frame and
-  says nothing on the page. The message names the header to change.
+- **Video**: the player page has no video, or a header in `_headers` or a policy in the page itself (SvelteKit's
+  `kit.csp`) stops it: a browser then shows an empty frame and says nothing on the page. The message names
+  what to change.
 
 A `<section>` counts by its `id`, or its `aria-labelledby` when it has none; one with neither is left out.
 `404.html` may go without the frame, but a frame it has must be right.

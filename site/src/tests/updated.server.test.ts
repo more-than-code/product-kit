@@ -28,6 +28,13 @@ beforeAll(() => {
 	commit("2026-03-04T22:00:00-05:00");
 	git(repo, ["mv", "src/page.txt", "src/moved.txt"]);
 	commit("2026-03-10T12:00:00Z");
+	mkdirSync(join(repo, "static"));
+	const lines = Array.from({ length: 20 }, (_, i) => `line ${i}\n`);
+	writeFileSync(join(repo, "static/old.txt"), lines.join(""));
+	commit("2026-03-11T12:00:00Z");
+	git(repo, ["mv", "static/old.txt", "static/new.txt"]);
+	writeFileSync(join(repo, "static/new.txt"), lines.join("").replace("line 3\n", "changed\n"));
+	commit("2026-03-12T12:00:00Z");
 	writeFileSync(join(repo, "README.md"), "read me\n");
 	writeFileSync(join(repo, "src/made.txt"), "made\n");
 	commit("2026-03-20T12:00:00Z");
@@ -37,6 +44,10 @@ afterAll(() => rmSync(root, { recursive: true }));
 test("the day of the last change to a published path, in UTC; a move, and other files, change nothing", () => {
 	expect(siteUpdated(["src"], { cwd: repo })).toBe("2026-03-20");
 	expect(siteUpdated(["src", ":!src/made.txt"], { cwd: repo })).toBe("2026-03-05");
+});
+
+test("a file moved and changed in one commit counts as changed", () => {
+	expect(siteUpdated(["static"], { cwd: repo })).toBe("2026-03-12");
 });
 
 test("a shallow clone gets its history first", () => {
@@ -50,6 +61,6 @@ test("a shallow clone gets its history first", () => {
 
 test("it fails rather than guess", () => {
 	expect(() => siteUpdated([], { cwd: repo })).toThrow(/name the published paths/);
-	expect(() => siteUpdated(["src", "static"], { cwd: repo })).toThrow(/git tracks nothing at static/);
+	expect(() => siteUpdated(["src", "public"], { cwd: repo })).toThrow(/git tracks nothing at public/);
 	expect(() => siteUpdated(["src"], { cwd: root })).toThrow();
 });

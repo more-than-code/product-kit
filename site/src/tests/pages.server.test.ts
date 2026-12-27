@@ -73,6 +73,21 @@ describe("SiteFooter", () => {
 	});
 });
 
+test("PitchVideo loads the film's page only when opened, and lets it play", () => {
+	const body = html(PitchVideo, { player: "/video/player", cover: "/cover.webp", title: "Example", length: "1:00", words: ["Hello."] });
+	const frame = body.match(/<iframe[^>]*>/)?.[0];
+	expect(frame).toContain('src="/video/player"');
+	expect(frame).toContain('loading="lazy"');
+	expect(frame).toMatch(/allow="[^"]*autoplay/);
+	expect(body.indexOf("<iframe")).toBeLessThan(body.indexOf("</details>"));
+});
+
+test("SiteHead links the page in every language", () => {
+	const { head } = render(SiteHead, { props: { site: { origin: "https://example.com", name: "Example", image: "/og.png", imageAlt: "The logo" }, title: "Hi", description: "Hello", path: "/", alternates: [{ lang: "en", path: "/" }, { lang: "zh-CN", path: "/zh-cn" }] } });
+	expect(head).toContain('<link rel="alternate" hreflang="en" href="https://example.com/"');
+	expect(head).toContain('<link rel="alternate" hreflang="zh-CN" href="https://example.com/zh-cn"');
+});
+
 describe("playerPage", () => {
 	test("escapes what it is given", async () => {
 		const response = playerPage({ film: "/a.mp4", cover: '/a".webp', title: "<b>A & B</b>", tracks: [{ src: "/a.vtt", lang: "ja", label: "字幕", kind: "subtitles", default: true }] });
@@ -148,6 +163,9 @@ describe("with site-check", () => {
 			writeFileSync(join(dir, file), content);
 		}
 		expect(checkSite(dir, settings).problems).toEqual([]);
+		// The check finds the video by its mark: without the player's own headers it must complain.
+		writeFileSync(join(dir, "_headers"), files._headers.split("\n\n")[0]);
+		expect(checkSite(dir, settings).problems.join("\n")).toContain("/video/player needs X-Frame-Options: SAMEORIGIN");
 		// Strict headers hold only while no component writes an inline style.
 		expect(files["index.html"]).not.toMatch(/\sstyle=/);
 	});
