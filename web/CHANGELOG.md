@@ -7,7 +7,7 @@ a release from its GitHub release tarball (README, "Install").
 ## Unreleased
 
 - `report-panel`: `ReportList` is a short list now, also in `ReportPanel` (Product Kit ul3h): each report is one row with its title, kind and date, and a press opens it in place to its whole title, text, pictures and `actions`. Several can be open. What a report holds is made when it is first opened and stays while it is folded, so an open form in `actions` keeps what was typed. "Show older reports" works as before and puts the focus on the first new row.
-- A change of behaviour, with no changed prop or word: a report's text and `actions` are not on the page until the person opens it. A product test that reads them, or presses a button in `actions`, presses the row first (`[data-report=toggle]`), and a state that `actions` shows, such as what was added, shows only in an open report.
+- Not breaking for code: no prop or word changed. It is a change of behaviour: a report's text and `actions` are not on the page until the person opens it. A product test that reads them, or presses a button in `actions`, presses the row first (`[data-report=toggle]`), and a state that `actions` shows, such as what was added, shows only in an open report.
 
 ## v0.76.0 — 2026-12-27
 

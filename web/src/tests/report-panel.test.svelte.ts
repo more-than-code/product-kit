@@ -117,6 +117,8 @@ describe("ReportList", () => {
 		show(async () => ({ reports: [report(2, { details: "a\n<b>b</b>" }), report(1)], hasMore: false }), { level: 2 });
 		await settle();
 		const button = toggle(2);
+		const title = button.querySelector("span span")!;
+		expect([title.textContent, title.classList.contains("truncate")]).toEqual(["Report 2", true]);
 		expect([button.tagName, button.parentElement!.tagName, button.getAttribute("aria-expanded")]).toEqual(["BUTTON", "H2", "false"]);
 		press(2);
 		press(1);
@@ -124,10 +126,12 @@ describe("ReportList", () => {
 		const content = document.getElementById(button.getAttribute("aria-controls")!)!;
 		expect(rows()[0].contains(content)).toBe(true);
 		expect(content.hidden).toBe(false);
+		expect(title.classList.contains("truncate")).toBe(false);
 		expect(content.querySelector("p")!.textContent).toBe("a\n<b>b</b>");
 		press(2);
 		expect(button.getAttribute("aria-expanded")).toBe("false");
 		expect(content.hidden).toBe(true);
+		expect(title.classList.contains("truncate")).toBe(true);
 		expect(toggle(1).getAttribute("aria-expanded")).toBe("true");
 	});
 

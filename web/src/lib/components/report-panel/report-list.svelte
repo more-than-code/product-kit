@@ -66,7 +66,8 @@
 
 	/**
 	 * The reports a person sent, newest first, in the `ReportPanel` or on a page of its own. Each is one
-	 * row, which opens in place; several can be open. It loads its first page when it appears. Every string is shown as text and every word is the product's.
+	 * row, which opens in place; several can be open. It loads its first page when it appears. Every string
+	 * is shown as text and every word is the product's.
 	 */
 	let {
 		load,
