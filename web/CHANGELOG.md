@@ -8,8 +8,9 @@ a release from its GitHub release tarball (README, "Install").
 
 - `sign-in`: when an outside sign-in is refused because its address already has an account (`sign_in_first`), `SignInCard` says what to do next (Product Kit lhrg; README, "An address that already has an account"). `signInFirst={{ provider, opensMethods }}` names the way in that was refused and, when the product opens its Sign-in methods page after this sign-in, says so: "Sign in below the way you did before. We then take you to “Sign-in methods”, where you can add GitHub." It is a blue notice now, on `SignUpCard` too, not a red error: nothing went wrong.
 - `sign-in`: the sentences for `sign_in_first` and `identity_conflict` name the page “Sign-in methods”, no longer "Settings", which not every product has (Product Kit 6s4l). A product with its own text for `signin_error_first` or `signin_error_identity_conflict` checks what its page is called there.
-- The kit's own text has 2 new texts for this (`signin_first_opens` and `signin_first_with`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.
-- Not breaking: a card without `signInFirst` says it in general words, "then add this sign-in under “Sign-in methods”".
+- `sign-in`: `SignInCard` and `SignUpCard` take `methodsHint`, for a product with a Sign-in methods page (Product Kit 801p; README, "A note before a second account"). Everybody then reads, above the ways in: "Already have an account? Sign in the way you did before, then add other ways under “Sign-in methods”. Signing up again makes a second, separate account, and two accounts can’t be merged." On `SignUpCard` the link "I already have an account" moves up to it.
+- The kit's own text has 3 new texts for this (`signin_first_opens`, `signin_first_with` and `signin_have_account_hint`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.
+- Not breaking: a card without `signInFirst` says it in general words, "then add this sign-in under “Sign-in methods”", and one without `methodsHint` shows no note.
 
 ## v0.74.0 — 2026-12-27
 

@@ -306,6 +306,7 @@ export const en = {
 	signin_github: "Continue with GitHub",
 	signin_google: "Continue with Google",
 	signin_apple: "Continue with Apple",
+	signin_have_account_hint: "Already have an account? Sign in the way you did before, then add other ways under “Sign-in methods”. Signing up again makes a second, separate account, and two accounts can’t be merged.",
 	signin_have_account: "I already have an account",
 	signin_link_checking: "Checking your link…",
 	signin_link_dead_reset: "It was used, has expired or was not copied in full.",

@@ -27,6 +27,7 @@
 		refusal,
 		contact,
 		signInFirst,
+		methodsHint = false,
 		githubHref,
 		ongithub,
 		googleHref,
@@ -51,6 +52,11 @@
 		contact?: string;
 		/** With `sign_in_first`: which way in was refused, and whether the product opens the Sign-in methods page after this sign-in. */
 		signInFirst?: SignInFirst;
+		/**
+		 * The product has a Sign-in methods page, so the card tells everybody, before they start, to sign in to the account they
+		 * have and add other ways there. Without that page leave it out: it is untrue.
+		 */
+		methodsHint?: boolean;
 		/** The route that sends the browser to GitHub; a full page load. */
 		githubHref?: string;
 		/** Or the call that starts it. */
@@ -123,6 +129,8 @@
 	{#if unverified}
 		<CheckMail {gate} onresend={(token) => (token ? onresend!(email.trim(), token) : onresend!(email.trim()))} onother={() => (unverified = false)} />
 	{:else}
+		<!-- The notice for an address that has an account says the same, and more. -->
+		{#if methodsHint && (attempt.tried ? attempt.code : refusal) !== "sign_in_first"}<p data-slot="methods-hint" class="text-sm text-muted-foreground">{kitText("signin_have_account_hint")}</p>{/if}
 		<RefusalNotice {attempt} {error} {refusal} {contact} {signInFirst} />
 		<ProviderButtons {links} {attempt} />
 		{#if methods.email}

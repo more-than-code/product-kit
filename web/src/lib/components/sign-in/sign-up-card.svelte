@@ -32,6 +32,7 @@
 		refusal,
 		contact,
 		tellsOwner = false,
+		methodsHint = false,
 		githubHref,
 		ongithub,
 		googleHref,
@@ -66,6 +67,11 @@
 		 * text after sending promises an email to every address. Leave it out until it does: it is untrue before.
 		 */
 		tellsOwner?: boolean;
+		/**
+		 * The product has a Sign-in methods page, so the card tells everybody, before they start, to sign in to the account they
+		 * have and add other ways there. Without that page leave it out: it is untrue.
+		 */
+		methodsHint?: boolean;
 		/** The route that sends the browser to GitHub; a full page load. */
 		githubHref?: string;
 		/** Or the call that starts it. */
@@ -110,6 +116,8 @@
 	}
 </script>
 
+{#snippet signInLink()}<TextLink href={signInHref}>{kitText("signin_have_account")}</TextLink>{/snippet}
+
 <svelte:window onpageshow={(event) => event.persisted && attempt.release()} />
 
 <AccountCard
@@ -122,6 +130,12 @@
 	{#if sent}
 		<CheckMail {gate} onresend={(token) => (token ? onresend(email, token) : onresend(email))} onother={() => (sent = false)} {signInHref} {forgotHref} />
 	{:else}
+		{#if methodsHint}
+			<div data-slot="methods-hint" class="flex flex-col items-start gap-2 text-sm text-muted-foreground max-sm:gap-0">
+				<p>{kitText("signin_have_account_hint")}</p>
+				{@render signInLink()}
+			</div>
+		{/if}
 		<RefusalNotice {attempt} {error} {refusal} {contact} />
 		<!-- Above every way in, since it holds them all. -->
 		{#if agreement}<AgreementBox {labelId} error={agreementError} bind:checked={agreed} bind:missing bind:ref={box}>{@render agreement()}</AgreementBox>{/if}
@@ -147,6 +161,6 @@
 				<Field type="text" name="name" label={kitText("signin_name")} autocomplete="name" maxlength={200} bind:value={name} />
 			</EmailForm>
 		{/if}
-		<div class="text-sm text-muted-foreground"><TextLink href={signInHref}>{kitText("signin_have_account")}</TextLink></div>
+		{#if !methodsHint}<div class="text-sm text-muted-foreground">{@render signInLink()}</div>{/if}
 	{/if}
 </AccountCard>
