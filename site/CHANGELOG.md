@@ -3,6 +3,12 @@
 Newest first, in the kit's one changelog format (`server/release`). Every release before 1.0 says
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 
+## v0.4.0 — 2026-12-27
+
+- `SiteHeader`: a page link can have an `icon`, named by what the link leads to (`docs`, `steps`, `compare`, `skills`, `install`, `region`), so the same link looks the same on every site. It stands before the words in the row and in Menu; from 641 to 799 px the row shows words only, so longer languages still fit. Sign in and Menu have no icon. New types `SiteHeaderLink` and `SiteIcon` (Product Kit jzvp).
+- The languages in Menu now start with the globe, as the language switch does.
+- Not breaking: a link without `icon` stays as it was.
+
 ## v0.3.0 — 2026-12-27
 
 - `DocsNav` marks the section being read in every browser, by a small script; before, only Chrome and Edge did. At the end of a page the mark is now on the section chosen, not on the one after it. A site that runs Svelte in the browser has it by itself; one that ships no JavaScript serves `docsNavScript()` (new, from `@more-than-code/product-kit-site/docs-nav`) as a file, names it in `DocsNav`'s new `script`, and lists it in `site-check`'s `scripts`. Everything still works without JavaScript (Product Kit 6zy6).

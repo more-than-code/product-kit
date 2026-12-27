@@ -2770,6 +2770,23 @@ mark is the page's `:target`, because a `<details>` would stay open over the sec
 A page inside `DocsNav` has no way back (Joe, 2026-12-27; Product Kit dknb): the bar lists the docs pages on one
 level, so a link "up" to one of them contradicts it. `site-check` asks for a way back everywhere else.
 
+### Icons on the header links (2026-12-27)
+
+Joe asked for an icon on every page link in the header, as GitHub and the language switch have, and none on Sign in,
+which is an action (Product Kit jzvp). No site had any. The links at the commits above, and the icon each gets:
+
+| Link | Sites | `icon` |
+|---|---|---|
+| Docs | all five (Deploybot in English) | `docs` |
+| How it works | Briefed, Tutored | `steps` |
+| Compare | Defect Drainer | `compare` |
+| Skills | Skill Forge | `skills` |
+| Install guide, using it in mainland China | Deploybot in Chinese | `install`, `region` |
+
+An icon adds 24 px to a link. Below 800 px Deploybot in Chinese and Tutored in French then ran into the logo, so the
+row shows words only from 641 to 799 px (Joe's choice), and Menu stays a word, because at 360 px its icon pushed Sign in
+over the logo. `site-check` does not ask for icons: the names are typed, and a site without them is not broken.
+
 Sister products in the footer (Joe, 2026-12-27): Deploybot, Defect Drainer and Skill Forge, the products for
 engineers, list each other. Briefed and Tutored list none.
 

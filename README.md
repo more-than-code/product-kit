@@ -4760,7 +4760,7 @@ Tailwind. Everything works without JavaScript, and no component writes an inline
 content security policy holds.
 
 ```bash
-pnpm add -D https://github.com/more-than-code/product-kit/releases/download/site/v0.3.0/more-than-code-product-kit-site-0.3.0.tgz
+pnpm add -D https://github.com/more-than-code/product-kit/releases/download/site/v0.4.0/more-than-code-product-kit-site-0.4.0.tgz
 ```
 
 The look is a few values on `body`, in the site's stylesheet. They usually point at the site's own tokens,
@@ -4796,7 +4796,10 @@ The header and the footer go in the root layout, once:
 <SiteHeader
 	name="Example"
 	text="Example"
-	links={[{ href: '/#how-it-works', label: 'How it works' }, { href: '/docs', label: 'Docs' }]}
+	links={[
+		{ href: '/#how-it-works', label: 'How it works', icon: 'steps' },
+		{ href: '/docs', label: 'Docs', icon: 'docs' }
+	]}
 	github={{ href: APP_REPO_URL, label: 'Example on GitHub' }}
 	signIn={{ href: SIGN_IN_URL }}
 >
@@ -4810,6 +4813,9 @@ The header and the footer go in the root layout, once:
   private, and `signIn` while the product takes no sign-ins. `shortText` replaces `text` below 360 px. The row
   scrolls away on a computer and stays at the top at 640 px and below, so set `scroll-padding-top` to 72px
   there when the page links to its own sections.
+- **Icons.** Every page link has an `icon`, named by what it leads to: `docs` (docs or a guide), `steps` (how it
+  works), `compare`, `skills`, `install` or `region` (using it in one country). Another kind of page gets its icon in
+  the kit first. From 641 to 799 px the page links show words only. Sign in has no icon, because it is an action.
 - **Languages.** Give `languages` (`id`, `label` and `href`, this page's own included) and `language`. A site
   that switches language in the browser leaves `href` out and gets the chosen `id` in `onlanguage`.
   `labels` holds the frame's few words in the page's language; each component has it.

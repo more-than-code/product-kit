@@ -1,7 +1,17 @@
+import type { icons } from "./icons.js";
+
 /** A link with its words. */
 export interface SiteLink {
 	href: string;
 	label: string;
+}
+
+/** What a page link of the header leads to, which chooses its icon. */
+export type SiteIcon = keyof typeof icons;
+
+/** A page link of the header. */
+export interface SiteHeaderLink extends SiteLink {
+	icon?: SiteIcon;
 }
 
 /** A section of a docs page: the `id` it has on the page, and its words in the navigation. */
