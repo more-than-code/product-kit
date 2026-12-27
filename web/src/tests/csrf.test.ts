@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { csrfFetch, withCsrf } from "../lib/index.js";
 
-const H = "X-DD-CSRF";
+const H = "X-Example-CSRF";
 
 describe("withCsrf", () => {
 	it("leaves reads alone", () => {
@@ -22,10 +22,10 @@ describe("withCsrf", () => {
 	it("keeps the other headers and fields, and does not change the input", () => {
 		const body = new FormData();
 		const init: RequestInit = { method: "POST", headers: { "content-type": "application/json" }, body, credentials: "same-origin" };
-		const out = withCsrf("x-skf-console", init)!;
+		const out = withCsrf("x-example-csrf", init)!;
 		const h = new Headers(out.headers);
 		expect(h.get("content-type")).toBe("application/json");
-		expect(h.get("x-skf-console")).toBe("1");
+		expect(h.get("x-example-csrf")).toBe("1");
 		expect(out.body).toBe(body);
 		expect(out.credentials).toBe("same-origin");
 		expect(init.headers).toEqual({ "content-type": "application/json" });
@@ -52,14 +52,14 @@ describe("withCsrf", () => {
 describe("csrfFetch", () => {
 	it("passes writes with the header and reads as they are to the fetch it wraps", async () => {
 		const inner = vi.fn(async () => new Response("{}"));
-		const f = csrfFetch("x-deploybot-console", inner);
+		const f = csrfFetch("x-example-csrf", inner);
 		await f("/v1/projects");
 		await f("/v1/projects", { method: "POST", body: "{}" });
 		expect(inner).toHaveBeenCalledTimes(2);
 		const [read, write] = inner.mock.calls as unknown as [string, RequestInit | undefined][];
 		expect(read).toEqual(["/v1/projects", undefined]);
 		expect(write[0]).toBe("/v1/projects");
-		expect(new Headers(write[1]?.headers).get("x-deploybot-console")).toBe("1");
+		expect(new Headers(write[1]?.headers).get("x-example-csrf")).toBe("1");
 		expect(write[1]?.body).toBe("{}");
 	});
 });

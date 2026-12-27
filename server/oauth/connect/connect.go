@@ -1,6 +1,6 @@
 // Package connect holds one connection from a product's server to another
-// service that issues a token over OAuth 2.1 (Defect Drainer, whose token
-// only files reports into one project). An admin of that service approves it
+// service that issues a token over OAuth 2.1 (one whose token
+// only files reports into one project, say). An admin of that service approves it
 // once in the browser; the token goes from server to server, is stored
 // sealed, and lasts until either side ends it.
 //
@@ -75,7 +75,7 @@ var (
 
 // Config describes the one connection.
 type Config struct {
-	// Name is the connection's own name, such as "defect_drainer", for log
+	// Name is the connection's own name, such as "example_tracker", for log
 	// lines. The stored token is tied to Name and Issuer: change either and
 	// the connection reads as Ended, so a token is never sent to another
 	// service than the one that issued it.

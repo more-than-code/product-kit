@@ -1,4 +1,4 @@
-// The page body and the frame's widths (DD 14ox).
+// The page body and the frame's widths.
 import { createRawSnippet, flushSync, getAllContexts, mount, unmount, type Component } from "svelte";
 import { afterEach, describe, expect, it } from "vitest";
 import { AppShell } from "../lib/components/app-shell/index.js";

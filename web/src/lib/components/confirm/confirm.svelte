@@ -16,7 +16,6 @@
 	 * opened it. It is never taller than the screen: the message and `details` scroll between the title
 	 * and the buttons, which stay in view. Below 640 px the same dialog sits at the bottom of the screen, full
 	 * width, its buttons stacked, above the on-screen keyboard when the product runs `watchKeyboard`.
-	 * Lifted from Defect Drainer's console (`ConfirmAction`); the phone placement is Deploybot's.
 	 */
 	let {
 		open = $bindable(false),

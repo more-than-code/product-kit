@@ -82,7 +82,7 @@ type Item struct {
 	Size         int       `json:"size"`
 }
 
-// By is who did it, in names: "Joe", or the agent "Claude" for Joe.
+// By is who did it, in names: "Sam", or the agent "Claude" for Sam.
 type By struct {
 	Name  string `json:"name"`            // the person
 	Agent string `json:"agent,omitempty"` // the app that acted for them

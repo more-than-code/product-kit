@@ -2,8 +2,8 @@
 	import type { Verified } from "../verified-badge/index.js";
 
 	/**
-	 * Who a decision is for. `owner` names it: "Skill Forge, the public catalog", "More Than Code", "Your
-	 * Briefed account". For the whole product, `notFor` is required: the organization that is selected in
+	 * Who a decision is for. `owner` names it: "Example, the public catalog", "Northwind", "Your
+	 * Example account". For the whole product, `notFor` is required: the organization that is selected in
 	 * the app, which the page then says it is not for, or `null` when the person is in none.
 	 */
 	type WhoFor =
@@ -24,9 +24,9 @@
 		  };
 
 	export type Who = WhoFor & {
-		/** Who will see or get the result, in one sentence: "Everyone who uses Skill Forge can install this skill." */
+		/** Who will see or get the result, in one sentence: "Everyone who uses Example can install this skill." */
 		affects: string;
-		/** The role that lets this person decide, never their role in the selected organization: "Skill Forge operator". */
+		/** The role that lets this person decide, never their role in the selected organization: "Example operator". */
 		role: string;
 		/** The signed-in name or e-mail; its line is left out when empty. */
 		account: string;

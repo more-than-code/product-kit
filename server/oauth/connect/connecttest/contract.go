@@ -234,7 +234,7 @@ func pending() connect.Pending {
 func connection() connect.Connection {
 	return connect.Connection{
 		ID: token.New(""), ClientID: token.New("mcl_"), SealedToken: "v1.k1." + token.New(""),
-		Fields:      map[string]string{ProjectField: `Tutored "ü" ☂`},
+		Fields:      map[string]string{ProjectField: `Example "ü" ☂`},
 		ConnectedAt: time.Now().UTC().Truncate(time.Second),
 	}
 }

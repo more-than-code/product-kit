@@ -1,4 +1,4 @@
-// NoticeList: what needs action stays in view, the rest folds into one line (DD ld6h).
+// NoticeList: what needs action stays in view, the rest folds into one line.
 import { flushSync, mount, tick, unmount, type ComponentProps } from "svelte";
 import { afterEach, describe, expect, it } from "vitest";
 import { NoticeList } from "../lib/components/notice/index.js";

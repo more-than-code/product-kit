@@ -8,7 +8,7 @@
 	import { itemName, linkTarget, menuOnWide, sheetItemLabel, type RowMenuAction, type RowMenuItem } from "./row-menu.js";
 
 	/**
-	 * A row's ⋯ menu (Deploybot's behaviour, DD's item shape): a dropdown from 640 px up and the kit's
+	 * A row's ⋯ menu: a dropdown from 640 px up and the kit's
 	 * bottom sheet on phones. A chosen action runs after the menu has closed, so a dialog it opens
 	 * keeps focus; `href` items are real links. A click never reaches the row behind it. When every
 	 * item is `phoneOnly`, the button shows on phones only.
@@ -116,7 +116,7 @@
 			<DropdownMenu.Root>
 				<!-- The id goes to bits-ui, which generates one when it is undefined. Set on the button after
 				     its props, an undefined id blanked it, and bits-ui finds outside presses by the trigger's
-				     id: an empty one matched every id-less element, so the menu never closed (DD hb2z). -->
+				     id: an empty one matched every id-less element, so the menu never closed. -->
 				<DropdownMenu.Trigger {id}>
 					{#snippet child({ props })}
 						<Button {...props} variant="ghost" size="icon-sm" class={cn(!wide && "sm:hidden")} aria-label={label} title={label} {disabled} data-row-menu={keys}>

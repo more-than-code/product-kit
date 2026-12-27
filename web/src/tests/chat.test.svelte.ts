@@ -1,4 +1,4 @@
-// The shared chat screen (Product Kit tb3k): the session, the conversation, the box and the panel.
+// The shared chat screen: the session, the conversation, the box and the panel.
 import { flushSync, mount, tick, unmount, type ComponentProps } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ChatSession, messageText, type ChatMessage, type ChatSessionOptions } from "../lib/components/chat/index.js";
@@ -121,7 +121,7 @@ describe("ChatSession", () => {
 	});
 
 	it.each([
-		["the server's refusal", [start(), ...says("I can only help with Deploybot."), finish({ messageMetadata: { end: "refused" } })], "refused"],
+		["the server's refusal", [start(), ...says("I can only help with Example."), finish({ messageMetadata: { end: "refused" } })], "refused"],
 		["the server's deadline", [start(), ...says("Half"), { type: "abort", reason: "deadline" }], "deadline"],
 		["a stop from another tab", [start(), ...says("Half"), { type: "abort", reason: "stopped" }], "stopped"],
 		["the model's output limit", [start(), ...says("Half"), finish({ finishReason: "length" })], "length"],
@@ -372,7 +372,7 @@ describe("ChatSession", () => {
 
 		it.each([
 			["a field of the answer", { error: "limit_reached", resetsAt: "2026-12-27T11:00:00Z" }, {}],
-			["Deploybot's envelope", { code: "limit_reached", msg: "", payload: { resets_at: "2026-12-27T11:00:00Z" } }, {}],
+			["the code, msg and payload envelope", { code: "limit_reached", msg: "", payload: { resets_at: "2026-12-27T11:00:00Z" } }, {}],
 			["Retry-After in seconds", { error: "rate_limited" }, { "Retry-After": "3600" }],
 			["Retry-After as a date", { error: "rate_limited" }, { "Retry-After": "Sun, 27 Dec 2026 11:00:00 GMT" }],
 		])("rests until the time in %s", async (_, body, headers) => {
@@ -560,7 +560,7 @@ describe("the chat on the page", () => {
 	});
 
 	it.each([
-		["refused", [start(), ...says("Only Deploybot."), finish({ messageMetadata: { end: "refused" } })], "Only Deploybot."],
+		["refused", [start(), ...says("Only Example."), finish({ messageMetadata: { end: "refused" } })], "Only Example."],
 		["deadline", [start(), ...says("Half"), { type: "abort", reason: "deadline" }], "This reply ran out of time and stopped here."],
 		["length", [start(), ...says("Half"), finish({ finishReason: "length" })], "This reply reached the longest it can be"],
 		["error", [start(), ...says("Half"), { type: "error", errorText: "x" }], "The answer failed."],

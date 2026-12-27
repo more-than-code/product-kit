@@ -1,5 +1,5 @@
 // @vitest-environment node
-// Layer 1 of the Markdown view (Product Kit qceh), with no DOM, as a server runs it.
+// Layer 1 of the Markdown view, with no DOM, as a server runs it.
 import { describe, expect, it } from "vitest";
 import type { MarkedExtension } from "marked";
 import { defaultLinkKind, renderMarkdown, safeUrl, sanitizeMarkdown, type ImageDecision } from "../lib/components/markdown/index.js";
@@ -64,7 +64,7 @@ describe("renderMarkdown with no DOM", () => {
 		expect(html("[a](/p)", { showHost: true })).not.toContain("link-host");
 	});
 
-	// Product Kit 11u4: a protocol-relative link names a host too, and the browser opens it there.
+	// A protocol-relative link names a host too, and the browser opens it there.
 	it.each([
 		["//evil.example", "evil.example"],
 		["\\\\\\\\evil.example", "evil.example"],
@@ -83,7 +83,7 @@ describe("renderMarkdown with no DOM", () => {
 		expect(html("[x](mailto:a@b.example)", { showHost: true })).not.toContain("link-host");
 	});
 
-	// Product Kit ir8d: a link left out as text can say why.
+	// A link left out as text can say why.
 	it("writes a text link's reason as an escaped title on a span", () => {
 		const link = () => ({ kind: "text" as const, title: 'Link left out: "not" <allowed>' });
 		expect(html("[a *b*](https://x.example)", { link })).toBe(
@@ -107,7 +107,7 @@ describe("renderMarkdown with no DOM", () => {
 		expect(html("![x](javascript:alert(1))", { images: "allow" })).toBe("<p>x</p>\n");
 	});
 
-	// Product Kit 95iz: a product decides each image.
+	// A product decides each image.
 	it("asks the images function for each address that passed the check, and each image in the text", () => {
 		const seen: [string, string][] = [];
 		const images = (url: string, alt: string) => (seen.push([url, alt]), "text" as const);
@@ -210,7 +210,7 @@ describe("renderMarkdown with no DOM", () => {
 		expect(out).toBe('<p>&lt;b&gt;x&lt;/b&gt; a i <span class="sticker"></span></p>\n');
 	});
 
-	it("lets an extension render a fence (Briefed's Mermaid)", () => {
+	it("lets an extension render a fence (Mermaid, say)", () => {
 		const mermaid: MarkedExtension = {
 			renderer: {
 				code(t) {

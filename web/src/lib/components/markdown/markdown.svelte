@@ -5,7 +5,7 @@
 	import { kitText } from "../i18n/kit-text.svelte.js";
 
 	/**
-	 * Markdown from untrusted text (DD's MarkdownBody): `renderMarkdown` (layer 1, the boundary),
+	 * Markdown from untrusted text: `renderMarkdown` (layer 1, the boundary),
 	 * then `sanitizeMarkdown` (layer 2) where there is a DOM, then the HTML. Code blocks get a Copy
 	 * button. Styles use `em` and theme tokens under `:where()`, so a product's own rules win.
 	 *

@@ -51,7 +51,7 @@ func TestMemStoreContract(t *testing.T) {
 	t.Run("one scope, no reach", func(t *testing.T) {
 		Run(t, func(t *testing.T) Fixture[string] {
 			f := memFixture(t, false)
-			f.Scopes, f.NoReach, f.RemoveAccess = []string{"tutored"}, true, nil
+			f.Scopes, f.NoReach, f.RemoveAccess = []string{"example"}, true, nil
 			return f
 		})
 	})

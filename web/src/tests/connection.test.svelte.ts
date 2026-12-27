@@ -1,4 +1,4 @@
-// One connection's panel (Product Kit 9wg9): Defect Drainer for reports, Briefed's Gmail.
+// One connection's panel: an issue tracker and Gmail.
 import { flushSync, mount, tick, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ConnectionPanel } from "../lib/components/connection/index.js";
@@ -17,11 +17,11 @@ const dialog = () => q("[role=alertdialog]");
 const dialogButton = (text: string) => [...dialog()!.querySelectorAll("button")].find((b) => b.textContent!.trim() === text)!;
 
 const words = {
-	title: "Defect Drainer",
+	title: "Issue tracker",
 	statusText: "Connected",
 	connectLabel: "Connect",
 	disconnectLabel: "Disconnect",
-	disconnectTitle: "Disconnect Defect Drainer?",
+	disconnectTitle: "Disconnect Issue tracker?",
 	disconnectMessage: "Reports can no longer be sent.",
 	disconnectConfirmLabel: "Yes, disconnect",
 	cancelLabel: "Keep it",
@@ -42,41 +42,41 @@ async function openConfirm() {
 
 describe("ConnectionPanel", () => {
 	it("names the connection, its state and its details", () => {
-		show({ description: "Where reports go.", details: [{ label: "Project", value: "Tutored" }, { label: "Project", value: "Again" }] });
+		show({ description: "Where reports go.", details: [{ label: "Project", value: "Example" }, { label: "Project", value: "Again" }] });
 		const panel = q("[data-slot=connection-panel]")!;
 		expect(panel.dataset.status).toBe("connected");
 		expect(document.getElementById(panel.getAttribute("aria-labelledby")!)).toBe(q("h2"));
 		expect(q("[data-slot=connection-status]")!.getAttribute("role")).toBe("status");
 		expect(q("[data-slot=connection-status]")!.textContent).toBe("Connected");
-		expect([...document.querySelectorAll("dt, dd")].map((e) => e.textContent)).toEqual(["Project", "Tutored", "Project", "Again"]);
+		expect([...document.querySelectorAll("dt, dd")].map((e) => e.textContent)).toEqual(["Project", "Example", "Project", "Again"]);
 		expect(connect()).toBeNull();
 		expect(disconnect()).not.toBeNull();
 	});
 
 	it("offers only Connect while disconnected, as a button or as a link that leaves the app", () => {
-		const props = show({ status: "disconnected", level: 3, headingId: "dd" });
-		expect(q("h3#dd")).not.toBeNull();
+		const props = show({ status: "disconnected", level: 3, headingId: "tracker" });
+		expect(q("h3#tracker")).not.toBeNull();
 		expect(disconnect()).toBeNull();
 		expect(q("dl")).toBeNull();
 		connect()!.click();
 		expect(props.onconnect).toHaveBeenCalledTimes(1);
 		unmount(app!);
-		show({ status: "disconnected", onconnect: undefined, connectHref: "/api/connections/dd/start" });
+		show({ status: "disconnected", onconnect: undefined, connectHref: "/api/connections/tracker/start" });
 		expect(connect()!.tagName).toBe("A");
-		expect(connect()!.getAttribute("href")).toBe("/api/connections/dd/start");
+		expect(connect()!.getAttribute("href")).toBe("/api/connections/tracker/start");
 		expect(connect()!.hasAttribute("data-sveltekit-reload")).toBe(true);
 	});
 
 	it("ended: warns, and offers both connecting again and removing it", () => {
-		const props = show({ status: "ended", connectLabel: "Connect again", note: "Defect Drainer ended it." });
+		const props = show({ status: "ended", connectLabel: "Connect again", note: "Issue tracker ended it." });
 		expect(q("[data-slot=notice]")!.dataset.tone).toBe("warning");
-		expect(q("[data-slot=notice]")!.textContent!.trim()).toBe("Defect Drainer ended it.");
+		expect(q("[data-slot=notice]")!.textContent!.trim()).toBe("Issue tracker ended it.");
 		expect(connect()!.textContent).toBe("Connect again");
 		expect(disconnect()).not.toBeNull();
 		props.status = "connected";
 		flushSync();
 		expect(q("[data-slot=notice]")).toBeNull();
-		expect(q("[data-slot=connection-note]")!.textContent).toBe("Defect Drainer ended it.");
+		expect(q("[data-slot=connection-note]")!.textContent).toBe("Issue tracker ended it.");
 	});
 
 	it("asks before it disconnects, and Cancel changes nothing and gives focus back", async () => {

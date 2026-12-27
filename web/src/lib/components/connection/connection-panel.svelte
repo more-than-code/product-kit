@@ -12,7 +12,7 @@
 	import { STATUS_TONES, type ConnectionStatus } from "./connection.js";
 
 	/**
-	 * One connection to another service (Defect Drainer for reports, Briefed's Gmail): its name, whether
+	 * One connection to another service (an issue tracker for reports, Gmail): its name, whether
 	 * it stands, facts about it, and Connect or Disconnect, which asks first. It goes on a second page
 	 * such as Connected apps, not among the rows of a Settings page; a page that lists several uses `ConnectionRow`. Every word is the product's and is
 	 * shown as text. Who may open the page, the routes and the token stay in the product; no token or

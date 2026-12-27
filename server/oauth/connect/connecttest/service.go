@@ -27,7 +27,7 @@ const (
 	ProjectField = "project_name"
 )
 
-// Service stands in for the other service (Defect Drainer) on a loopback
+// Service stands in for the other service on a loopback
 // address: the kit's authserver in single-token mode, over an in-memory
 // store, with Approve and Deny in place of its approval page.
 type Service struct {

@@ -9,7 +9,6 @@
 	 * The organization the person works in, and the switch to another. Their account comes first, as
 	 * "Your account"; the others keep the product's order. Nothing shows for fewer than two. Place it
 	 * in `AppShell`'s `context`, and on a phone in `AccountMenu`'s `extra("sheet")` with `showLabel`.
-	 * Lifted from Skill Forge Cloud's console.
 	 */
 	const uid = $props.id();
 	let {

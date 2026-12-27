@@ -9,8 +9,8 @@
 	import { kitText } from "../i18n/kit-text.svelte.js";
 
 	/**
-	 * Copies a value to the clipboard and says so, or says that the copy failed and to copy by hand
-	 * (Deploybot's, the only version that reports a failure). A text button by default; `iconOnly`
+	 * Copies a value to the clipboard and says so, or says that the copy failed and to copy by hand.
+	 * A text button by default; `iconOnly`
 	 * makes an icon button whose tooltip shows `tip`, else the value, and whose accessible name stays
 	 * `label`. Every word is a prop.
 	 */

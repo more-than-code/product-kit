@@ -31,8 +31,8 @@ const (
 
 var ctx = context.Background()
 
-// fakeIssuer is an OpenID provider on httptest, as Defect Drainer's tests
-// use: discovery, JWKS, and a token endpoint that checks the PKCE verifier
+// fakeIssuer is an OpenID provider on httptest:
+// discovery, JWKS, and a token endpoint that checks the PKCE verifier
 // and returns an RS256 ID token. Nothing here talks to Google.
 type fakeIssuer struct {
 	srv *httptest.Server

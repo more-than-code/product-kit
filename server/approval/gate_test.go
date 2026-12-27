@@ -8,7 +8,7 @@ import (
 )
 
 func TestNames(t *testing.T) {
-	// Assistants of every product rely on these two (Joe, 2026-12-22).
+	// Assistants of every product rely on these two.
 	if CodeApprovalRequired != "approval_required" || ToolGetChange != "get_change" {
 		t.Fatalf("names are %q and %q", CodeApprovalRequired, ToolGetChange)
 	}

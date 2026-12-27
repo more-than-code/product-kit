@@ -1,5 +1,5 @@
 // @vitest-environment node
-// The guard's settings-page rule (DD hjde): a Settings page is a short, ordered list of named groups.
+// The guard's settings-page rule: a Settings page is a short, ordered list of named groups.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -167,7 +167,7 @@ describe("checkKitGuard: settings-page", () => {
 	});
 
 	it("allows a listed page, for this rule only, until it is fixed", () => {
-		const allow = { [`settings-page:${PAGE}`]: "groups come with DD 34cd" };
+		const allow = { [`settings-page:${PAGE}`]: "groups come with #34" };
 		expect(check({ [PAGE]: bad }, { allow })).toEqual([]);
 		expect(check({ [PAGE]: `${bad}<i class="bg-red-500"></i>` }, { allow }).map((v) => v.rule)).toEqual(["colour"]);
 		expect(check({ [PAGE]: page }, { allow }).map((v) => v.rule)).toEqual(["unused-allow"]);

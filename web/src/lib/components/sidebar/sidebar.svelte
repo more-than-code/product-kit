@@ -20,7 +20,7 @@
 		side?: "left" | "right";
 		variant?: "sidebar" | "floating" | "inset";
 		collapsible?: "offcanvas" | "icon" | "none";
-		/** The phone sheet's accessible title, in the product's words (Briefed: "Briefed menu"). */
+		/** The phone sheet's accessible title, in the product's words ("Example menu"). */
 		menuLabel: string;
 		/** Passed to the phone sheet; false when the product renders its own close button. */
 		showCloseButton?: boolean;

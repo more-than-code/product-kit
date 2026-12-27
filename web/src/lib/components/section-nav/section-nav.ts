@@ -6,7 +6,7 @@ export type SectionNavItem = SectionNavSection | SectionNavLink;
 /** Items under a heading of their own. */
 export type SectionNavGroup = { heading?: string; items: readonly SectionNavItem[] };
 
-/** From how many items a page gets the navigation (Joe, 2026-12-23). */
+/** From how many items a page gets the navigation. */
 export const SECTION_NAV_MIN = 5;
 
 export function toGroups(sections: readonly SectionNavItem[] | readonly SectionNavGroup[]): SectionNavGroup[] {

@@ -1,5 +1,5 @@
 // @vitest-environment node
-// The kit guard's i18n rule (DD 134z): a text a language lacks, and English typed into a translated page.
+// The kit guard's i18n rule: a text a language lacks, and English typed into a translated page.
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -75,8 +75,8 @@ describe("findUntranslated", () => {
 	});
 
 	it("leaves code, addresses, marked text, listed names and what is not a word alone", () => {
-		expect(found('<code>deploybot login</code><pre>npm run</pre><kbd>Esc</kbd><b translate="no">Acme Ltd</b><a href="/">https://example.com/docs</a> x 12 · 简体')).toEqual([]);
-		expect(found("Deploybot 登录 GitHub", ["Deploybot", "GitHub"])).toEqual([]);
+		expect(found('<code>example login</code><pre>npm run</pre><kbd>Esc</kbd><b translate="no">Acme Ltd</b><a href="/">https://example.com/docs</a> x 12 · 简体')).toEqual([]);
+		expect(found("Example 登录 GitHub", ["Example", "GitHub"])).toEqual([]);
 		expect(found("GitHub login", ["GitHub"])).toEqual(["GitHub login"]);
 	});
 
@@ -123,7 +123,7 @@ describe("checkKitGuard with i18n", () => {
 
 	it("takes an exception with its reason, and reports one that matches nothing", () => {
 		const key = "i18n:src/routes/login/+page.svelte";
-		expect(check(files, {}, { [key]: "moves with DD 12ab" })).toEqual([]);
+		expect(check(files, {}, { [key]: "moves with #12" })).toEqual([]);
 		rmSync(root, { recursive: true, force: true });
 		expect(check(files, { folders: [] }, { [key]: "done" }).map((v) => v.rule)).toEqual(["unused-allow"]);
 	});

@@ -39,7 +39,7 @@ func (s *recStore) Rotate(context.Context, []byte, string, authserver.NewPair) (
 
 const intake = "/api/intake"
 
-// newSingleEnv is a server as Defect Drainer runs it for report-only tokens.
+// newSingleEnv is a server for report-only tokens.
 func newSingleEnv(t *testing.T) (*env, *recStore) {
 	t.Helper()
 	return newSingleTTLEnv(t, 0)
@@ -50,7 +50,7 @@ func newSingleTTLEnv(t *testing.T, ttl time.Duration) (*env, *recStore) {
 	var rec *recStore
 	e := newOptEnv(t, func(c *authserver.Config[string]) {
 		rec = &recStore{MemStore: c.Store.(*authservertest.MemStore[string])}
-		rec.Extra = func(string) map[string]string { return map[string]string{"project_name": "Tutored"} }
+		rec.Extra = func(string) map[string]string { return map[string]string{"project_name": "Example"} }
 		c.Store = rec
 		c.BaseScope, c.OptionalScopes = "intake:write", nil
 		c.AccessPrefix, c.RefreshPrefix = "ex_ing_", ""
@@ -188,7 +188,7 @@ func TestSingleTokenFlow(t *testing.T) {
 		t.Fatalf("access_token has the wrong shape")
 	}
 	delete(got, "access_token")
-	if want := map[string]any{"token_type": "Bearer", "scope": "intake:write", "project_name": "Tutored"}; !reflect.DeepEqual(got, want) {
+	if want := map[string]any{"token_type": "Bearer", "scope": "intake:write", "project_name": "Example"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("answer = %v, want %v", got, want)
 	}
 	if want := []authserver.NewPair{{AccessHash: token.Hash(access)}}; !reflect.DeepEqual(rec.pairs, want) {

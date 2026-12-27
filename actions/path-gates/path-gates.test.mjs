@@ -1,4 +1,4 @@
-// The path-gates action: the classifier (lifted from skill-forge's path-gates tests, PR 196), the
+// The path-gates action: the classifier, the
 // `except` globs, the coverage check and the decision against a real git history.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

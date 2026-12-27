@@ -8,7 +8,7 @@
 	import { kitText } from "../i18n/kit-text.svelte.js";
 
 	/**
-	 * One tip about the product (Tutored's), with the product's own icon. `Notice` reports a state
+	 * One tip about the product, with the product's own icon. `Notice` reports a state
 	 * in a tone; a tip has no tone, and can roll up into another place as well as close.
 	 *
 	 * The text is always the theme's own text colour; only the icon and the roll-up arrow take the

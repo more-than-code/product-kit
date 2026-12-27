@@ -285,8 +285,6 @@ func TestStartAndEnd(t *testing.T) {
 	}
 }
 
-// The table from ttd-backend test/auth.test.ts ("cross-site cookie writes",
-// DD oq8h), with the cases its unit rules add.
 func TestCrossSiteWrite(t *testing.T) {
 	forwarded := func(r *http.Request) string {
 		if h := r.Header.Get("X-Forwarded-Host-Test"); h != "" {
@@ -308,32 +306,32 @@ func TestCrossSiteWrite(t *testing.T) {
 		forwarded string
 		cross     bool
 	}{
-		{name: "another site", method: "POST", host: "api.tutored.test", origin: []string{"https://evil.example"}, cross: true},
-		{name: "Origin null", method: "POST", host: "api.tutored.test", origin: []string{"null"}, cross: true},
-		{name: "the web app, forwarded by the front end", method: "POST", host: "api.tutored.test", origin: []string{"https://app.tutored.test"}, forwarded: "app.tutored.test"},
-		{name: "another site through the front end", method: "POST", host: "api.tutored.test", origin: []string{"https://evil.example"}, forwarded: "app.tutored.test", cross: true},
-		{name: "no Origin (native client, server fetch)", method: "POST", host: "api.tutored.test"},
-		{name: "same host", method: "DELETE", host: "api.tutored.test", origin: []string{"https://api.tutored.test"}},
-		{name: "same host over http", method: "POST", host: "api.tutored.test", origin: []string{"http://api.tutored.test"}, cross: true},
-		{name: "same host over http, forwarded by the front end", method: "POST", host: "api.tutored.test", origin: []string{"http://app.tutored.test"}, forwarded: "app.tutored.test", cross: true},
-		{name: "same host on another scheme", method: "POST", host: "api.tutored.test", origin: []string{"ftp://api.tutored.test"}, cross: true},
+		{name: "another site", method: "POST", host: "api.example.test", origin: []string{"https://evil.example"}, cross: true},
+		{name: "Origin null", method: "POST", host: "api.example.test", origin: []string{"null"}, cross: true},
+		{name: "the web app, forwarded by the front end", method: "POST", host: "api.example.test", origin: []string{"https://app.example.test"}, forwarded: "app.example.test"},
+		{name: "another site through the front end", method: "POST", host: "api.example.test", origin: []string{"https://evil.example"}, forwarded: "app.example.test", cross: true},
+		{name: "no Origin (native client, server fetch)", method: "POST", host: "api.example.test"},
+		{name: "same host", method: "DELETE", host: "api.example.test", origin: []string{"https://api.example.test"}},
+		{name: "same host over http", method: "POST", host: "api.example.test", origin: []string{"http://api.example.test"}, cross: true},
+		{name: "same host over http, forwarded by the front end", method: "POST", host: "api.example.test", origin: []string{"http://app.example.test"}, forwarded: "app.example.test", cross: true},
+		{name: "same host on another scheme", method: "POST", host: "api.example.test", origin: []string{"ftp://api.example.test"}, cross: true},
 		{name: "a listed http origin", method: "POST", host: "devbox:3000", origin: []string{"http://devbox:3000"}},
 		{name: "same loopback host over http", method: "POST", host: "localhost:3000", origin: []string{"http://localhost:3000"}},
-		{name: "same host, default port and upper case", method: "PUT", host: "api.tutored.test", origin: []string{"https://API.tutored.test:443"}},
-		{name: "same host, another port", method: "PATCH", host: "api.tutored.test", origin: []string{"https://api.tutored.test:8443"}, cross: true},
-		{name: "a subdomain of ours", method: "POST", host: "tutored.test", origin: []string{"https://evil.tutored.test"}, cross: true},
-		{name: "our host as userinfo", method: "POST", host: "api.tutored.test", origin: []string{"https://api.tutored.test@evil.example"}, cross: true},
-		{name: "a listed origin", method: "POST", host: "api.tutored.test", origin: []string{"https://partner.example"}},
-		{name: "a listed origin's host on another scheme", method: "POST", host: "api.tutored.test", origin: []string{"http://partner.example"}, cross: true},
+		{name: "same host, default port and upper case", method: "PUT", host: "api.example.test", origin: []string{"https://API.example.test:443"}},
+		{name: "same host, another port", method: "PATCH", host: "api.example.test", origin: []string{"https://api.example.test:8443"}, cross: true},
+		{name: "a subdomain of ours", method: "POST", host: "example.test", origin: []string{"https://evil.example.test"}, cross: true},
+		{name: "our host as userinfo", method: "POST", host: "api.example.test", origin: []string{"https://api.example.test@evil.example"}, cross: true},
+		{name: "a listed origin", method: "POST", host: "api.example.test", origin: []string{"https://partner.example"}},
+		{name: "a listed origin's host on another scheme", method: "POST", host: "api.example.test", origin: []string{"http://partner.example"}, cross: true},
 		{name: "loopback to loopback, any ports", method: "POST", host: "localhost:3000", origin: []string{"http://127.0.0.1:5173"}},
-		{name: "loopback origin, real host", method: "POST", host: "api.tutored.test", origin: []string{"http://localhost:5173"}, cross: true},
+		{name: "loopback origin, real host", method: "POST", host: "api.example.test", origin: []string{"http://localhost:5173"}, cross: true},
 		{name: "real origin, loopback host", method: "POST", host: "localhost:3000", origin: []string{"https://evil.example"}, cross: true},
 		{name: "a host that starts like loopback", method: "POST", host: "localhost:3000", origin: []string{"http://localhost.evil.example"}, cross: true},
-		{name: "empty Origin", method: "POST", host: "api.tutored.test", origin: []string{""}, cross: true},
-		{name: "not a URL", method: "POST", host: "api.tutored.test", origin: []string{"api.tutored.test"}, cross: true},
-		{name: "two Origin headers", method: "POST", host: "api.tutored.test", origin: []string{"https://api.tutored.test", "https://evil.example"}, cross: true},
-		{name: "GET from another site", method: "GET", host: "api.tutored.test", origin: []string{"https://evil.example"}},
-		{name: "HEAD from another site", method: "HEAD", host: "api.tutored.test", origin: []string{"https://evil.example"}},
+		{name: "empty Origin", method: "POST", host: "api.example.test", origin: []string{""}, cross: true},
+		{name: "not a URL", method: "POST", host: "api.example.test", origin: []string{"api.example.test"}, cross: true},
+		{name: "two Origin headers", method: "POST", host: "api.example.test", origin: []string{"https://api.example.test", "https://evil.example"}, cross: true},
+		{name: "GET from another site", method: "GET", host: "api.example.test", origin: []string{"https://evil.example"}},
+		{name: "HEAD from another site", method: "HEAD", host: "api.example.test", origin: []string{"https://evil.example"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -367,7 +365,7 @@ func TestCrossSiteWrite(t *testing.T) {
 	if s, err := m.Resolve(context.Background(), r); err != nil || s == nil {
 		t.Errorf("a cross-site bearer write: %+v, %v", s, err)
 	}
-	r = httptest.NewRequest("POST", "https://api.tutored.test/api/login", nil)
+	r = httptest.NewRequest("POST", "https://api.example.test/api/login", nil)
 	r.Header.Set("Origin", "https://evil.example")
 	if s, err := m.Resolve(context.Background(), r); err != nil || s != nil {
 		t.Errorf("a cross-site write with no cookie: %+v, %v", s, err)

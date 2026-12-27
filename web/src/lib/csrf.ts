@@ -1,6 +1,6 @@
 // The CSRF header every console sends on writes to its same-origin API.
 // Each product's API refuses a cookie-authenticated write without its header
-// (X-Deploybot-Console, X-DD-CSRF, X-SKF-Console), which another site cannot
+// (X-Example-CSRF, say), which another site cannot
 // set without a CORS preflight the API never allows. Only the header is
 // shared: each product reads its own response shape.
 

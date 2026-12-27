@@ -8,8 +8,6 @@ import (
 	"github.com/more-than-code/product-kit/server/clientip"
 )
 
-// The cases of Skill Forge's and Defect Drainer's ClientIP tests, which this
-// package replaces.
 func TestAddr(t *testing.T) {
 	trusted, err := clientip.ParsePrefixes("10.0.0.0/8, 173.245.48.0/20, 172.20.0.5")
 	if err != nil {

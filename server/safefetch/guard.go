@@ -11,8 +11,7 @@ import (
 	"time"
 )
 
-// blockedRanges are refused on top of the netip predicates in Blocked: the
-// union of the lists Deploybot, Briefed and Tutored kept.
+// blockedRanges are refused on top of the netip predicates in Blocked.
 var blockedRanges = prefixes(
 	"0.0.0.0/8",        // "this network"
 	"100.64.0.0/10",    // carrier-grade NAT

@@ -29,7 +29,7 @@
 
 	/**
 	 * The card of a page where a person approves one thing, such as a change an assistant asked for
-	 * (Briefed's) or a skill for the catalog (Skill Forge's): who asks for what, who the approval is for,
+	 * or a new entry in a public catalog: who asks for what, who the approval is for,
 	 * whether it is still waiting, the change itself, then Approve and Decline. The page stands alone, with
 	 * nothing of the app around it (README, "Approve pages"). Every string is shown as text, never as HTML
 	 * or Markdown, because an assistant may have written it.

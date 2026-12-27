@@ -1,6 +1,6 @@
 import { mount, unmount } from "svelte";
 import { afterEach, describe, expect, it } from "vitest";
-import BriefedPrimitivesFixture from "./BriefedPrimitivesFixture.svelte";
+import FormPrimitivesFixture from "./FormPrimitivesFixture.svelte";
 import NotificationsBellFixture from "./NotificationsBellFixture.svelte";
 import { forcePhone } from "../lib/index.js";
 import { buttonVariants } from "../lib/components/button/index.js";
@@ -39,7 +39,7 @@ describe("Button phone touch targets", () => {
 
 describe("Small close and clear buttons", () => {
 	it("dialog close is 44 x 44 below 640 px", async () => {
-		app = mount(BriefedPrimitivesFixture, { target: document.body, props: { dialogOpen: true } });
+		app = mount(FormPrimitivesFixture, { target: document.body, props: { dialogOpen: true } });
 		await tick();
 		const close = document.querySelector("[data-slot=dialog-content] > [data-slot=dialog-close]");
 		expect(classes(close)).toContain("max-sm:size-11");
@@ -47,7 +47,7 @@ describe("Small close and clear buttons", () => {
 	});
 
 	it("input-group icon button is 44 x 44 and its group 44 px tall below 640 px", async () => {
-		app = mount(BriefedPrimitivesFixture, { target: document.body, props: {} });
+		app = mount(FormPrimitivesFixture, { target: document.body, props: {} });
 		await tick();
 		const group = document.querySelector("[data-testid=search-group]");
 		const clear = group!.querySelector("button[aria-label=Clear]");

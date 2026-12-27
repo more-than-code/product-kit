@@ -1,4 +1,4 @@
-// The account pages' cards (Product Kit 2ody): sign in, sign up, forgot, and the page a mailed link opens.
+// The account pages' cards: sign in, sign up, forgot, and the page a mailed link opens.
 import { createRawSnippet, mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createI18n } from "../lib/components/i18n/index.js";
@@ -230,7 +230,7 @@ describe("SignInCard", () => {
 	});
 });
 
-describe("SignInCard for an address that has an account (Product Kit lhrg)", () => {
+describe("SignInCard for an address that has an account", () => {
 	afterEach(() => setKitTable(en));
 	const notice = () => q("[data-slot=notice]")!;
 	const open = (signInFirst: unknown, more: Record<string, unknown> = {}) =>

@@ -1,4 +1,4 @@
-// SettingsGroup and SettingsRow (DD hjde).
+// SettingsGroup and SettingsRow.
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import SettingsFixture from "./SettingsFixture.svelte";

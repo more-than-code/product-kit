@@ -1,4 +1,4 @@
-// Long texts on an approval page (Product Kit 7mmb): closed above the buttons, open under them.
+// Long texts on an approval page: closed above the buttons, open under them.
 import { flushSync, mount, tick, unmount } from "svelte";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { textChange } from "../lib/components/approval/texts.js";

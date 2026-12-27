@@ -2,8 +2,8 @@ import type { LinkDecision } from "../markdown/index.js";
 
 /**
  * Which links of a reply can be opened. `"self"` is the product's own pages; an origin
- * (`https://deploybot.dev`) is every page there; anything else is that one address, such as
- * `mailto:help@deploybot.dev`. A reply can repeat what a stranger wrote into a record, so every other
+ * (`https://example.com`) is every page there; anything else is that one address, such as
+ * `mailto:help@example.com`. A reply can repeat what a stranger wrote into a record, so every other
  * link shows as its text only.
  */
 export type ChatLinks = readonly string[];

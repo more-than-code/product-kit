@@ -1,4 +1,4 @@
-// What the page actions rule sends people to: a section's header and the form dialog (DD lhzh), and
+// What the page actions rule sends people to: a section's header and the form dialog, and
 // the two layout fixes under them (r94v PageHeader, qmej dialog height). jsdom has no layout, so
 // those two are held here by their classes; the PR has the browser measurements.
 import { createRawSnippet, flushSync, mount, tick, unmount } from "svelte";
@@ -56,7 +56,7 @@ describe("Confirm", () => {
 		expect(document.getElementById(el.getAttribute("aria-describedby")!)?.textContent).toBe("It goes.");
 	});
 
-	// jsdom has no layout, so this checks the classes; the widths were measured in Chromium (DD 8429).
+	// jsdom has no layout, so this checks the classes; the widths were measured in Chromium.
 	it("lets one long unbroken name wrap in the title, the message and a label", async () => {
 		const details = createRawSnippet(() => ({ render: () => "<label>Type a_long_name to confirm</label>" }));
 		app = mount(Confirm, { target: document.body, props: { open: true, title: "Delete a_long_name?", message: "a_long_name goes.", confirmLabel: "Yes, delete", details, onconfirm: () => {} } });

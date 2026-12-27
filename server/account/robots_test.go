@@ -533,7 +533,7 @@ func (noIdentities) Identities(context.Context, string) ([]account.LinkedIdentit
 	return nil, errStore
 }
 
-// The reset mail says how the account signs in (Product Kit lyjq): a person
+// The reset mail says how the account signs in: a person
 // with only Google took "reset your password" for their address being refused.
 func TestResetMailSaysHowTheAccountSignsIn(t *testing.T) {
 	e := setup(t, nil)

@@ -1,4 +1,4 @@
-// Badge tones (uy9r), Breadcrumbs (diwh) and the standalone Pager (47kq).
+// Badge tones, Breadcrumbs (diwh) and the standalone Pager.
 import { createRawSnippet, flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { Badge } from "../lib/components/badge/index.js";

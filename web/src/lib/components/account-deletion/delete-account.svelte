@@ -12,7 +12,7 @@
 	/**
 	 * The content of the page Settings' "Delete account" row opens: what goes and when, what stands in
 	 * the way, and a typed confirmation. Once it is asked for, the session is gone and the date shows
-	 * here, so nothing on the page may send the person to sign in by itself. Lifted from Tutored.
+	 * here, so nothing on the page may send the person to sign in by itself.
 	 */
 	let {
 		days,

@@ -1,5 +1,5 @@
 // @vitest-environment node
-// The guard's page-width rule (DD 14ox): the kit sets how wide a page is.
+// The guard's page-width rule: the kit sets how wide a page is.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";

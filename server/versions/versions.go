@@ -81,7 +81,7 @@ func Status(err error) (status int, code string, ok bool) {
 	return 0, "", false
 }
 
-// Record is what the versions are of: the product's own kind ("role-play-pack") and id. The product
+// Record is what the versions are of: the product's own kind ("price-list") and id. The product
 // builds it from the record it looked up for the caller, never from the request alone.
 type Record struct{ Kind, ID string }
 

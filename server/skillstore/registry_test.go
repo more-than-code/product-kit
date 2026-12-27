@@ -39,21 +39,21 @@ func lockFor(name, version string, order []string, files map[string]string) []by
 var regFiles = map[string]string{
 	"LICENSE":                "Apache-2.0\n",
 	"references/rubric.json": `{"score":[1,2,3]}`,
-	"SKILL.md":               "---\nname: cv-score\n---\nScore the CV.\n",
+	"SKILL.md":               "---\nname: report-score\n---\nScore the report.\n",
 }
 
 var regOrder = []string{"LICENSE", "references/rubric.json", "SKILL.md"}
 
 func TestFromRegistry(t *testing.T) {
-	lock := lockFor("cv-score", "0.3.1", regOrder, regFiles)
+	lock := lockFor("report-score", "0.3.1", regOrder, regFiles)
 	if !json.Valid(lock) {
 		t.Fatal("bad fixture")
 	}
-	v, err := skillstore.FromRegistry(lock, "cv-score", commit, regFiles)
+	v, err := skillstore.FromRegistry(lock, "report-score", commit, regFiles)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v.Skill != "cv-score" || v.Version != "0.3.1" || v.Source != "skill-forge@"+commit ||
+	if v.Skill != "report-score" || v.Version != "0.3.1" || v.Source != "skill-forge@"+commit ||
 		v.Content != regFiles["SKILL.md"] || len(v.Files) != 2 || v.Files["references/rubric.json"] != regFiles["references/rubric.json"] {
 		t.Fatalf("FromRegistry = %+v", v)
 	}
@@ -63,7 +63,7 @@ func TestFromRegistry(t *testing.T) {
 }
 
 func TestFromRegistryRefuses(t *testing.T) {
-	lock := lockFor("cv-score", "0.3.1", regOrder, regFiles)
+	lock := lockFor("report-score", "0.3.1", regOrder, regFiles)
 	with := func(change func(m map[string]string)) map[string]string {
 		m := map[string]string{}
 		for k, v := range regFiles {
@@ -78,16 +78,16 @@ func TestFromRegistryRefuses(t *testing.T) {
 		commit string
 		files  map[string]string
 	}{
-		"changed file":  {lock, "cv-score", commit, with(func(m map[string]string) { m["SKILL.md"] += "x" })},
-		"missing file":  {lock, "cv-score", commit, with(func(m map[string]string) { delete(m, "LICENSE") })},
-		"extra file":    {lock, "cv-score", commit, with(func(m map[string]string) { m["extra.md"] = "x" })},
-		"renamed file":  {lock, "cv-score", commit, with(func(m map[string]string) { m["LICENCE"] = m["LICENSE"]; delete(m, "LICENSE") })},
+		"changed file":  {lock, "report-score", commit, with(func(m map[string]string) { m["SKILL.md"] += "x" })},
+		"missing file":  {lock, "report-score", commit, with(func(m map[string]string) { delete(m, "LICENSE") })},
+		"extra file":    {lock, "report-score", commit, with(func(m map[string]string) { m["extra.md"] = "x" })},
+		"renamed file":  {lock, "report-score", commit, with(func(m map[string]string) { m["LICENCE"] = m["LICENSE"]; delete(m, "LICENSE") })},
 		"unknown skill": {lock, "nope", commit, regFiles},
-		"short commit":  {lock, "cv-score", "ac1b824", regFiles},
-		"bad lock":      {[]byte("{"), "cv-score", commit, regFiles},
-		"bad integrity": {[]byte(strings.Replace(string(lock), `"integrity":"sha256-`, `"integrity":"sha256-A`, 1)), "cv-score", commit, regFiles},
+		"short commit":  {lock, "report-score", "ac1b824", regFiles},
+		"bad lock":      {[]byte("{"), "report-score", commit, regFiles},
+		"bad integrity": {[]byte(strings.Replace(string(lock), `"integrity":"sha256-`, `"integrity":"sha256-A`, 1)), "report-score", commit, regFiles},
 		// The lock's own order makes its integrity: the same entries listed in another order fail.
-		"reordered lock": {reordered(t, lock), "cv-score", commit, regFiles},
+		"reordered lock": {reordered(t, lock), "report-score", commit, regFiles},
 	}
 	for name, c := range cases {
 		if _, err := skillstore.FromRegistry(c.lock, c.name, c.commit, c.files); !errors.Is(err, skillstore.ErrRegistry) {
@@ -112,8 +112,8 @@ func reordered(t *testing.T, lock []byte) []byte {
 
 func TestFromRegistryNeedsSkillMD(t *testing.T) {
 	files := map[string]string{"README.md": "x"}
-	lock := lockFor("cv-score", "0.3.1", []string{"README.md"}, files)
-	if _, err := skillstore.FromRegistry(lock, "cv-score", commit, files); !errors.Is(err, skillstore.ErrRegistry) {
+	lock := lockFor("report-score", "0.3.1", []string{"README.md"}, files)
+	if _, err := skillstore.FromRegistry(lock, "report-score", commit, files); !errors.Is(err, skillstore.ErrRegistry) {
 		t.Fatalf("err = %v, want ErrRegistry", err)
 	}
 }

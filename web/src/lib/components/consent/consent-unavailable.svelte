@@ -5,7 +5,7 @@
 	import { kitText } from "../i18n/kit-text.svelte.js";
 
 	/**
-	 * The card a consent page shows when the request can't be used (Briefed's and Tutored's):
+	 * The card a consent page shows when the request can't be used:
 	 * expired, already used, failed or not valid. The product picks the words; Try again is shown
 	 * only with `retryHref`.
 	 */

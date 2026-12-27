@@ -37,12 +37,12 @@ func newSetup(t *testing.T) *setup {
 	s := &setup{dd: feedbacktest.NewDD(t), store: &feedbacktest.MemStore{}}
 	s.config = feedback.Config[memTx]{
 		Store:     s.store,
-		Product:   "tutored",
+		Product:   "example",
 		URL:       s.dd.URL + "/",
 		Token:     func(context.Context) (string, string, error) { return s.dd.Token, "con_1", nil },
-		Reporters: []string{"learner", "tester"},
-		Sources:   map[string]string{"tutored-pip": "chat", "tutored-mcp": "mcp"},
-		Area:      "learner-report",
+		Reporters: []string{"member", "tester"},
+		Sources:   map[string]string{"example-chat": "chat", "example-mcp": "mcp"},
+		Area:      "user-report",
 		Redact:    func(s string) string { return strings.ReplaceAll(s, secretText, "[redacted-email]") },
 		Log:       slog.New(slog.NewTextHandler(&s.log, nil)),
 		Now:       func() time.Time { return now },
@@ -59,8 +59,8 @@ func (s *setup) send(t *testing.T, from feedback.From, r feedback.Report) (feedb
 	return sender.Send(t.Context(), from, r)
 }
 
-func learner(user string) feedback.From {
-	return feedback.From{UserID: user, Reporter: "learner", Source: "tutored-pip", DailyLimit: 10}
+func member(user string) feedback.From {
+	return feedback.From{UserID: user, Reporter: "member", Source: "example-chat", DailyLimit: 10}
 }
 
 const reportID = "4b0d2c6e-8f1a-4e3b-9c5d-1a2b3c4d5e01"
@@ -88,10 +88,8 @@ func sameJSON(t *testing.T, got []byte, want string) {
 	}
 }
 
-// The two bodies are Tutored's own recordings (ttd-backend dev 7b6a300,
-// contract/testdata/go/reports/dd_created.json and dd_idea.json), so adopting the package does not
-// change what Defect Drainer gets.
-func TestSendsWhatTutoredSends(t *testing.T) {
+// The two bodies are what Defect Drainer's intake takes, word for word.
+func TestSendsWhatTheServiceTakes(t *testing.T) {
 	s := newSetup(t)
 	serverErrors := []any{}
 	s.config.Context = func(context.Context, memTx, string, feedback.Report) (*jsjson.Object, error) {
@@ -99,11 +97,11 @@ func TestSendsWhatTutoredSends(t *testing.T) {
 	}
 	serverErrors = append(serverErrors, jsjson.NewObject("request_id", "req-contract-1", "route", "POST /api/chat",
 		"status", 500.0, "message", "failed for [redacted-email]"))
-	if _, err := s.send(t, learner("7"), micReport()); err != nil {
+	if _, err := s.send(t, member("7"), micReport()); err != nil {
 		t.Fatal(err)
 	}
 	serverErrors = []any{}
-	tester := learner("8")
+	tester := member("8")
 	tester.Reporter = "tester"
 	idea := micReport()
 	idea.ID, idea.Kind, idea.Title, idea.Client, idea.Route, idea.AppVersion = strings.ToUpper(reportID), feedback.KindRequirement, "Dark mode for drills", feedback.ClientIOS, "", ""
@@ -115,19 +113,19 @@ func TestSendsWhatTutoredSends(t *testing.T) {
 	if len(posts) != 2 {
 		t.Fatalf("%d posts, want 2", len(posts))
 	}
-	sameJSON(t, posts[0].Body, `{"area":"learner-report","client":"web",
+	sameJSON(t, posts[0].Body, `{"area":"user-report","client":"web",
 		"comment":"The mic stops after one word\n\nIn chat, the mic stops listening after the first word.",
 		"context":{"app":{"platform":"web","version":"0.4.4"},"kind":"defect","server_errors":[
 			{"message":"failed for [redacted-email]","request_id":"req-contract-1","route":"POST /api/chat","status":500}]},
-		"kind":"defect","reporter":"learner","severity":"P3","source":"tutored-pip","surface":"/chat"}`)
-	sameJSON(t, posts[1].Body, `{"area":"learner-report","client":"ios",
+		"kind":"defect","reporter":"member","severity":"P3","source":"example-chat","surface":"/chat"}`)
+	sameJSON(t, posts[1].Body, `{"area":"user-report","client":"ios",
 		"comment":"Dark mode for drills\n\nIn chat, the mic stops listening after the first word.",
 		"context":{"app":{"platform":"ios","version":null},"kind":"requirement","server_errors":[]},
-		"kind":"requirement","reporter":"tester","severity":"P3","source":"tutored-pip","surface":"chat"}`)
-	if p := posts[0]; p.ContentType != "application/json" || p.Authorization != "Bearer "+s.dd.Token || p.Key != feedback.Key("tutored", "7", reportID) {
+		"kind":"requirement","reporter":"tester","severity":"P3","source":"example-chat","surface":"chat"}`)
+	if p := posts[0]; p.ContentType != "application/json" || p.Authorization != "Bearer "+s.dd.Token || p.Key != feedback.Key("example", "7", reportID) {
 		t.Errorf("headers %+v", p)
 	}
-	if posts[1].Key != feedback.Key("tutored", "8", reportID) {
+	if posts[1].Key != feedback.Key("example", "8", reportID) {
 		t.Error("a report id in capitals makes another key")
 	}
 }
@@ -146,15 +144,15 @@ func TestSendsPictures(t *testing.T) {
 	r.Kind = feedback.KindRequirement
 	noted := strings.Replace(pngFile, "\x00\x00\x00\x02IDAT", "\x00\x00\x00\x02tEXtme1234\x00\x00\x00\x02IDAT", 1)
 	files := [][]byte{[]byte(noted), []byte(pngFile), []byte(pngFile), []byte(pngFile)}
-	first, err := sender.SendWithPictures(t.Context(), learner("7"), r, files)
+	first, err := sender.SendWithPictures(t.Context(), member("7"), r, files)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if again, err := sender.SendWithPictures(t.Context(), learner("7"), r, files); err != nil || again != first {
+	if again, err := sender.SendWithPictures(t.Context(), member("7"), r, files); err != nil || again != first {
 		t.Errorf("again %+v, %v; want %+v", again, err, first)
 	}
 	other := micReport()
-	if _, err := s.send(t, learner("8"), other); err != nil {
+	if _, err := s.send(t, member("8"), other); err != nil {
 		t.Fatal(err)
 	}
 
@@ -163,14 +161,14 @@ func TestSendsPictures(t *testing.T) {
 		t.Fatalf("%d posts, want 2", len(posts))
 	}
 	p := posts[0]
-	if p.Key != feedback.Key("tutored", "7", reportID) || p.Authorization != "Bearer "+s.dd.Token {
+	if p.Key != feedback.Key("example", "7", reportID) || p.Authorization != "Bearer "+s.dd.Token {
 		t.Errorf("headers %q %q", p.Key, p.Authorization)
 	}
 	sameJSON(t, []byte(p.Fields["context"]), `{"app":{"platform":"web","version":"0.4.4"},"kind":"requirement"}`)
 	delete(p.Fields, "context")
 	if want := (map[string]string{
 		"comment": "The mic stops after one word\n\nLine one.\r\n學 \"two\" [redacted-email]", "kind": "requirement", "severity": "P3",
-		"client": "web", "surface": "/chat", "area": "learner-report", "source": "tutored-pip", "reporter": "learner",
+		"client": "web", "surface": "/chat", "area": "user-report", "source": "example-chat", "reporter": "member",
 	}); !reflect.DeepEqual(p.Fields, want) {
 		t.Errorf("fields %v\nwant   %v", p.Fields, want)
 	}
@@ -193,7 +191,7 @@ func TestRefusedPicturesFileNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = sender.SendWithPictures(t.Context(), learner("7"), micReport(), [][]byte{[]byte(pngFile), []byte("<svg/>")})
+	_, err = sender.SendWithPictures(t.Context(), member("7"), micReport(), [][]byte{[]byte(pngFile), []byte("<svg/>")})
 	if status, code, ok := feedback.Status(err); !ok || status != 400 || code != feedback.CodeInvalidPictures {
 		t.Errorf("error %v", err)
 	}
@@ -204,15 +202,15 @@ func TestRefusedPicturesFileNothing(t *testing.T) {
 
 func TestSentAgain(t *testing.T) {
 	s := newSetup(t)
-	first, err := s.send(t, learner("7"), micReport())
+	first, err := s.send(t, member("7"), micReport())
 	if err != nil {
 		t.Fatal(err)
 	}
-	again, err := s.send(t, learner("7"), micReport())
+	again, err := s.send(t, member("7"), micReport())
 	if err != nil || again != first {
 		t.Errorf("again %+v, %v; want %+v", again, err, first)
 	}
-	other, err := s.send(t, learner("8"), micReport())
+	other, err := s.send(t, member("8"), micReport())
 	if err != nil || other.ItemID == first.ItemID {
 		t.Errorf("another user with the same report id got %+v, %v", other, err)
 	}
@@ -224,7 +222,7 @@ func TestSentAgain(t *testing.T) {
 // A stored report sent again is answered from the table: no push, no limit, no connection needed.
 func TestSentAgainIsNotRefused(t *testing.T) {
 	s := newSetup(t)
-	from := learner("7")
+	from := member("7")
 	from.DailyLimit = 1
 	first, err := s.send(t, from, micReport())
 	if err != nil {
@@ -254,7 +252,7 @@ func TestPersonGone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if saved, err := sender.Send(ctx, learner("7"), micReport()); err != nil || saved.ItemID != "DEF-1" {
+	if saved, err := sender.Send(ctx, member("7"), micReport()); err != nil || saved.ItemID != "DEF-1" {
 		t.Errorf("got %+v, %v", saved, err)
 	}
 	if n := len(s.store.Rows()); n != 1 {
@@ -279,7 +277,7 @@ func TestNotSentWithoutTimeToStoreIt(t *testing.T) {
 	s := newSetup(t)
 	s.config.Timeout = 50 * time.Millisecond
 	s.config.Store = slowStore{s.store, 60 * time.Millisecond}
-	if _, err := s.send(t, learner("7"), micReport()); !errors.Is(err, feedback.ErrNotSent) || len(s.dd.Posts()) != 0 {
+	if _, err := s.send(t, member("7"), micReport()); !errors.Is(err, feedback.ErrNotSent) || len(s.dd.Posts()) != 0 {
 		t.Errorf("error %v, %d posts", err, len(s.dd.Posts()))
 	}
 	if !strings.Contains(s.log.String(), "not pushed") {
@@ -294,7 +292,7 @@ func TestRouteWithoutQuery(t *testing.T) {
 		s := newSetup(t)
 		r := micReport()
 		r.Route = route
-		if _, err := s.send(t, learner("7"), r); err != nil {
+		if _, err := s.send(t, member("7"), r); err != nil {
 			t.Fatal(err)
 		}
 		body := string(s.dd.Posts()[0].Body)
@@ -310,7 +308,7 @@ func TestNoPersonLeavesTheProduct(t *testing.T) {
 	r := micReport()
 	r.Title, r.Details = "Mail to "+secretText, "I am "+secretText
 	r.Route, r.AppVersion = "/u/"+secretText, secretText
-	if _, err := s.send(t, learner(user), r); err != nil {
+	if _, err := s.send(t, member(user), r); err != nil {
 		t.Fatal(err)
 	}
 	post := s.dd.Posts()[0]
@@ -319,7 +317,7 @@ func TestNoPersonLeavesTheProduct(t *testing.T) {
 			t.Errorf("sent %s", part)
 		}
 	}
-	if !regexp.MustCompile(`^tutored:[0-9a-f]{64}$`).MatchString(post.Key) {
+	if !regexp.MustCompile(`^example:[0-9a-f]{64}$`).MatchString(post.Key) {
 		t.Errorf("key %q", post.Key)
 	}
 	row := s.store.Rows()[0]
@@ -331,12 +329,12 @@ func TestNoPersonLeavesTheProduct(t *testing.T) {
 func TestReporterIsADeclaredRole(t *testing.T) {
 	s := newSetup(t)
 	for name, change := range map[string]func(*feedback.From){
-		"a code in the reporter": func(f *feedback.From) { f.Reporter = "learner 7f3a" },
+		"a code in the reporter": func(f *feedback.From) { f.Reporter = "member 7f3a" },
 		"no reporter":            func(f *feedback.From) { f.Reporter = "" },
-		"an undeclared source":   func(f *feedback.From) { f.Source = "tutored-7f3a" },
+		"an undeclared source":   func(f *feedback.From) { f.Source = "example-7f3a" },
 		"no user":                func(f *feedback.From) { f.UserID = "" },
 	} {
-		from := learner("7")
+		from := member("7")
 		change(&from)
 		_, err := s.send(t, from, micReport())
 		if err == nil || strings.Contains(err.Error(), "7f3a") {
@@ -350,7 +348,7 @@ func TestReporterIsADeclaredRole(t *testing.T) {
 		s.config.Context = func(context.Context, memTx, string, feedback.Report) (*jsjson.Object, error) {
 			return jsjson.NewObject(key, "7f3a"), nil
 		}
-		if _, err := s.send(t, learner("7"), micReport()); err == nil {
+		if _, err := s.send(t, member("7"), micReport()); err == nil {
 			t.Errorf("Context may set %q", key)
 		}
 	}
@@ -362,7 +360,7 @@ func TestReporterIsADeclaredRole(t *testing.T) {
 func TestLimits(t *testing.T) {
 	s := newSetup(t)
 	s.config.ProductLimit = 3
-	from := learner("7")
+	from := member("7")
 	from.DailyLimit = 2
 	send := func(from feedback.From, last string) error {
 		r := micReport()
@@ -379,17 +377,17 @@ func TestLimits(t *testing.T) {
 		t.Errorf("a third report: %v", err)
 	}
 	mcp := from
-	mcp.Source = "tutored-mcp"
+	mcp.Source = "example-mcp"
 	if err := send(mcp, "3"); !errors.Is(err, feedback.ErrDailyLimit) {
 		t.Errorf("the other source has its own limit: %v", err)
 	}
-	if err := send(feedback.From{UserID: "8", Reporter: "learner", Source: "tutored-pip"}, "1"); !errors.Is(err, feedback.ErrDailyLimit) {
+	if err := send(feedback.From{UserID: "8", Reporter: "member", Source: "example-chat"}, "1"); !errors.Is(err, feedback.ErrDailyLimit) {
 		t.Errorf("no limit given: %v", err)
 	}
-	if err := send(learner("8"), "1"); err != nil {
+	if err := send(member("8"), "1"); err != nil {
 		t.Fatal(err)
 	}
-	if err := send(learner("9"), "1"); !errors.Is(err, feedback.ErrProductLimit) {
+	if err := send(member("9"), "1"); !errors.Is(err, feedback.ErrProductLimit) {
 		t.Errorf("a fourth report of the product: %v", err)
 	}
 	if n := len(s.dd.Posts()); n != 3 {
@@ -430,7 +428,7 @@ func TestNotSent(t *testing.T) {
 			}
 			s.dd.Answer(answer)
 			s.config.Ended = func(context.Context, string) { t.Error("the connection ended") }
-			if _, err := s.send(t, learner("7"), micReport()); !errors.Is(err, feedback.ErrNotSent) {
+			if _, err := s.send(t, member("7"), micReport()); !errors.Is(err, feedback.ErrNotSent) {
 				t.Fatalf("error %v", err)
 			}
 			if len(s.store.Rows()) != 0 {
@@ -446,7 +444,7 @@ func TestNotSent(t *testing.T) {
 			}
 			s.dd.Answer(nil)
 			s.config.Timeout = 0
-			if _, err := s.send(t, learner("7"), micReport()); err != nil {
+			if _, err := s.send(t, member("7"), micReport()); err != nil {
 				t.Errorf("sent again: %v", err)
 			}
 		})
@@ -464,14 +462,14 @@ func TestConnection(t *testing.T) {
 		}
 		ended = append(ended, id)
 	}
-	if _, err := s.send(t, learner("7"), micReport()); !errors.Is(err, feedback.ErrUnavailable) || len(s.dd.Posts()) != 0 {
+	if _, err := s.send(t, member("7"), micReport()); !errors.Is(err, feedback.ErrUnavailable) || len(s.dd.Posts()) != 0 {
 		t.Errorf("not connected: %v", err)
 	}
 	if ended != nil {
 		t.Error("Ended ran without a token")
 	}
 	token = "dd_ing_revoked"
-	if _, err := s.send(t, learner("7"), micReport()); !errors.Is(err, feedback.ErrUnavailable) {
+	if _, err := s.send(t, member("7"), micReport()); !errors.Is(err, feedback.ErrUnavailable) {
 		t.Errorf("revoked: %v", err)
 	}
 	if !reflect.DeepEqual(ended, []string{"con_1"}) || len(s.store.Rows()) != 0 {
@@ -479,7 +477,7 @@ func TestConnection(t *testing.T) {
 	}
 	broken := errors.New("no database")
 	s.config.Token = func(context.Context) (string, string, error) { return "", "", broken }
-	if _, err := s.send(t, learner("7"), micReport()); !errors.Is(err, broken) {
+	if _, err := s.send(t, member("7"), micReport()); !errors.Is(err, broken) {
 		t.Errorf("Token failed: %v", err)
 	}
 }
@@ -503,7 +501,7 @@ func TestNew(t *testing.T) {
 		"no area":            {func(c *feedback.Config[memTx]) { c.Area = "" }, false},
 		"no product":         {func(c *feedback.Config[memTx]) { c.Product = "" }, false},
 		"no reporters":       {func(c *feedback.Config[memTx]) { c.Reporters = nil }, false},
-		"a code as reporter": {func(c *feedback.Config[memTx]) { c.Reporters = []string{"learner 7f3a"} }, false},
+		"a code as reporter": {func(c *feedback.Config[memTx]) { c.Reporters = []string{"member 7f3a"} }, false},
 		"no sources":         {func(c *feedback.Config[memTx]) { c.Sources = nil }, false},
 		"no surface":         {func(c *feedback.Config[memTx]) { c.Sources = map[string]string{"x": ""} }, false},
 	} {
@@ -519,7 +517,7 @@ func TestNew(t *testing.T) {
 // was lost, and an answer without a usable one still files the report.
 func TestStoresTheReference(t *testing.T) {
 	s := newSetup(t)
-	key := feedback.Key("tutored", "7", reportID)
+	key := feedback.Key("example", "7", reportID)
 	req, _ := http.NewRequest(http.MethodPost, s.dd.URL+"/api/intake/json", strings.NewReader("{}"))
 	req.Header.Set("Authorization", "Bearer "+s.dd.Token)
 	req.Header.Set("Idempotency-Key", key)
@@ -528,7 +526,7 @@ func TestStoresTheReference(t *testing.T) {
 		t.Fatal(err)
 	}
 	lost.Body.Close()
-	if _, err := s.send(t, learner("7"), micReport()); err != nil {
+	if _, err := s.send(t, member("7"), micReport()); err != nil {
 		t.Fatal(err)
 	}
 	if rows := s.store.Rows(); len(rows) != 1 || rows[0].Reference != feedbacktest.Reference(key) {
@@ -550,7 +548,7 @@ func TestStoresTheReference(t *testing.T) {
 				w.WriteHeader(http.StatusAccepted)
 				_, _ = io.WriteString(w, `{"job":{"defectId":"DEF-1"},"report_ref":`+c.sent+`}`)
 			})
-			if _, err := s.send(t, learner("7"), micReport()); err != nil {
+			if _, err := s.send(t, member("7"), micReport()); err != nil {
 				t.Fatal(err)
 			}
 			if rows := s.store.Rows(); len(rows) != 1 || rows[0].Reference != c.want {

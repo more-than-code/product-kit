@@ -1,6 +1,6 @@
 /** A site's settings, the default export of its `site-check.config.mjs`. */
 export interface Settings {
-	/** Where the site is served, such as `https://deploybot.dev`: https, no path. */
+	/** Where the site is served, such as `https://example.com`: https, no path. */
 	origin: string;
 	/**
 	 * `none` (the default): pages ship no JavaScript but `scripts`. `sveltekit`: the pages also start

@@ -4,7 +4,7 @@
 
 	type CardProps = Omit<ComponentProps<typeof ApprovalCard>, "children" | "after" | "title" | "status" | "statusText" | "unverified" | "who" | "impact">;
 	let {
-		title = "Claude asks to: Change a CV template",
+		title = "Claude asks to: Change a report template",
 		status = "pending",
 		statusText = "Waiting for you to approve it.",
 		unverified = false,

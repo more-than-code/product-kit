@@ -4,7 +4,7 @@ name: ci
 # and pushes to dev run nothing here: the review thread runs the gates the PR's changed paths select (same map)
 # on its own machine before it merges into dev, so no check is required on dev. GitHub-hosted runners only (public repo).
 # Each job always runs and reports one result under its name. Its first step after checkout,
-# path-gates (actions/path-gates, map .github/path-gates.json, skill ci-gates), decides from the
+# path-gates (actions/path-gates, map .github/path-gates.json), decides from the
 # changed paths whether the job's checks run: a release PR diffs main, so the gates run once on the
 # combined diff; a push to main or a run by hand runs everything. A file in no group, an empty diff
 # or any error runs every check.
@@ -218,7 +218,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      # A broken tracked symlink stops GitHub downloading the repo for `uses:` (wci3).
+      # A broken tracked symlink stops GitHub downloading the repo for `uses:`.
       - name: every tracked symlink resolves inside the repo
         run: |
           root=$(pwd -P)

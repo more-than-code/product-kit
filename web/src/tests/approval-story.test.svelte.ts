@@ -1,4 +1,4 @@
-// The whole story of an approval as a small flow (Product Kit d26j): ApprovalStory and the cards' `story`.
+// The whole story of an approval as a small flow: ApprovalStory and the cards' `story`.
 import { flushSync, mount, unmount, type Component } from "svelte";
 import { afterEach, describe, expect, it } from "vitest";
 import { ApprovalStory, type Story } from "../lib/components/approval/index.js";
@@ -47,12 +47,12 @@ describe("ApprovalStory", () => {
 	});
 
 	it("ticks what is now possible once approved, and never the claim", () => {
-		show(ApprovalStory, { story: { ...story, act: "You approved 1 permission", claimHint: "Deploybot starts nothing by itself." }, status: "approved" });
+		show(ApprovalStory, { story: { ...story, act: "You approved 1 permission", claimHint: "Example starts nothing by itself." }, status: "approved" });
 		expect(steps()).toEqual([
 			["asked", "done", "Done", "An agent asked, 6 min ago"],
 			["act", "done", "Done", "You approved 1 permission"],
 			["next", "done", "Now possible", "The project can deploy here"],
-			["claim", "open", says, "“ARM64 install test” Deploybot starts nothing by itself."],
+			["claim", "open", says, "“ARM64 install test” Example starts nothing by itself."],
 		]);
 		expect(clean(q("q"))).toBe("“ARM64 install test”");
 		expect(q("[aria-current]")).toBeNull();

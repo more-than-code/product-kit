@@ -1,4 +1,4 @@
-// The limits card (DD gj39): what server/limits answers, one bar for each limit.
+// The limits card: what server/limits answers, one bar for each limit.
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it } from "vitest";
 import { createI18n } from "../lib/components/i18n/index.js";

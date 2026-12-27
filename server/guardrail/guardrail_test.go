@@ -919,7 +919,7 @@ func TestSecrets(t *testing.T) {
 		"Bearer authentication":                  "Bearer authentication",
 		"max_tokens=4096 nextPageToken=abc":      "max_tokens=4096 nextPageToken=abc",
 		"API_KEYS=abc":                           "API_KEYS=[REDACTED]",
-		"https://deploybot.dev:443/docs a@b.c":   "https://deploybot.dev:443/docs a@b.c",
+		"https://example.test:443/docs a@b.c":    "https://example.test:443/docs a@b.c",
 		"the class sk-learn-something-long-name": "the class sk-learn-something-long-name",
 		"👩‍💻 می‌خواهم":                           "👩‍💻 می‌خواهم",
 	} {

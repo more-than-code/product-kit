@@ -141,13 +141,13 @@ type Config[Tx any] struct {
 	// The product marks that connection as ended, not a newer one, and stops offering reports. It
 	// runs after Send's transaction. Optional.
 	Ended func(ctx context.Context, id string)
-	// Reporters are the role labels a report may carry, such as "learner" and "tester". Letters,
+	// Reporters are the role labels a report may carry, such as "member" and "tester". Letters,
 	// spaces and hyphens only: a label names a role, never a person.
 	Reporters []string
-	// Sources are the ways in, such as "tutored-pip" and "tutored-mcp", each with the surface to
+	// Sources are the ways in, such as "example-chat" and "example-mcp", each with the surface to
 	// name when the report has no route.
 	Sources map[string]string
-	// Area is the item's area, such as "learner-report".
+	// Area is the item's area, such as "user-report".
 	Area string
 	// Redact scrubs a text before it is sent or stored. It is called for the title, the details,
 	// the route and the app version. The route has lost its query and fragment by then; a code or

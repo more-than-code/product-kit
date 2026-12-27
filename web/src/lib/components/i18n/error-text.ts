@@ -18,7 +18,7 @@ function fields(value: unknown): Record<string, unknown> {
 }
 
 /**
- * Reads a refusal: the kit's answer (`{"error": "<code>", ...}`, docs/api-answers.md), Deploybot's
+ * Reads a refusal: the kit's answer (`{"error": "<code>", ...}`, docs/api-answers.md), an
  * envelope (`{code, msg, payload}`), or an `Error` that carries either's fields. An error with no
  * code (a failed fetch) has no message for a person, so its own is left out.
  */

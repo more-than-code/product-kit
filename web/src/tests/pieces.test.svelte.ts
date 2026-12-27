@@ -1,4 +1,4 @@
-// Small page pieces, first batch (DD j0db): command, empty, copy-button, secret-once, notice, state.
+// Small page pieces, first batch: command, empty, copy-button, secret-once, notice, state.
 import { createRawSnippet, flushSync, mount, tick, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import CommandFixture from "./CommandFixture.svelte";
@@ -84,7 +84,7 @@ describe("CopyButton", () => {
 });
 
 describe("Notice", () => {
-	// jsdom has no layout, so this checks the classes; the widths were measured in Chromium (DD pd2w).
+	// jsdom has no layout, so this checks the classes; the widths were measured in Chromium.
 	it("keeps its text column inside the box, so one long unbroken word wraps", () => {
 		app = mount(Notice, { target: document.body, props: { text: "GOOGLE_OAUTH_CLIENT_SECRET_ENCRYPTION_KEY" } });
 		const box = [...document.querySelector("[data-slot=notice]")!.classList];
@@ -126,10 +126,10 @@ describe("SecretOnce", () => {
 		const ondismiss = vi.fn();
 		app = mount(SecretOnce, {
 			target: document.body,
-			props: { id: "tok", label: "New token", value: "dd_ing_123", note: "Copy it now.", doneLabel: "Fertig", copyLabel: "Kopieren", ondismiss },
+			props: { id: "tok", label: "New token", value: "ex_ing_123", note: "Copy it now.", doneLabel: "Fertig", copyLabel: "Kopieren", ondismiss },
 		});
 		const input = document.querySelector<HTMLInputElement>("#tok")!;
-		expect(input.value).toBe("dd_ing_123");
+		expect(input.value).toBe("ex_ing_123");
 		expect(input.readOnly).toBe(true);
 		expect(document.querySelector('label[for="tok"]')?.textContent).toBe("New token");
 		expect(document.querySelector('[data-slot="notice"]')?.getAttribute("data-tone")).toBe("warning");
@@ -158,14 +158,14 @@ describe("SecretOnce", () => {
 			const oncopy = vi.fn();
 			app = mount(SecretOnce, {
 				target: document.body,
-				props: { id: "tok", label: "New token", value: "dd_ing_123", note: "n", oncopy, ondismiss: () => {} },
+				props: { id: "tok", label: "New token", value: "ex_ing_123", note: "n", oncopy, ondismiss: () => {} },
 			});
 			const copy = document.querySelectorAll("button")[0];
 			copy.click();
 			await settle();
 			copy.click();
 			await settle();
-			expect(writeText).toHaveBeenCalledWith("dd_ing_123");
+			expect(writeText).toHaveBeenCalledWith("ex_ing_123");
 			expect(oncopy.mock.calls).toEqual([[true], [false]]);
 		} finally {
 			vi.unstubAllGlobals();
@@ -221,7 +221,7 @@ describe("states", () => {
 		expect(document.querySelector("details")).toBeNull();
 	});
 
-	it("ErrorState puts the message, Try again and the details on rows of their own (DD dwtm)", () => {
+	it("ErrorState puts the message, Try again and the details on rows of their own", () => {
 		app = mount(ErrorState, {
 			target: document.body,
 			props: { message: "Nothing has been lost.", variant: "default", details: "job-postings 502", onretry: () => {} },

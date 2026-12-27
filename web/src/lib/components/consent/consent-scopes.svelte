@@ -17,7 +17,7 @@
 	/**
 	 * The "It will be able to" list of a consent card: locked items always granted, the rest a tick
 	 * box each. `value` holds the ticked optional values in `items` order. With `name`, each box is a
-	 * form field of that name (Briefed posts `scope`).
+	 * form field of that name (`scope`, say).
 	 */
 	let {
 		legend,

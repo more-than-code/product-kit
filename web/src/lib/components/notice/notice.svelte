@@ -15,8 +15,8 @@
 	import { kitText } from "../i18n/kit-text.svelte.js";
 
 	/**
-	 * A notice in a tone (DD's): an icon per tone, the text or children, and an optional close
-	 * button. Errors are `role="alert"`, the rest `role="status"` (Deploybot's rule). The tones use
+	 * A notice in a tone: an icon per tone, the text or children, and an optional close
+	 * button. Errors are `role="alert"`, the rest `role="status"`. The tones use
 	 * the theme names `info`, `warning`, `success` and shadcn's `destructive`, which each product
 	 * defines in its `app.css`.
 	 */

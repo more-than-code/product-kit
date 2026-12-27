@@ -15,7 +15,7 @@ export type Story = {
 	claim?: string | null;
 	/** Who wrote `claim`, as it reads inside a sentence. Default "the agent". */
 	by?: string;
-	/** The product's own words after the quotation, once approved: "Deploybot starts nothing by itself." */
+	/** The product's own words after the quotation, once approved: "Example starts nothing by itself." */
 	claimHint?: string;
 };
 

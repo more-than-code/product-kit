@@ -7,7 +7,7 @@
 	import { kitText } from "../i18n/kit-text.svelte.js";
 
 	/**
-	 * The console's page navigation, from SKF Cloud's console. From 640 px a row of tabs (under the
+	 * The console's page navigation. From 640 px a row of tabs (under the
 	 * header, in `AppShell`); below, a bottom tab bar fixed to the screen's foot: icon over label, one
 	 * equal column per tab, never scrolling, the first `barMax - 1` and a "More" bottom sheet past
 	 * `barMax`, with the phone's safe-area padding. The current page has `aria-current="page"`, a

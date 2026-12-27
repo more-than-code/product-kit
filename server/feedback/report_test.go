@@ -93,13 +93,13 @@ func TestSendChecksTheReport(t *testing.T) {
 	r := micReport()
 	r.Title = "two\nlines"
 	var invalid *feedback.Invalid
-	if _, err := s.send(t, learner("7"), r); !errors.As(err, &invalid) || invalid.Code != "invalid_title" {
+	if _, err := s.send(t, member("7"), r); !errors.As(err, &invalid) || invalid.Code != "invalid_title" {
 		t.Errorf("error %v", err)
 	}
 	r = micReport()
 	r.Client, r.Route = feedback.ClientMCP, ""
-	from := learner("7")
-	from.Source = "tutored-mcp"
+	from := member("7")
+	from.Source = "example-mcp"
 	if _, err := s.send(t, from, r); err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +127,6 @@ func TestStatus(t *testing.T) {
 	}
 }
 
-// Tutored's own cases (ttd-backend internal/routes/reporttool_test.go).
 func TestProposeTool(t *testing.T) {
 	tool := feedback.ProposeTool("Draft a report.", func(p feedback.Proposal) string {
 		if p.Report == nil {

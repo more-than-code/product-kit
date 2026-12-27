@@ -23,9 +23,6 @@
 // front of Register, Authorize and Token, and a per-token limit on /mcp.
 // Registrations are also capped at MaxRegistrationsPerHour from all
 // addresses together, through the Store, whatever the product does.
-//
-// Source: Defect Drainer's internal/oauthsrv, which SKF Cloud's
-// internal/oauth was ported from.
 package authserver
 
 import (

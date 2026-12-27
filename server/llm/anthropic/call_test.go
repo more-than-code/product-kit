@@ -85,14 +85,14 @@ func TestCallNoCacheMarks(t *testing.T) {
 		t.Errorf("Call sent a cache mark:\n%s", body)
 	}
 	m.System = ""
-	m.SystemBlocks = []SystemBlock{{Text: "shared rules", Cache: true}, {Text: "this learner"}}
+	m.SystemBlocks = []SystemBlock{{Text: "shared rules", Cache: true}, {Text: "this reader"}}
 	if _, err := m.Call(context.Background(), nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := p.bodies[1]["cache_control"]; ok {
 		t.Errorf("Call sent the conversation's cache mark:\n%s", jsonOf(p.bodies[1]))
 	}
-	const want = `[{"cache_control":{"type":"ephemeral"},"text":"shared rules","type":"text"},{"text":"this learner","type":"text"}]`
+	const want = `[{"cache_control":{"type":"ephemeral"},"text":"shared rules","type":"text"},{"text":"this reader","type":"text"}]`
 	if got := jsonOf(p.bodies[1]["system"]); got != want {
 		t.Errorf("system = %s", got)
 	}
@@ -259,14 +259,14 @@ func TestSystemBlocks(t *testing.T) {
 	m.System = ""
 	m.SystemBlocks = []SystemBlock{
 		{Text: "persona and tool rules", Cache: true},
-		{Text: "stickers and learner", Cache: true},
+		{Text: "rules and reader", Cache: true},
 		{Text: "this turn's lines"},
 	}
 	turn(t, m, nil, agent.Options{})
 	if _, err := m.Call(context.Background(), nil); err != nil {
 		t.Fatal(err)
 	}
-	const want = `[{"cache_control":{"type":"ephemeral"},"text":"persona and tool rules","type":"text"},{"cache_control":{"type":"ephemeral"},"text":"stickers and learner","type":"text"},{"text":"this turn's lines","type":"text"}]`
+	const want = `[{"cache_control":{"type":"ephemeral"},"text":"persona and tool rules","type":"text"},{"cache_control":{"type":"ephemeral"},"text":"rules and reader","type":"text"},{"text":"this turn's lines","type":"text"}]`
 	for i := range 2 {
 		if got := jsonOf(p.bodies[i]["system"]); got != want {
 			t.Errorf("call %d system = %s", i, got)

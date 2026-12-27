@@ -1,4 +1,4 @@
-// The badge of a verified organization (Product Kit ksap). It opens as HelpTip does: help-tip.test.svelte.ts.
+// The badge of a verified organization. It opens as HelpTip does: help-tip.test.svelte.ts.
 import { flushSync, mount, tick, unmount } from "svelte";
 import { afterEach, describe, expect, it } from "vitest";
 import { setKitTable } from "../lib/components/i18n/kit-text.svelte.js";
@@ -22,7 +22,7 @@ const show = (verified?: Verified | null) => {
 describe("VerifiedBadge", () => {
 	it.each<[Verified, string]>([
 		[{ kind: "github", name: "microsoft" }, "Verified: owns github.com/microsoft"],
-		[{ kind: "operator", by: "Skill Forge" }, "Verified by Skill Forge"],
+		[{ kind: "operator", by: "Example" }, "Verified by Example"],
 	])("says what was proved: %j", async (verified, text) => {
 		const badge = show(verified)!;
 		expect(badge.getAttribute("aria-label")).toBe("Verified");

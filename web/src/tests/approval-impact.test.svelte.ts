@@ -1,4 +1,4 @@
-// What an approval touches, at a glance (Product Kit d26j): ApprovalLevel, ApprovalTouches, ApprovalEffects, ApprovalClaim.
+// What an approval touches, at a glance: ApprovalLevel, ApprovalTouches, ApprovalEffects, ApprovalClaim.
 import { flushSync, mount, unmount, type Component } from "svelte";
 import { afterEach, describe, expect, it } from "vitest";
 import {
@@ -37,7 +37,7 @@ const expectText = () => {
 	expect(document.querySelector("script, img, a")).toBeNull();
 };
 
-/** Deploybot's five, as its approved design has them. */
+/** Five touches, one of each kind of answer. */
 const permission: ApprovalImpact = {
 	severity: "medium",
 	kind: "Permission",

@@ -89,8 +89,8 @@ type Limits struct {
 	MethodNoticeDay Rule
 }
 
-// DefaultLimits are the limits a product has without setting any. The short
-// windows are Tutored's numbers. The three totals are sized for a mail plan of
+// DefaultLimits are the limits a product has without setting any. The
+// three totals are sized for a mail plan of
 // 100 a day: they come to 90 mails at most, since a change of address sends up
 // to three. A window of a day is a UTC day.
 func DefaultLimits() Limits {
@@ -191,7 +191,7 @@ type Limiter struct {
 }
 
 // NewLimiter returns a Limiter. salt is a secret of at least 16 bytes from
-// the product's configuration (Tutored's GUEST_IP_SALT); now nil means
+// the product's configuration; now nil means
 // time.Now.
 func NewLimiter(store LimitStore, salt []byte, now func() time.Time) (*Limiter, error) {
 	if store == nil {

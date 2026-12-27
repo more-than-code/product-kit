@@ -1,6 +1,6 @@
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it } from "vitest";
-import BriefedPrimitivesFixture from "./BriefedPrimitivesFixture.svelte";
+import FormPrimitivesFixture from "./FormPrimitivesFixture.svelte";
 import { Textarea } from "../lib/components/textarea/index.js";
 
 let app: Record<string, unknown> | undefined;
@@ -14,25 +14,25 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
 
 describe("Dialog", () => {
 	it("renders title, description and a labelled close button when open", async () => {
-		app = mount(BriefedPrimitivesFixture, { target: document.body, props: { dialogOpen: true } });
+		app = mount(FormPrimitivesFixture, { target: document.body, props: { dialogOpen: true } });
 		await tick();
 		const content = document.querySelector<HTMLElement>("[data-slot=dialog-content]")!;
 		expect(content.getAttribute("role")).toBe("dialog");
-		expect(content.querySelector("[data-slot=dialog-title]")?.textContent).toBe("Rename CV");
+		expect(content.querySelector("[data-slot=dialog-title]")?.textContent).toBe("Rename report");
 		expect(content.querySelector("[data-slot=dialog-description]")?.textContent).toContain("find later");
 		expect(content.querySelector("[data-slot=dialog-close] .sr-only")?.textContent).toBe("Close");
 		expect(document.querySelector("[data-slot=dialog-overlay]")).not.toBeNull();
 	});
 
 	it("leaves out the corner close button when showCloseButton is false", async () => {
-		app = mount(BriefedPrimitivesFixture, { target: document.body, props: { dialogOpen: true, showCloseButton: false } });
+		app = mount(FormPrimitivesFixture, { target: document.body, props: { dialogOpen: true, showCloseButton: false } });
 		await tick();
 		expect(document.querySelector("[data-slot=dialog-content] > [data-slot=dialog-close]")).toBeNull();
 	});
 
 	it("closes from the footer's Close button", async () => {
 		const props = $state({ dialogOpen: true });
-		app = mount(BriefedPrimitivesFixture, { target: document.body, props });
+		app = mount(FormPrimitivesFixture, { target: document.body, props });
 		await tick();
 		const footerClose = [...document.querySelectorAll<HTMLButtonElement>("[data-slot=dialog-footer] button")].find(
 			(b) => b.textContent === "Close",
@@ -44,7 +44,7 @@ describe("Dialog", () => {
 	});
 
 	it("renders nothing while closed", async () => {
-		app = mount(BriefedPrimitivesFixture, { target: document.body, props: {} });
+		app = mount(FormPrimitivesFixture, { target: document.body, props: {} });
 		await tick();
 		expect(document.querySelector("[data-slot=dialog-content]")).toBeNull();
 	});
@@ -61,13 +61,13 @@ describe("Textarea", () => {
 
 describe("InputGroup", () => {
 	it("focuses the input when its addon is clicked", () => {
-		app = mount(BriefedPrimitivesFixture, { target: document.body, props: {} });
+		app = mount(FormPrimitivesFixture, { target: document.body, props: {} });
 		document.querySelector<HTMLElement>("[data-testid=addon]")!.click();
 		expect(document.activeElement).toBe(document.querySelector("input[placeholder=handle]"));
 	});
 
 	it("does not steal focus when a button in an addon is clicked", () => {
-		app = mount(BriefedPrimitivesFixture, { target: document.body, props: {} });
+		app = mount(FormPrimitivesFixture, { target: document.body, props: {} });
 		const go = [...document.querySelectorAll("button")].find((b) => b.textContent === "Go")!;
 		expect(go.getAttribute("type")).toBe("button");
 		go.click();
@@ -76,7 +76,7 @@ describe("InputGroup", () => {
 
 	it("marks its controls and binds the textarea", () => {
 		const props = $state({ note: "" });
-		app = mount(BriefedPrimitivesFixture, { target: document.body, props });
+		app = mount(FormPrimitivesFixture, { target: document.body, props });
 		const area = document.querySelector<HTMLTextAreaElement>("textarea[placeholder=note]")!;
 		expect(area.dataset.slot).toBe("input-group-control");
 		area.value = "typed";
@@ -89,7 +89,7 @@ describe("InputGroup", () => {
 describe("RadioGroup", () => {
 	it("checks the bound item and changes value on click", () => {
 		const props = $state({ choice: "a" });
-		app = mount(BriefedPrimitivesFixture, { target: document.body, props });
+		app = mount(FormPrimitivesFixture, { target: document.body, props });
 		const [a, b] = document.querySelectorAll<HTMLElement>("[data-slot=radio-group-item]");
 		expect(a.dataset.state).toBe("checked");
 		expect(b.getAttribute("role")).toBe("radio");
@@ -103,7 +103,7 @@ describe("RadioGroup", () => {
 describe("Collapsible", () => {
 	it("opens from its trigger", async () => {
 		const props = $state({ expanded: false });
-		app = mount(BriefedPrimitivesFixture, { target: document.body, props });
+		app = mount(FormPrimitivesFixture, { target: document.body, props });
 		const trigger = document.querySelector<HTMLElement>("[data-slot=collapsible-trigger]")!;
 		expect(trigger.getAttribute("aria-expanded")).toBe("false");
 		trigger.click();

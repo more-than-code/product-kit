@@ -16,7 +16,7 @@ import (
 
 var (
 	pack  = versions.Record{Kind: "pack", ID: "p1"}
-	joe   = versions.Author{UserID: "u1"}
+	sam   = versions.Author{UserID: "u1"}
 	agent = versions.Author{UserID: "u1", ClientID: "c1", Client: "Claude"}
 )
 
@@ -28,7 +28,7 @@ func setup() (*versions.Service[*versionstest.Mem], *versionstest.Mem) {
 }
 
 func save(base int, document string) versions.Save {
-	return versions.Save{Record: pack, Base: base, Document: []byte(document), Author: joe}
+	return versions.Save{Record: pack, Base: base, Document: []byte(document), Author: sam}
 }
 
 func must(t *testing.T, s *versions.Service[*versionstest.Mem], db *versionstest.Mem, n versions.Save) versions.Version {
@@ -151,7 +151,7 @@ func TestRestore(t *testing.T) {
 	s, db := setup()
 	must(t, s, db, save(0, "one"))
 	must(t, s, db, save(1, "two"))
-	restore := versions.Restore{Record: pack, Number: 1, Base: 2, Author: joe, Note: "back"}
+	restore := versions.Restore{Record: pack, Number: 1, Base: 2, Author: sam, Note: "back"}
 
 	for name, c := range map[string]struct {
 		change func(*versions.Restore)
@@ -173,7 +173,7 @@ func TestRestore(t *testing.T) {
 		t.Errorf("Restore = %+v, %v, %v", v, saved, err)
 	}
 	// The newest restored is no change.
-	if v, saved, err := s.Restore(t.Context(), db, versions.Restore{Record: pack, Number: 3, Base: 3, Author: joe}); err != nil || saved || v.Number != 3 {
+	if v, saved, err := s.Restore(t.Context(), db, versions.Restore{Record: pack, Number: 3, Base: 3, Author: sam}); err != nil || saved || v.Number != 3 {
 		t.Errorf("Restore of the newest = %d, %v, %v", v.Number, saved, err)
 	}
 }
@@ -240,7 +240,7 @@ func TestList(t *testing.T) {
 
 func TestAnswers(t *testing.T) {
 	s, db := setup()
-	named := func(id string) string { return map[string]string{"u1": "Joe"}[id] }
+	named := func(id string) string { return map[string]string{"u1": "Sam"}[id] }
 	must(t, s, db, versions.Save{Record: pack, Document: []byte("<b>"), Author: agent, Note: "n"})
 	p, err := s.List(t.Context(), db, pack, 0, 0)
 	if err != nil {
@@ -248,7 +248,7 @@ func TestAnswers(t *testing.T) {
 	}
 	got, _ := json.Marshal(p.Answer(named))
 	hash := p.Versions[0].Hash
-	if want := `{"versions":[{"number":1,"hash":"` + hash + `","at":"2026-01-02T03:04:05.000001Z","by":{"name":"Joe","agent":"Claude"},"note":"n","size":3}]}`; string(got) != want {
+	if want := `{"versions":[{"number":1,"hash":"` + hash + `","at":"2026-01-02T03:04:05.000001Z","by":{"name":"Sam","agent":"Claude"},"note":"n","size":3}]}`; string(got) != want {
 		t.Errorf("the list answers\n%s, want\n%s", got, want)
 	}
 	v, _ := s.Get(t.Context(), db, pack, 1)

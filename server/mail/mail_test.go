@@ -16,7 +16,7 @@ import (
 )
 
 const (
-	addr = "learner@example.com"
+	addr = "person@example.com"
 	link = "https://app.example.com/verify-email#t=secret-token"
 	key  = "re_test_key"
 )
@@ -52,7 +52,7 @@ func TestResendSendsOneMessage(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	s, err := mail.NewResend(mail.Config{APIKey: " " + key + " ", From: "Tutored <no-reply@example.com>", ReplyTo: "help@example.com", Endpoint: srv.URL})
+	s, err := mail.NewResend(mail.Config{APIKey: " " + key + " ", From: "Example <no-reply@example.com>", ReplyTo: "help@example.com", Endpoint: srv.URL})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +63,7 @@ func TestResendSendsOneMessage(t *testing.T) {
 		t.Errorf("request: %s, auth %q, type %q", method, auth, ctype)
 	}
 	want := map[string]any{
-		"from":     "Tutored <no-reply@example.com>",
+		"from":     "Example <no-reply@example.com>",
 		"to":       []any{addr},
 		"reply_to": "help@example.com",
 		"subject":  "Confirm your email",

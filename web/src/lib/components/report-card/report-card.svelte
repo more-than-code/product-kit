@@ -32,7 +32,7 @@
 	import ReportPictures from "./report-pictures.svelte";
 
 	/**
-	 * The card on which a person checks, edits and sends a report about the product (Tutored's): a
+	 * The card on which a person checks, edits and sends a report about the product: a
 	 * problem or an idea, a title and details. An assistant may have written the draft; nothing goes
 	 * out before Send. Every string is shown as text, and every word is the product's.
 	 *
@@ -87,7 +87,7 @@
 		detailsLabel: string;
 		/** Above the buttons: check it first, no passwords, nothing is sent before Send. */
 		hint: string;
-		/** Who the report comes from, by role only ("Sent as: learner"), never a name, e-mail or id. */
+		/** Who the report comes from, by role only ("Sent as: member"), never a name, e-mail or id. */
 		reporter?: string;
 		sendLabel: string;
 		sendingLabel: string;

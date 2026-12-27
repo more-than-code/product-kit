@@ -30,11 +30,11 @@ CREATE TABLE service_connections (
   connected_at         timestamptz,
   ended                boolean NOT NULL DEFAULT false
 );
-INSERT INTO service_connections (name) VALUES ('defect_drainer');`
+INSERT INTO service_connections (name) VALUES ('example_tracker');`
 
 type pgStore struct{ pool *pgxpool.Pool }
 
-const where = ` WHERE name = 'defect_drainer'`
+const where = ` WHERE name = 'example_tracker'`
 
 func (s pgStore) SavePending(ctx context.Context, p connect.Pending) error {
 	_, err := s.pool.Exec(ctx, `UPDATE service_connections SET state_hash = $1, attempt_client_id = $2,

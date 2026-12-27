@@ -68,8 +68,7 @@ var (
 	// 65535. A loopback http URI matches on any port (RFC 8252 §7.3), with
 	// the same host (any case), path ("" and "/" alike) and query ("?" and
 	// none alike); anything else matches exactly.
-	// For a product whose MCP clients are not only Claude's (Tutored and
-	// Briefed: their validRedirectUri and redirectMatches).
+	// For a product whose MCP clients are not only Claude's.
 	AnyHTTPS = Rule{valid: anyHTTPSValid, matches: anyHTTPSMatches,
 		desc: "only https URIs and http URIs on localhost, 127.0.0.1 or [::1] are accepted, " +
 			"without userinfo, fragment or wildcard"}

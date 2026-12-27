@@ -8,7 +8,7 @@
 	import { kitText } from "../i18n/kit-text.svelte.js";
 
 	/**
-	 * Reads an open page again in place, for `PageHeader`'s `actions` (Deploybot's). It shows that the read
+	 * Reads an open page again in place, for `PageHeader`'s `actions`. It shows that the read
 	 * runs, then says how it ended, on the button and to a screen reader, so a press that changes nothing
 	 * on the page still gets an answer. The read itself is the product's.
 	 */

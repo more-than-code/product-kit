@@ -77,7 +77,7 @@ const (
 )
 
 // Decision is Check's answer. The product writes the HTTP answer its
-// contract fixes (Tutored's and Briefed's 402 and 429 bodies differ).
+// contract fixes.
 type Decision struct {
 	Verdict Verdict
 	// ResetsAt is the cycle's renewal for AllowanceUsed and the next UTC

@@ -4,6 +4,8 @@ Fixes and ideas are welcome. Open a pull request into `dev`; see [AGENTS.md](./A
 scope, the change workflow and the checks to run (`server/`: `gofmt`, `go vet`, `go test`;
 `web/`: `pnpm check`, `pnpm test`, `pnpm build`).
 
+A security hole does not belong in a pull request or an issue: see [SECURITY.md](./SECURITY.md).
+
 ## License of contributions
 
 product-kit is licensed under the [Apache License 2.0](./LICENSE). By contributing, you agree that

@@ -1,4 +1,4 @@
-// Small page pieces, second batch (DD j0db): row-menu, row-action, page-header, sheet-resize.
+// Small page pieces, second batch: row-menu, row-action, page-header, sheet-resize.
 import { flushSync, mount, tick, unmount } from "svelte";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { forcePhone } from "../lib/index.js";
@@ -37,7 +37,7 @@ describe("row menu helpers", () => {
 
 	it("drops the row's name in the phone sheet and names blocked items with their reason", () => {
 		expect(sheetItemLabel("Deploy api", ["api"])).toBe("Deploy");
-		expect(sheetItemLabel("Restart web on pi4", ["api", "web on pi4"])).toBe("Restart");
+		expect(sheetItemLabel("Restart web on host-1", ["api", "web on host-1"])).toBe("Restart");
 		expect(sheetItemLabel("Copy digest", ["api"])).toBe("Copy digest");
 		expect(itemName({ label: "Start api", disabledReason: "No host" })).toBe("Start api. No host");
 	});
@@ -84,7 +84,7 @@ describe("RowMenu on a wide screen", () => {
 
 	it("opens a newTab link item in a new tab, and other links in the same tab", async () => {
 		const items: RowMenuItem[] = [
-			{ key: "print", label: "Print", href: "/cvs/1/print", newTab: true },
+			{ key: "print", label: "Print", href: "/reports/1/print", newTab: true },
 			{ key: "docs", label: "Docs", href: "/docs/api" },
 		];
 		app = mount(RowFixture, { target: document.body, props: { items, onrow: vi.fn() } });
@@ -123,7 +123,7 @@ describe("RowMenu on a wide screen", () => {
 	};
 	const isOpen = () => document.querySelector('[data-slot="dropdown-menu-content"]') !== null;
 
-	// DD hb2z: without an id, RowMenu blanked bits-ui's trigger id, so every id-less outside target
+	// Without an id, RowMenu blanked bits-ui's trigger id, so every id-less outside target
 	// matched the trigger and the menu never closed (and the page stayed unclickable).
 	it("keeps a stable trigger id when the app passes none", () => {
 		app = mount(RowFixture, { target: document.body, props: { items: [{ label: "Deploy api" }], onrow: vi.fn(), noId: true } });

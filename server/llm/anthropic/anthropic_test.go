@@ -243,7 +243,7 @@ func TestWebSearchCodeExecutionTurn(t *testing.T) {
 	}
 }
 
-// The app shapes a provider tool's output (Briefed reads {sources: [...]}).
+// The app shapes a provider tool's output (one reads {sources: [...]}).
 func TestServerToolOutputHook(t *testing.T) {
 	p := &provider{files: []string{"web-search-code-execution"}}
 	m := newModel(t, p)

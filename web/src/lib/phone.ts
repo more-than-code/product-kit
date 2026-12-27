@@ -3,7 +3,7 @@ import { MediaQuery } from "svelte/reactivity";
 /**
  * The one boundary between the phone layout and the wide one: the screen's width, below Tailwind's
  * `sm` (640 px). Components that swap an element for another read `phone.current`; sizes use
- * `max-sm:` classes. Lifted from Deploybot's console (`console/src/lib/phone.ts`).
+ * `max-sm:` classes.
  */
 let forced: boolean | null = null;
 
@@ -53,7 +53,7 @@ export function forcePhone(value: boolean | null): void {
 
 /**
  * A row of a bottom sheet: a link or a button, at least 48 px high, whose text wraps. `!` keeps the 48 px
- * over a product's phone rule that gives every button 44 px (Deploybot's `app.css`).
+ * over a product's phone rule that gives every button 44 px (in its `app.css`).
  */
 export const SHEET_ROW =
 	"hover:bg-muted focus-visible:outline-ring flex min-h-12! w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-base focus-visible:outline-2";

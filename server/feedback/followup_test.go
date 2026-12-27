@@ -33,7 +33,7 @@ func (s *setup) sender(t *testing.T) *feedback.Sender[memTx] {
 func filed(t *testing.T) *setup {
 	t.Helper()
 	s := newSetup(t)
-	if _, err := s.send(t, learner("7"), micReport()); err != nil {
+	if _, err := s.send(t, member("7"), micReport()); err != nil {
 		t.Fatal(err)
 	}
 	return s
@@ -67,7 +67,7 @@ func TestAdd(t *testing.T) {
 	if err != nil || !at.Equal(now) {
 		t.Fatalf("Add = %s, %v", at, err)
 	}
-	key := feedback.Key("tutored", "7", reportID)
+	key := feedback.Key("example", "7", reportID)
 	p := s.dd.Posts()[1]
 	sameJSON(t, p.Body, `{"report_key":"`+key+`","note":"Mail [redacted-email]"}`)
 	if p.Path != "/api/intake/reports/additions" || p.Key == "" || p.Key == key || strings.Contains(p.Key, a.ID) || p.Authorization != "Bearer "+s.dd.Token {
@@ -97,7 +97,7 @@ func TestAddPictures(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := s.dd.Posts()[1]
-	if len(p.Pictures) != 2 || p.Pictures[0].Name != "picture-1.png" || p.Fields["note"] != "" || p.Fields["report_key"] != feedback.Key("tutored", "7", reportID) {
+	if len(p.Pictures) != 2 || p.Pictures[0].Name != "picture-1.png" || p.Fields["note"] != "" || p.Fields["report_key"] != feedback.Key("example", "7", reportID) {
 		t.Errorf("form %+v", p)
 	}
 	if rows := s.store.Additions(); len(rows) != 1 || rows[0].Pictures != 2 {
@@ -190,7 +190,7 @@ func TestAddLimits(t *testing.T) {
 	s := filed(t)
 	second := micReport()
 	second.ID = note(99).ID
-	if _, err := s.send(t, learner("7"), second); err != nil {
+	if _, err := s.send(t, member("7"), second); err != nil {
 		t.Fatal(err)
 	}
 	s.config.AdditionsPerReport, s.config.AdditionsPerDay = 2, 3
@@ -243,7 +243,7 @@ func TestDelete(t *testing.T) {
 	}
 	posts := s.dd.Posts()
 	last := posts[len(posts)-1]
-	sameJSON(t, last.Body, `{"report_key":"`+feedback.Key("tutored", "7", reportID)+`"}`)
+	sameJSON(t, last.Body, `{"report_key":"`+feedback.Key("example", "7", reportID)+`"}`)
 	if last.Path != "/api/intake/reports/delete" {
 		t.Errorf("path %s", last.Path)
 	}
@@ -257,10 +257,10 @@ func TestDelete(t *testing.T) {
 		t.Errorf("Add to a deleted report: %v", err)
 	}
 	// A late retry of the report files nothing, and it still counts toward the day.
-	if saved, err := s.send(t, learner("7"), micReport()); err != nil || !saved.Deleted {
+	if saved, err := s.send(t, member("7"), micReport()); err != nil || !saved.Deleted {
 		t.Errorf("sent again: %+v, %v", saved, err)
 	}
-	from := learner("7")
+	from := member("7")
 	from.DailyLimit = 1
 	next := micReport()
 	next.ID = note(3).ID
@@ -399,7 +399,7 @@ func TestMeToo(t *testing.T) {
 	s.dd.Similar("m1", "")
 	r := micReport()
 	r.MatchID = s.sender(t).Check(t.Context(), r.Draft).ID
-	saved, err := s.sender(t).SendWithPictures(t.Context(), learner("7"), r, [][]byte{picture(t)})
+	saved, err := s.sender(t).SendWithPictures(t.Context(), member("7"), r, [][]byte{picture(t)})
 	if err != nil || saved.ItemID != "" {
 		t.Fatalf("joined: %+v, %v", saved, err)
 	}
@@ -407,7 +407,7 @@ func TestMeToo(t *testing.T) {
 		t.Errorf("fields %v", p.Fields)
 	}
 	row := s.store.Rows()[0]
-	if row.ItemID != "" || row.Report.MatchID != "" || row.Reference != feedbacktest.Reference(feedback.Key("tutored", "7", reportID)) {
+	if row.ItemID != "" || row.Report.MatchID != "" || row.Reference != feedbacktest.Reference(feedback.Key("example", "7", reportID)) {
 		t.Errorf("stored %+v", row)
 	}
 	// It is the person's own report: they can add to it and delete it.
@@ -423,7 +423,7 @@ func TestMeToo(t *testing.T) {
 	r.ID = note(5).ID
 	r.MatchID = "m1"
 	before := len(s.dd.Posts())
-	if saved, err = s.send(t, learner("7"), r); err != nil || saved.ItemID != feedbacktest.ItemID(feedback.Key("tutored", "7", r.ID)) {
+	if saved, err = s.send(t, member("7"), r); err != nil || saved.ItemID != feedbacktest.ItemID(feedback.Key("example", "7", r.ID)) {
 		t.Errorf("match gone: %+v, %v", saved, err)
 	}
 	posts := s.dd.Posts()[before:]
@@ -437,12 +437,12 @@ func TestMeToo(t *testing.T) {
 		_, _ = io.WriteString(w, `{"joined":true,"duplicate":true}`)
 	})
 	r.ID, r.MatchID = note(6).ID, ""
-	if saved, err := s.send(t, learner("7"), r); err != nil || saved.ItemID != "" {
+	if saved, err := s.send(t, member("7"), r); err != nil || saved.ItemID != "" {
 		t.Errorf("joined before: %+v, %v", saved, err)
 	}
 	r.ID = note(7).ID
 	s.config.Store = plainStore{s.store} // it could mix up two reports without an item
-	if _, err := s.send(t, learner("7"), r); !errors.Is(err, feedback.ErrNotSent) {
+	if _, err := s.send(t, member("7"), r); !errors.Is(err, feedback.ErrNotSent) {
 		t.Errorf("joined, in a store that can't hold it: %v", err)
 	}
 }
@@ -455,8 +455,8 @@ func TestFollowUpsNeedTheStore(t *testing.T) {
 	s.config.Store = plainStore{s.store}
 	r := micReport()
 	r.ID, r.MatchID = note(1).ID, "m1"
-	saved, err := s.send(t, learner("7"), r) // the match is ignored: filed as its own
-	if err != nil || saved.ItemID != feedbacktest.ItemID(feedback.Key("tutored", "7", r.ID)) {
+	saved, err := s.send(t, member("7"), r) // the match is ignored: filed as its own
+	if err != nil || saved.ItemID != feedbacktest.ItemID(feedback.Key("example", "7", r.ID)) {
 		t.Errorf("a report with a match: %+v, %v", saved, err)
 	}
 	posts := s.dd.Posts()

@@ -1,4 +1,4 @@
-// One line for what an agent is doing and for how long, changed in place (Product Kit xmbo).
+// One line for what an agent is doing and for how long, changed in place.
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AgentProgress, currentAction, type ActionPart } from "../lib/components/agent-progress/index.js";

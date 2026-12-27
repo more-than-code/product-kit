@@ -11,8 +11,8 @@ import (
 )
 
 // SetCookie sets a host-only cookie for the whole site: Path=/, Secure,
-// HttpOnly, SameSite=Lax. It suits the __Host- cookie names the products use
-// (__Host-dd_session, __Host-skf_session). maxAge is rounded down to whole
+// HttpOnly, SameSite=Lax. It suits the __Host- cookie names, such as
+// __Host-example_session. maxAge is rounded down to whole
 // seconds; zero or less deletes the cookie, as ClearCookie does.
 func SetCookie(w http.ResponseWriter, name, value string, maxAge time.Duration) {
 	secs := int(maxAge / time.Second)
@@ -40,8 +40,8 @@ func ClearCookie(w http.ResponseWriter, name string) { SetCookie(w, name, "", 0)
 // protocol-relative "//host"), a backslash anywhere (browsers read "/\host"
 // as "//host"), and control characters. A query and fragment are kept.
 //
-// A product with more rules (Deploybot also decodes and resolves the path,
-// and refuses its own sign-in routes) applies them after this check.
+// A product with more rules (one that also decodes and resolves the path,
+// or refuses its own sign-in routes) applies them after this check.
 func SafeNext(next string) string {
 	if next == "" || len(next) > 2048 || next[0] != '/' || strings.HasPrefix(next, "//") || strings.Contains(next, `\`) {
 		return "/"

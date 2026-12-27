@@ -36,8 +36,7 @@ func withMode(m pgx.QueryExecMode) pgtest.Open {
 	}
 }
 
-// TestRawBytesFailOnlyInPoolerModes is the bug this package exists for (Briefed's CV Score,
-// 2026-12): a []byte bound to jsonb works in pgx's default mode and fails with 22P02 in the modes a
+// TestRawBytesFailOnlyInPoolerModes is the bug this package exists for: a []byte bound to jsonb works in pgx's default mode and fails with 22P02 in the modes a
 // transaction pooler needs. A test pool in the default mode would never see it.
 func TestRawBytesFailOnlyInPoolerModes(t *testing.T) {
 	for _, m := range modes {

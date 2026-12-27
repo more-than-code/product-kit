@@ -38,8 +38,7 @@ func h(kv ...string) map[string][]string {
 	return m
 }
 
-// A console: its own header, its one origin, same-origin fetches only. The
-// cases of Deploybot's, Defect Drainer's and Skill Forge's checks.
+// A console: its own header, its one origin, same-origin fetches only.
 func TestConsolePolicy(t *testing.T) {
 	p := writecheck.Policy{Header: "X-Kit-Console", Origins: []string{"https://console.example"}, SameOriginOnly: true}
 	for _, c := range []struct {

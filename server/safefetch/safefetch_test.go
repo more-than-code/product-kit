@@ -178,8 +178,7 @@ func TestURLRules(t *testing.T) {
 	}
 }
 
-// The addresses of Deploybot's hostile-resolution test, and the union of the
-// three products' block lists.
+// One address or more of every kind the guard blocks.
 func TestGuardRefusesHostileResolutions(t *testing.T) {
 	for _, addr := range []string{
 		"127.0.0.1", "10.0.0.1", "169.254.169.254", "::1", "100.64.0.1", "::ffff:127.0.0.1",

@@ -6,7 +6,7 @@
 // Prices come from package price. Amounts are micro-USD everywhere; credits
 // or a percentage are how a product shows them.
 //
-// The rules, shared by Tutored and Briefed:
+// The rules:
 //
 //   - One row per model, speech or transcription call, priced when it ends
 //     and frozen: a later price change does not rewrite it.
@@ -64,8 +64,8 @@ type Row struct {
 	Plan string
 	// Counts are in Anthropic's terms: Input is uncached input only, and
 	// cache reads and writes are counted apart. A table whose input column
-	// includes cache reads and writes (Tutored's and Briefed's usage rows,
-	// the AI SDK's convention) stores Input + CacheRead + CacheWrite5m +
+	// includes cache reads and writes (the
+	// AI SDK's convention) stores Input + CacheRead + CacheWrite5m +
 	// CacheWrite1h there.
 	Counts price.Counts
 	// Estimated is set when part of the counts was estimated (a cut-off

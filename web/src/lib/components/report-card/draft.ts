@@ -1,4 +1,4 @@
-/** The kinds `server/feedback` files, in Defect Drainer's words: a problem or an idea. */
+/** The kinds `server/feedback` files: a problem or an idea. */
 export type ReportKind = "defect" | "requirement";
 export type ReportDraft = { kind: ReportKind; title: string; details: string };
 

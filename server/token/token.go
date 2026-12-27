@@ -27,7 +27,7 @@ const (
 var encoding = base64.RawURLEncoding.Strict()
 
 // New returns prefix followed by 32 random bytes as unpadded base64url, for
-// example New("dd_ing_"). An empty prefix is allowed (session ids).
+// example New("ex_ing_"). An empty prefix is allowed (session ids).
 func New(prefix string) string {
 	b := make([]byte, Bytes)
 	// crypto/rand.Read never returns an error since Go 1.24; it panics

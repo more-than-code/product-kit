@@ -1,4 +1,4 @@
-// The organization switch and the name box (Product Kit fuw8).
+// The organization switch and the name box.
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HANDLE_PATTERN, HandleField, orgErrorText } from "../lib/components/handle-field/index.js";

@@ -7,7 +7,7 @@
 	}: { open?: boolean; onOpenChangeComplete?: (open: boolean) => void } = $props();
 </script>
 
-<!-- Pins two things products rely on (DD ytho): Root passes other props to bits-ui Dialog.Root,
+<!-- Pins two things products rely on: Root passes other props to bits-ui Dialog.Root,
      and Content renders `after` last, after its close button. -->
 <Sheet.Root bind:open {onOpenChangeComplete}>
 	<Sheet.Content>

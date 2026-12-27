@@ -8,10 +8,10 @@
 
 	/**
 	 * The console's frame, arrangement only: a skip link, the header, the page navigation, `<main
-	 * id="content">` and an optional footer, centred at `width`. The header is Deploybot's: the
+	 * id="content">` and an optional footer, centred at `width`. The header holds the
 	 * brand, then the product's org and project menus (`context`), then on the right the bell
 	 * (`actions`) and the account menu (`account`); below 640 px it is one row that sticks to the
-	 * top. The page navigation is `AppNav` (SKF's tabs, a bottom tab bar on phones); without `nav`
+	 * top. The page navigation is `AppNav` (tabs, a bottom tab bar on phones); without `nav`
 	 * there is none. `bare` leaves only the brand, for a page that asks for one decision. Start-up logic
 	 * (who is signed in, which project) stays in the product's layout.
 	 */

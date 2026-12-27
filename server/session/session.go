@@ -1,9 +1,8 @@
-// Package session holds the sessions of personal accounts (Tutored learners,
-// Briefed job seekers): one kind of session for the web cookie and the mobile
+// Package session holds the sessions of personal accounts: one kind of session for the web cookie and the mobile
 // bearer alike.
 //
 // A session is an opaque token (package token) with the product's prefix,
-// such as "ttk_". Only its SHA-256 reaches the product's Store, so a leaked
+// such as "exs_". Only its SHA-256 reaches the product's Store, so a leaked
 // table holds no usable session, and no signing secret is needed. The browser
 // keeps the token in an HttpOnly cookie; a mobile app sends the same kind of
 // token as "Authorization: Bearer". Both resolve with one lookup.
@@ -99,7 +98,7 @@ type Store interface {
 // Config is what a product sets.
 type Config struct {
 	Store Store
-	// Prefix starts every session token, such as "ttk_". It keeps a session
+	// Prefix starts every session token, such as "exs_". It keeps a session
 	// token and any other bearer (an MCP access token, an API token) from
 	// being taken for each other, so it must differ from their prefixes.
 	Prefix string

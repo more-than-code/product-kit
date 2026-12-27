@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// The kit's own release notes (DD 7hvd) are in the format this package reads.
+// The kit's own release notes are in the format this package reads.
 func TestKitChangelog(t *testing.T) {
 	b, err := os.ReadFile("../CHANGELOG.md")
 	if err != nil {

@@ -27,7 +27,7 @@
 		side?: Side;
 		showCloseButton?: boolean;
 		children: Snippet;
-		/** Rendered after the close button (Deploybot: the drawer resize handle, last in tab order). */
+		/** Rendered after the close button (the drawer resize handle, last in tab order). */
 		after?: Snippet;
 	} = $props();
 </script>

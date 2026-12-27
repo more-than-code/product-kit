@@ -1,5 +1,5 @@
 // @vitest-environment node
-// The kit guard (DD g008): one check for local copies of kit components and colour literals.
+// The kit guard: one check for local copies of kit components and colour literals.
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -127,7 +127,7 @@ describe("checkKitGuard", () => {
 			checkKitGuard({
 				root,
 				components,
-				allow: { "ui/dialog": "moves with web/v0.10.0 (DD 7lo3)", "src/routes/brand/+page.svelte": "the logo's own colours" },
+				allow: { "ui/dialog": "moves with web/v0.10.0", "src/routes/brand/+page.svelte": "the logo's own colours" },
 			}),
 		).toEqual([]);
 		const v = checkKitGuard({

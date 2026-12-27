@@ -16,7 +16,7 @@
 	import { kitText } from "../i18n/kit-text.svelte.js";
 
 	/**
-	 * The card an agent's OAuth consent page shows (DD's, with Briefed's form mode): who is asking,
+	 * The card an agent's OAuth consent page shows: who is asking,
 	 * the warning for an app that named itself, who the answer is for and in what role, where the
 	 * browser goes next, the product's grant choices, why Allow is off, an error, then Allow and Deny.
 	 *

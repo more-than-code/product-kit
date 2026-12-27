@@ -32,7 +32,7 @@ describe("Button", () => {
 		expect(button.textContent).toBe("Delete");
 	});
 
-	it("gives the destructive label a colour that passes 4.5:1 on its tint (DD mhsr)", () => {
+	it("gives the destructive label a colour that passes 4.5:1 on its tint", () => {
 		const classes = buttonVariants({ variant: "destructive" }).split(" ");
 		expect(classes).toContain(
 			"text-[color:var(--destructive-tint-foreground,color-mix(in_oklch,var(--destructive),var(--foreground)_30%))]",
@@ -40,7 +40,7 @@ describe("Button", () => {
 		expect(classes).not.toContain("text-destructive");
 	});
 
-	it("gives the destructive and error-fill badges and a focused destructive menu item the same tint label (DD 6jvr)", () => {
+	it("gives the destructive and error-fill badges and a focused destructive menu item the same tint label", () => {
 		const tint =
 			"text-[color:var(--destructive-tint-foreground,color-mix(in_oklch,var(--destructive),var(--foreground)_30%))]";
 		expect(badgeVariants({ variant: "destructive" }).split(" ")).toContain(tint);

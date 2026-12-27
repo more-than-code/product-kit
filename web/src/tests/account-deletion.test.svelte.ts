@@ -1,4 +1,4 @@
-// Deleting an account, and GitHub with the sign-up notices on the sign-in card (Product Kit sx0m).
+// Deleting an account, and GitHub with the sign-up notices on the sign-in card.
 import { mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AccountDeletionWait, DeleteAccount } from "../lib/components/account-deletion/index.js";

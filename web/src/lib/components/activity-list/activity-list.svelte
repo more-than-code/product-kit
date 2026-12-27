@@ -1,7 +1,7 @@
 <script lang="ts" module>
 	/** One line of activity, in the product's words. */
 	export type ActivityEntry = {
-		/** What happened, such as "Claude · Read a CV". */
+		/** What happened, such as "Claude · Read a report". */
 		text: string;
 		/** How it ended, in muted text after it. */
 		outcome?: string;

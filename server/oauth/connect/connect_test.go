@@ -55,8 +55,8 @@ func newEnv(t *testing.T, issuer string, change ...func(*connect.Config)) *env {
 	t.Helper()
 	e := &env{store: &connecttest.MemStore{}, log: &bytes.Buffer{}}
 	c := connect.Config{
-		Name: "defect_drainer", Issuer: issuer, ResourcePath: connecttest.ResourcePath, Scope: connecttest.Scope,
-		ClientName: "Tutored", RedirectURL: callback, Fields: []string{connecttest.ProjectField},
+		Name: "example_tracker", Issuer: issuer, ResourcePath: connecttest.ResourcePath, Scope: connecttest.Scope,
+		ClientName: "Example", RedirectURL: callback, Fields: []string{connecttest.ProjectField},
 		Box: box(t, "k1:"+keyA), Store: e.store, Logger: slog.New(slog.NewTextHandler(e.log, nil)),
 	}
 	for _, f := range change {
@@ -345,7 +345,7 @@ type fake struct {
 	revoke   int
 }
 
-const fakeToken = "dd_ing_SECRETsecretSECRETsecretSECRETsecretSECRETse"
+const fakeToken = "ex_ing_SECRETsecretSECRETsecretSECRETsecretSECRETse"
 
 func newFake(t *testing.T) *fake {
 	t.Helper()
@@ -615,8 +615,8 @@ func TestStoreErrors(t *testing.T) {
 
 func TestNewChecksConfig(t *testing.T) {
 	good := connect.Config{
-		Name: "dd", Issuer: "https://api.example.com", ResourcePath: "/api/intake", Scope: "intake:write",
-		ClientName: "Tutored", RedirectURL: callback, Box: box(t, "k1:"+keyA), Store: &connecttest.MemStore{},
+		Name: "tracker", Issuer: "https://api.example.com", ResourcePath: "/api/intake", Scope: "intake:write",
+		ClientName: "Example", RedirectURL: callback, Box: box(t, "k1:"+keyA), Store: &connecttest.MemStore{},
 	}
 	if _, err := connect.New(good); err != nil {
 		t.Fatal(err)

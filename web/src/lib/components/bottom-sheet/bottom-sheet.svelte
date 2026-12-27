@@ -11,8 +11,8 @@
 	 * bottom sheet; the caller decides when to show it (`phone.current`, or `sm:hidden` on the trigger).
 	 * Full width, at most 85% of the screen, a title and a 44 px close button, content that scrolls
 	 * inside, bottom padding for the phone's safe area. Escape, the close button and a tap outside
-	 * close it, focus stays inside while it is open and returns to the trigger. Lifted from
-	 * Deploybot's console (`PhoneSheet`); `trigger` is optional so a caller can open it from state.
+	 * close it, focus stays inside while it is open and returns to the trigger. `trigger`
+	 * is optional so a caller can open it from state.
 	 */
 	let {
 		open = $bindable(false),

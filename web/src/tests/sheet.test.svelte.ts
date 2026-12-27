@@ -1,4 +1,4 @@
-// Sheet behaviours products rely on (DD ytho; Deploybot's image drawer and drawer resize handle).
+// Sheet behaviours products rely on.
 import { flushSync, mount, tick, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import SheetFixture from "./SheetFixture.svelte";

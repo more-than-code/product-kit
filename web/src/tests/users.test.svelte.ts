@@ -1,4 +1,4 @@
-// The Users page's list (Product Kit axxt). Widths, themes and the 44 px were checked in a browser (the PR has the pictures).
+// The Users page's list. Widths, themes and the 44 px were checked in a browser (the PR has the pictures).
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { forcePhone } from "../lib/index.js";

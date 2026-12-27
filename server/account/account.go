@@ -1,5 +1,5 @@
-// Package account holds the sign-in rules of personal accounts (Tutored
-// learners, Briefed job seekers) as functions over the product's Store:
+// Package account holds the sign-in rules of personal accounts as functions
+// over the product's Store:
 // register, confirm an emailed link, sign in, forgot and reset, change
 // password, change email, confirm the owner before a destructive step
 // (an account deletion), sign in with an identity a provider proved (Google,

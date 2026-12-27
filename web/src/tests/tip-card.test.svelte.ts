@@ -1,4 +1,4 @@
-// One tip with the product's icon (Product Kit amus). jsdom has no layout or colours: these check the
+// One tip with the product's icon. jsdom has no layout or colours: these check the
 // theme names, and the PR records the contrast and sizes measured in a browser.
 import { createRawSnippet, flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";

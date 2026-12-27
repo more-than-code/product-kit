@@ -1,4 +1,4 @@
-// Approval page pieces (Product Kit g2ic): ApprovalCard, ApprovalFields, ApprovalRecords, ApprovalSwitches.
+// Approval page pieces: ApprovalCard, ApprovalFields, ApprovalRecords, ApprovalSwitches.
 import { flushSync, mount, unmount, type Component } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApprovalRecords, ApprovalSwitches, ApprovalWho, type Who } from "../lib/components/approval/index.js";
@@ -29,7 +29,7 @@ describe("ApprovalCard", () => {
 	it("shows the request, the status line, the change and both buttons, Approve first", () => {
 		show(ApprovalFixture, { headingId: "t", meta: "Asked today", hint: "Approving runs it once." });
 		expect(q("[data-slot=approval-card]")!.dataset.status).toBe("pending");
-		expect(q("h1#t")!.textContent).toBe("Claude asks to: Change a CV template");
+		expect(q("h1#t")!.textContent).toBe("Claude asks to: Change a report template");
 		expect(q("[data-slot=approval-meta]")!.textContent).toBe("Asked today");
 		expect(statusLine().getAttribute("role")).toBe("status");
 		expect(statusLine().textContent).toBe("Waiting for you to approve it.");
@@ -187,13 +187,13 @@ describe("ApprovalWho", () => {
 		show(ApprovalWho, { who });
 		return [...document.querySelectorAll("dl > div")].map((row) => [...row.querySelectorAll("dt, dd > span")].map((e) => e.textContent));
 	};
-	const rest = { affects: "Everyone can install it.", role: "Example operator", account: "joe" };
+	const rest = { affects: "Everyone can install it.", role: "Example operator", account: "sam" };
 
 	it("names the selected organization a product-wide approval is not for", () => {
 		expect(lines({ scope: "product", owner: "Example, the public catalog", notFor: "Acme", ...rest })).toEqual([
 			["Approving for", "Example, the public catalog", "Not for Acme or any other organization."],
 			["Who it affects", "Everyone can install it."],
-			["You approve as", "Example operator", "Signed in as joe"],
+			["You approve as", "Example operator", "Signed in as sam"],
 		]);
 	});
 
@@ -245,7 +245,7 @@ describe("ApprovalRecords", () => {
 		show(ApprovalRecords, { label: "It deletes:", records: list, emptyText: "They are no longer there." });
 
 	it("lists what goes, named by its label, with links for addresses that are safe", () => {
-		const good = ["/cvs/9", "/", "/cvs/9?tab=a#b", "https://example.com/cvs/9"];
+		const good = ["/reports/9", "/", "/reports/9?tab=a#b", "https://example.com/reports/9"];
 		records([...good.map((href) => ({ title: "Same title", href })), { title: "No link" }]);
 		const list = q("ul")!;
 		expect(document.getElementById(list.getAttribute("aria-labelledby")!)!.textContent).toBe("It deletes:");
@@ -268,7 +268,7 @@ describe("ApprovalRecords", () => {
 			"https:evil.example",
 			"https://user:pass@example.com",
 			"https://",
-			"cvs/9",
+			"reports/9",
 			"",
 		];
 		records(bad.map((href, i) => ({ title: `Record ${i}`, href })));
@@ -277,7 +277,7 @@ describe("ApprovalRecords", () => {
 	});
 
 	it("shows titles as text, and a line when nothing is left", () => {
-		const props = records([{ title: hostile, href: "/cvs/9" }]);
+		const props = records([{ title: hostile, href: "/reports/9" }]);
 		expect(document.querySelectorAll("a")).toHaveLength(1);
 		expect(document.querySelector("script, img")).toBeNull();
 		expect(q("a")!.textContent).toBe(hostile);
@@ -291,7 +291,7 @@ describe("ApprovalRecords", () => {
 
 describe("ApprovalSwitches", () => {
 	const items = [
-		{ kind: "edits", label: "Changes to your records", hint: "Revising a CV or a note." },
+		{ kind: "edits", label: "Changes to your records", hint: "Revising a report or a note." },
 		{ kind: "deletes", label: "Deletes" },
 	];
 	const control = (kind: string) => q<HTMLButtonElement>(`[data-kind=${kind}] [role=switch]`)!;
@@ -300,7 +300,7 @@ describe("ApprovalSwitches", () => {
 		show(ApprovalSwitches, { items, values: { edits: true, deletes: false }, onchange: () => {} });
 		const named = (el: Element, attr: string) => document.getElementById(el.getAttribute(attr) ?? "")?.textContent;
 		expect(named(control("edits"), "aria-labelledby")).toBe("Changes to your records");
-		expect(named(control("edits"), "aria-describedby")).toBe("Revising a CV or a note.");
+		expect(named(control("edits"), "aria-describedby")).toBe("Revising a report or a note.");
 		expect(named(control("deletes"), "aria-labelledby")).toBe("Deletes");
 		expect(control("deletes").hasAttribute("aria-describedby")).toBe(false);
 	});

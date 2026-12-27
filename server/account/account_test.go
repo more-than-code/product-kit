@@ -164,7 +164,7 @@ func TestNormalEmail(t *testing.T) {
 		"  Ada@Example.COM ":    "ada@example.com",
 		"a.b+c@sub.example.org": "a.b+c@sub.example.org",
 		// As JavaScript's trim(): U+FEFF is white space.
-		"\ufeffJoe@Example.com\ufeff": "joe@example.com",
+		"\ufeffSam@Example.com\ufeff": "sam@example.com",
 		// U+212A KELVIN SIGN lower-cases to "k" in JavaScript too.
 		"\u212Aate@example.com": "kate@example.com",
 	} {

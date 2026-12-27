@@ -8,9 +8,9 @@ import (
 	"testing"
 )
 
-// briefed is what Briefed declares; testdata/briefed.json is its live tools' schemas (bfd-backend dev
-// d288cd2, 2026-12-25) without the descriptions and patterns, which Check does not read.
-var briefed = Options{MaxMessage: 32000, Fields: []string{
+// product is what an example product declares; testdata/product.json has its tools' schemas, without
+// the descriptions and patterns, which Check does not read.
+var product = Options{MaxMessage: 32000, Fields: []string{
 	"send_agent_message.proposals", "send_agent_message.model", "send_agent_message.mailRead",
 	"get_agent_chat.openProposals", "get_agent_chat.messages.proposals", "get_agent_chat.model", "get_agent_chat.mailRead",
 	"list_agent_chats.chats.mailRead", "update_agent_chat.mailRead",
@@ -20,7 +20,7 @@ type obj = map[string]any
 
 func load(t *testing.T) obj {
 	t.Helper()
-	b, err := os.ReadFile("testdata/briefed.json")
+	b, err := os.ReadFile("testdata/product.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,16 +62,16 @@ func change(fields ...string) obj {
 	return obj{"type": "array", "items": obj{"type": "object", "properties": props, "required": required}}
 }
 
-func TestBriefedPasses(t *testing.T) {
+func TestProductPasses(t *testing.T) {
 	list := load(t)
 	for name, l := range map[string]any{"tools/list result": list, "tools array": list["tools"]} {
-		if got := check(t, l, briefed); len(got) > 0 {
+		if got := check(t, l, product); len(got) > 0 {
 			t.Errorf("%s: %s", name, strings.Join(got, "\n"))
 		}
 	}
 }
 
-// TestChangesPass is Tutored's plan: held changes in place of cards, its own limit, no model.
+// TestChangesPass is another product's choice: held changes in place of cards, its own limit, no model.
 func TestChangesPass(t *testing.T) {
 	list := load(t)
 	send, get := at(list, ToolSend, "outputSchema", "properties"), at(list, ToolGet, "outputSchema", "properties")
@@ -93,7 +93,7 @@ func TestChangesPass(t *testing.T) {
 
 func TestProblems(t *testing.T) {
 	with := func(fields ...string) Options {
-		return Options{MaxMessage: briefed.MaxMessage, Fields: append(slices.Clone(briefed.Fields), fields...)}
+		return Options{MaxMessage: product.MaxMessage, Fields: append(slices.Clone(product.Fields), fields...)}
 	}
 	for name, c := range map[string]struct {
 		edit func(list obj)
@@ -102,15 +102,15 @@ func TestProblems(t *testing.T) {
 	}{
 		"a tool missing": {func(l obj) {
 			l["tools"] = slices.DeleteFunc(l["tools"].([]any), func(v any) bool { return v.(obj)["name"] == ToolUpdate })
-		}, Options{MaxMessage: 32000, Fields: briefed.Fields[:8]},
+		}, Options{MaxMessage: 32000, Fields: product.Fields[:8]},
 			[]string{"update_agent_chat: in the tool list 0 times, want once"}},
-		"a tool twice": {func(l obj) { l["tools"] = append(l["tools"].([]any), at(l, ToolList)) }, Options{MaxMessage: 32000, Fields: slices.Delete(slices.Clone(briefed.Fields), 7, 8)},
+		"a tool twice": {func(l obj) { l["tools"] = append(l["tools"].([]any), at(l, ToolList)) }, Options{MaxMessage: 32000, Fields: slices.Delete(slices.Clone(product.Fields), 7, 8)},
 			[]string{"list_agent_chats: in the tool list 2 times, want once"}},
 		"an argument renamed": {func(l obj) {
 			p := at(l, ToolGet, "inputSchema", "properties")
 			p["chat_id"] = p["chatId"]
 			delete(p, "chatId")
-		}, briefed, []string{
+		}, product, []string{
 			"get_agent_chat: argument chatId: missing",
 			"get_agent_chat: argument chat_id: not in the contract",
 		}},
@@ -120,7 +120,7 @@ func TestProblems(t *testing.T) {
 			p := s["properties"].(obj)
 			p["limit"] = obj{"type": "number", "minimum": 0, "default": 50}
 			p["archived"].(obj)["default"] = true
-		}, briefed, []string{
+		}, product, []string{
 			"list_agent_chats: argument archived: default is true, want false",
 			"list_agent_chats: argument limit: default is 50, want 20",
 			"list_agent_chats: argument limit: has no maximum, want 100",
@@ -132,13 +132,13 @@ func TestProblems(t *testing.T) {
 			s := at(l, ToolSend, "inputSchema")
 			delete(s, "required")
 			s["properties"].(obj)["message"].(obj)["default"] = "hi"
-		}, briefed, []string{
+		}, product, []string{
 			"send_agent_message: argument message: has the default hi, want none",
 			"send_agent_message: argument message: required is false, want true",
 		}},
-		"another longest message": {func(obj) {}, Options{MaxMessage: 8000, Fields: briefed.Fields},
+		"another longest message": {func(obj) {}, Options{MaxMessage: 8000, Fields: product.Fields},
 			[]string{"send_agent_message: argument message: maxLength is 32000, want 8000"}},
-		"no longest message": {func(obj) {}, Options{Fields: briefed.Fields}, []string{
+		"no longest message": {func(obj) {}, Options{Fields: product.Fields}, []string{
 			"Options.MaxMessage: set the longest message the product takes",
 			"send_agent_message: argument message: maxLength is 32000, want 0",
 		}},
@@ -147,17 +147,17 @@ func TestProblems(t *testing.T) {
 			s["required"] = []any{"chatId", "reply", "finished"}
 			delete(s["properties"].(obj), "reply")
 			s["properties"].(obj)["finished"] = obj{"type": []any{"boolean", "null"}}
-		}, briefed, []string{
+		}, product, []string{
 			"send_agent_message: answer field finished: type is boolean or null, want boolean",
 			"send_agent_message: answer field reply: missing",
 			"send_agent_message: answer field url: is not required",
 		}},
-		"no type": {func(l obj) { at(l, ToolList, "outputSchema", "properties")["total"] = true }, briefed,
+		"no type": {func(l obj) { at(l, ToolList, "outputSchema", "properties")["total"] = true }, product,
 			[]string{"list_agent_chats: answer field total: has no type number"}},
 		"a field deep in a list gone": {func(l obj) {
 			delete(at(l, ToolList, "outputSchema", "properties", "chats", "items", "properties"), "pinned")
-		}, briefed, []string{"list_agent_chats: answer field chats.pinned: missing"}},
-		"a list with no items schema": {func(l obj) { delete(at(l, ToolSend, "outputSchema", "properties", "proposals"), "items") }, briefed, []string{
+		}, product, []string{"list_agent_chats: answer field chats.pinned: missing"}},
+		"a list with no items schema": {func(l obj) { delete(at(l, ToolSend, "outputSchema", "properties", "proposals"), "items") }, product, []string{
 			"send_agent_message: answer field proposals.kind: missing",
 			"send_agent_message: answer field proposals.summary: missing",
 		}},
@@ -167,13 +167,13 @@ func TestProblems(t *testing.T) {
 			`send_agent_message: answer field changes.changeId: missing`,
 			`send_agent_message: answer field changes.id: not required by the contract; add "send_agent_message.changes.id" to Options.Fields`,
 		}},
-		"a field the product did not list": {func(l obj) { at(l, ToolGet, "outputSchema", "properties")["cost"] = obj{"type": "number"} }, briefed,
+		"a field the product did not list": {func(l obj) { at(l, ToolGet, "outputSchema", "properties")["cost"] = obj{"type": "number"} }, product,
 			[]string{`get_agent_chat: answer field cost: not required by the contract; add "get_agent_chat.cost" to Options.Fields`}},
 		"a listed field that is not there, and one that is required": {func(obj) {}, with("send_agent_message.changes", "send_agent_message.reply"), []string{
 			"Options.Fields: send_agent_message.changes: no such field beside the required ones",
 			"Options.Fields: send_agent_message.reply: no such field beside the required ones",
 		}},
-		"no answer schema": {func(l obj) { delete(at(l, ToolUpdate), "outputSchema") }, Options{MaxMessage: 32000, Fields: briefed.Fields[:8]},
+		"no answer schema": {func(l obj) { delete(at(l, ToolUpdate), "outputSchema") }, Options{MaxMessage: 32000, Fields: product.Fields[:8]},
 			[]string{"update_agent_chat: has no outputSchema, so its answer can't be checked"}},
 	} {
 		list := load(t)
@@ -186,7 +186,7 @@ func TestProblems(t *testing.T) {
 
 func TestNotAToolList(t *testing.T) {
 	for _, in := range []string{"", "null", "{}", `{"tools":null}`, `"tools"`} {
-		if got := Check([]byte(in), briefed); len(got) != 1 || !strings.HasPrefix(got[0], "tool list: ") {
+		if got := Check([]byte(in), product); len(got) != 1 || !strings.HasPrefix(got[0], "tool list: ") {
 			t.Errorf("Check(%q) = %q", in, got)
 		}
 	}

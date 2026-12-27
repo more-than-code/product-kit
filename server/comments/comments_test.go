@@ -19,10 +19,10 @@ type mem = commentstest.Mem
 var (
 	pack   = comments.Record{Kind: "pack", ID: "p1"}
 	both   = []string{"team", "client"}
-	joe    = comments.Caller{Author: comments.Author{UserID: "joe"}, Audiences: both}
+	sam    = comments.Caller{Author: comments.Author{UserID: "sam"}, Audiences: both}
 	mira   = comments.Caller{Author: comments.Author{UserID: "mira"}, Audiences: []string{"client"}}
-	claude = comments.Caller{Author: comments.Author{UserID: "joe", ClientID: "c1", Client: "Claude"}, Audiences: both}
-	other  = comments.Caller{Author: comments.Author{UserID: "joe", ClientID: "c2", Client: "Other"}, Audiences: both}
+	claude = comments.Caller{Author: comments.Author{UserID: "sam", ClientID: "c1", Client: "Claude"}, Audiences: both}
+	other  = comments.Caller{Author: comments.Author{UserID: "sam", ClientID: "c2", Client: "Other"}, Audiences: both}
 )
 
 type fixture struct {
@@ -81,7 +81,7 @@ func TestStart(t *testing.T) {
 	if got, err := f.Get(t.Context(), f.db, mira, pack, th.ID); err != nil || got.Anchor != "scenes/2" || got.Version != 3 {
 		t.Errorf("Get = %+v, %v", got, err)
 	}
-	if fmt.Sprint(f.events) != "[started by joeClaude]" {
+	if fmt.Sprint(f.events) != "[started by samClaude]" {
 		t.Errorf("events = %v", f.events)
 	}
 }
@@ -109,7 +109,7 @@ func TestStartRefuses(t *testing.T) {
 		_, err := f.Start(t.Context(), f.db, mira, n)
 		wantCode(t, name, err, 400, c.code)
 	}
-	for _, c := range []comments.Caller{{Author: joe.Author}, {Audiences: both}} {
+	for _, c := range []comments.Caller{{Author: sam.Author}, {Audiences: both}} {
 		if _, err := f.Start(t.Context(), f.db, c, on("client", "ok")); err == nil {
 			t.Errorf("Start by %+v = nil, want an error", c)
 		}
@@ -124,42 +124,42 @@ func TestAnswerComesAfterWhatItAnswers(t *testing.T) {
 	f := setup(t)
 	th := f.start(claude, "team", "first")
 	f.Now = func() time.Time { return th.Comments[0].At.Add(-time.Minute) } // another server
-	if _, err := f.Answer(t.Context(), f.db, joe, pack, th.ID, "second"); err != nil {
+	if _, err := f.Answer(t.Context(), f.db, sam, pack, th.ID, "second"); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := f.Get(t.Context(), f.db, joe, pack, th.ID); got.Comments[0].Text != "first" {
+	if got, _ := f.Get(t.Context(), f.db, sam, pack, th.ID); got.Comments[0].Text != "first" {
 		t.Errorf("the thread begins with %q", got.Comments[0].Text)
 	}
 }
 
 func TestAnswer(t *testing.T) {
 	f := setup(t)
-	th := f.start(joe, "client", "first")
+	th := f.start(sam, "client", "first")
 	got, err := f.Answer(t.Context(), f.db, mira, pack, th.ID, "second")
 	if err != nil || len(got.Comments) != 2 {
 		t.Fatalf("Answer = %+v, %v", got, err)
 	}
-	if fmt.Sprint(f.events) != "[started by joe answered by mira]" {
+	if fmt.Sprint(f.events) != "[started by sam answered by mira]" {
 		t.Errorf("events = %v", f.events)
 	}
 	if _, err := f.Close(t.Context(), f.db, mira, pack, th.ID); err != nil {
 		t.Fatal(err)
 	}
-	_, err = f.Answer(t.Context(), f.db, joe, pack, th.ID, "late")
+	_, err = f.Answer(t.Context(), f.db, sam, pack, th.ID, "late")
 	wantCode(t, "an answer to a closed thread", err, 409, "thread_closed")
 	for range comments.MaxComments - 1 {
 		if th.Comments[0].Text == "first" {
-			th = f.start(joe, "team", "full")
+			th = f.start(sam, "team", "full")
 			continue
 		}
-		if _, err := f.Answer(t.Context(), f.db, joe, pack, th.ID, "more"); err != nil {
+		if _, err := f.Answer(t.Context(), f.db, sam, pack, th.ID, "more"); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := f.Answer(t.Context(), f.db, joe, pack, th.ID, "the 200th"); err != nil {
+	if _, err := f.Answer(t.Context(), f.db, sam, pack, th.ID, "the 200th"); err != nil {
 		t.Fatal(err)
 	}
-	_, err = f.Answer(t.Context(), f.db, joe, pack, th.ID, "the 201st")
+	_, err = f.Answer(t.Context(), f.db, sam, pack, th.ID, "the 201st")
 	wantCode(t, "one answer too many", err, 409, "thread_full")
 }
 
@@ -167,8 +167,8 @@ func TestAnswer(t *testing.T) {
 // were not there.
 func TestThreadOutOfSight(t *testing.T) {
 	f := setup(t)
-	hidden := f.start(joe, "team", "not for clients")
-	seen := f.start(joe, "client", "for clients")
+	hidden := f.start(sam, "team", "not for clients")
+	seen := f.start(sam, "client", "for clients")
 	elsewhere := comments.Record{Kind: "pack", ID: "p2"}
 	for name, c := range map[string]struct {
 		record comments.Record
@@ -198,7 +198,7 @@ func TestThreadOutOfSight(t *testing.T) {
 		}
 		return len(p.Threads)
 	}
-	if j, m, none := list(joe), list(mira), list(comments.Caller{Author: joe.Author}); j != 2 || m != 1 || none != 0 {
+	if j, m, none := list(sam), list(mira), list(comments.Caller{Author: sam.Author}); j != 2 || m != 1 || none != 0 {
 		t.Errorf("threads seen = %d, %d, %d, want 2, 1, 0", j, m, none)
 	}
 }
@@ -207,19 +207,19 @@ func second(_ comments.Thread, err error) error { return err }
 
 func TestCloseAndReopen(t *testing.T) {
 	f := setup(t)
-	th := f.start(joe, "client", "x")
+	th := f.start(sam, "client", "x")
 	got, err := f.Close(t.Context(), f.db, mira, pack, th.ID)
 	if err != nil || got.Closed == nil || got.Closed.By != mira.Author {
 		t.Fatalf("Close = %+v, %v", got, err)
 	}
-	if again, err := f.Close(t.Context(), f.db, joe, pack, th.ID); err != nil || again.Closed.By != mira.Author {
+	if again, err := f.Close(t.Context(), f.db, sam, pack, th.ID); err != nil || again.Closed.By != mira.Author {
 		t.Errorf("Close again = %+v, %v, want it as mira closed it", again.Closed, err)
 	}
-	if fmt.Sprint(f.events) != "[started by joe closed by mira]" {
+	if fmt.Sprint(f.events) != "[started by sam closed by mira]" {
 		t.Errorf("events = %v, want one closed", f.events)
 	}
 	for range 2 {
-		if got, err := f.Reopen(t.Context(), f.db, joe, pack, th.ID); err != nil || got.Closed != nil {
+		if got, err := f.Reopen(t.Context(), f.db, sam, pack, th.ID); err != nil || got.Closed != nil {
 			t.Errorf("Reopen = %+v, %v", got.Closed, err)
 		}
 	}
@@ -238,9 +238,9 @@ func (gone) List(context.Context, *mem, comments.Record, []string, bool, string,
 
 func TestThreadDeletedWhileRead(t *testing.T) {
 	s := comments.Service[*mem]{Store: gone{}}
-	_, err := s.Answer(t.Context(), &mem{}, joe, pack, "thr_1", "a")
+	_, err := s.Answer(t.Context(), &mem{}, sam, pack, "thr_1", "a")
 	wantCode(t, "answering it", err, 404, "comment_not_found")
-	p, err := s.List(t.Context(), &mem{}, joe, comments.List{Record: pack})
+	p, err := s.List(t.Context(), &mem{}, sam, comments.List{Record: pack})
 	if err != nil || len(p.Threads) != 1 || p.Threads[0].ID != "thr_2" {
 		t.Errorf("List = %+v, %v, want the thread that has comments", p.Threads, err)
 	}
@@ -278,7 +278,7 @@ func TestAdd(t *testing.T) {
 
 func TestAgents(t *testing.T) {
 	f := setup(t)
-	persons, own, others := f.start(joe, "team", "a"), f.start(claude, "team", "b"), f.start(other, "team", "c")
+	persons, own, others := f.start(sam, "team", "a"), f.start(claude, "team", "b"), f.start(other, "team", "c")
 	for name, id := range map[string]string{"a person's thread": persons.ID, "another agent's thread": others.ID} {
 		_, err := f.Close(t.Context(), f.db, claude, pack, id)
 		wantCode(t, "closing "+name, err, 403, "not_yours")
@@ -298,23 +298,23 @@ func TestAgents(t *testing.T) {
 
 func TestDelete(t *testing.T) {
 	f := setup(t)
-	th := f.start(claude, "client", "by joe's agent")
+	th := f.start(claude, "client", "by sam's agent")
 	th, err := f.Answer(t.Context(), f.db, mira, pack, th.ID, "by mira")
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = f.Delete(t.Context(), f.db, joe, pack, th.ID, th.Comments[1].ID)
+	_, err = f.Delete(t.Context(), f.db, sam, pack, th.ID, th.Comments[1].ID)
 	wantCode(t, "deleting somebody else's comment", err, 403, "not_yours")
-	_, err = f.Delete(t.Context(), f.db, joe, pack, th.ID, "cmt_x")
+	_, err = f.Delete(t.Context(), f.db, sam, pack, th.ID, "cmt_x")
 	wantCode(t, "deleting none", err, 404, "comment_not_found")
-	got, err := f.Delete(t.Context(), f.db, joe, pack, th.ID, th.Comments[0].ID)
+	got, err := f.Delete(t.Context(), f.db, sam, pack, th.ID, th.Comments[0].ID)
 	if err != nil || !got.Comments[0].Deleted || got.Comments[0].Text != "" || got.Comments[1].Text != "by mira" {
 		t.Errorf("Delete = %+v, %v", got.Comments, err)
 	}
 	if err := f.EraseUser(t.Context(), f.db, "mira"); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := f.Get(t.Context(), f.db, joe, pack, th.ID); !got.Comments[1].Deleted || got.Comments[1].Text != "" {
+	if got, _ := f.Get(t.Context(), f.db, sam, pack, th.ID); !got.Comments[1].Deleted || got.Comments[1].Text != "" {
 		t.Errorf("after EraseUser = %+v", got.Comments)
 	}
 	if f.EraseUser(t.Context(), f.db, "") == nil {
@@ -326,13 +326,13 @@ func TestAFailedEventFailsTheCall(t *testing.T) {
 	f := setup(t)
 	f.fail = errors.New("the outbox is full")
 	err := f.db.InTx(t.Context(), func(tx *mem) error {
-		_, err := f.Start(t.Context(), tx, joe, on("team", "x"))
+		_, err := f.Start(t.Context(), tx, sam, on("team", "x"))
 		return err
 	})
 	if !errors.Is(err, f.fail) {
 		t.Errorf("Start = %v, want the event's error", err)
 	}
-	if p, _ := f.List(t.Context(), f.db, joe, comments.List{Record: pack}); len(p.Threads) != 0 {
+	if p, _ := f.List(t.Context(), f.db, sam, comments.List{Record: pack}); len(p.Threads) != 0 {
 		t.Error("the thread was kept")
 	}
 }
@@ -340,12 +340,12 @@ func TestAFailedEventFailsTheCall(t *testing.T) {
 func TestListPages(t *testing.T) {
 	f := setup(t)
 	for i := range 5 {
-		f.start(joe, "team", fmt.Sprint(i))
+		f.start(sam, "team", fmt.Sprint(i))
 	}
 	var seen []string
 	l := comments.List{Record: pack, Limit: 2}
 	for range 5 {
-		p, err := f.List(t.Context(), f.db, joe, l)
+		p, err := f.List(t.Context(), f.db, sam, l)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -359,7 +359,7 @@ func TestListPages(t *testing.T) {
 	if fmt.Sprint(seen) != "[4 3 2 1 0]" {
 		t.Errorf("paging = %v", seen)
 	}
-	if p, err := f.List(t.Context(), f.db, joe, comments.List{Record: pack, Before: "\x00"}); err != nil || len(p.Threads) != 0 {
+	if p, err := f.List(t.Context(), f.db, sam, comments.List{Record: pack, Before: "\x00"}); err != nil || len(p.Threads) != 0 {
 		t.Errorf("List before what is no id = %v, %v", p, err)
 	}
 }
@@ -368,20 +368,20 @@ func TestAnswers(t *testing.T) {
 	f := setup(t)
 	named := func(id string) string { return strings.ToUpper(id) }
 	th := f.start(claude, "team", "<b>")
-	if _, err := f.Close(t.Context(), f.db, joe, pack, th.ID); err != nil {
+	if _, err := f.Close(t.Context(), f.db, sam, pack, th.ID); err != nil {
 		t.Fatal(err)
 	}
-	p, _ := f.List(t.Context(), f.db, joe, comments.List{Record: pack, Closed: true})
+	p, _ := f.List(t.Context(), f.db, sam, comments.List{Record: pack, Closed: true})
 	b, _ := json.Marshal(p.Answer(mira, named))
-	want := `{"threads":[{"id":"` + th.ID + `","audience":"team","closed":{"by":{"name":"JOE"},"at":"2026-01-02T03:04:07.000001Z"},` +
-		`"comments":[{"id":"` + th.Comments[0].ID + `","by":{"name":"JOE","agent":"Claude"},"at":"2026-01-02T03:04:06.000001Z","text":"\u003cb\u003e"}]}]}`
+	want := `{"threads":[{"id":"` + th.ID + `","audience":"team","closed":{"by":{"name":"SAM"},"at":"2026-01-02T03:04:07.000001Z"},` +
+		`"comments":[{"id":"` + th.Comments[0].ID + `","by":{"name":"SAM","agent":"Claude"},"at":"2026-01-02T03:04:06.000001Z","text":"\u003cb\u003e"}]}]}`
 	if string(b) != want {
 		t.Errorf("the list answers\n%s, want\n%s", b, want)
 	}
-	if !p.Threads[0].Item(joe, named).Comments[0].Mine {
+	if !p.Threads[0].Item(sam, named).Comments[0].Mine {
 		t.Error("a comment of the caller's agent is not theirs to delete")
 	}
-	if b, _ := json.Marshal(comments.Page{}.Answer(joe, named)); string(b) != `{"threads":[]}` {
+	if b, _ := json.Marshal(comments.Page{}.Answer(sam, named)); string(b) != `{"threads":[]}` {
 		t.Errorf("no threads answer %s", b)
 	}
 }

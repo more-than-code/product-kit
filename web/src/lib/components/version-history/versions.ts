@@ -16,7 +16,7 @@ export type VersionItem = {
 export type VersionBy = { name: string; agent?: string };
 
 /**
- * "Joe", or "Claude, for Joe". Names are what people and agents call themselves, so characters in them
+ * "Sam", or "Claude, for Sam". Names are what people and agents call themselves, so characters in them
  * that show nothing or turn the line around are their codes.
  */
 export function byText(by: VersionBy): string {

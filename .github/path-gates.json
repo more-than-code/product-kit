@@ -74,7 +74,7 @@
     },
     {
       "name": "docs",
-      "paths": ["docs/**", "README.md", "CONTRIBUTING.md", "AGENTS.md", "CLAUDE.md", "LICENSE", "NOTICE"],
+      "paths": ["docs/**", "README.md", "CONTRIBUTING.md", "SECURITY.md", "AGENTS.md", "CLAUDE.md", "LICENSE", "NOTICE"],
       "skip": ["server", "server/llm", "web", "site", "site-check"]
     },
     {

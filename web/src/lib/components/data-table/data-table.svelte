@@ -38,18 +38,18 @@
 	 * columns. Bind `sort` to keep it outside the table (in the URL, say). A column's `tip` explains
 	 * it behind a help icon beside its heading, and behind one button above the stacked rows.
 	 *
-	 * Optional, from Defect Drainer: paging (`pageSize`, with `pageSizes` for a "Rows per page"
+	 * Optional: paging (`pageSize`, with `pageSizes` for a "Rows per page"
 	 * choice; the pager hides while every row fits on the smallest page), selection by row key
 	 * (`selectable`, bind `selected`; the header checkbox covers the page) and row click
 	 * (`onrowclick`; Enter and Space open the row too, a click in an `interactive` column does not).
 	 * `stack={false}` keeps the table layout below 640 px, for a table that hides columns itself;
 	 * the Sort button still shows there, listing the columns hidden below 640 px too.
 	 *
-	 * Optional, from SKF Cloud's Skills page: `phoneMore` swaps the pager below 640 px for "25 of 57"
+	 * Optional: `phoneMore` swaps the pager below 640 px for "25 of 57"
 	 * and a full-width Load more button (`LoadMore`) that grows the list by a page a tap. It starts
 	 * again at one page when `page` would go back to 1; wide screens keep the pager.
 	 *
-	 * Optional, from Deploybot's catalog: a detail row under a row (`detail`). A leading arrow
+	 * Optional: a detail row under a row (`detail`). A leading arrow
 	 * button toggles it (`aria-expanded`, `aria-controls`), and so does a click on the row's
 	 * background when there is no `onrowclick`. The detail row stays in the page, `hidden`, while
 	 * closed, and its snippet renders only while open. Bind `expanded` (row keys), or pass
@@ -242,7 +242,7 @@
 	const UNCUT =
 		"max-sm:[&_.truncate]:max-w-none max-sm:[&_.truncate]:overflow-visible max-sm:[&_.truncate]:whitespace-normal max-sm:[&_.truncate]:[text-overflow:clip] max-sm:[&_.truncate]:[overflow-wrap:anywhere]";
 	const CELL = `max-sm:block max-sm:min-w-0 max-sm:max-w-full max-sm:p-0 max-sm:text-left max-sm:whitespace-normal max-sm:[overflow-wrap:anywhere] ${UNCUT}`;
-	/** A link in a stacked title or field: 44 px tall to tap. A Badge link keeps its pill height (i1dp). */
+	/** A link in a stacked title or field: 44 px tall to tap. A Badge link keeps its pill height. */
 	const LINK =
 		"max-sm:[&_a:not([data-slot=badge])]:inline-flex max-sm:[&_a:not([data-slot=badge])]:min-h-11 max-sm:[&_a:not([data-slot=badge])]:items-center";
 	const KIND = {

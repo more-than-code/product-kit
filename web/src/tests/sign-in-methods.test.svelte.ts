@@ -1,4 +1,4 @@
-// The sign-in methods on an account, and the refusals of an outside sign-in (Product Kit xi9a).
+// The sign-in methods on an account, and the refusals of an outside sign-in.
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { kitText, setKitTable } from "../lib/components/i18n/kit-text.svelte.js";

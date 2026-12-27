@@ -1,4 +1,4 @@
-// The short activity list (Product Kit hz8n).
+// The short activity list.
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ActivityList } from "../lib/components/activity-list/index.js";

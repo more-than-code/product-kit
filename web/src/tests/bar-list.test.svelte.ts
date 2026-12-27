@@ -1,4 +1,4 @@
-// Bar list (DD 1q5v): a few named values, one thin bar each on a scale the caller gives.
+// Bar list: a few named values, one thin bar each on a scale the caller gives.
 import { mount, unmount } from "svelte";
 import { afterEach, describe, expect, it } from "vitest";
 import { BarList, type BarListItem } from "../lib/components/bar-list/index.js";

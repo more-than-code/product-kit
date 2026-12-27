@@ -9,7 +9,7 @@ import (
 )
 
 func TestNewShape(t *testing.T) {
-	for _, prefix := range []string{"", "dd_ing_", "skfi_"} {
+	for _, prefix := range []string{"", "ex_ing_", "exi_"} {
 		tok := New(prefix)
 		if !strings.HasPrefix(tok, prefix) {
 			t.Fatalf("New(%q) = %q: missing prefix", prefix, tok)
@@ -37,8 +37,8 @@ func TestNewIsRandom(t *testing.T) {
 }
 
 func TestNewHashed(t *testing.T) {
-	plain, hash := NewHashed("skfr_")
-	if !strings.HasPrefix(plain, "skfr_") {
+	plain, hash := NewHashed("exr_")
+	if !strings.HasPrefix(plain, "exr_") {
 		t.Fatalf("NewHashed plain = %q: missing prefix", plain)
 	}
 	if !Equal(hash, Hash(plain)) {
@@ -49,7 +49,7 @@ func TestNewHashed(t *testing.T) {
 // The stored forms must match what the products store today, so adopting the
 // package changes no stored value.
 func TestHashMatchesProductForms(t *testing.T) {
-	const plain = "dd_ing_abc"
+	const plain = "ex_ing_abc"
 	sum := sha256.Sum256([]byte(plain))
 	if got := Hash(plain); string(got) != string(sum[:]) {
 		t.Fatalf("Hash = %x, want %x", got, sum)
@@ -84,40 +84,40 @@ func TestEqual(t *testing.T) {
 }
 
 func TestHasPrefix(t *testing.T) {
-	if !HasPrefix("dd_ing_x", "dd_ing_") {
+	if !HasPrefix("ex_ing_x", "ex_ing_") {
 		t.Error("HasPrefix missed a matching prefix")
 	}
-	if HasPrefix("dd_ing_x", "") {
+	if HasPrefix("ex_ing_x", "") {
 		t.Error("HasPrefix matched an empty prefix")
 	}
-	if HasPrefix("skfi_x", "dd_ing_") {
+	if HasPrefix("exi_x", "ex_ing_") {
 		t.Error("HasPrefix matched another prefix")
 	}
 }
 
 func TestWellFormed(t *testing.T) {
-	ingest := New("skfi_")
-	read := New("skfr_")
+	ingest := New("exi_")
+	read := New("exr_")
 	bare := New("")
-	body := ingest[len("skfi_"):]
+	body := ingest[len("exi_"):]
 	cases := []struct {
 		name     string
 		tok      string
 		prefixes []string
 		want     bool
 	}{
-		{"ingest", ingest, []string{"skfi_", "skfr_"}, true},
-		{"read", read, []string{"skfi_", "skfr_"}, true},
-		{"wrong prefix", ingest, []string{"skfr_"}, false},
+		{"ingest", ingest, []string{"exi_", "exr_"}, true},
+		{"read", read, []string{"exi_", "exr_"}, true},
+		{"wrong prefix", ingest, []string{"exr_"}, false},
 		{"bare, no prefixes", bare, nil, true},
 		{"prefixed, no prefixes", ingest, nil, false},
-		{"bare, prefixes required", bare, []string{"skfi_"}, false},
+		{"bare, prefixes required", bare, []string{"exi_"}, false},
 		{"empty prefix in list is ignored", bare, []string{""}, false},
-		{"too short", "skfi_" + body[:42], []string{"skfi_"}, false},
-		{"too long", ingest + "A", []string{"skfi_"}, false},
-		{"padding", "skfi_" + body[:42] + "=", []string{"skfi_"}, false},
-		{"not base64url", "skfi_" + body[:42] + "+", []string{"skfi_"}, false},
-		{"non-canonical last character", "skfi_" + body[:42] + nonCanonical(body[42]), []string{"skfi_"}, false},
+		{"too short", "exi_" + body[:42], []string{"exi_"}, false},
+		{"too long", ingest + "A", []string{"exi_"}, false},
+		{"padding", "exi_" + body[:42] + "=", []string{"exi_"}, false},
+		{"not base64url", "exi_" + body[:42] + "+", []string{"exi_"}, false},
+		{"non-canonical last character", "exi_" + body[:42] + nonCanonical(body[42]), []string{"exi_"}, false},
 		{"empty", "", nil, false},
 	}
 	for _, c := range cases {

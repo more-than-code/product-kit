@@ -11,7 +11,7 @@
 
 	/**
 	 * The list on a product's Users page, which only the product's owner sees (`server/owner`): everyone
-	 * with an account, newest first, with search. Lifted from Tutored. It shows what the product's own
+	 * with an account, newest first, with search. It shows what the product's own
 	 * route answered and asks for nothing. Search and sorting stay in the browser, so no name or email
 	 * lands in an address or a log. The page around it is the product's: its header, and the wait or the
 	 * failure of the read.

@@ -1,4 +1,4 @@
-// The Markdown view in a browser (Product Kit qceh): both layers, and the component.
+// The Markdown view in a browser: both layers, and the component.
 import { flushSync, mount, tick, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Markdown, renderMarkdown, sanitizeMarkdown } from "../lib/components/markdown/index.js";
@@ -36,13 +36,13 @@ describe("both layers", () => {
 		expect(sanitizeMarkdown('<a href="/p" data-internal="">a</a>')).toBe('<a href="/p" data-internal="">a</a>');
 	});
 
-	it("keeps a text link's reason (ir8d) and a protocol-relative link's host note (11u4)", () => {
+	it("keeps a text link's reason and a protocol-relative link's host note", () => {
 		const link = () => ({ kind: "text" as const, title: "Link left out: not an allowed host" });
 		expect(both("[a](https://x.example)", { link })).toBe('<p><span title="Link left out: not an allowed host">a</span></p>\n');
 		expect(both("[x](//evil.example)", { showHost: true })).toContain('</a> <span class="link-host">(evil.example)</span>');
 	});
 
-	it("keeps an image written in the text when the product shows it (95iz)", () => {
+	it("keeps an image written in the text when the product shows it", () => {
 		const src = "data:image/png;base64,iVBORw0KGgo=";
 		const div = document.createElement("div");
 		div.innerHTML = both(`![dot](${src})`, { images: () => "show" });

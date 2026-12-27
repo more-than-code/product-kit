@@ -14,7 +14,7 @@
 // reason is logged with the skill and version only, never the text.
 //
 // The product owns the Store, its tables, which skills it stores, the
-// private layer it appends after the Skill Forge text, and how its operator
+// private layer it appends after the skill's text, and how its operator
 // pins a version. Text from the Skill Forge registry goes through
 // FromRegistry, which checks it against the registry's lock, before Put.
 // Postgres tables for the Store could be:
@@ -75,7 +75,7 @@ var (
 
 // Version is one stored version of a skill.
 type Version struct {
-	// Skill names the skill, such as "cv-authoring".
+	// Skill names the skill, such as "report-authoring".
 	Skill string
 	// Version is the skill's version, such as Skill Forge's "0.3.1".
 	Version string

@@ -3,7 +3,7 @@
 	import { kitText } from "../i18n/kit-text.svelte.js";
 
 	/**
-	 * The drag handle on a right-hand drawer's left edge (DD's): pointer drag or ←/→ (`step` px, or
+	 * The drag handle on a right-hand drawer's left edge: pointer drag or ←/→ (`step` px, or
 	 * `largeStep` with Shift) changes `width`, kept between `min` and `max` (default: the window
 	 * less 48 px); Home gives the narrowest width and End the widest (the window-splitter rule).
 	 * `oncommit` runs when a change ends, for the product to save the width where it chooses.

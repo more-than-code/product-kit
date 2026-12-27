@@ -34,7 +34,7 @@ export type GuardI18n = {
 	kit?: Readonly<Record<string, KitMessages>>;
 	/** The folders (or single files) whose pages are translated, relative to `root`: `src/routes/login`. */
 	folders: readonly string[];
-	/** Names that stay as they are in every language: `Deploybot`, `GitHub`. */
+	/** Names that stay as they are in every language: `Example`, `GitHub`. */
 	words?: readonly string[];
 	/** Values the product fills in every text, so a translation may name them where the English does not. */
 	values?: readonly string[];

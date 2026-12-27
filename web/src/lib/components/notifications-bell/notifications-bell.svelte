@@ -13,9 +13,7 @@
 	/**
 	 * The header bell: a trigger with a dot, and the product's notifications in a popover (640 px and
 	 * wider) or the kit's bottom sheet (below). View only: no fetch, no timer, no storage. The product
-	 * builds the rows, keeps read state, marks rows read and reads the list again. Lifted from
-	 * Deploybot's console (`NotificationsBell`, `NotificationsList`), with DD's popover collision
-	 * padding and screen-reader prefix for an urgent row (Product Kit fn94).
+	 * builds the rows, keeps read state, marks rows read and reads the list again.
 	 */
 	let {
 		rows,

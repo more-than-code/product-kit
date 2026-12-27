@@ -1,4 +1,4 @@
-// Stat row (DD 1zpj): labelled totals, 2 columns on a phone, `columns` from 640 px up.
+// Stat row: labelled totals, 2 columns on a phone, `columns` from 640 px up.
 import { mount, unmount } from "svelte";
 import { afterEach, describe, expect, it } from "vitest";
 import StatFixture from "./StatFixture.svelte";

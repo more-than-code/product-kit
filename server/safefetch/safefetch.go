@@ -189,7 +189,7 @@ func (t *checked) RoundTrip(r *http.Request) (*http.Response, error) {
 }
 
 // HTTP is the guarded client, for a caller that speaks its own protocol
-// (Deploybot's registry reads). Every request and redirect goes through the
+// (a container registry's, say). Every request and redirect goes through the
 // URL and address checks; redirects stop at MaxRedirects and lose
 // Authorization and Cookie when the host changes. A refusal is an *Error inside the
 // *url.Error the client returns (errors.As finds it). The size cap, the
