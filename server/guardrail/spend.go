@@ -123,6 +123,18 @@ func (l *ledger) give(account string) {
 	}
 }
 
+// estimated gives a call that Stop or a deadline ended before the provider
+// said what it used the tokens of its input, of which only the bytes are
+// known. A call that failed otherwise stays at nothing: a provider that is
+// down must not use up the day.
+func estimated(ctx context.Context, call agent.ModelCall, input int) agent.ModelCall {
+	u := &call.Usage
+	if call.CutOff && ctx.Err() != nil && u.InputTokens+u.CacheReadTokens+u.CacheWriteTokens == 0 {
+		u.InputTokens = int64(input)/usage.EstimateBytesPerToken + 1
+	}
+	return call
+}
+
 // record prices and stores one model call.
 func (l *ledger) record(ctx context.Context, p payer, call agent.ModelCall) {
 	base := p.base

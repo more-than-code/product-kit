@@ -6,7 +6,7 @@ whether it breaks anything; a breaking change starts with `Breaking:` and says h
 
 ## v0.69.0 — 2026-12-27
 
-- `guardrail`: a new package that puts an in-app agent chat under rules (Product Kit biaj; README, "Guardrails for a chat"). `Guard.Run` takes the place of `agent.Run` and checks, in one order: the message's length and count, one reply at a time, the spend caps before every model call, secrets in known shapes, the topic (a small model call, always for visitors), only the listed tools up to a number of calls, and each tool result cut, cleaned and marked as data. It records each call's cost, so the product must not call `RecordTurn` for these turns. `New` returns an error when a rule is missing.
+- `guardrail`: a new package that puts an in-app agent chat under rules (Product Kit biaj; README, "Guardrails for a chat"). `Guard.Run` takes the place of `agent.Run` and checks, in one order: the message's length and count, one reply at a time, the spend caps before every model call, secrets in known shapes, the length of the history, the topic (a small model call that reads the same history as the model, always for visitors), only the listed tools up to a number of calls, and each tool result cut, cleaned and marked as data. It records each call's cost, so the product must not call `RecordTurn` for these turns. `New` returns an error when a rule is missing.
 - `guardrail/guardrailtest`: `Run` checks a product's own chat route against its rules with a stand-in model.
 - Not breaking: a new package, no new dependency, and nothing else changes.
 

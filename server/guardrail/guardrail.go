@@ -97,6 +97,12 @@ type Rules struct {
 	// MaxHistory is how many earlier messages go to the model. Optional:
 	// DefaultMaxHistory.
 	MaxHistory int
+	// MaxHistoryChars is how much of them goes, in characters, over all. The
+	// newest are kept, and what is left starts with one of the person's.
+	// Optional: MaxHistory times MaxMessageChars, and at least room for two
+	// questions with the longest replies. The topic check reads the same
+	// history as the model.
+	MaxHistoryChars int
 	// MaxRunning is how many replies run at once, over all people, in this
 	// process.
 	MaxRunning int
@@ -120,8 +126,10 @@ type Spend struct {
 	// Person30Days is what one person may spend in any 30 days. Optional.
 	Person30Days int64
 	// PerCall is what the dearest single model call can cost: its longest
-	// input and MaxReplyTokens of output. A call starts only when that much
-	// is left, counting the calls already running in this process. Set it too
+	// input (the prompt, MaxHistoryChars, MaxMessageChars, and MaxToolChars
+	// for each tool call) and MaxReplyTokens of output. A call starts only
+	// when that much is left, counting the calls already running in this
+	// process. Set it too
 	// low and a cap can be passed by the difference. With more than one
 	// process, each can start calls the others do not see yet, so a cap can be
 	// passed by up to MaxRunning calls for each further process.
@@ -133,6 +141,12 @@ const (
 	DefaultMaxToolChars = 8_000
 	DefaultMaxHistory   = 20
 )
+
+// replyCharsPerToken is how many characters a reply's token is at most, on
+// average.
+const replyCharsPerToken = 4
+
+func (r Rules) maxReplyChars() int { return int(r.MaxReplyTokens) * replyCharsPerToken }
 
 // VisitorAccount is the usage account that all visitors share.
 const VisitorAccount = "visitor"
@@ -193,7 +207,7 @@ func (r Rules) check() error {
 	need(r.MessagesPerDay >= 0 && r.MessagesPerConversation >= 0 && r.MessagesPerDay+r.MessagesPerConversation > 0, "MessagesPerDay or MessagesPerConversation")
 	need(r.MaxReplyTokens > 0, "MaxReplyTokens")
 	need(r.MaxRunning > 0, "MaxRunning")
-	need(r.MaxToolChars >= 0 && r.MaxHistory >= 0, "MaxToolChars and MaxHistory of 0 or more")
+	need(r.MaxToolChars >= 0 && r.MaxHistory >= 0 && r.MaxHistoryChars >= 0, "MaxToolChars, MaxHistory and MaxHistoryChars of 0 or more")
 	need(r.MaxToolCalls >= 0 && (len(r.Tools) == 0) == (r.MaxToolCalls == 0), "Tools and MaxToolCalls together")
 	for i, t := range r.Tools {
 		need(toolShape.MatchString(t) && !slices.Contains(r.Tools[:i], t), fmt.Sprintf("a plain name, once, for tool %q", t))
@@ -230,6 +244,9 @@ func New(c Config) (*Guard, error) {
 	}
 	if r.MaxHistory == 0 {
 		r.MaxHistory = DefaultMaxHistory
+	}
+	if r.MaxHistoryChars == 0 {
+		r.MaxHistoryChars = max(r.MaxHistory*r.MaxMessageChars, 2*(r.MaxMessageChars+r.maxReplyChars()))
 	}
 	// The caller's slices stay the caller's: a later change must not reach a running chat.
 	r.Topics, r.Tools = slices.Clone(r.Topics), slices.Clone(r.Tools)
@@ -274,8 +291,8 @@ type Turn struct {
 	// Trusted lets the turn use Spend.KeepForTrusted.
 	Trusted bool
 	// Text is the message, and History the ones before it, oldest first. Take
-	// History from the server's own store where there is one: a page can send
-	// answers the chat never gave.
+	// History from the server's own store: a page can send questions that no
+	// check has seen and answers the chat never gave.
 	Text    string
 	History []Message
 	// System is the product's prompt. The rules are added after it.
@@ -302,7 +319,7 @@ type Prepared struct {
 	// System is Turn.System and the chat's rules.
 	System string
 	// Text and History are cleaned, without secrets in known shapes, and
-	// History is cut to Rules.MaxHistory.
+	// History is cut to Rules.MaxHistory and Rules.MaxHistoryChars.
 	Text    string
 	History []Message
 	// MaxTokens is Rules.MaxReplyTokens, for the model's own limit.
@@ -381,20 +398,27 @@ func (g *Guard) history(in []Message) ([]Message, error) {
 			return nil, fmt.Errorf("guardrail: a history message has the role %q", m.Role)
 		}
 	}
-	if extra := len(in) - g.rules.MaxHistory; extra > 0 {
-		in = in[extra:]
-	}
-	out := make([]Message, 0, len(in))
-	for _, m := range in {
-		text, _ := g.secrets.clean(m.Text)
-		// A visitor's page can send any history, so it gets no more room than a message or a result does.
+	left := g.rules.MaxHistoryChars
+	var out []Message
+	for _, m := range slices.Backward(in[max(0, len(in)-g.rules.MaxHistory):]) {
+		if left <= 0 {
+			break
+		}
+		// No longer than such a message can honestly be: a visitor's page can send anything.
 		most := g.rules.MaxMessageChars
 		if m.Role == RoleAssistant {
-			most = g.rules.MaxToolChars
+			most = g.rules.maxReplyChars()
 		}
-		if text = cut(text, most); text != "" {
+		text, _ := g.secrets.clean(m.Text)
+		if text = cut(text, min(most, left)); text != "" {
 			out = append(out, Message{Role: m.Role, Text: text})
+			left -= utf8.RuneCountInString(text)
 		}
 	}
+	// A conversation must open with the person: providers refuse one that opens with an answer.
+	for len(out) > 0 && out[len(out)-1].Role == RoleAssistant {
+		out = out[:len(out)-1]
+	}
+	slices.Reverse(out)
 	return out, nil
 }

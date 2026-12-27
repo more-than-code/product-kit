@@ -1,6 +1,7 @@
 package guardrail
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -53,7 +54,7 @@ func (r turnRun) do(ctx context.Context, p Prepared) agent.Outcome {
 		opt.MaxSteps = most // The last step has no tools.
 	}
 	opt.PrepareStep = r.g.prepareStep(opt.PrepareStep)
-	return agent.Run(ctx, &metered{Model: model, run: r}, r.tools, r.w, opt)
+	return agent.Run(ctx, &metered{Model: model, run: r, input: p.size()}, r.tools, r.w, opt)
 }
 
 // refuse ends the turn with the product's refusal line, as a reply.
@@ -105,6 +106,16 @@ type metered struct {
 	agent.Model
 	run   turnRun
 	names map[string]string // the tool of each call of the last step, by the call's id
+	input int               // the bytes the next call sends, without the tools' own descriptions
+	model string            // the model that answered last
+}
+
+func (p Prepared) size() int {
+	n := len(p.System) + len(p.Text)
+	for _, m := range p.History {
+		n += len(m.Text)
+	}
+	return n
 }
 
 func (m *metered) Stream(ctx context.Context, req agent.Request, w *uistream.Writer) (agent.Step, error) {
@@ -120,7 +131,10 @@ func (m *metered) Stream(ctx context.Context, req agent.Request, w *uistream.Wri
 	defer release()
 	before := len(w.Chunks())
 	step, err := m.Model.Stream(ctx, req, w)
-	g.spend.record(ctx, m.run.payer, agent.ModelCall{Model: step.Model, Usage: step.Usage, CutOff: err != nil, Bytes: streamed(w.Chunks()[before:])})
+	m.model = cmp.Or(step.Model, m.model)
+	call := agent.ModelCall{Model: m.model, Usage: step.Usage, CutOff: err != nil, Bytes: streamed(w.Chunks()[before:])}
+	g.spend.record(ctx, m.run.payer, estimated(ctx, call, m.input))
+	m.input += int(call.Bytes)
 	if step.Usage.OutputTokens > g.rules.MaxReplyTokens {
 		g.log.Error("guardrail: a reply is longer than MaxReplyTokens; does the model get Prepared.MaxTokens?", "chat", g.rules.Name)
 	}
@@ -139,6 +153,7 @@ func (m *metered) AddResults(results []agent.Result) {
 		if r.IsError && r.Output != ErrToolCalls.Error() {
 			results[i].Output = m.run.g.ToolText(m.names[r.CallID], r.Output)
 		}
+		m.input += len(results[i].Output)
 	}
 	m.Model.AddResults(results)
 }

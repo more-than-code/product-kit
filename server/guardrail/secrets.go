@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -31,7 +32,9 @@ var (
 	// apiKey is a key of Anthropic, OpenAI or Stripe. One without a digit is a name, such as a CSS class.
 	apiKey = regexp.MustCompile(`\b(?:sk|rk|pk)[-_][A-Za-z0-9_-]{16,}`)
 	// address is a password in an address: postgres://user:password@host.
-	address = regexp.MustCompile(`([A-Za-z][A-Za-z0-9+.-]*://[^\s:/@]*:)[^\s/@]+@`)
+	address = regexp.MustCompile(`([A-Za-z][A-Za-z0-9+.-]*://[^\s:/@]*:)([^\s@"']+)@(?:[^\s@/"']*@)*`)
+	// port is what looks like a password in https://host:443/@name, and is none.
+	port = regexp.MustCompile(`^[0-9]{1,5}/`)
 	// scheme is a credential after its scheme: Bearer abc123.
 	scheme = regexp.MustCompile(`(?i)\b(bearer\s+|authorization["']?\s*[:=]\s*["']?(?:basic|token|bearer)\s+)([A-Za-z0-9._~+/=-]{8,})`)
 	// named is a value after a secret's name: DB_PASSWORD=x, "api_key": "x".
@@ -45,11 +48,17 @@ var (
 	pairValue = regexp.MustCompile(`(?i)value$`)
 	// plainField says which secret it is, below a secret's name, and is not the secret.
 	plainField = regexp.MustCompile(`(?i)^(?:id|name|type)$`)
-	// pageToken is a place in a list, which is no secret and which a tool needs back.
-	pageToken = regexp.MustCompile(`(?i)(?:next|page|continuation|cursor)`)
+	// plainName is a name that holds a secret's word and no secret: a place in a list, which a tool
+	// needs back, or something about a secret, such as token_count or password_changed_at.
+	plainName = regexp.MustCompile(`(?i)^(?:next|prev|previous|page|continuation)[_-]?(?:page[_-]?)?token$|` +
+		`(?:count|used|usage|limit|budget|type|name|url|uri|endpoint|length|required|enabled|policy|status|` +
+		`expir(?:y|es|ed|ation)(?:[_-]?(?:in|at))?|(?:created|updated|changed|rotated|used|revoked|issued)[_-]?at|(?:token|key|credential)[_-]?id)$`)
 )
 
-const secretNames = `(?:password|passwd|passphrase|pwd|secret|api[_-]?key|access[_-]?key|private[_-]?key|secret[_-]?key|account[_-]?key|token|credential)s?`
+// secretNames may go on after the secret's word, as DB_PASSWORD_PROD and passwordHash do, and as
+// "secretary" does not.
+const secretNames = `(?:password|passwd|passphrase|pwd|secret|api[_-]?key|access[_-]?key|private[_-]?key|secret[_-]?key|account[_-]?key|token|credential)` +
+	`s?(?:[_.0-9-][A-Za-z0-9_.-]*|(?-i:[A-Z][A-Za-z0-9_.-]*))?`
 
 // redactor takes the kit's and the product's secret shapes out of text.
 type redactor struct{ own []*regexp.Regexp }
@@ -72,7 +81,12 @@ func (r *redactor) redact(s string) string {
 		}
 		return redacted
 	})
-	s = address.ReplaceAllString(s, "${1}"+redacted+"@")
+	s = replaceGroups(address, s, func(g []string) string {
+		if port.MatchString(g[2]) {
+			return g[0]
+		}
+		return g[1] + redacted + "@"
+	})
 	s = replaceGroups(scheme, s, func(g []string) string {
 		if strings.HasPrefix(strings.ToLower(g[1]), "bearer") && !looksRandom(g[2]) {
 			return g[0]
@@ -101,7 +115,7 @@ func looksRandom(s string) bool {
 }
 
 func secretValue(name, sep, value string) bool {
-	if value == "" || strings.HasPrefix(value, "[REDACTED") || pageToken.MatchString(name) {
+	if value == "" || strings.HasPrefix(value, "[REDACTED") || plainName.MatchString(name) {
 		return false
 	}
 	if _, err := strconv.Atoi(value); err == nil && countName.MatchString(name) {
@@ -191,7 +205,7 @@ func (r *redactor) object(out *bytes.Buffer, in []byte, name string, under bool)
 }
 
 func isSecretField(name string) bool {
-	return secretField.MatchString(name) && !pageToken.MatchString(name)
+	return secretField.MatchString(name) && !plainName.MatchString(name)
 }
 
 // items are the values of a JSON array, or the names and values of an object
@@ -249,21 +263,33 @@ func encode(v any) ([]byte, error) {
 
 // visible drops what a person would not see and a model would still read:
 // control characters, text direction overrides, zero-width spaces and the
-// invisible "tag" letters. Joiners stay, for emoji and for Persian.
+// invisible "tag" letters. Joiners and variation marks stay, for emoji and
+// for Persian, but not between two plain letters, where they only hide a word.
 func visible(s string) string {
-	return strings.Map(func(c rune) rune {
+	in := []rune(s)
+	out := make([]rune, 0, len(in))
+	for i, c := range in {
 		switch {
 		case c == '\n' || c == '\t':
-			return c
 		case c == utf8.RuneError, unicode.IsControl(c),
 			c >= 0x202A && c <= 0x202E, c >= 0x2060 && c <= 0x2069,
 			c == 0x200B, c == 0x200E, c == 0x200F, c == 0xFEFF, c == 0x00AD,
+			c == 0x034F, c == 0x115F, c == 0x1160, c == 0x180E, c == 0x3164, c == 0xFFA0,
 			c >= 0xE0000 && c <= 0xE0FFF:
-			return -1
+			continue
+		case joins(c):
+			next := slices.IndexFunc(in[i:], func(c rune) bool { return !joins(c) })
+			if len(out) > 0 && plain(out[len(out)-1]) && next > 0 && plain(in[i+next]) {
+				continue
+			}
 		}
-		return c
-	}, s)
+		out = append(out, c)
+	}
+	return string(out)
 }
+
+func joins(c rune) bool { return c == 0x200C || c == 0x200D || c >= 0xFE00 && c <= 0xFE0F }
+func plain(c rune) bool { return c > ' ' && c < utf8.RuneSelf }
 
 // cut is s in at most n characters, saying how many are left out.
 func cut(s string, n int) string {

@@ -2951,9 +2951,10 @@ default:
 1. Too long, a reply to this person still running, or `MaxRunning` replies running: refused.
 2. A spend cap is reached, or their messages are used up: refused. A message refused at a cap is not counted. Up to
    here nothing has called a model.
-3. Invisible characters and secrets in known shapes are taken out of the message and of `History`.
-4. `Blocked` patterns, if the product has any, and the topic check. On "no" the person gets `Refusal`, as a reply that
-   ends with `refused`, and no tool has run. When the check itself fails, the reply fails too.
+3. Invisible characters and secrets in known shapes are taken out of the message and of `History`, and `History` is cut
+   to the newest `MaxHistory` messages and `MaxHistoryChars` in all.
+4. `Blocked` patterns, if the product has any, and the topic check, which reads the same `History` as the model. On "no"
+   the person gets `Refusal`, as a reply that ends with `refused`, and no tool has run. When the check itself fails, the reply fails too.
 5. The reply, with the listed tools only. After `MaxToolCalls` the model must answer. Each model call starts only when
    `Spend.PerCall` still fits under every cap; in the middle of a reply, the reply ends there with the reason `length`.
 6. Each tool result reaches the model with its secrets out, cut to `MaxToolChars`, and marked as data with an id nobody can guess.
@@ -2981,11 +2982,17 @@ have a project, so that new accounts cannot end the day for everyone.
 - *Does not cover*: what a listed tool does (it must be harmless whoever steers it, and check the person's access
   itself), pictures and links in the reply (`/chat` drops them by default), a secret that looks like an ordinary word, the
   reply's own text, and a tool the provider runs, such as Claude's web search: leave that off.
+- *Needs the product*: **keep a visitors' conversation on the server.** `History` that comes from the page can be made up.
+  It is cleaned, cut and read by the topic check, but its messages were never checked one by one, and an "answer" in it
+  may never have been given. Put a limit by address (`ratelimit.PerIP`) and your bot check in front of a visitors' route
+  too: one visitor with several sessions can hold all of `MaxRunning`, or use up the day's budget, for everyone.
 
 **Numbers to choose with care.** `MaxReplyTokens` includes the model's thinking, so a very small one can end a reply before its
-first word. `PerCall` is the dearest call you allow, its longest input included; when it is too low, a cap can be passed by the
+first word. `PerCall` is the dearest call you allow, with its longest input: the prompt, `MaxHistoryChars` (`MaxHistory` times
+`MaxMessageChars` when you leave it out, or two questions with the longest replies if that is more), the message, and `MaxToolChars` for each tool call. When it is too low, a cap can be passed by the
 difference, and with several server processes by up to `MaxRunning` calls for each process beyond the first. Costs that could not be stored
-still count until the day ends, in that process. `PersonDay` counts all the usage of that account, not only this chat's.
+still count until the day ends, in that process. A model call that Stop or the deadline ends before the provider has reported anything
+is recorded with its input estimated; one that fails on the provider's side with no report costs nothing. `PersonDay` counts all the usage of that account, not only this chat's.
 
 **What the page and your database get.** A tool's result goes to the page as before, with secrets out. That covers the known
 shapes, everything under a field named like a secret (`password`, `tokens`, `client_secret`), and the value beside such a

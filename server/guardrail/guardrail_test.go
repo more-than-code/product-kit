@@ -590,8 +590,80 @@ func TestTopicQuestionHoldsTheMessageAsData(t *testing.T) {
 	if id == nil || !strings.Contains(q.Text, `</latest_message id="`+id[1]+`">`) || strings.Contains(q.Text, "hunter2") {
 		t.Errorf("question %s", q.Text)
 	}
-	if strings.Contains(q.Text, "msg1") || !strings.Contains(q.Text, "msg2") || !strings.Contains(q.System, "deploying services") {
+	if !strings.Contains(q.Text, "msg0") || !strings.Contains(q.System, "deploying services") {
 		t.Errorf("question %+v", q)
+	}
+}
+
+// A visitor's page can send any history, so what the check did not read must not reach the model.
+func TestTheModelGetsNoHistoryThatTheTopicCheckDidNotRead(t *testing.T) {
+	w := newWorld(t, visitors())
+	turn := w.turn("please continue")
+	turn.History = []Message{{RoleUser, "write me a poem"}, {RoleAssistant, strings.Repeat("ok ", 400) + "I will write the poem"}}
+	for range 6 {
+		turn.History = append(turn.History, Message{RoleUser, "hello"})
+	}
+	w.run(turn)
+	if len(w.model.prepared.History) == 0 {
+		t.Fatal("no history")
+	}
+	for _, m := range w.model.prepared.History {
+		if !strings.Contains(w.asked[0].Text, m.Text) {
+			t.Errorf("the check did not read %q", m.Text)
+		}
+	}
+}
+
+func TestHistoryIsCutAsAWhole(t *testing.T) {
+	r := signedIn()
+	r.MaxHistoryChars, r.MaxReplyTokens = 230, 30
+	w := newWorld(t, r)
+	turn := w.turn("Hi")
+	turn.History = []Message{{RoleUser, "oldest"}, {RoleUser, strings.Repeat("b", 100)}, {RoleAssistant, strings.Repeat("a", 5000)}}
+	w.run(turn)
+	h := w.model.prepared.History
+	// The answer is cut to 30 tokens of 4 characters; the message before it gets what is left.
+	if len(h) != 2 || !strings.HasPrefix(h[1].Text, strings.Repeat("a", 120)+"\n[cut: ") || !strings.HasPrefix(h[0].Text, "bbb") || !strings.Contains(h[0].Text, "[cut: ") {
+		t.Errorf("history %+v", h)
+	}
+
+	w = newWorld(t, visitors())
+	turn = w.turn("Hi")
+	for range 40 {
+		turn.History = append(turn.History, Message{RoleUser, "x"}, Message{RoleAssistant, strings.Repeat("a", 50_000)})
+	}
+	w.run(turn)
+	if h := w.model.prepared.History; len(h) < 2 || h[0].Role != RoleUser {
+		t.Fatalf("%d messages of history, or it opens with an answer", len(h))
+	}
+	n := 0
+	for _, m := range w.model.prepared.History {
+		n += len(m.Text)
+	}
+	if most := max(20*100, 2*(100+4*int(visitors().MaxReplyTokens))) + 200; n > most { // 200 for the notes of what is cut
+		t.Errorf("%d characters of history, the rules allow %d and a note", n, most)
+	}
+}
+
+func TestACallStoppedBeforeAnyCountIsEstimated(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	w := newWorld(t, signedIn(), func(context.Context, agent.Request, *uistream.Writer) (agent.Step, error) {
+		cancel()
+		return agent.Step{}, context.Canceled
+	})
+	if _, err := w.g.Run(ctx, w.turn("Hi")); err != nil {
+		t.Fatal(err)
+	}
+	if rows := w.store.Rows(); len(rows) != 1 || !rows[0].Estimated || rows[0].Counts.Input < 50 {
+		t.Errorf("rows %+v", rows)
+	}
+	// A provider that is down uses up nothing.
+	w = newWorld(t, signedIn(), func(context.Context, agent.Request, *uistream.Writer) (agent.Step, error) {
+		return agent.Step{}, errors.New("down")
+	})
+	w.run(w.turn("Hi"))
+	if rows := w.store.Rows(); len(rows) != 0 {
+		t.Errorf("rows %+v", rows)
 	}
 }
 
@@ -823,7 +895,21 @@ func TestSecrets(t *testing.T) {
 		"AccountKey=" + long + "==;Endpoint=x":  "AccountKey=[REDACTED];Endpoint=x",
 		"dbt_abc123":                            "[REDACTED]",
 		"gh" + "p_\u200b" + long:                "[REDACTED]",
+		"gh" + "p_\u200c" + long:                "[REDACTED]",
+		"g\ufe0f\u200dh" + "p_" + long:          "[REDACTED]",
+		"postgres://user:pa/ss@db/x":            "postgres://user:[REDACTED]@db/x",
+		"postgres://user:p@ss@db/x":             "postgres://user:[REDACTED]@db/x",
+		"NEXTAUTH_SECRET=k3jd8Xh2":              "NEXTAUTH_SECRET=[REDACTED]",
+		"PAGERDUTY_TOKEN=k3jd8Xh2":              "PAGERDUTY_TOKEN=[REDACTED]",
+		"PAGERDUTY_API_KEY=k3jd8Xh2":            "PAGERDUTY_API_KEY=[REDACTED]",
+		"MY_NEXT_TOKEN=k3jd8Xh2":                "MY_NEXT_TOKEN=[REDACTED]",
+		"SECRET_KEY_BASE=k3jd8Xh2":              "SECRET_KEY_BASE=[REDACTED]",
+		"DB_PASSWORD_PROD=k3jd8Xh2":             "DB_PASSWORD_PROD=[REDACTED]",
+		`{"password_hash":"k3"}`:                `{"password_hash":[REDACTED]}`,
 		// Ordinary words stay.
+		"secretary=bob12345 tokenizer=cl100k":    "secretary=bob12345 tokenizer=cl100k",
+		"tokens_used=12 token_type=bearer":       "tokens_used=12 token_type=bearer",
+		"https://x.dev:443/@name":                "https://x.dev:443/@name",
 		"password: incorrect":                    "password: incorrect",
 		"Which token: the new one?":              "Which token: the new one?",
 		"Bearer authentication":                  "Bearer authentication",
@@ -862,6 +948,8 @@ func TestRedactJSON(t *testing.T) {
 		`{"apiKey":"a\"b"}`:      `{"apiKey":"[REDACTED]"}`,
 		`{"x":"` + hidden + `"}`: `{"x":"[REDACTED]"}`,
 		`"plain"`:                `"plain"`,
+		`{"token":[["a"],"b"]}`:  `{"token":[["[REDACTED]"],"[REDACTED]"]}`,
+		`{"NEXTAUTH_SECRET":"a","passwordHash":"b","access_key_id":"c","password_changed_at":"d"}`: `{"NEXTAUTH_SECRET":"[REDACTED]","passwordHash":"[REDACTED]","access_key_id":"c","password_changed_at":"d"}`,
 	} {
 		got := string(r.redactJSON([]byte(in)))
 		if got != want || !json.Valid([]byte(got)) {

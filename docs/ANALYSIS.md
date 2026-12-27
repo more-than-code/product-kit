@@ -2543,6 +2543,9 @@ easy to get around; a product that wants one gives its own patterns in `Rules.Bl
 there too (`Rules.Secrets` can hold it). What stays in each product: the topics and the numbers, the prompt, the tools
 and who may call them, the stored conversation, and the model calls.
 
+The topic check reads every history message that the model gets. In a first draft it read only the last few, cut short,
+and a page could carry a request past it in a made-up history (security review of PR 295).
+
 No real model has been behind it yet: the delay of the topic check is not measured.
 
 ## Tutored Ops, the sixth product
