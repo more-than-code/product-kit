@@ -66,6 +66,7 @@ its own.
 | `server/writecheck` | Whether a browser's write came from the product's own page: `Policy{Header, Origins, SameHost, Host, SameOriginOnly, NoOrigin}.Allowed(r)` (the console's own header, exactly one known `Origin`, `Sec-Fetch-Site: same-origin` when sent); `session.CrossSiteWrite` runs on it | `server/v0.9.0` |
 | `server/httpx` | `Headers{Referrer, NoStore, Private}.Wrap(h)` (nosniff, frame DENY, referrer policy, `no-store` on the API paths) and `Recorder`, a response writer that records status and bytes and keeps streaming working (`server/v0.9.0`); `AccessLog(logger, LogOptions)` (one line per request: method, route pattern, status, ms, request id), the opt-in `RequestID` (a new UUID per request as `X-Request-Id` and in the context, `RequestIDFrom`), and `WriteJSON` and `WriteError(w, status, code, fields)`, the answer shape of [docs/api-answers.md](docs/api-answers.md) | `server/v0.12.0` |
 | `server/safefetch` | Fetch a user-given web address without reaching anything but the public internet: `New(Options)`, `Client.Get` (https only, default port, a deadline, a size cap, a content-type list, redirects checked hop by hop, an `*Error` with a stable code), `Client.HTTP()` (the guarded `*http.Client` for a caller's own protocol) and `Blocked(addr)`; a host is refused when any of its addresses is not public, and the check is at connect time | `server/v0.9.0` |
+| `server/guardrail` | One call per message of an in-app agent chat, in place of `agent.Run`, that runs a fixed list of checks: the message's length and count, one reply at a time, the replies running at once, the spend caps before every model call, known secret shapes taken out, a topic check (always for visitors), only the listed tools up to a number of calls, each tool result cut, cleaned and marked as data, and each call's cost recorded. The product fills in `Rules`; `New` refuses incomplete ones. `*Refused` is a limit, with its HTTP answer; `ToolText` marks stored results that go to the model again. `guardrailtest.Run` checks the product's own chat route with a stand-in model; see [Guardrails for a chat](#guardrails-for-a-chat) | `server/v0.69.0` |
 | `server/usage/price` | What an AI call cost, from dated price rows: `Row` (tokens, characters or minutes; an optional long-prompt tier), `Counts`, `New(lists...)` (a model in a later list replaces the earlier list's rows), `Lookup`, `Cost` (reports: an unknown model is unpriced), `Meter` (allowances: an unknown model is charged at the row that makes the call dearest, from its line such as `claude-haiku`, else its family, else the table), `Normalize` (drops a dated suffix and a `[1m]` marker), and `Claude()`, Anthropic's list prices. Whole micro-USD, rounded up | `server/v0.13.0` |
 | `server/usage` | Metered AI usage over the product's own table: `Row`, the three-method `Store`, `Meter` with `Record` (prices from `usage/price`, never fails the request), `TurnRows` and `RecordTurn` (a chat turn call by call; a cut-off call's output estimated at one token per 3 bytes streamed, marked `Estimated`), `Check` (`Allowed`, `AllowanceUsed`, `Busy` for the plan group's UTC-day budget; no reservation) and `Summary`; windows `Cycle` (30 days from the anchor), `Window` (with a reset) and `Day`; `usagetest` has an in-memory store and `Run`, the Store contract suite | `server/v0.13.0` |
 | `server/jsjson` | JSON as Node's JavaScript holds and writes it, for a Go server that replaces a Node one and must answer byte for byte: `*Object` (keys in JS order: array indexes ascending, then first-set order; `NewObject(kv...)`, `Set`, `Get`, `Value`, `Has`, `Delete`, `Keys`, `Len`, `Clone`), `Parse` (JSON.parse), `ParseBody` (Fastify's parser: BOM dropped, `__proto__` and `constructor.prototype` refused with `ErrForbidden`), `Marshal`, `MustMarshal` and `MarshalIndent(v, indent)` (JSON.stringify, compact or indented), `Raw`, `Number` (Number#toString), `Quote`, deep `Clone`, and `String`, `Truthy`, `Trim`, `ToLower`, `IsSpace`, `Len16`. Lone UTF-16 surrogates are kept as WTF-8 and written as `\uXXXX` | `server/v0.14.0` |
@@ -2894,6 +2895,123 @@ What the kit cannot check, for each product's adoption:
   `X-Accel-Buffering`.
 - Something that ends without a write (a turn that died) sends no signal. A page that shows
   "running" also needs its own timer for that.
+
+### Guardrails for a chat
+
+`server/guardrail` puts an in-app agent chat under rules. The kit owns the checks and their order; the product
+fills in one `Rules` value for each chat and calls `Guard.Run` where it called `agent.Run`. `New` returns an error
+when a rule is missing. Make the guards when the server starts, and do not start on an error.
+
+```go
+demo, err := guardrail.New(guardrail.Config{
+	Rules: guardrail.Rules{
+		Name: "demo", Visitors: true, // people who are not signed in: one shared budget, and always a topic check
+		Topics:  []string{"deploying services with Deploybot", "what the demo shows"},
+		Refusal: "I can only help with Deploybot and this demo.",
+		Tools:   []string{"list_hosts", "get_host"}, MaxToolCalls: 6,
+		MaxMessageChars: 500, MessagesPerConversation: 20, MaxReplyTokens: 600, MaxRunning: 5,
+		Spend: guardrail.Spend{Day: 2_000_000, PerCall: 20_000}, // micro-USD: $2 a day, at most 2 cents a call
+	},
+	Counts: counts, // a ratelimit.Store
+	Meter:  meter,  // a usage.Meter
+	Ask: func(ctx context.Context, q guardrail.Question) (guardrail.Answer, error) {
+		m := &anthropic.Model{Client: client, ModelID: "claude-haiku-5-5", System: q.System, MaxTokens: q.MaxTokens,
+			Effort: sdk.OutputConfigEffortLow, Messages: []sdk.MessageParam{sdk.NewUserMessage(sdk.NewTextBlock(q.Text))}}
+		r, err := m.Call(ctx, nil)
+		return guardrail.Answer{Text: r.Text, Model: cmp.Or(r.Model, m.ModelID), Usage: r.Usage, Refused: r.Refused, CutOff: r.CutOff, Bytes: r.Bytes}, err
+	},
+})
+
+// POST /api/chat
+ctx, done := registry.Start(context.WithoutCancel(r.Context()), session.ID, turnID)
+defer done()
+var sw *uistream.Writer
+out, err := demo.Run(ctx, guardrail.Turn{
+	Person: session.ID, Conversation: session.ID, Started: session.CreatedAt, // from the server, never from the body
+	Text: body.Text, History: history, System: systemPrompt, Tools: tools,
+	Model: func(ctx context.Context, p guardrail.Prepared) (agent.Model, error) {
+		return &anthropic.Model{Client: client, ModelID: modelID, System: p.System, MaxTokens: p.MaxTokens,
+			Messages: messages(p.History, p.Text)}, nil // build it from p only
+	},
+	Open: func() *uistream.Writer { sw = uistream.New(w); return sw },
+	CallSite: "demo_chat", RunKey: turnID,
+})
+var refused *guardrail.Refused
+switch {
+case errors.As(err, &refused): // a limit: nothing was sent and no model was called
+	refused.Write(w, time.Now())
+case err != nil: // the server's own fault: log it, answer 500
+default:
+	saveTurn(session.ID, turnID, out.Text, sw.Chunks(), out.Outcome) // out.Text, not body.Text
+}
+```
+
+**What happens to a message, in this order.**
+
+1. Too long, a reply to this person still running, or `MaxRunning` replies running: refused, before any cleaning.
+2. A spend cap is reached, or their messages are used up: refused. A message refused at a cap is not counted. Up to
+   here nothing has called a model.
+3. Invisible characters and secrets in known shapes are taken out of the message and of `History`, and `History` is cut
+   to the newest `MaxHistory` messages and `MaxHistoryChars` in all.
+4. `Blocked` patterns, if the product has any, and the topic check, which reads the same `History` as the model. On "no"
+   the person gets `Refusal`, as a reply that ends with `refused`, and no tool has run. When the check itself fails, the reply fails too.
+5. The reply, with the listed tools only. After `MaxToolCalls` the model must answer. Each model call starts only when
+   `Spend.PerCall` still fits under every cap; in the middle of a reply, the reply ends there with the reason `length`.
+6. Each tool result reaches the model with its secrets out, cut to `MaxToolChars`, and marked as data with an id nobody can guess.
+7. The cost of each call, the topic check's too, is recorded as the call ends. **Do not call `RecordTurn` as well.**
+
+| `Refused.Code` | Status | `/chat` in the web package shows |
+|---|---|---|
+| `message_empty` | 400 | that it failed (the box never sends one) |
+| `message_too_long` | 413 | that it is too long, with the text back in the box |
+| `chat_busy` | 409 | that a reply is still being written |
+| `chat_full` | 429, with a time a few seconds away | that the chat rests until then |
+| `chat_limit`, `chat_resting` | 429, with the time it is back where there is one | the same |
+
+**Signed-in people.** Leave `Visitors` out and set `Spend.PersonDay`, and `Person30Days` if you want one. Their chat
+keeps to its topics by the prompt; `CheckTopics: true` gives them the check too, for one more small model call before each reply.
+`KeepForTrusted` is a part of the day's budget that only turns with `Trusted` may use, such as accounts that already
+have a project, so that new accounts cannot end the day for everyone.
+
+**What it stops, and what it does not.**
+
+- *Stops, whatever the model does*: a message over a limit, a tool that is not listed, more calls than allowed, a model call past a
+  cap, and a secret in a shape it knows.
+- *Makes less likely*: an answer off the subject, and an instruction inside a tool result being followed. The
+  topic check and the prompt are models, and a person who tries long enough gets past them now and then.
+- *Does not cover*: what a listed tool does (it must be harmless whoever steers it, and check the person's access
+  itself), pictures and links in the reply (`/chat` drops them by default), a secret that looks like an ordinary word, the
+  reply's own text, and a tool the provider runs, such as Claude's web search: leave that off.
+- *Needs the product*: **keep a visitors' conversation on the server.** `History` that comes from the page can be made up.
+  It is cleaned, cut and read by the topic check, but its messages were never checked one by one, and an "answer" in it
+  may never have been given. Put a limit by address (`ratelimit.PerIP`) and your bot check in front of a visitors' route
+  too: one visitor with several sessions can hold all of `MaxRunning`, or use up the day's budget, for everyone.
+
+**Numbers to choose with care.** `MaxReplyTokens` includes the model's thinking, so a very small one can end a reply before its
+first word. `PerCall` is the dearest call you allow, with its longest input: the prompt, `MaxHistoryChars` (`MaxHistory` times
+`MaxMessageChars` when you leave it out, or two questions with the longest replies if that is more), the message, and `MaxToolChars` for each tool call. When it is too low, a cap can be passed by the
+difference, and with several server processes by up to `MaxRunning` calls for each process beyond the first. Costs that could not be stored
+still count until the day ends, in that process. A model call that Stop or the deadline ends before the provider has reported anything
+is recorded with its input estimated; one that fails on the provider's side with no report costs nothing. `PersonDay` counts all the usage of that account, not only this chat's.
+
+**What the page and your database get.** A tool's result goes to the page as before, with secrets out. That covers the known
+shapes, everything under a field named like a secret (`password`, `tokens`, `client_secret`), and the value beside such a
+name (`{"name": "DB_PASSWORD", "value": …}`). JSON deeper than 64 levels becomes `null` there. A secret under a name that does not say so, and with no known shape, goes through. A tool that is meant to hand a secret to the person does not belong in
+a chat. When stored results go to the model again on a later turn, pass each through `guard.ToolText`, and other text
+of your own through `guard.Clean`.
+
+**Check your route.** `guardrailtest` sends messages through the product's own handler with a stand-in model. It costs
+nothing, and fails when the route goes around a rule:
+
+```go
+func TestDemoChatRules(t *testing.T) {
+	guardrailtest.Run(t, guardrailtest.Harness{Rules: demoRules, Chat: func(t testing.TB, p guardrailtest.Parts) guardrailtest.Send {
+		srv := newTestServer(t, p) // the product's routes, with p.Counts, p.Meter, p.Ask, p.Model and p.Tools
+		visitor := srv.newVisitor()
+		return func(text string) (int, string) { return visitor.post("/api/chat", text) }
+	}})
+}
+```
 
 ### Database connections: one pool with small-host limits
 

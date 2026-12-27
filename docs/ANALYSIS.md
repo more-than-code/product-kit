@@ -2519,6 +2519,35 @@ and Tutored (`ttd-webapp` `main` 56f9fea, the same two files): the bar, amber fr
 which each wrote for itself. The card goes by the server's level. The rows are `BarList`'s. The meters in the
 side menus stay in the products: they show a plan's AI allowance, with its credits and resets.
 
+### `server/guardrail`: an agent chat under rules (DD biaj)
+
+Joe approved the plan on 2026-12-27: the kit enforces, each product supplies its rules, and the separate topic check
+runs for visitors only. Survey of the same day, on the `dev` branches of all seven products:
+
+| Part | Tutored (`ttd-backend` bb9f799, `internal/guardrail`) | Briefed (`bfd-backend` 59ffb01, `internal/routes/ai.go`) | Deploybot (specs only) |
+|---|---|---|---|
+| Secrets taken out | message and tool results, by pattern | no | tool results and stored chats |
+| Tool results cut and marked as data | yes, 8,000 and 6,000 characters | not marked | asked for |
+| Topic | a phrase list, on every message | the prompt | a check, for visitors |
+| Limits and spend | allowance through `usage` | allowance through `usage` | messages and money, for each person and each day |
+
+Defect Drainer, Skill Forge Cloud, Tutored Ops and marketing-os-kit have no agent chat, so they take nothing now.
+
+What moved: Tutored's patterns for secrets, its cap on a result with a note of what is missing, and its idea of marking
+untrusted text. Changed: the mark carries a random id, where Tutored's fixed `<<<` and `>>>` can be written by the text inside; the
+redaction reads JSON value by value, so numbers and key order stay; and more shapes are known. New, for Deploybot's two chats: the
+topic check, one reply at a time, the cap on replies at once, and the spend caps with the running calls counted.
+
+Not moved: Tutored's `ScanUserMessage`, a list of phrases that block a message. It refuses honest questions and is
+easy to get around; a product that wants one gives its own patterns in `Rules.Blocked`. Its redaction of any run of 12 or more digits stays
+there too (`Rules.Secrets` can hold it). What stays in each product: the topics and the numbers, the prompt, the tools
+and who may call them, the stored conversation, and the model calls.
+
+The topic check reads every history message that the model gets. In a first draft it read only the last few, cut short,
+and a page could carry a request past it in a made-up history (security review of PR 295).
+
+No real model has been behind it yet: the delay of the topic check is not measured.
+
 ## Tutored Ops, the sixth product
 
 Tutored Ops is Tutored's operator tool for authoring course packs: pack lists and previews, an
