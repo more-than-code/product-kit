@@ -2,6 +2,9 @@
 import { createRawSnippet, mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createI18n } from "../lib/components/i18n/index.js";
+import { setKitTable } from "../lib/components/i18n/kit-text.svelte.js";
+import { en } from "../lib/components/i18n/kit-en.js";
+import { zhCN } from "../lib/components/i18n/kit-zh-cn.js";
 import {
 	AccountRefusal,
 	accountErrorText,
@@ -224,6 +227,41 @@ describe("SignInCard", () => {
 		await settle();
 		expect(ongoogle).toHaveBeenCalledTimes(1);
 		expect(alert()).toContain("did not answer");
+	});
+});
+
+describe("SignInCard for an address that has an account (Product Kit lhrg)", () => {
+	afterEach(() => setKitTable(en));
+	const notice = () => q("[data-slot=notice]")!;
+	const open = (signInFirst: unknown, more: Record<string, unknown> = {}) =>
+		show(SignInCard, { methods: { email: true, google: true, github: true }, googleHref: "/g", githubHref: "/h", onsubmit: vi.fn(async () => {}), refusal: "sign_in_first", signInFirst, ...more });
+
+	it.each([
+		[{ provider: "github" }, "Sign in below the way you did before, then add GitHub under “Sign-in methods”."],
+		[{ provider: "google", opensMethods: true }, "Sign in below the way you did before. We then take you to “Sign-in methods”, where you can add Google."],
+		// The address bar is anyone's to type in.
+		[{ provider: "your bank", opensMethods: true }, "Sign in the way you did before, then add this sign-in under “Sign-in methods”."],
+		[{ provider: "constructor" }, "Sign in the way you did before, then add this sign-in under “Sign-in methods”."],
+		[{ provider: null }, "Sign in the way you did before, then add this sign-in under “Sign-in methods”."],
+		[undefined, "Sign in the way you did before, then add this sign-in under “Sign-in methods”."],
+	])("says what to do next: %j", async (signInFirst, sentence) => {
+		await open(signInFirst);
+		expect(notice().textContent!.trim()).toBe(`This email address already has an account. ${sentence}`);
+		expect([notice().dataset.tone, notice().getAttribute("role")]).toEqual(["info", "status"]);
+	});
+
+	it("says it for a refused call too, in the page's language", async () => {
+		setKitTable(zhCN);
+		await open({ provider: "github", opensMethods: true }, { refusal: undefined, githubHref: undefined, ongithub: async () => Promise.reject(refuse("sign_in_first")) });
+		expect(q("[data-slot=notice]")).toBeNull();
+		press("使用 GitHub 继续").click();
+		await settle();
+		expect(notice().textContent).toContain("你可以在那里添加 GitHub");
+	});
+
+	it("changes no other refusal", async () => {
+		await open({ provider: "github" }, { refusal: "account_blocked" });
+		expect([notice().dataset.tone, notice().textContent!.trim()]).toEqual(["error", "This account is blocked."]);
 	});
 });
 

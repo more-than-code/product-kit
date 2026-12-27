@@ -1,5 +1,5 @@
 import { kitText } from "../i18n/kit-text.svelte.js";
-import { inOrder } from "../sign-in/providers.js";
+import { inOrder, knownProvider } from "../sign-in/providers.js";
 
 /** An outside sign-in on the account: `server/account`'s `LinkedIdentity`. */
 export type LinkedIdentity = {
@@ -21,10 +21,8 @@ export type AccountMethods = {
 /** `server/account`'s `EmailProvider`: what `onremove` gets for the second address. */
 export const EMAIL_PROVIDER = "email";
 
-const NAMES: Record<string, string> = { google: "Google", github: "GitHub", apple: "Apple" };
-
 export function providerName(provider: string): string {
-	return NAMES[provider] ?? provider;
+	return knownProvider(provider) || provider;
 }
 
 /** The providers on the account, each once and in the kit's order: an older account can have two identities of one. */

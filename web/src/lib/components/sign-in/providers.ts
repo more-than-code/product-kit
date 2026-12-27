@@ -20,6 +20,21 @@ export type ProviderLinks = {
 	apple?: AppleSignIn;
 };
 
+const NAMES: Record<string, string> = { google: "Google", github: "GitHub", apple: "Apple" };
+
+/** A provider's own name, the same in every language; "" for one the kit does not know. */
+export function knownProvider(provider: string | null | undefined): string {
+	return provider && Object.hasOwn(NAMES, provider) ? NAMES[provider] : "";
+}
+
+/** What a sign-in refused with `sign_in_first` says beside "sign in the way you did before". */
+export type SignInFirst = {
+	/** The way in that was refused: `google`, `github` or `apple`. Any other value, from an address bar say, is not shown. */
+	provider?: string | null;
+	/** The product opens its Sign-in methods page after this sign-in, so the sentence promises it. */
+	opensMethods?: boolean;
+};
+
 /** The one order of the outside sign-ins, in every product; email comes after them. `ProviderButtons` draws its buttons in it. */
 const ORDER = ["google", "apple", "github"];
 

@@ -7,7 +7,7 @@
 	import Field from "./field.svelte";
 	import { createHumanGate, type HumanCheckOptions } from "./human-gate.svelte.js";
 	import ProviderButtons from "./provider-buttons.svelte";
-	import type { AppleSignIn, SignInMethods } from "./providers.js";
+	import type { AppleSignIn, SignInFirst, SignInMethods } from "./providers.js";
 	import RefusalNotice from "./refusal-notice.svelte";
 	import SubmitButton from "./submit-button.svelte";
 	import TextLink from "./text-link.svelte";
@@ -26,6 +26,7 @@
 		error,
 		refusal,
 		contact,
+		signInFirst,
 		githubHref,
 		ongithub,
 		googleHref,
@@ -48,6 +49,8 @@
 		refusal?: string;
 		/** The address a blocked person can write to. */
 		contact?: string;
+		/** With `sign_in_first`: which way in was refused, and whether the product opens the Sign-in methods page after this sign-in. */
+		signInFirst?: SignInFirst;
 		/** The route that sends the browser to GitHub; a full page load. */
 		githubHref?: string;
 		/** Or the call that starts it. */
@@ -120,7 +123,7 @@
 	{#if unverified}
 		<CheckMail {gate} onresend={(token) => (token ? onresend!(email.trim(), token) : onresend!(email.trim()))} onother={() => (unverified = false)} />
 	{:else}
-		<RefusalNotice {attempt} {error} {refusal} {contact} />
+		<RefusalNotice {attempt} {error} {refusal} {contact} {signInFirst} />
 		<ProviderButtons {links} {attempt} />
 		{#if methods.email}
 			<!-- POST: sent before the page's script runs, the password does not end up in the address. -->

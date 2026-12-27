@@ -3883,7 +3883,7 @@ where to go next. The password is asked for once, on the page the mailed link op
 
 | Export | What it is |
 |---|---|
-| `SignInCard` | `methods` (`{ email, google, github, apple }`, as the server says), `onsubmit({ email, password })`, `onresend(email)`, `googleHref` (a route that sends the browser on) or `ongoogle()`, `githubHref` or `ongithub()` the same for GitHub, `apple` (below), `error` (why the last sign-in failed; gone at the next try) or `refusal` (its code, such as `signup_full` or `account_blocked`: the card has the sentence) with `contact` (the address a blocked person can write to), `signUpHref`, `forgotHref`. An address that is not confirmed yet gets its own view with a new link |
+| `SignInCard` | `methods` (`{ email, google, github, apple }`, as the server says), `onsubmit({ email, password })`, `onresend(email)`, `googleHref` (a route that sends the browser on) or `ongoogle()`, `githubHref` or `ongithub()` the same for GitHub, `apple` (below), `error` (why the last sign-in failed; gone at the next try) or `refusal` (its code, such as `signup_full` or `account_blocked`: the card has the sentence) with `contact` (the address a blocked person can write to) and `signInFirst` ("An address that already has an account" below), `signUpHref`, `forgotHref`. An address that is not confirmed yet gets its own view with a new link |
 | `SignUpCard` | `onsubmit({ name, email })`, `onresend(email)`, `signInHref`, `forgotHref`, and what `SignInCard` takes for its buttons and an opening refusal: `methods` (email only when left out), `googleHref` or `ongoogle()`, `githubHref` or `ongithub()`, `apple`, `error`, `refusal`, `contact`. `agreement` adds a box to tick first (below). No password field. Afterwards the text is the same for a new and a taken address; with `tellsOwner` it promises an email to either (below). The name may be empty: the server fills it in |
 | `ForgotPasswordCard` | `onsubmit(email)`, also called by Send again; `signInHref` |
 | `SetPasswordCard` | The page a mailed link opens. `purpose` (`verify`, `reset` or `add`), `oninspect(token)` (resolves to `{ email }`, without using the link up), `onsubmit({ token, password })`, `signInHref`, and `onresend(email)` for `verify`, `forgotHref` for `reset` or `methodsHref` for `add` (["A second email"](#a-second-email-with-a-password)) |
@@ -3951,6 +3951,22 @@ Every card also takes `title`, `lead` (not `SetPasswordCard`), `footer` (a snipp
 - **When the day's sign-ups are used up** (`RateLimited.Everyone` from a sign-up), answer with the code `sign_ups_full`:
   the form says "Too many sign-ups right now. Try again later." `rate_limited` says "too many tries" and when to
   come back, in hours when that is more than 90 minutes away.
+- **An address that already has an account** (`web/v0.75.0`). When `server/account` answers `ErrSignInFirst` to an outside
+  sign-in, the callback sends the person back here with the code and the provider, and the notice says what to do next:
+
+  ```svelte
+  <!-- /signin?error=sign_in_first&provider=github -->
+  <SignInCard … refusal={page.url.searchParams.get('error') ?? undefined}
+  	signInFirst={{ provider: page.url.searchParams.get('provider'), opensMethods: true }} />
+  ```
+
+  It reads "This email address already has an account. Sign in below the way you did before. We then take you to
+  “Sign-in methods”, where you can add GitHub." Set `opensMethods` only when the product does open that page after this
+  sign-in; without it the text is "…, then add GitHub under “Sign-in methods”". Nothing joins by itself: adding stays a step of
+  the signed-in person. A provider the kit does not know is not shown, since anyone can type one in the address bar, and
+  the page cannot say how the account signs in: only the mail to its owner does (`TellOwner`). A product
+  that calls the page something else gives its own text for `signin_first_opens`, `signin_first_with`, `signin_error_first` and
+  `signin_error_identity_conflict`.
 - **The order** (`web/v0.67.0`) is the kit's, the same in every product: Google, Apple, GitHub, then email. `methods` only says
   which of them show.
 - **GitHub's button** has GitHub's logo, the unchanged mark of its own [icon set](https://github.com/primer/octicons),
@@ -4057,7 +4073,7 @@ Entry `/sign-in-methods`, the web half of `server/account`'s `Methods`, `AddIden
   decides: when it answers `proof_needed` on a page left open, the card asks then.
 - **The only way in has no Remove**, and the card says why.
 - `refusal` is the code the provider's callback came back with (`identity_taken`, `identity_conflict`,
-  `wrong_account`). On the sign-in page, `SignInCard`'s `refusal="sign_in_first"` says to sign in as before.
+  `wrong_account`). On the sign-in page, `SignInCard`'s `refusal="sign_in_first"` says to sign in as before, and with `signInFirst` which one to add here afterwards.
 - With 6 rows in the Account group already, leave Password out: this page links to it.
 - **Text** is the kit's own (`methods_…`), in English and Simplified Chinese.
 
