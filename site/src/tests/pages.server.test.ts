@@ -8,6 +8,7 @@ import { afterAll, describe, expect, test } from "vitest";
 import { checkSite } from "../../../site-check/index.mjs";
 import type { Settings } from "../../../site-check/index.js";
 import { DocsNav, PitchVideo, SiteFooter, SiteHead, SiteHeader, WayBack } from "../lib/index.js";
+import { docsNavScript } from "../lib/docs-nav.js";
 import { PLAYER_STYLE_HASH, playerPage } from "../lib/player.js";
 
 const logo = createRawSnippet(() => ({ render: () => '<img src="/mark.svg" alt="">' }));
@@ -165,6 +166,7 @@ describe("with site-check", () => {
 	const settings: Settings = {
 		origin,
 		urls: [signIn, github, source],
+		scripts: [{ tag: '<script src="/docs-nav.js" defer=""></script>', pages: ["docs.html", "docs/security.html"] }],
 		frame: { name: "Example", links, github, signIn, email: "hi@example.com", source, sections: ["how-it-works"], languages: { "zh-CN": { home: "/zh-cn", links: [{ href: "/docs", label: "文档" }] } } },
 	};
 	const alternates = [
@@ -189,7 +191,7 @@ describe("with site-check", () => {
 		png.writeUInt32BE(630, 20);
 		const video = html(PitchVideo, { player: "/video/player", cover: "/cover.webp", title: "Example in a minute", length: "1:00", words: ["Hello."], note: "Made up." });
 		const docs = (path: string, title: string) =>
-			html(DocsNav, { sections: [{ id: "start", label: "Start" }], pages: [{ href: "/docs", label: "Overview" }, { href: "/docs/security", label: "Security" }], path, children: createRawSnippet(() => ({ render: () => `<div><h1>${title}</h1><h2 id="start">Start</h2></div>` })) });
+			html(DocsNav, { sections: [{ id: "start", label: "Start" }], pages: [{ href: "/docs", label: "Overview" }, { href: "/docs/security", label: "Security" }], path, script: "/docs-nav.js", children: createRawSnippet(() => ({ render: () => `<div><h1>${title}</h1><h2 id="start">Start</h2></div>` })) });
 		const files = {
 			"index.html": page("/", "Example", `<h1>Hi</h1>${video}<section id="how-it-works"></section>`),
 			"docs.html": page("/docs", "Docs", docs("/docs", "Docs")),
@@ -198,6 +200,7 @@ describe("with site-check", () => {
 			"zh-cn.html": page("/zh-cn", "例子", "<h1>你好</h1>", "zh-CN"),
 			"404.html": "<!doctype html><title>Not found</title>",
 			"video/player.html": await playerPage({ film: "/film.mp4", cover: "/cover.webp", title: "Example in a minute", tracks: [{ src: "/film.vtt", lang: "en", label: "English" }] }).text(),
+			"docs-nav.js": await docsNavScript().text(),
 			"film.mp4": "x",
 			"film.vtt": "WEBVTT\n",
 			"cover.webp": "x",
@@ -208,7 +211,7 @@ describe("with site-check", () => {
 			"sitemap.xml": `<urlset>${["/", "/docs", "/docs/security", "/news/launch", "/zh-cn"].map((path) => `<url><loc>${origin}${path}</loc></url>`).join("")}</urlset>`,
 			_headers: `/*
   X-Frame-Options: DENY
-  Content-Security-Policy: default-src 'none'; img-src 'self'; style-src 'self'; frame-src 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; frame-src 'self'; frame-ancestors 'none'
 
 /video/player
   ! X-Frame-Options

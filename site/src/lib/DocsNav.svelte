@@ -1,20 +1,21 @@
 <script lang="ts">
 	import type { Snippet } from "svelte";
 	import "./docs-nav.css";
+	import { markSection } from "./docs-nav.js";
 	import type { DocsSection, SiteLink } from "./types.js";
 
 	/**
 	 * A docs page with its navigation. From 1024 px, a bar on the left that stays in view and lists the page's
-	 * sections; below that, "On this page" under the header, which opens the same list. Nothing here needs
+	 * sections; below that, "On this page" under the header, which opens the same list. It works without
 	 * JavaScript: the list is open while its mark is the address's `#`, so a chosen section, a press outside
-	 * and Back all close it. Chrome and Edge mark the section being read; in other browsers the links work and
-	 * none is marked.
+	 * and Back all close it. A small script marks the section being read; without it only Chrome and Edge do.
 	 */
 	let {
 		sections,
 		pages = [],
 		path,
 		labels = {},
+		script,
 		children,
 	}: {
 		/** The page's sections in order: each `id` stands on the section or its heading. */
@@ -25,6 +26,8 @@
 		path?: string;
 		/** The words in the page's language: the list of sections, the list of pages, the other pages. */
 		labels?: Partial<Record<"page" | "docs" | "more", string>>;
+		/** Where the site serves `docsNavScript()`, such as `/docs-nav.js`. Leave out where the site runs Svelte in the browser. */
+		script?: string;
 		/** The page itself, from the title on. No `WayBack`: the bar takes its place. */
 		children: Snippet;
 	} = $props();
@@ -36,6 +39,8 @@
 		if (pages.length > 0 && rest.length === pages.length) throw new Error(`DocsNav: no page in "pages" has the "path" ${path}`);
 		return rest;
 	});
+
+	$effect(markSection);
 </script>
 
 {#snippet sectionList()}
@@ -86,6 +91,7 @@
 		</div>
 	</nav>
 	<div class="content">{@render children()}</div>
+	{#if script}<script src={script} defer></script>{/if}
 </div>
 
 <style>

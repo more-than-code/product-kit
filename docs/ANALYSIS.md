@@ -2762,8 +2762,9 @@ the commits above (Deploybot d1605a9):
 | Briefed `/docs` | 4 | a box of links at the top |
 | Tutored `/docs` | 4 | none |
 
-It is not `web`'s `section-nav`, which needs JavaScript and Tailwind. The mark on the section being read is CSS only
-(`scroll-target-group`, `:target-current`), so Safari and Firefox show none for now. The phone list is open while its
+It is not `web`'s `section-nav`, which needs JavaScript and Tailwind. The mark on the section being read was CSS only
+at first (`scroll-target-group`, `:target-current`), so Safari and Firefox showed none. Since `site/v0.3.0` a small
+script marks it in every browser (Joe, 2026-12-27; Product Kit 6zy6); the CSS stays for a page without it. The phone list is open while its
 mark is the page's `:target`, because a `<details>` would stay open over the section after a choice.
 
 A page inside `DocsNav` has no way back (Joe, 2026-12-27; Product Kit dknb): the bar lists the docs pages on one

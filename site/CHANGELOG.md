@@ -3,8 +3,10 @@
 Newest first, in the kit's one changelog format (`server/release`). Every release before 1.0 says
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 
-## Unreleased
+## v0.3.0 — 2026-12-27
 
+- `DocsNav` marks the section being read in every browser, by a small script; before, only Chrome and Edge did. At the end of a page the mark is now on the section chosen, not on the one after it. A site that runs Svelte in the browser has it by itself; one that ships no JavaScript serves `docsNavScript()` (new, from `@more-than-code/product-kit-site/docs-nav`) as a file, names it in `DocsNav`'s new `script`, and lists it in `site-check`'s `scripts`. Everything still works without JavaScript (Product Kit 6zy6).
+- Not breaking: without `script`, a site with no JavaScript stays as it was.
 - Comments only: `WayBack` and `DocsNav` now say that a page inside `DocsNav` has no `WayBack` (Product Kit dknb).
 
 ## v0.2.0 — 2026-12-27

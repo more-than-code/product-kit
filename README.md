@@ -4756,11 +4756,11 @@ Each product moves to a shared piece in its own repository, in its own PR, after
 What every landing page site shares around its own content: the header, the footer, the way back, the
 navigation of its docs pages, the head tags, the video and the Updated date. The order, the labels and the behaviour are the kit's; the look and
 the words are the site's. The components are Svelte 5 with their own scoped CSS, so a site needs no
-Tailwind. Nothing needs JavaScript, and no component writes an inline style, so a strict content security
-policy holds.
+Tailwind. Everything works without JavaScript, and no component writes an inline style or script, so a strict
+content security policy holds.
 
 ```bash
-pnpm add -D https://github.com/more-than-code/product-kit/releases/download/site/v0.2.0/more-than-code-product-kit-site-0.2.0.tgz
+pnpm add -D https://github.com/more-than-code/product-kit/releases/download/site/v0.3.0/more-than-code-product-kit-site-0.3.0.tgz
 ```
 
 The look is a few values on `body`, in the site's stylesheet. They usually point at the site's own tokens,
@@ -4859,10 +4859,32 @@ that opens the same list. It replaces a list of sections of the page's own.
   Nothing between `DocsNav` and the page may clip (`overflow: hidden`), or the bar scrolls away.
 - When a page scrolls inside `body` (`overflow-x: hidden` on both `html` and `body`), set the header's
   `scroll-padding-top` on `body` too.
-- Chrome and Edge mark the section being read. Safari and Firefox do not have that part of CSS yet: there the
-  links work and nothing is marked. Near the end of a page, the mark can be on the section after the one
-  chosen, when the page can't scroll any further. Lightning CSS may warn that it does not know
-  `target-current`; it keeps the rule.
+- Lightning CSS may warn that it does not know `target-current`; it keeps the rule.
+
+The section being read is marked by a small script (since `site/v0.3.0`). A site that runs Svelte in the browser
+(Briefed, Tutored) has it by itself. A site that ships no JavaScript serves it as a file and names it:
+
+```js
+// src/routes/docs-nav.js/+server.js
+import { docsNavScript } from '@more-than-code/product-kit-site/docs-nav';
+
+export const prerender = true;
+export const GET = () => docsNavScript();
+```
+
+```svelte
+<DocsNav script="/docs-nav.js" …>
+```
+
+```js
+// site-check.config.mjs: `prune` then keeps the file, and the check wants it on every docs page
+scripts: [{ tag: '<script src="/docs-nav.js" defer=""></script>', pages: ['docs.html', 'docs/security.html'] }]
+```
+
+A content security policy needs `script-src 'self'`. Without the script, or with JavaScript switched off, all the
+links and the phone's list still work; Chrome and Edge then mark the section by CSS alone, Safari and Firefox mark
+none. At the page's end, where the last sections can't come up to the top, the script marks the one chosen, or the
+last one when the reader scrolled there.
 
 #### Video
 
