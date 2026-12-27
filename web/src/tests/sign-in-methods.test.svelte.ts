@@ -280,10 +280,10 @@ describe("signInMethodsText", () => {
 });
 
 it("links to the product's help page, when it has one", async () => {
-	const live = await show({});
-	expect(document.querySelector("a[href='/help/sign-in']")).toBeNull();
-	live.helpHref = "/help/sign-in";
-	flushSync();
+	await show({});
+	expect(document.querySelector("a")).toBeNull();
+	await unmount(app!);
+	await show({}, { helpHref: "/help/sign-in" });
 	expect(document.querySelector("a[href='/help/sign-in']")!.textContent).toContain("How more than one way in works");
 });
 
