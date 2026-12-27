@@ -40,7 +40,10 @@
 		return rest;
 	});
 
-	$effect(markSection);
+	$effect(() => {
+		void sections; // Other sections, other links: mark again.
+		return markSection();
+	});
 </script>
 
 {#snippet sectionList()}

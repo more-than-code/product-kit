@@ -27,11 +27,14 @@ export function markSection(): () => void {
 			const margin = parseFloat(getComputedStyle(section).scrollMarginTop) || 0;
 			if (section.getBoundingClientRect().top - margin <= top + 2) reading = i;
 		});
-		// At the page's end the last sections can't come up that far: there it is the chosen one, or the last.
-		const page = [document.documentElement, document.body].find((element) => element.scrollTop > 0);
-		if (page && page.scrollTop + innerHeight >= page.scrollHeight - 2) {
-			const wanted = hashes.indexOf(chosen);
-			reading = wanted >= reading ? wanted : hashes.length - 1;
+		// At the page's end, and on a page that fits the window, a chosen section can't come up that far: it
+		// counts all the same. Scrolled to the end with none chosen there, the last one does.
+		const wanted = hashes.indexOf(chosen);
+		const boxes = [document.documentElement, document.body];
+		const page = boxes.find((box) => box.scrollTop > 0);
+		if (page ? page.scrollTop + innerHeight >= page.scrollHeight - 2 : boxes.every((box) => box.scrollHeight <= innerHeight + 2)) {
+			if (wanted >= reading) reading = wanted;
+			else if (page) reading = hashes.length - 1;
 		}
 
 		for (const link of links) {

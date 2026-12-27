@@ -4883,8 +4883,8 @@ scripts: [{ tag: '<script src="/docs-nav.js" defer=""></script>', pages: ['docs.
 
 A content security policy needs `script-src 'self'`. Without the script, or with JavaScript switched off, all the
 links and the phone's list still work; Chrome and Edge then mark the section by CSS alone, Safari and Firefox mark
-none. At the page's end, where the last sections can't come up to the top, the script marks the one chosen, or the
-last one when the reader scrolled there.
+none. At the page's end, where the last sections can't come up to the top, the script marks the one chosen last,
+or the page's last one when no section down there was chosen.
 
 #### Video
 

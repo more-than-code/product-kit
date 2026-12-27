@@ -1,6 +1,8 @@
+import { readFileSync } from "node:fs";
 import { createRawSnippet, flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import DocsNav from "../lib/DocsNav.svelte";
+import DocsNavOtherSections from "./DocsNavOtherSections.svelte";
 import { docsNavScript, markSection } from "../lib/docs-nav.js";
 
 // jsdom has no layout. This page is 2000 px long in an 800 px window, so it scrolls 1200 px at most: "last"
@@ -88,6 +90,36 @@ test("at the page's end marks the chosen section, also when it can't reach the t
 	// A section passed long ago is not the one at the end.
 	await press("start", 1200);
 	expect(marked()[0]).toBe("#end");
+});
+
+test("follows a press that scrolls nothing", async () => {
+	await scrollTo(1200);
+	history.replaceState(null, "", "#last");
+	window.dispatchEvent(new Event("hashchange"));
+	await frame();
+	expect(marked()[0]).toBe("#last");
+});
+
+test("on a page that fits the window marks the chosen section, and the first before that", async () => {
+	vi.stubGlobal("innerHeight", 2000);
+	await scrollTo(0);
+	expect(marked()[0]).toBe("#start");
+	await press("last", 0);
+	expect(marked()[0]).toBe("#last");
+});
+
+test("marks again when a page gets other sections, with no scroll", () => {
+	unmount(app!);
+	app = mount(DocsNavOtherSections, { target: document.body });
+	flushSync();
+	expect(marked()).toEqual(["#one", "#one"]);
+	document.querySelector<HTMLButtonElement>("button.other")!.click();
+	flushSync();
+	expect(marked()).toEqual(["#two", "#two"]);
+});
+
+test("the mark the script sets has a look", () => {
+	expect(readFileSync("src/lib/docs-nav.css", "utf8")).toMatch(/\.sections a\[aria-current\] \{\s*border-left-color:/);
 });
 
 test("follows a page that scrolls inside body", async () => {
