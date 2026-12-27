@@ -1,6 +1,6 @@
 {
 	"name": "@more-than-code/product-kit-site",
-	"version": "0.2.0",
+	"version": "0.3.0",
 	"description": "The shared frame of the more-than-code landing page sites: header, footer, head tags, video, way back",
 	"license": "Apache-2.0",
 	"repository": {
@@ -21,6 +21,10 @@
 		".": {
 			"types": "./dist/index.d.ts",
 			"svelte": "./dist/index.js"
+		},
+		"./docs-nav": {
+			"types": "./dist/docs-nav.d.ts",
+			"default": "./dist/docs-nav.js"
 		},
 		"./player": {
 			"types": "./dist/player.d.ts",
