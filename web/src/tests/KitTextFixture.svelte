@@ -3,7 +3,7 @@
 	export const PARTS = [
 		"account", "activity", "shell", "approval", "bell", "bell-empty", "bell-loading", "breadcrumbs", "command", "confirm", "consent", "consent-unavailable",
 		"copy", "dialog", "filters", "form-dialog", "limits", "load-more", "markdown", "notice", "pager", "orgs", "pager-empty", "refresh", "release-list",
-		"release-list-empty", "resize", "secret", "section-nav", "set-password", "sheet", "bottom-sheet", "sidebar", "sign-in", "sign-in-methods", "sign-in-methods-one", "sign-in-methods-email", "sign-up", "forgot-password", "delete-account", "deletion-wait", "states", "table", "text-diff", "toaster", "users", "users-empty", "versions", "version-compare", "comments", "comments-failed", "comments-line",
+		"release-list-empty", "resize", "secret", "section-nav", "set-password", "sheet", "bottom-sheet", "sidebar", "sign-in", "sign-in-methods", "sign-in-methods-one", "sign-in-methods-email", "sign-up", "forgot-password", "delete-account", "deletion-wait", "states", "table", "text-diff", "toaster", "users", "users-empty", "versions", "version-compare", "comments", "comments-failed", "comments-line", "chat", "chat-panel",
 	] as const;
 	export type Part = (typeof PARTS)[number];
 </script>
@@ -45,6 +45,7 @@
 	import { Toaster } from "../lib/components/sonner/index.js";
 	import { StarToggle } from "../lib/components/star-toggle/index.js";
 	import { LimitsCard, type LimitUse } from "../lib/components/limits-card/index.js";
+	import { ChatPanel, Chat, ChatSession, type ChatEnd, type ChatMessage } from "../lib/components/chat/index.js";
 	import { RefreshButton } from "../lib/components/refresh-button/index.js";
 	import { ErrorState, LoadingState } from "../lib/components/state/index.js";
 	import { SignInMethodsCard } from "../lib/components/sign-in-methods/index.js";
@@ -86,6 +87,12 @@
 		limitUse, { ...limitUse, max: null }, { ...limitUse, level: "near" }, { ...limitUse, level: "full" },
 		{ ...limitUse, resetsAt: "2026-12-31T10:00:00Z" },
 	];
+
+	const asked: ChatMessage = { id: "1", role: "user", parts: [{ type: "text", text: "字" }] };
+	const ended = (end?: ChatEnd): ChatMessage => ({ id: "2", role: "assistant", parts: [], metadata: { end } });
+	const stored = new ChatSession({ url: "", messages: [{ ...asked, metadata: { unsent: true } }, ended("stopped"), ended("deadline"), ended("length"), ended()] });
+	stored.draft = "字字";
+	const failed = new ChatSession({ url: "", messages: [asked, ended("error")] });
 </script>
 
 {#snippet word()}字{/snippet}
@@ -212,6 +219,10 @@
 {:else if part === "versions"}
 	<VersionList versions={saved} more onmore={later} oncompare={nothing} onrestore={later} formatDate={() => "31"} />
 	<VersionList versions={[]} />
+{:else if part === "chat"}
+	<Chat session={stored} maxLength={2} />
+{:else if part === "chat-panel"}
+	<ChatPanel open title="字" session={failed} />
 {:else if part === "comments"}
 	<CommentButton line="文" onclick={nothing} /><CommentButton line="文" count={2} onclick={nothing} />
 	<CommentPanel comments={talks(async () => ({ threads: talk }))} line={(a) => (a === "1" ? { label: "行", text: "2" } : null)} audiences={labels} oncompare={nothing} formatDate={() => "31"} />

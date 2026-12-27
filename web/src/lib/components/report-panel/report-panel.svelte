@@ -59,6 +59,7 @@
 	import * as Sheet from "../sheet/index.js";
 	import * as Tabs from "../tabs/index.js";
 	import { ReportCard as Card } from "../report-card/index.js";
+	import { uuid } from "../../uuid.js";
 	import ReportList from "./report-list.svelte";
 
 	/**
@@ -115,14 +116,6 @@
 					: { text: form.pictures.uploadingText, percent: p.percent },
 		}))
 	);
-
-	/** crypto.randomUUID is missing on plain http, where a self-hosted product may run. */
-	function uuid(): string {
-		const b = crypto.getRandomValues(new Uint8Array(16));
-		b[6] = (b[6] & 0x0f) | 0x40;
-		b[8] = (b[8] & 0x3f) | 0x80;
-		return [...b].map((x) => x.toString(16).padStart(2, "0")).join("").replace(/^(.{8})(.{4})(.{4})(.{4})/, "$1-$2-$3-$4-");
-	}
 
 	function drop(picture: Picture) {
 		picture.abort.abort();

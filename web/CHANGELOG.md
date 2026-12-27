@@ -4,6 +4,13 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## v0.76.0 — 2026-12-27
+
+- `chat`: a new entry, the chat with a product's agent (Product Kit tb3k; README, "A chat with the product's agent"): `ChatSession` reads the stream of `server/uistream`, stops a reply and tries a failed one again; `Chat` shows the conversation and the box; `ChatPanel` puts it beside the page, or over the whole screen on a phone. It says how each reply ended: refused, stopped, out of time, too long, failed, or held back by a limit. A reply shows no picture and opens only the links the product allows.
+- `ai` (`^7.0.14`) is a new optional peer dependency, for `chat` only.
+- The kit's own text has 20 new texts for this (those that start with `chat_`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.
+- Not breaking: nothing else changed.
+
 ## v0.75.0 — 2026-12-27
 
 - `sign-in`: when an outside sign-in is refused because its address already has an account (`sign_in_first`), `SignInCard` says what to do next (Product Kit lhrg; README, "An address that already has an account"). `signInFirst={{ provider, opensMethods }}` names the way in that was refused and, when the product opens its Sign-in methods page after this sign-in, says so: "Sign in below the way you did before. We then take you to “Sign-in methods”, where you can add GitHub." It is a blue notice now, on `SignUpCard` too, not a red error: nothing went wrong.

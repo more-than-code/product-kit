@@ -1,0 +1,280 @@
+import { parseJsonEventStream, readUIMessageStream, uiMessageChunkSchema, type UIMessage, type UIMessageChunk } from "ai";
+import { readAnswer } from "../i18n/error-text.js";
+import { uuid } from "../../uuid.js";
+
+/**
+ * How a reply ended when it is not simply complete. The words of `server/agent`'s `Outcome.End`,
+ * with `refused` (the server declined the question) and `length` (the model's own output limit).
+ */
+export type ChatEnd = "refused" | "stopped" | "deadline" | "length" | "error";
+
+export type ChatMetadata = {
+	/** Set by the server (`messageMetadata`) or by the session; a product that stores replies stores it too. */
+	end?: ChatEnd;
+	/** The server refused the question, so it is not part of the conversation. */
+	unsent?: boolean;
+	[key: string]: unknown;
+};
+
+/** An AI SDK UI message, as `server/uistream` streams it and a product stores it. */
+export type ChatMessage = Omit<UIMessage<ChatMetadata>, "role"> & { role: "user" | "assistant" };
+
+/** Why the last question has no whole answer. `code` is the server's, for a product's own words. */
+export type ChatProblem = {
+	kind: "failed" | "limit" | "busy" | "too_long" | "signed_out";
+	code?: string;
+	/** A `limit` only: when the chat is back, in ms. */
+	until?: number;
+};
+
+/** One question on its way to the server. */
+export type ChatTurn = {
+	/** A UUID made here, for the server's `turns.Registry` and the Stop route. */
+	turnId: string;
+	text: string;
+	/** The same question again: the server answers the one it saved instead of saving it twice. */
+	retry: boolean;
+	/** The conversation before this question. Anyone can forge it: a server that can store it should. */
+	messages: ChatMessage[];
+};
+
+export type ChatSessionOptions = {
+	/** Takes the question (POST) and answers with the event stream. */
+	url: string;
+	/** Such as `csrfFetch("X-Product-Console")`. */
+	fetch?: typeof fetch;
+	/** The request's JSON. Default: `{ turn_id, text }`, with `retry: true` for a second try. */
+	body?: (turn: ChatTurn) => unknown;
+	/** Stops a turn (POST). Default: `<url>/turns/<turnId>/stop`. */
+	stopUrl?: (turnId: string) => string;
+	/** A stored conversation to go on with. */
+	messages?: ChatMessage[];
+	/** After each question the server took, whether its reply is whole or not: to refresh a count of messages left. */
+	onend?: (reply: ChatMessage) => void;
+};
+
+/** A stopped turn can hold its place on the server a little longer; the next question waits for it. */
+const BUSY_RETRY_MS = 1000;
+const BUSY_WINDOW_MS = 10_000;
+const LONGEST_TIMER_MS = 2 ** 31 - 1;
+
+type Run = { turnId: string; abort: AbortController };
+
+const wait = (ms: number, signal: AbortSignal) =>
+	new Promise<void>((done) => {
+		if (signal.aborted) return done();
+		const timer = setTimeout(done, ms);
+		signal.addEventListener("abort", () => (clearTimeout(timer), done()), { once: true });
+	});
+
+/** The message's own words, without its tool calls. */
+export function messageText(message: ChatMessage): string {
+	return message.parts.map((part) => (part.type === "text" ? part.text : "")).join("");
+}
+
+/** Until when the server says to wait: a field of the answer, or `Retry-After` (seconds or a date). */
+function waitUntil(values: Record<string, unknown>, header: string | null): number | undefined {
+	const said = values.resetsAt ?? values.resets_at ?? values.retry_at;
+	const at = typeof said === "string" ? Date.parse(said) : header === null ? NaN : /^\d+$/.test(header) ? Date.now() + Number(header) * 1000 : Date.parse(header);
+	return at > Date.now() ? at : undefined;
+}
+
+async function refusal(response: Response): Promise<ChatProblem> {
+	const { code, values } = readAnswer(await response.json().catch(() => undefined));
+	const { status } = response;
+	if (status === 401) return { kind: "signed_out", code };
+	if (code === "chat_busy") return { kind: "busy", code };
+	if (status === 413 || code === "message_too_long") return { kind: "too_long", code };
+	if (status === 402 || status === 429) return { kind: "limit", code, until: waitUntil(values, response.headers.get("Retry-After")) };
+	return { kind: "failed", code };
+}
+
+/**
+ * One conversation with a product's agent: sends a question, reads the reply as it is written, stops
+ * it, and keeps what is on screen. It lives outside the components, so a panel that closes and opens
+ * again finds the same conversation, the same reply still being written and the same draft.
+ *
+ * Make a new one for each account: the next person on the device must not find the last one's.
+ */
+export class ChatSession {
+	messages = $state.raw<ChatMessage[]>([]);
+	/** A reply is on its way. */
+	busy = $state(false);
+	/** When the running question was sent, in ms. */
+	since = $state(0);
+	/** What is typed and not sent yet. */
+	draft = $state("");
+	problem = $state.raw<ChatProblem | undefined>();
+	/** A limit's end, in ms, while it is ahead: nothing can be sent until then. */
+	restingUntil = $state<number | undefined>();
+
+	#options: ChatSessionOptions;
+	#run: Run | undefined;
+	#stoppedAt = -Infinity;
+	#restTimer: ReturnType<typeof setTimeout> | undefined;
+
+	constructor(options: ChatSessionOptions) {
+		this.#options = options;
+		this.messages = options.messages ?? [];
+		if (this.messages.at(-1)?.metadata?.end === "error") this.problem = { kind: "failed" };
+	}
+
+	/** Sends a question. False, with nothing sent, while a reply is running or the chat rests, or for blank text. */
+	send(text: string): boolean {
+		const question = text.trim();
+		if (!question || this.busy || this.restingUntil !== undefined) return false;
+		const before = this.messages;
+		this.messages = [...before, { id: uuid(), role: "user", parts: [{ type: "text", text: question }] }];
+		void this.#ask(before, question, false);
+		return true;
+	}
+
+	/** Asks the last question again, in place of the reply that failed. */
+	retry(): boolean {
+		if (this.busy || this.restingUntil !== undefined) return false;
+		const at = this.messages.map((message) => message.role).lastIndexOf("user");
+		const asked = this.messages[at];
+		if (!asked) return false;
+		const before = this.messages.slice(0, at);
+		this.messages = [...before, { ...asked, metadata: { ...asked.metadata, unsent: undefined } }];
+		void this.#ask(before, messageText(asked), !asked.metadata?.unsent);
+		return true;
+	}
+
+	/** Ends the running reply here at once, keeps what was written, and tells the server to stop. */
+	stop(): void {
+		const run = this.#run;
+		if (!run) return;
+		this.#stoppedAt = Date.now();
+		run.abort.abort();
+		void this.#tellServer(run.turnId);
+	}
+
+	/** An empty conversation, after stopping a running reply. The draft stays, and so does the wait until a limit ends. */
+	clear(): void {
+		this.stop();
+		this.#run = undefined;
+		this.messages = [];
+		this.busy = false;
+		this.problem = undefined;
+	}
+
+	async #tellServer(turnId: string): Promise<void> {
+		const { url, stopUrl = (id) => `${url}/turns/${id}/stop`, fetch: send = fetch } = this.#options;
+		// A stop that is lost costs a finished reply nobody reads, so one more try is enough.
+		for (let tries = 0; tries < 2; tries++) {
+			const response = await send(stopUrl(turnId), { method: "POST" }).catch(() => undefined);
+			if (response && response.status < 500) return;
+		}
+	}
+
+	async #ask(before: ChatMessage[], text: string, retry: boolean): Promise<void> {
+		const run: Run = { turnId: uuid(), abort: new AbortController() };
+		this.#run = run;
+		this.busy = true;
+		this.since = Date.now();
+		this.problem = undefined;
+		const asked = this.messages;
+		const show = (reply: ChatMessage) => {
+			if (this.#run === run) this.messages = [...asked, reply];
+		};
+
+		const turn: ChatTurn = { turnId: run.turnId, text, retry, messages: before.filter((message) => !message.metadata?.unsent) };
+		const reached = await this.#post(turn, run.abort.signal).catch(() => undefined);
+		if (reached && !reached.ok) {
+			const problem = await refusal(reached);
+			if (this.#run !== run) return;
+			// A 4xx was refused before it was saved; after a 5xx nobody knows, so it counts as asked.
+			if (reached.status < 500) {
+				const last = asked[asked.length - 1]!;
+				this.messages = [...asked.slice(0, -1), { ...last, metadata: { ...last.metadata, unsent: true } }];
+			}
+			// The box counts by the product's `maxLength`; where the server's is lower, the text comes back to be cut.
+			if (problem.kind === "too_long") this.draft ||= text;
+			this.#finish(problem);
+			return;
+		}
+
+		const reply = await this.#read(reached?.body, run, show);
+		if (this.#run !== run) return;
+		const failed = reply.metadata?.end === "error";
+		if (!failed || reply.parts.length > 0) show(reply);
+		this.#finish(failed ? { kind: "failed" } : undefined);
+		this.#options.onend?.(reply);
+	}
+
+	/** Posts the question; while the turn stopped just before still holds its place, waits and tries again. */
+	async #post(turn: ChatTurn, signal: AbortSignal): Promise<Response> {
+		const { url, body = ({ turnId, text, retry }) => ({ turn_id: turnId, text, ...(retry && { retry }) }), fetch: send = fetch } = this.#options;
+		for (;;) {
+			const response = await send(url, {
+				method: "POST",
+				headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+				body: JSON.stringify(body(turn)),
+				signal,
+			});
+			if (response.status !== 409 || Date.now() - this.#stoppedAt > BUSY_WINDOW_MS) return response;
+			const { code } = readAnswer(await response.clone().json().catch(() => undefined));
+			if (code !== "chat_busy") return response;
+			await wait(BUSY_RETRY_MS, signal);
+			if (signal.aborted) return response; // Never taken by the server: it stays a refused question.
+		}
+	}
+
+	/** Reads the stream to its end, showing the reply at most once a frame, and says how it ended. */
+	async #read(body: ReadableStream<Uint8Array> | null | undefined, run: Run, show: (reply: ChatMessage) => void): Promise<ChatMessage> {
+		let end: ChatEnd | undefined = "error";
+		let reply: ChatMessage = { id: `${run.turnId}:reply`, role: "assistant", parts: [] };
+		let frame = 0;
+		if (body) {
+			const chunks = parseJsonEventStream({ stream: body, schema: uiMessageChunkSchema }).pipeThrough(
+				new TransformStream<{ success: boolean; value?: unknown }, UIMessageChunk>({
+					transform(parsed, controller) {
+						if (!parsed.success) return;
+						const chunk = parsed.value as UIMessageChunk;
+						if (chunk.type === "error") {
+							end = "error";
+							controller.terminate();
+						} else if (chunk.type === "abort") {
+							end = chunk.reason === "stopped" ? "stopped" : "deadline";
+							controller.terminate();
+						} else {
+							if (chunk.type === "finish") end = chunk.finishReason === "length" ? "length" : chunk.finishReason === "error" ? "error" : undefined;
+							controller.enqueue(chunk);
+						}
+					},
+				}),
+				{ signal: run.abort.signal }
+			);
+			try {
+				for await (const snapshot of readUIMessageStream<UIMessage<ChatMetadata>>({ stream: chunks, terminateOnError: true })) {
+					reply = { ...snapshot, id: snapshot.id || reply.id, role: "assistant" };
+					frame ||= requestAnimationFrame(() => {
+						frame = 0;
+						show(reply);
+					});
+				}
+			} catch {
+				end = "error"; // A lost connection, or a stream this reader does not know.
+			}
+			cancelAnimationFrame(frame);
+		}
+		if (run.abort.signal.aborted) end = "stopped";
+		end = reply.metadata?.end ?? end;
+		return end ? { ...reply, metadata: { ...reply.metadata, end } } : reply;
+	}
+
+	#finish(problem: ChatProblem | undefined): void {
+		this.#run = undefined;
+		this.busy = false;
+		this.problem = problem;
+		if (problem?.until !== undefined) this.#rest(problem.until);
+	}
+
+	#rest(until: number): void {
+		clearTimeout(this.#restTimer);
+		const left = until - Date.now();
+		this.restingUntil = left > 0 ? until : undefined;
+		if (left > 0) this.#restTimer = setTimeout(() => this.#rest(until), Math.min(left, LONGEST_TIMER_MS));
+	}
+}
