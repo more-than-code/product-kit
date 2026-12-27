@@ -4,6 +4,11 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## v0.70.0 — 2026-12-27
+
+- `mail`: one look for all of a product's mails (Product Kit 58yu; README, "Branded mails"). `NewLayout` takes the product's `Brand` (name, logo, light and dark colours, site, support address) and refuses colours that do not read. `Layout.Message` takes a mail's `Content` (title, text, rows with a level, a button, a quiet box, a reason and an opt-out link) and returns a `Message` with both the HTML and the plain text, every value escaped. The layout's own words are in English, Simplified and Traditional Chinese.
+- Not breaking: additions only, and a `Message` written by hand goes out as before. No new dependency.
+
 ## v0.69.0 — 2026-12-27
 
 - `guardrail`: a new package that puts an in-app agent chat under rules (Product Kit biaj; README, "Guardrails for a chat"). `Guard.Run` takes the place of `agent.Run` and checks, in one order: the message's length and count, one reply at a time, the spend caps before every model call, secrets in known shapes, the length of the history, the topic (a small model call that reads the same history as the model, always for visitors), only the listed tools up to a number of calls, and each tool result cut, cleaned and marked as data. It records each call's cost, so the product must not call `RecordTurn` for these turns. `New` returns an error when a rule is missing.
