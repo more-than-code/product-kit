@@ -1,7 +1,8 @@
 <script lang="ts">
 	/**
 	 * The way back from a page that sits under another page: one line above the page's title, naming the
-	 * page it leads to. `site-check` wants it on every page whose address has a parent.
+	 * page it leads to. `site-check` wants it on every page whose address has a parent, except inside
+	 * `DocsNav`: its bar lists the docs pages on one level, so leave the way back out there.
 	 */
 	let {
 		href,

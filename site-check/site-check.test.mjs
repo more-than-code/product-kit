@@ -505,6 +505,14 @@ describe('the shared frame', () => {
 		assert.deepEqual(problems({}), []);
 	});
 
+	test('a page beside the docs navigation needs no way back, and one it has must be right', () => {
+		const nav = '<nav aria-label="Docs" data-site-docs-nav><a href="/docs">Overview</a></nav>';
+		assert.deepEqual(frameProblems(changed('docs/security.html', wayBack('/docs'), nav)), []);
+		assert.deepEqual(frameProblems(changed('guides/worker.html', wayBack('/docs'), nav)), []);
+		assert.deepEqual(frameProblems(changed('docs/security.html', wayBack('/docs'), nav + wayBack('/docs'))), []);
+		assertOnly(frameProblems(changed('docs/security.html', wayBack('/docs'), nav + wayBack('/'))), /needs one way back, to \/docs, has \/$/);
+	});
+
 	test('the 404 page may go without the frame, and what it has must be right', () => {
 		const notFound = (body) => ({ '404.html': GOOD['404.html'].replace('</body>', `${body}</body>`) });
 		assert.deepEqual(frameProblems(notFound(header())), []);

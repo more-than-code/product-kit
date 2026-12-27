@@ -173,7 +173,7 @@ describe("with site-check", () => {
 	];
 
 	function page(path: string, title: string, main: string, lang = "en") {
-		const head = render(SiteHead, { props: { site, title, description: `About ${title}`, path, alternates: path === "/docs/security" || path === "/docs" ? [] : alternates } }).head;
+		const head = render(SiteHead, { props: { site, title, description: `About ${title}`, path, alternates: alternates.some((alternate) => alternate.path === path) ? alternates : [] } }).head;
 		const own = lang === "en" ? { links } : { home: "/zh-cn", links: settings.frame!.languages!["zh-CN"].links };
 		const header = html(SiteHeader, { name: "Example", logo, github: { href: github, label: "Example on GitHub" }, signIn: { href: signIn }, languages, language: lang, ...own });
 		return `<!doctype html><html lang="${lang}"><head>${head}</head><body>${header}<main>${main}</main>${html(SiteFooter, { source, email: "hi@example.com", updated: "2026-12-27" })}</body></html>`;
@@ -188,11 +188,13 @@ describe("with site-check", () => {
 		png.writeUInt32BE(1200, 16);
 		png.writeUInt32BE(630, 20);
 		const video = html(PitchVideo, { player: "/video/player", cover: "/cover.webp", title: "Example in a minute", length: "1:00", words: ["Hello."], note: "Made up." });
-		const docs = html(DocsNav, { sections: [{ id: "start", label: "Start" }], pages: [{ href: "/docs", label: "Overview" }, { href: "/docs/security", label: "Security" }], path: "/docs", children: createRawSnippet(() => ({ render: () => '<div><h1>Docs</h1><h2 id="start">Start</h2></div>' })) });
+		const docs = (path: string, title: string) =>
+			html(DocsNav, { sections: [{ id: "start", label: "Start" }], pages: [{ href: "/docs", label: "Overview" }, { href: "/docs/security", label: "Security" }], path, children: createRawSnippet(() => ({ render: () => `<div><h1>${title}</h1><h2 id="start">Start</h2></div>` })) });
 		const files = {
 			"index.html": page("/", "Example", `<h1>Hi</h1>${video}<section id="how-it-works"></section>`),
-			"docs.html": page("/docs", "Docs", docs),
-			"docs/security.html": page("/docs/security", "Security", `${html(WayBack, { href: "/docs", label: "Docs" })}<h1>Security</h1>`),
+			"docs.html": page("/docs", "Docs", docs("/docs", "Docs")),
+			"docs/security.html": page("/docs/security", "Security", docs("/docs/security", "Security")),
+			"news/launch.html": page("/news/launch", "Launch", `${html(WayBack, { href: "/", label: "Example" })}<h1>Launch</h1>`),
 			"zh-cn.html": page("/zh-cn", "例子", "<h1>你好</h1>", "zh-CN"),
 			"404.html": "<!doctype html><title>Not found</title>",
 			"video/player.html": await playerPage({ film: "/film.mp4", cover: "/cover.webp", title: "Example in a minute", tracks: [{ src: "/film.vtt", lang: "en", label: "English" }] }).text(),
@@ -203,7 +205,7 @@ describe("with site-check", () => {
 			"og.png": png,
 			"llms.txt": "# Example\n",
 			"robots.txt": `User-agent: *\nAllow: /\n\nSitemap: ${origin}/sitemap.xml\n`,
-			"sitemap.xml": `<urlset>${["/", "/docs", "/docs/security", "/zh-cn"].map((path) => `<url><loc>${origin}${path}</loc></url>`).join("")}</urlset>`,
+			"sitemap.xml": `<urlset>${["/", "/docs", "/docs/security", "/news/launch", "/zh-cn"].map((path) => `<url><loc>${origin}${path}</loc></url>`).join("")}</urlset>`,
 			_headers: `/*
   X-Frame-Options: DENY
   Content-Security-Policy: default-src 'none'; img-src 'self'; style-src 'self'; frame-src 'self'; frame-ancestors 'none'

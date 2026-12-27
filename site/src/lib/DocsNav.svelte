@@ -25,7 +25,7 @@
 		path?: string;
 		/** The words in the page's language: the list of sections, the list of pages, the other pages. */
 		labels?: Partial<Record<"page" | "docs" | "more", string>>;
-		/** The page itself, from the way back or the title on. */
+		/** The page itself, from the title on. No `WayBack`: the bar takes its place. */
 		children: Snippet;
 	} = $props();
 

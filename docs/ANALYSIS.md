@@ -2766,6 +2766,9 @@ It is not `web`'s `section-nav`, which needs JavaScript and Tailwind. The mark o
 (`scroll-target-group`, `:target-current`), so Safari and Firefox show none for now. The phone list is open while its
 mark is the page's `:target`, because a `<details>` would stay open over the section after a choice.
 
+A page inside `DocsNav` has no way back (Joe, 2026-12-27; Product Kit dknb): the bar lists the docs pages on one
+level, so a link "up" to one of them contradicts it. `site-check` asks for a way back everywhere else.
+
 Sister products in the footer (Joe, 2026-12-27): Deploybot, Defect Drainer and Skill Forge, the products for
 engineers, list each other. Briefed and Tutored list none.
 

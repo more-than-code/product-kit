@@ -3,6 +3,10 @@
 Newest first, in the kit's one changelog format (`server/release`). Every release before 1.0 says
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 
+## Unreleased
+
+- Comments only: `WayBack` and `DocsNav` now say that a page inside `DocsNav` has no `WayBack` (Product Kit dknb).
+
 ## v0.2.0 — 2026-12-27
 
 - `DocsNav`: the navigation of a docs or guide page. From 1024 px wide, a bar on the left that stays in view, with the page's sections and, where a site has several docs pages, those too; below that, "On this page" under the header, which opens the same list. It works with no JavaScript. Chrome and Edge mark the section being read; in Safari and Firefox the links work and no section is marked. A new optional value `--site-accent` is the colour of that mark, for a site whose `--site-primary` is too light for text (Product Kit uksu).

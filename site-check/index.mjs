@@ -780,6 +780,7 @@ function footerProblems({ tags }, { frame, files, llms = true }, fail) {
 /**
  * A page whose address has a parent leads back to it above its title. The parent is the nearest address
  * above it that is built: /docs for /docs/security. When none is (/guides/x with no /guides), any page will do.
+ * A page beside the docs navigation needs none: the bar already leads around, and lists the pages on one level.
  */
 function wayBackProblems(page, { files, origin }, fail) {
 	const path = new URL(page.url).pathname.replace(/\/$/, '');
@@ -789,6 +790,7 @@ function wayBackProblems(page, { files, origin }, fail) {
 	const parent = parents.map((address) => fileAt(address, files)).find(Boolean);
 
 	const ways = page.tags.filter((tag) => tag.attrs['data-site-way-back'] !== undefined);
+	if (ways.length === 0 && page.tags.some((tag) => tag.attrs['data-site-docs-nav'] !== undefined)) return;
 	const target = ways.length === 1 ? resolveUrl(ways[0].attrs.href ?? '', page.url) : null;
 	const file = target?.origin === origin ? fileAt(target.pathname, files) : undefined;
 	if (!file || file === page.file || (parent && file !== parent)) {

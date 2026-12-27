@@ -4818,6 +4818,7 @@ The header and the footer go in the root layout, once:
   them: Deploybot, Defect Drainer and Skill Forge list each other, Briefed and Tutored list none. What is
   between the tags (a licence line, say) stands under the links.
 - **Way back.** `<WayBack href="/docs" label="Docs" />`, right above the title of a page under another page.
+  Not inside `DocsNav`.
 - **Docs navigation.** `DocsNav` goes around every docs and guide page: see [Docs pages](#docs-pages).
 - **Head tags.** Keep what every page shares in one place and wrap it once:
   `<SiteHead site={{ origin, name, image: '/og.png', imageAlt }} title="…" description="…" path="/docs" />`.
@@ -4848,7 +4849,9 @@ that opens the same list. It replaces a list of sections of the page's own.
 
 - `sections`: each `id` stands on the section or its heading. Short labels read best; a long one wraps.
 - `pages` and `path` only where the site has more than one docs page in that language. The build fails when
-  `path` is not one of them. `<WayBack>` stays, as the first thing inside.
+  `path` is not one of them.
+- No `<WayBack>` inside: the bar lists the docs pages on one level, so none is above another (Joe, 2026-12-27;
+  needs `site-check/v0.3.1`).
 - `labels`: `page`, `docs` and `more`, in the page's language.
 - The space above the page's first line is the component's. The text is about 270 px narrower than the header
   from 1024 px on, so check rows and drawings that filled the whole width there.
@@ -4930,7 +4933,7 @@ Install the release's tarball (its hash lands in the site's lockfile), so the bu
 its own:
 
 ```bash
-pnpm add -D https://github.com/more-than-code/product-kit/releases/download/site-check/v0.3.0/more-than-code-product-kit-site-check-0.3.0.tgz
+pnpm add -D https://github.com/more-than-code/product-kit/releases/download/site-check/v0.3.1/more-than-code-product-kit-site-check-0.3.1.tgz
 ```
 
 The settings are `site-check.config.mjs` at the site's root:
@@ -4999,6 +5002,7 @@ It also fails when:
   round. Docs, Privacy and Terms must be in the footer when those pages are built.
 - **Way back**: a page whose address has a parent (`/docs/security`) does not lead back to it, once, above its
   title. When no parent is built (`/guides/worker` with no `/guides`), any other page of the site will do.
+  A page inside `DocsNav` needs none (since `site-check/v0.3.1`); one it still has must lead to the right page.
 - **Video**: the player page has no video, or a header in `_headers` or a policy in the page itself (SvelteKit's
   `kit.csp`) stops it: a browser then shows an empty frame and says nothing on the page. The message names
   what to change.

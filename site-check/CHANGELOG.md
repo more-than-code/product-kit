@@ -4,6 +4,11 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. A new or
 stricter check counts as breaking, because it can fail a site that passed.
 
+## v0.3.1 — 2026-12-27
+
+- With `frame` set, a page inside the kit's `DocsNav` no longer needs a way back above its title: the bar lists the docs pages on one level. Every other page under a parent still needs one, and a way back that is there must still lead to the right page (Product Kit dknb).
+- Not breaking: every site that passed still passes.
+
 ## v0.3.0 — 2026-12-27
 
 - New setting `frame`, for a site that uses the kit's `site` package: `site-check` then fails when a page's header or footer is missing or differs from the settings (brand, page links in the row and in Menu, GitHub, Sign in, footer links, contact email, Updated date), when a page under another page has no way back to it above its title, when a link preview tag is missing, when the home page's sections are not in the order of `sections`, or when `_headers` or a content security policy in the page would stop the video from playing (Product Kit uosq, vtb8).
