@@ -279,6 +279,14 @@ describe("signInMethodsText", () => {
 	});
 });
 
+it("links to the product's help page, when it has one", async () => {
+	const live = await show({});
+	expect(document.querySelector("a[href='/help/sign-in']")).toBeNull();
+	live.helpHref = "/help/sign-in";
+	flushSync();
+	expect(document.querySelector("a[href='/help/sign-in']")!.textContent).toContain("How more than one way in works");
+});
+
 describe("SignInMethodsHelp", () => {
 	const show = async () => {
 		app = mount(SignInMethodsHelp, { target: document.body, props: { providers: ["github", "google"] } });
@@ -289,14 +297,14 @@ describe("SignInMethodsHelp", () => {
 	it("names the product's ways in, the main email and the rule on two accounts", async () => {
 		const words = await show();
 		expect(document.querySelectorAll("section > h2")).toHaveLength(4);
-		expect(words).toContain("You can sign in to the same account in more than one way: Google, GitHub, email and password. Each can have a different email address.");
+		expect(words).toContain("You can sign in to the same account in more than one way: Google, GitHub, email and password. Each can have a different email address. The same button as before opens the account you have, on the sign-up page too.");
 		expect(words.join(" ")).toContain("Your main email is the one you signed up with");
 		expect(words.join(" ")).toContain("Two accounts can’t be merged.");
 	});
 
 	it("speaks the page's language", async () => {
 		setKitTable(zhCN);
-		expect(await show()).toContain("你可以用多种方式登录同一个账户：Google、GitHub、邮箱和密码。每种方式可以使用不同的邮箱。");
+		expect(await show()).toContain("你可以用多种方式登录同一个账户：Google、GitHub、邮箱和密码。每种方式可以使用不同的邮箱。点击之前用过的登录按钮，会打开你已有的账户，在注册页面也一样。");
 	});
 });
 

@@ -265,49 +265,6 @@ describe("SignInCard for an address that has an account (Product Kit lhrg)", () 
 	});
 });
 
-describe("the note for a person who has an account (Product Kit 801p)", () => {
-	const hint = () => q("[data-slot=methods-hint]");
-	const signIn = { methods: { email: true, google: true }, googleHref: "/g", onsubmit: vi.fn(async () => {}) };
-	const signUp = { methods: { email: true, google: true }, googleHref: "/g", onsubmit: vi.fn(async () => {}), onresend: vi.fn(async () => {}), signInHref: "/signin" };
-
-	it.each([["SignInCard", SignInCard, signIn], ["SignUpCard", SignUpCard, signUp]])("stands above every way in, only where the product has the page: %s", async (_, card, props) => {
-		await show(card, props);
-		expect(hint()).toBeNull();
-		await unmount(app!);
-		await show(card, { ...props, methodsHint: true });
-		expect(hint()!.textContent).toContain("Sign in the way you did before, then add other ways under “Sign-in methods”. Signing up again makes a second, separate account, and two accounts can’t be merged.");
-		expect(hint()!.compareDocumentPosition(press("Continue with Google")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-	});
-
-	it("has sign-up's one link to sign in", async () => {
-		await show(SignUpCard, { ...signUp, methodsHint: true });
-		expect(document.querySelectorAll("a[href='/signin']")).toHaveLength(1);
-		expect(hint()!.querySelector("a")!.getAttribute("href")).toBe("/signin");
-	});
-
-	it.each([["SignInCard", SignInCard, signIn], ["SignUpCard", SignUpCard, signUp]])("links to the product's help page, when it has one: %s", async (_, card, props) => {
-		await show(card, { ...props, methodsHint: true, methodsHelpHref: "/help/sign-in" });
-		expect(press("How this works").getAttribute("href")).toBe("/help/sign-in");
-		await unmount(app!);
-		await show(card, { ...props, methodsHint: true });
-		expect(press("How this works")).toBeUndefined();
-	});
-
-	it("gives way to the notice on sign-up too, which keeps its link", async () => {
-		await show(SignUpCard, { ...signUp, methodsHint: true, refusal: "sign_in_first" });
-		expect(hint()).toBeNull();
-		expect(document.querySelectorAll("a[href='/signin']")).toHaveLength(1);
-	});
-
-	it("gives way to the notice that says the same", async () => {
-		await show(SignInCard, { ...signIn, methodsHint: true, refusal: "sign_in_first" });
-		expect(hint()).toBeNull();
-		await unmount(app!);
-		await show(SignInCard, { ...signIn, methodsHint: true, refusal: "account_blocked" });
-		expect(hint()).not.toBeNull();
-	});
-});
-
 describe("SignUpCard", () => {
 	it("promises an email to every address only when the product sends one", async () => {
 		const props = { onsubmit: async () => {}, onresend: async () => {}, signInHref: "/signin" };

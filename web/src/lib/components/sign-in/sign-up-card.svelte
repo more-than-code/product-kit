@@ -8,7 +8,6 @@
 	import EmailForm from "./email-form.svelte";
 	import Field from "./field.svelte";
 	import { createHumanGate, type HumanCheckOptions } from "./human-gate.svelte.js";
-	import MethodsHint from "./methods-hint.svelte";
 	import ProviderButtons from "./provider-buttons.svelte";
 	import { offered, type AppleSignIn, type SignInMethods } from "./providers.js";
 	import RefusalNotice from "./refusal-notice.svelte";
@@ -33,8 +32,6 @@
 		refusal,
 		contact,
 		tellsOwner = false,
-		methodsHint = false,
-		methodsHelpHref,
 		githubHref,
 		ongithub,
 		googleHref,
@@ -69,13 +66,6 @@
 		 * text after sending promises an email to every address. Leave it out until it does: it is untrue before.
 		 */
 		tellsOwner?: boolean;
-		/**
-		 * The product has a Sign-in methods page, so the card tells everybody, before they start, to sign in to the account they
-		 * have and add other ways there. Without that page leave it out: it is untrue.
-		 */
-		methodsHint?: boolean;
-		/** The product's page with `SignInMethodsHelp`: the note links to it. */
-		methodsHelpHref?: string;
 		/** The route that sends the browser to GitHub; a full page load. */
 		githubHref?: string;
 		/** Or the call that starts it. */
@@ -111,8 +101,6 @@
 	const links = $derived({ methods, githubHref, ongithub, googleHref, ongoogle, apple });
 	const others = $derived(Object.values(offered(links)).includes(true));
 	const sentText = $derived(tellsOwner ? kitText("signin_signup_sent_owner", { email }) : kitText("signin_signup_sent", { email }));
-	/** The notice for an address that has an account says the same as the note. */
-	const hinted = $derived(methodsHint && (attempt.tried ? attempt.code : refusal) !== "sign_in_first");
 	const held = $derived(!!agreement && !agreed);
 
 	async function onheld() {
@@ -134,7 +122,6 @@
 	{#if sent}
 		<CheckMail {gate} onresend={(token) => (token ? onresend(email, token) : onresend(email))} onother={() => (sent = false)} {signInHref} {forgotHref} />
 	{:else}
-		{#if hinted}<MethodsHint {signInHref} helpHref={methodsHelpHref} />{/if}
 		<RefusalNotice {attempt} {error} {refusal} {contact} />
 		<!-- Above every way in, since it holds them all. -->
 		{#if agreement}<AgreementBox {labelId} error={agreementError} bind:checked={agreed} bind:missing bind:ref={box}>{@render agreement()}</AgreementBox>{/if}
@@ -160,6 +147,6 @@
 				<Field type="text" name="name" label={kitText("signin_name")} autocomplete="name" maxlength={200} bind:value={name} />
 			</EmailForm>
 		{/if}
-		{#if !hinted}<div class="text-sm text-muted-foreground"><TextLink href={signInHref}>{kitText("signin_have_account")}</TextLink></div>{/if}
+		<div class="text-sm text-muted-foreground"><TextLink href={signInHref}>{kitText("signin_have_account")}</TextLink></div>
 	{/if}
 </AccountCard>
