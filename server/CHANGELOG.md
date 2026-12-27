@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## v0.72.0 — 2026-12-27
+
+- `uploadlink`: a new package with which an agent sends files to a product through a temporary link (Product Kit sr0r; README, "Upload links for agents"). `Links.Make` answers the link for the product's own tool, and `Links` is the handler that takes the files. The link is sealed, so there is no table; it takes many files, for 15 minutes unless the product asks for more and an hour at most, and its secret travels in the `Authorization` header. For every file the kit asks the product's `Allowed`, limits size, time and number, and gives `Take` the file with its SHA-256.
+- `uploadlink/uploadlinktest`: `Send` is a pretend sender for a product's own tests.
+- Not breaking: a new package, no new dependency, and nothing else changes.
+
 ## v0.71.0 — 2026-12-27
 
 - `humancheck`: `ErrSecretKey`, which `errors.Is` finds in `Check`'s error when Cloudflare does not know the secret key (Product Kit foiu; README, "Check a key before it is saved"). A product can then tell a wrong key from an outage without reading the text.

@@ -2910,3 +2910,27 @@ wait for it.
 - Changed: a finished tool call shows nothing without a card (Joe's progress line, DD xmbo).
 - What stays in each product: storing and listing conversations, attachments, voice, quoting, the tools, their words
   and cards.
+
+### `server/uploadlink`: files from an agent (DD sr0r)
+
+Joe approved the plan on 2026-12-27, Tutored Ops first. Read at each `dev` on that day:
+
+| Product | Today | Fate |
+|---|---|---|
+| Tutored Ops (`ttd-ops-backend` aba0d40) | `internal/app/roleplay_kokoro.go` asks for a link through an interface that nothing fills yet | adopts first |
+| Skill Forge Cloud (`skill-forge-cloud` 0cdea56) | `api/internal/httpapi/org_samples.go`: a one-time code, its hash in a row; one file, 50 MB, an hour | moves when it next changes its upload code |
+| Briefed (`bfd-backend` 59ffb01) | `server/internal/routes/libraryupload.go`: a signed token; one file, 3 MB, 15 minutes | the same |
+| Defect Drainer (`defect-drainer-control-plane` c65508c) | `internal/mcp/uploads.go`: a random id in memory; one image, 5 MB, 15 minutes | the same; keeps its short holding area for the image |
+| Tutored, Deploybot, Marketing OS | no upload by an agent (survey of 2026-12-26) | nothing to move |
+
+- From Briefed: no table, and the check that the app is still connected. From Skill Forge Cloud: the stated size, the
+  deadline for the sender, the cap on uploads at once, the limit on wrong links, and the check that the person still may. From
+  Defect Drainer: the words of the tool's answer (`upload_url`, `method`, `expires_at`, `max_bytes`, `example`).
+- Changed: the secret is in a header, where all three have it in the address, which hosts and proxies log. The link is
+  sealed and not only signed, so it shows no ids. One link takes many files; a product that wants one keeps the
+  link's id. A bad link counts against its address, but does not hold up a good one from there, since agents in one
+  cloud share addresses.
+- Not here: a browser that uploads straight to storage (DD pj64). Supabase makes that link, so it belongs in
+  `server/storage`; it should use the same words in its answer.
+- What stays in each product: the tool, who may call it, which files are accepted, the check of their content, storage,
+  account limits and the record of who sent what.
