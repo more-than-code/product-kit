@@ -4,8 +4,9 @@
 // provider can be added without changing callers, and mailtest.Recorder
 // stands in for it in tests.
 //
-// The product writes the mail: subject, text, HTML and any translation stay
-// in the product. Nothing here logs, and no error carries the address, the
+// The product writes the mail: its words, and any translation of them, stay
+// in the product. Layout puts them in one look, in the product's logo and
+// colours. Nothing here logs, and no error carries the address, the
 // body (which holds the link) or the key: a failed send says only the
 // provider's status code.
 //

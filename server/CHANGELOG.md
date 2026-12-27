@@ -4,6 +4,11 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## Unreleased
+
+- `mail`: one look for all of a product's mails (Product Kit 58yu; README, "Branded mails"). `NewLayout` takes the product's `Brand` (name, logo, light and dark colours, site, support address) and refuses colours that do not read. `Layout.Message` takes a mail's `Content` (title, text, rows with a level, a button, a quiet box, a reason and an opt-out link) and returns a `Message` with both the HTML and the plain text, every value escaped. The layout's own words are in English, Simplified and Traditional Chinese.
+- Not breaking: additions only, and a `Message` written by hand goes out as before. No new dependency.
+
 ## v0.68.0 — 2026-12-27
 
 - `account`: the reset mail (`MailReset`) says in `Mail.Ways` how the account signs in, as the mail to the owner of a taken address does (Product Kit lyjq; README, "The reset mail"). The product can then write "This account has no password yet. You sign in with Google." to a person who never had one. `Ways` is nil when it could not be read, and the mail goes out all the same.

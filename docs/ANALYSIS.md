@@ -2215,6 +2215,24 @@ for its own: Deploybot's host problems (20 a day per person and 60 an hour of it
 operator alerts and Tutored's deletion mails, the last two with no limit today. The daily numbers are the kit's
 own; only the minute and hour windows come from Tutored.
 
+### `server/mail`: one look for a product's mails (DD 58yu)
+
+Briefed was read at its default branch and Deploybot at `dev`, on 2026-12-27; the others were not read for this:
+
+| Product | Its mails today | Fate |
+|---|---|---|
+| Briefed (0b8daaf, `server/internal/signin/mail_layout.go`) | a layout of its own: logo and name, a 560 px card, title, text, button, the link again, a last line, a footer; light only | can move to the kit's: `Text`, `Button` and `Quiet` hold its words |
+| Deploybot (717552b, `api/internal/account/mail.go`, `api/internal/api/problem_email_text.go`) | bare paragraphs and a link, in three languages; a list of host problems | adopts first |
+
+- From Briefed: tables, a 560 px column, the hidden first line for the inbox, the button on a coloured cell, and the
+  link again as text.
+- From the design Joe approved for Deploybot (2026-12-27): the dark colours, the rows with a level, the quiet box, the
+  reason and opt-out line, and who the mail was sent to.
+- New: the check of the colours' contrast, one line per value, and the layout's own words in Traditional Chinese.
+
+What stays in each product: every word of a mail, its translation, the logo and the colours. `limits.Mailer` still
+sends plain text only.
+
 ### `server/humancheck`: a person or a robot (DD q203)
 
 One product had this: Deploybot's public demo (`bot-control-plane` 9cc2e21, `demo/turnstile.go`), whose page asks

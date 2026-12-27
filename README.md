@@ -59,7 +59,7 @@ its own.
 | `server/signin/google` | The Google sign-in handshake (go-oidc, x/oauth2): `Handshake.Start` (state, nonce and PKCE S256 in a signed, ten-minute state cookie; `prompt=select_account`) and `Callback` (state, code exchange, ID token signature, issuer, audience, expiry and nonce checked), returning an `account.Identity`, `Next` and `Data`; typed `Error`s. With `Scopes` or `Offline` set it also returns the OAuth token (`Result.Token`), with `Refresh` and `Revoke` (from `server/v0.28.0`). `Verifier.Verify` checks the ID token a product's own iPhone or Android app gets from Google's SDK and returns the same identity (from `server/v0.29.0`) | `server/v0.7.0` |
 | `server/signin/github` | The GitHub sign-in handshake (x/oauth2): `Handshake.Start` (signed state cookie, PKCE S256, returns GitHub's URL) and `Callback` (the person's `ID` and `Login`; the access token is used once and dropped). No permission and no email are asked for, unless `Email` is set: then `Result.Email` is the verified primary address (from `server/v0.57.0`). Know people by `ID`: a login can pass to someone else. GitHub's addresses can be set, for GitHub Enterprise. `githubtest` has a fake GitHub for a product's tests | `server/v0.43.0` |
 | `server/signin/apple` | Sign in with Apple. For a website: `Start`, `Return` (the form Apple posts back) and `Callback`, returning an `account.Identity`, `Next` and `Data`. For the product's iPhone app: `App` trades the authorization code. `Revoke` ends the sign-in when the person deletes their account, from the `Grant` each sign-in returns. The client secret is made fresh from the team's key for every call, so nothing has to be renewed. `appletest` has a fake Apple for a product's tests | `server/v0.60.0` |
-| `server/mail` | One account mail through a provider: `Message`, the one-method `Sender`, `NewResend(Config)` (Resend over net/http, 10 s timeout, `ErrNotConfigured` when the key or sender is missing, `*StatusError` with the status only, no retry, never logs), and `Limit`, a `Sender` with a daily share for one kind of mail; `mailtest.Recorder` for tests. The mail text stays in the product | `server/v0.8.0` |
+| `server/mail` | One account mail through a provider: `Message`, the one-method `Sender`, `NewResend(Config)` (Resend over net/http, 10 s timeout, `ErrNotConfigured` when the key or sender is missing, `*StatusError` with the status only, no retry, never logs), and `Limit`, a `Sender` with a daily share for one kind of mail; `mailtest.Recorder` for tests. `NewLayout(Brand)` and `Layout.Message(Content)` write a mail in the product's logo and colours, as HTML and plain text ("Branded mails"). The mail's words stay in the product | `server/v0.8.0` |
 | `server/release` | Release notes from one Markdown changelog format (`## vX.Y.Z — YYYY-MM-DD` or `## name — YYYY-MM-DD`, `## Unreleased` first, `- ` changes): `Release`, `Parse`, `ParseSet` (one file per language, same releases), `Latest`, `Released`, `Highlights` (the MCP instructions line), `IsUnseen`, `Anchor` | `server/v0.10.0` |
 | `server/clientip` | The caller's address behind proxies: `Resolver{Trusted, Header}.Addr(r)` (the peer, or the nearest `X-Forwarded-For` hop that is not a trusted proxy; `Header` for a platform that sets the address itself, such as Vercel), `Key(addr)` (the address, or the /64 for IPv6) and `ParsePrefixes` | `server/v0.9.0` |
 | `server/ratelimit` | Fixed clock-aligned windows behind a product `Store`: `Rule`, `Limiter.Allow(ctx, rule, key)` with the wait for `Retry-After`, `MemStore` for a one-process server (bounded; when full it forgets a low bucket and never refuses a new caller, from `server/v0.10.1`), `Hash(salt, value)` for keys that reach a table, the `PerIP` middleware (the product writes its own 429), and `Limiter.Blocked`, which checks a window without taking a slot so only failed attempts count (the Store must be a `Counter`; `MemStore` is one; from `server/v0.15.0`) | `server/v0.9.0` |
@@ -902,6 +902,45 @@ go func() {
 
 `Send` does not retry, since a second try can deliver a second link. Tests use
 `mailtest.Recorder`, which keeps each message so a test can read the link from it.
+
+#### Branded mails
+
+`mail.Layout` puts every mail of a product in one look: logo and name, a card with the title, text, a button
+and its address again as text, and a footer that says who sent it and to whom. The product gives its brand
+once, and then only words:
+
+```go
+layout, err := mail.NewLayout(mail.Brand{ // once, at startup: a wrong brand stops the server
+	Name: "Acme", LogoURL: "https://acme.example/brand/icon-192.png", // a square PNG, not SVG
+	SiteURL: "https://acme.example", Support: "support@acme.example",
+	Light: mail.Colors{Page: "#eef1f6", Card: "#ffffff", Quiet: "#f4f6fa", Text: "#181d26", Muted: "#475060",
+		Border: "#d3d9e3", Primary: "#2f509c", OnPrimary: "#ffffff", Bad: "#a3231f", Warning: "#7d5200"},
+	Dark: mail.Colors{ /* the same names */ },
+})
+
+msg, err := layout.Message(mail.Content{
+	To: m.To, Lang: "zh-CN", // the page's language; "" is English
+	Subject: subject, Text: []string{body},
+	Button: mail.Link{Label: button, URL: origin + "/reset#" + m.Token},
+	Quiet:  ignore, // "If this was not you, ..."
+})
+err = sender.Send(ctx, msg)
+```
+
+- `Subject` is also the title in the mail. `Rows` list problems, each with a `Level` (`LevelBad`,
+  `LevelWarning`) that only colours its edge, so its `Title` must say what is wrong. `Reason` and `OptOut` say why
+  the person gets the mail and where to turn it off.
+- `NewLayout` refuses colours that do not read: 4.5 to 1 for text and links on each background, 3 to 1 for a
+  row's edge, in both sets.
+- Every value is plain text. The layout escapes it and puts it on one line, so a name that a person typed adds no
+  markup and no line of its own. A mail app can still make a link of a typed `evil.example`, so leave out names that a
+  stranger chose.
+- A link must be a whole `http` or `https` address; anything else is `mail.ErrInvalid`.
+- The layout's own words ("Button not working? Open this link:" and "Sent by ... to ...") are in English, Simplified
+  and Traditional Chinese, and in English for any other language.
+- The mail holds no script, web font or tracking picture, and loads only the logo. A few mail apps ignore the dark
+  colours and show the light ones, or recolour the mail themselves. Send yourself one mail of each kind before the
+  first release that uses it.
 
 `release` reads the product's release notes, kept in one changelog format in every product, for
 its What's new page, its MCP `whats_new` tool and its MCP instructions. The product keeps its own
