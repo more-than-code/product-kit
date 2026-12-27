@@ -2,6 +2,7 @@
 node_modules/
 web/dist/
 web/.svelte-kit/
+site/dist/
 coverage/
 
 # Local configuration and secrets

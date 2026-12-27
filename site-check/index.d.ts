@@ -21,6 +21,35 @@ export interface Settings {
 	urls?: (string | RegExp)[];
 	/** `false` when the site has no `llms.txt`. */
 	llms?: boolean;
+	/**
+	 * What the shared frame shows, for a site that uses the kit's `site` package (`SiteHeader`, `SiteFooter`,
+	 * `SiteHead`, `WayBack`, `PitchVideo`). With it the check also reads the frame on every page.
+	 */
+	frame?: Frame;
+}
+
+export interface Frame {
+	/** The product's name: the header's brand and `og:site_name`. */
+	name: string;
+	/** The header's page links, in order. */
+	links: FrameLink[];
+	/** The product's public repository in the header. Without it the header may have no GitHub link. */
+	github?: string;
+	/** Where Sign in leads. Without it the header may have no Sign in. */
+	signIn?: string;
+	/** The contact address in the footer. */
+	email: string;
+	/** This site's own public repository in the footer. Without it the footer may have no Site source link. */
+	source?: string;
+	/** Pages whose header differs, by their `<html lang>`, such as `'zh-CN'`. */
+	languages?: Record<string, { home: string; links: FrameLink[] }>;
+	/** The home page's sections in the order of the site's ranking table: each `<section>`'s `id`, or its `aria-labelledby`. */
+	sections?: string[];
+}
+
+export interface FrameLink {
+	href: string;
+	label: string;
 }
 
 export type Script = {

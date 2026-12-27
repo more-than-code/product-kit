@@ -30,7 +30,7 @@ try {
 			console.error(`site-check: ${problems.length} problem(s) in ${values.dir}`);
 			process.exitCode = 1;
 		} else {
-			console.log(`site-check: ${pages.length} pages in ${values.dir} pass (scripts, addresses, links, previews, crawler files)`);
+			console.log(`site-check: ${pages.length} pages in ${values.dir} pass (scripts, addresses, links, previews, ${settings.frame === undefined ? '' : 'frame, '}crawler files)`);
 		}
 	}
 } catch (error) {

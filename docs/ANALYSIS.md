@@ -2642,6 +2642,8 @@ It is a package of its own, not part of `web`, because two of the sites use neit
 Tailwind, and a tarball rather than a file fetched by `curl`, because Cloudflare Pages runs it inside the
 site's build.
 
+The first paragraph's "components stay out" was changed on 2026-12-27: see "Landing page frame" below.
+
 ### Visit counting (2026-12-25)
 
 Joe asked for one way to count page visits on the five sites, with GoatCounter (Product Kit 8j1p). What each had:
@@ -2655,6 +2657,36 @@ Joe asked for one way to count page visits on the five sites, with GoatCounter (
 `site-check count` adds Deploybot's tag after the build, because the sites share no template to put it in: a site
 gives only its code. The last two rows are why the check looks at `<body>` and at the policies. In a browser, the
 tag alone missed every page opened by a link on Briefed, and counted nothing at all on Tutored.
+
+## Landing page frame (site, 2026-12-27)
+
+Joe asked for the scaffolding of the landing page sites to be shared (header, footer, video player, a way
+back) while each site keeps its own look, and chose a package in the kit (Product Kit uosq, vtb8). This replaces
+the 2026-12-23 decision to keep components out. What the five sites had:
+
+| | Deploybot d9e338c | DD 64511c5 | Skill Forge 551eefb | Briefed b3c415d | Tutored 1699522 |
+|---|---|---|---|---|---|
+| Header: brand, links, Sign in, Menu at 640 px | yes | yes | yes | yes | yes |
+| GitHub in the header | yes | behind a flag | yes | no (private) | no (private) |
+| Header stays at the top on a computer | no | no | no | yes | yes |
+| Language switch | header, links | none | none | none | footer, in the browser |
+| Footer: Docs, llms.txt, legal, email, date | yes | yes | no Docs | no email | yes |
+| Head tags | `SiteHead` | `Head` | `Head` | `SiteHead` | in the layout |
+| Video | cover, then a frame that plays | native, drawn play sign | cover over the video | native | button and script |
+| Updated date from git | committer's day | UTC, no renames, unshallows | HEAD's day | UTC, else HEAD's day | UTC, unshallows |
+| Styles | Tailwind | plain CSS | plain CSS, strict policy | Tailwind | Tailwind |
+| JavaScript in the browser | none | none | none | yes | yes |
+
+Five versions of the same frame, under one written rule, with the same tests repeated in each site. The
+package takes Deploybot's way to play the video (a cover laid over a `<video>` does not start it on touch
+in Chrome) and Defect Drainer's way to read the date. It is not part of `web`, because two sites have no Tailwind, and its components have
+their own CSS and need no JavaScript.
+
+It was built into local copies of all five sites before release: every site built, passed `site-check` with
+`frame`, and played its video at 1280 and 390 px wide. The check found the six Deploybot pages with no way back
+(`/docs/security`, `/guides/defect-drainer-worker`, and install and security in both Chinese versions).
+
+Stays in each site: the words, the sections, the pictures, the covers and films, and the look.
 
 ## Open questions for Joe
 
