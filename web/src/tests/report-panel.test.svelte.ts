@@ -128,6 +128,7 @@ describe("ReportList", () => {
 		expect(content.hidden).toBe(false);
 		expect(title.classList.contains("truncate")).toBe(false);
 		expect(content.querySelector("p")!.textContent).toBe("a\n<b>b</b>");
+		expect(q("[data-slot=report-actions]")).toBeNull(); // the product gave none
 		press(2);
 		expect(button.getAttribute("aria-expanded")).toBe("false");
 		expect(content.hidden).toBe(true);
