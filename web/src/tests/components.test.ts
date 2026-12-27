@@ -150,6 +150,7 @@ describe("package layout", () => {
 				"native-select",
 				"notifications-bell",
 				"popover",
+				"profile",
 				"section-nav",
 				"select",
 				"separator",

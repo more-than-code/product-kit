@@ -2,7 +2,7 @@
 	/** One entry for each kit component with text of its own. */
 	export const PARTS = [
 		"account", "activity", "shell", "approval", "bell", "bell-empty", "bell-loading", "breadcrumbs", "command", "confirm", "consent", "consent-unavailable",
-		"copy", "dialog", "filters", "form-dialog", "limits", "load-more", "markdown", "notice", "pager", "orgs", "pager-empty", "refresh", "release-list",
+		"copy", "dialog", "filters", "form-dialog", "limits", "load-more", "markdown", "notice", "pager", "orgs", "pager-empty", "profile", "refresh", "release-list",
 		"release-list-empty", "resize", "secret", "section-nav", "set-password", "sheet", "bottom-sheet", "sidebar", "sign-in", "sign-in-methods", "sign-in-methods-one", "sign-in-methods-email", "sign-up", "forgot-password", "delete-account", "deletion-wait", "states", "table", "text-diff", "toaster", "users", "users-empty", "versions", "version-compare", "comments", "comments-failed", "comments-line", "chat", "chat-panel",
 	] as const;
 	export type Part = (typeof PARTS)[number];
@@ -35,6 +35,7 @@
 	import { Notice, NoticeList } from "../lib/components/notice/index.js";
 	import { NotificationsBell } from "../lib/components/notifications-bell/index.js";
 	import { LoadMore, Pager } from "../lib/components/pager/index.js";
+	import { ProfileCard } from "../lib/components/profile/index.js";
 	import { ReleaseList, UNRELEASED } from "../lib/components/release-notes/index.js";
 	import { SecretOnce } from "../lib/components/secret-once/index.js";
 	import * as Sheet from "../lib/components/sheet/index.js";
@@ -156,6 +157,8 @@
 	<Pager count={57} pageSize={10} pageSizes={[10, 20]} />
 {:else if part === "pager-empty"}
 	<Pager count={0} pageSize={10} />
+{:else if part === "profile"}
+	<ProfileCard name="甲" picture="/1" email="@" methodsHref="/m" onsavename={later} onsavepicture={later} onremovepicture={later} />
 {:else if part === "release-list"}
 	<ReleaseList releases={[{ version: UNRELEASED, date: "", changes: ["字"] }]} />
 {:else if part === "release-list-empty"}

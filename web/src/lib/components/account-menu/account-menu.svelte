@@ -8,7 +8,8 @@
 	import { ThemeSwitch, type Theme } from "../theme/index.js";
 	import { SHEET_ROW, SHEET_RULE } from "../../phone.js";
 	import { cn } from "../../utils.js";
-	import { avatarInitial, avatarSrc, type AccountLink } from "./account-menu.js";
+	import Avatar from "./avatar.svelte";
+	import type { AccountLink } from "./account-menu.js";
 	import { LanguageSwitch, type LanguageChoice } from "../i18n/index.js";
 	import { createLanguagePick } from "../i18n/language-pick.svelte.js";
 	import { kitText } from "../i18n/kit-text.svelte.js";
@@ -16,8 +17,8 @@
 	/**
 	 * The signed-in person's menu. From 640 px an avatar-and-name button
 	 * opens a dropdown; below, an avatar button opens a bottom sheet with the same rows: the links,
-	 * the product's `extra` rows, the language, the theme switch and Sign out. The avatar shows the image (https
-	 * only) and falls back to the name's initial.
+	 * the product's `extra` rows, the language, the theme switch and Sign out. The avatar shows the image (what
+	 * `avatarSrc` takes) and falls back to the name's initial.
 	 */
 	let {
 		user,
@@ -58,12 +59,6 @@
 	const themeText = $derived(themeLabel ?? kitText("theme"));
 	const signOutText = $derived(signOutLabel ?? kitText("sign_out"));
 	let sheetOpen = $state(false);
-	// The URL whose image failed to load: that one shows the initial, a new URL is tried again.
-	let failedUrl = $state<string | null>(null);
-	const src = $derived.by(() => {
-		const url = avatarSrc(user.avatarUrl);
-		return url === failedUrl ? null : url;
-	});
 	const name = $derived(user.name.trim() || accountText);
 	const triggerName = $derived(kitText("label_value", { label: accountText, value: name }));
 
@@ -73,17 +68,7 @@
 	}
 </script>
 
-{#snippet avatar(size: string)}
-	{#if src}
-		<img {src} alt="" class={cn(size, "shrink-0 rounded-full")} referrerpolicy="no-referrer" onerror={() => (failedUrl = src)} />
-	{:else}
-		<span
-			aria-hidden="true"
-			class={cn(size, "bg-muted text-muted-foreground flex shrink-0 items-center justify-center rounded-full text-xs font-medium")}
-			>{avatarInitial(user.name)}</span
-		>
-	{/if}
-{/snippet}
+{#snippet avatar(size: string)}<Avatar name={user.name} src={user.avatarUrl} class={size} />{/snippet}
 
 <div class="max-sm:hidden" data-slot="account-menu">
 	<DropdownMenu.Root>

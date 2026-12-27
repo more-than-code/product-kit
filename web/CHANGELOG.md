@@ -4,9 +4,13 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
-## Unreleased
+## v0.78.0 — 2026-12-27
 
 - Comments and examples name no product. No code changed.
+- `profile`: a new entry, `ProfileCard`, where a person changes their picture and the name others see (README, "A person's profile"). They pick a photo, move and zoom it under a circle, and the browser sends a JPEG of 256 by 256. The server's half is `server/profile` (`server/v0.73.0`).
+- `account-menu`: `avatarUrl` can be a path on the app's own origin, such as `/api/users/7/picture?v=2`, for a picture the product keeps itself. A path that leads to another host is refused as before. `Avatar`, the round picture or initial, can be used alone. A name that starts with an emoji shows the whole emoji, and a picture that is not square is cut, not squeezed.
+- The kit's own text has 21 new texts for this (those that start with `profile_`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.
+- Not breaking: additions only. A product whose API already answers a path as `avatarUrl` showed the initial until now, and shows the picture from this version.
 
 ## v0.77.0 — 2026-12-27
 
