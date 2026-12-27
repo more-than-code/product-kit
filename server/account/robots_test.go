@@ -525,3 +525,55 @@ func TestTotalComesBeforeTheAddressesOwnLimit(t *testing.T) {
 		}
 	}
 }
+
+// noIdentities is a store that can't list how an account signs in.
+type noIdentities struct{ account.Store }
+
+func (noIdentities) Identities(context.Context, string) ([]account.LinkedIdentity, error) {
+	return nil, errStore
+}
+
+// The reset mail says how the account signs in (Product Kit lyjq): a person
+// with only Google took "reset your password" for their address being refused.
+func TestResetMailSaysHowTheAccountSignsIn(t *testing.T) {
+	e := setup(t, nil)
+	google := e.viaGoogle("s1", "ada@example.com")
+	e.add(google, octocat("7", ""))
+	e.verified("bob@example.com")
+	e.withAdded("s2", "cy@example.com", "cy@work.example")
+	if _, err := e.svc.RegisterWithoutPassword(ctx, "dee@example.com", "", ip); err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for email, want := range map[string]account.Ways{
+		"ada@example.com": {Providers: []string{"github", "google"}},
+		"bob@example.com": {Password: true},
+		"cy@work.example": {Providers: []string{"google"}, Password: true},
+		"dee@example.com": {}, // never confirmed: no way in yet
+	} {
+		n++
+		m := e.run(e.svc.Forgot(ctx, email, from(n)))
+		if m == nil || m.Kind != account.MailReset || m.To != email || m.Token == "" || m.Ways == nil {
+			t.Errorf("%s: mail = %+v", email, m)
+			continue
+		}
+		if got := slices.Sorted(slices.Values(m.Ways.Providers)); m.Ways.Password != want.Password || !slices.Equal(got, want.Providers) {
+			t.Errorf("%s: ways = %+v, want %+v", email, m.Ways, want)
+		}
+	}
+	if m := e.run(e.svc.Forgot(ctx, "nobody@example.com", ip)); m != nil {
+		t.Errorf("an unknown address: %+v", m)
+	}
+	// Adding one's own address sends the same mail.
+	if _, m := e.addEmail(google, "ada@example.com"); m == nil || m.Kind != account.MailReset || m.Ways == nil || m.Ways.Password || len(m.Ways.Providers) != 2 {
+		t.Errorf("adding the account's own address: %+v", m)
+	}
+}
+
+func TestResetMailGoesOutWithoutItsWays(t *testing.T) {
+	e := setup(t, func(c *account.Config) { c.Store = noIdentities{c.Store} })
+	e.verified("ada@example.com")
+	if m := e.run(e.svc.Forgot(ctx, "ada@example.com", ip)); m == nil || m.Kind != account.MailReset || m.Token == "" || m.Ways != nil {
+		t.Errorf("mail = %+v", m)
+	}
+}
