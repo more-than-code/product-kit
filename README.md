@@ -3609,7 +3609,8 @@ the whole screen. For the on-screen keyboard, call `watchKeyboard()` once in the
 
 - `turn_id` is a UUID for `turns.Registry`. Stop posts to `<url>/turns/<turn_id>/stop` (`stopUrl` changes it) and
   ends the reply on the page at once. A turn that has just been stopped may answer the next question with 409
-  `chat_busy`; the session tries again each second for 10 seconds.
+  `chat_busy`; the session tries again each second for 10 seconds. A `fetch` of your own must pass `signal` on, or a
+  question stopped before its answer begins waits for that answer.
 - `retry: true` comes with a second try after a reply that failed: when the last stored question has the same text,
   answer it again and do not store it twice.
 - `body(turn)` changes the JSON. It gets the messages on the page too, for a server that stores nothing, such as a
@@ -3653,7 +3654,8 @@ too**: check a link in it before it becomes a button.
 
 **The box.** Enter sends, Shift+Enter starts a line. `maxLength` counts as Go's `utf8.RuneCountInString` does; the count
 shows from 80 %, and nothing is sent over it. `notice` is the line above the box and `hint` the one under it; refresh a
-count of messages left in `onend`. `before` and `after` are for the product's own buttons.
+count of messages left in `onend`. A button that goes away when it is pressed (a starter, Send, Stop, Try again) hands
+the focus to the box, and on a phone to the conversation, so no keyboard opens. `before` and `after` are for the product's own buttons.
 
 **One account, one session.** The session outlives a closed panel, with its draft. Make a new one for each account
 (`{#key user?.id}` around the component that makes it), or the next person on the device finds the last one's chat.

@@ -150,13 +150,13 @@ export class ChatSession {
 		void this.#tellServer(run.turnId);
 	}
 
-	/** An empty conversation, after stopping a running reply. The draft and a limit stay. */
+	/** An empty conversation, after stopping a running reply. The draft stays, and so does the wait until a limit ends. */
 	clear(): void {
 		this.stop();
 		this.#run = undefined;
 		this.messages = [];
 		this.busy = false;
-		if (this.restingUntil === undefined) this.problem = undefined;
+		this.problem = undefined;
 	}
 
 	async #tellServer(turnId: string): Promise<void> {
@@ -181,8 +181,6 @@ export class ChatSession {
 
 		const turn: ChatTurn = { turnId: run.turnId, text, retry, messages: before.filter((message) => !message.metadata?.unsent) };
 		const reached = await this.#post(turn, run.abort.signal).catch(() => undefined);
-		if (this.#run !== run) return;
-
 		if (reached && !reached.ok) {
 			const problem = await refusal(reached);
 			if (this.#run !== run) return;
@@ -219,7 +217,7 @@ export class ChatSession {
 			const { code } = readAnswer(await response.clone().json().catch(() => undefined));
 			if (code !== "chat_busy") return response;
 			await wait(BUSY_RETRY_MS, signal);
-			signal.throwIfAborted();
+			if (signal.aborted) return response; // Never taken by the server: it stays a refused question.
 		}
 	}
 
@@ -245,7 +243,8 @@ export class ChatSession {
 							controller.enqueue(chunk);
 						}
 					},
-				})
+				}),
+				{ signal: run.abort.signal }
 			);
 			try {
 				for await (const snapshot of readUIMessageStream<UIMessage<ChatMetadata>>({ stream: chunks, terminateOnError: true })) {

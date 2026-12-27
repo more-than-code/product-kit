@@ -270,6 +270,19 @@ describe("ChatSession", () => {
 			chat.stop();
 			await idle(chat);
 			expect(asked).toHaveLength(2);
+			// The server never took it.
+			expect(chat.messages.at(-1)).toMatchObject({ role: "user", metadata: { unsent: true } });
+			expect(chat.problem?.kind).toBe("busy");
+		});
+
+		it("ends the reply at once also where the product's fetch leaves the signal out", async () => {
+			const reply = live();
+			const { chat } = session([], { fetch: (async (url: RequestInfo | URL) => (String(url).endsWith("/stop") ? new Response(null, { status: 204 }) : reply.response)) as typeof fetch });
+			chat.send("Go");
+			reply.write(start(), ...says("Half"));
+			await vi.waitFor(() => expect(messageText(last(chat))).toBe("Half"));
+			chat.stop();
+			await idle(chat);
 			expect(last(chat).metadata?.end).toBe("stopped");
 		});
 	});
@@ -291,6 +304,68 @@ describe("ChatSession", () => {
 		expect(chat.messages.map(messageText)).toEqual(["New question", "New"]);
 	});
 
+	describe("a conversation cleared while its question is on the way", () => {
+		/** The old question is answered by `old` only once the new one's reply has begun. */
+		async function clearedAt(old: (go: Promise<void>) => Promise<Response>, reached: (chat: ChatSession) => Promise<void>) {
+			let go!: () => void;
+			const gate = new Promise<void>((done) => (go = done));
+			const next = live();
+			let asked = 0;
+			const ended = vi.fn();
+			const chat = new ChatSession({
+				url: "/api/chat",
+				onend: ended,
+				fetch: (async (url: RequestInfo | URL) => {
+					if (String(url).endsWith("/stop")) return new Response(null, { status: 204 });
+					return asked++ === 0 ? old(gate) : next.response;
+				}) as typeof fetch,
+			});
+			chat.send("Old");
+			await reached(chat);
+			chat.clear();
+			chat.send("New");
+			next.write(start(), { type: "text-start", id: "t" }, { type: "text-delta", id: "t", delta: "Ne" });
+			await vi.waitFor(() => expect(chat.messages.map(messageText)).toEqual(["New", "Ne"]));
+			go();
+			await new Promise((done) => setTimeout(done, 60));
+			expect(chat.messages.map(messageText)).toEqual(["New", "Ne"]);
+			expect(chat.messages[0]!.metadata?.unsent).toBeUndefined();
+			expect(chat.busy).toBe(true);
+			expect(chat.problem).toBeUndefined();
+			expect(chat.restingUntil).toBeUndefined();
+			next.write({ type: "text-delta", id: "t", delta: "w" }, finish());
+			next.end();
+			await idle(chat);
+			expect(chat.messages.map(messageText)).toEqual(["New", "New"]);
+			expect(ended).toHaveBeenCalledOnce();
+		}
+		const soon = () => new Promise<void>((done) => setTimeout(done, 20));
+
+		it("ignores an answer that comes late", () => clearedAt(async (go) => (await go, whole(start(), ...says("Old answer"), finish())), soon));
+
+		it("ignores a refusal whose text is still being read", () =>
+			clearedAt(async (go) => {
+				const late = refused(429, {}, { "Retry-After": "60" });
+				late.json = async () => (await go, { error: "chat_limit" });
+				return late;
+			}, soon));
+
+		it("ignores a frame of the old reply that was still to be drawn", async () => {
+			const frames: FrameRequestCallback[] = [];
+			vi.stubGlobal("requestAnimationFrame", (draw: FrameRequestCallback) => frames.push(draw));
+			vi.stubGlobal("cancelAnimationFrame", () => {});
+			const reply = live();
+			const { chat } = session([reply.response]);
+			chat.send("Old");
+			reply.write(start(), ...says("Old answer"));
+			await vi.waitFor(() => expect(frames.length).toBeGreaterThan(0));
+			chat.clear();
+			frames.forEach((draw) => draw(0));
+			vi.unstubAllGlobals();
+			expect(chat.messages).toEqual([]);
+		});
+	});
+
 	describe("limits", () => {
 		beforeEach(() => void vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"], now: new Date("2026-12-27T10:00:00Z") }));
 		afterEach(() => void vi.useRealTimers());
@@ -309,9 +384,23 @@ describe("ChatSession", () => {
 			expect(chat.retry()).toBe(false);
 			chat.clear();
 			expect(chat.restingUntil).toBeDefined();
+			expect(chat.problem).toBeUndefined();
 			await vi.advanceTimersByTimeAsync(3_600_000);
 			expect(chat.restingUntil).toBeUndefined();
 			expect(asked).toHaveLength(1);
+		});
+
+		it("waits for a limit further away than a timer can count", async () => {
+			const timer = vi.spyOn(globalThis, "setTimeout");
+			const { chat } = session([refused(429, { resetsAt: "2027-02-27T10:00:00Z" })]);
+			chat.send("Go");
+			await vi.advanceTimersByTimeAsync(10);
+			expect(Math.max(...timer.mock.calls.map(([, ms]) => ms ?? 0))).toBe(2 ** 31 - 1);
+			await vi.advanceTimersByTimeAsync(61 * 86_400_000);
+			expect(chat.restingUntil).toBeDefined();
+			await vi.advanceTimersByTimeAsync(86_400_000);
+			expect(chat.restingUntil).toBeUndefined();
+			timer.mockRestore();
 		});
 
 		it("does not lock the box when no time, a past one or nonsense is given", async () => {
@@ -351,7 +440,15 @@ describe("linkRule", () => {
 		"mailto:thief@evil.test",
 		"tel:123",
 		"https://",
+		"blob:https://app.example.test/x",
 	])("shows %s as text", (url) => expect(rule(url)).toBe("text"));
+
+	it("takes an entry with a query as that one address, not the whole site", () => {
+		const one = linkRule(["https://other.test/?a=1", "https://third.test/#a"], page);
+		expect(one("https://other.test/?a=1")).toBe("external");
+		expect(one("https://other.test/")).toBe("text");
+		expect(one("https://third.test/")).toBe("text");
+	});
 
 	it("does not open the product's own pages when the product leaves them out", () => {
 		expect(linkRule([], page)("/hosts")).toBe("text");
@@ -547,6 +644,64 @@ describe("the chat on the page", () => {
 		expect(text()).toContain("An AI assistant.");
 	});
 
+	it("keeps the focus in the chat when the pressed button goes away or is locked", async () => {
+		const reply = live();
+		const { chat } = session([reply.response, whole(start(), ...says("Half")), whole(start(), ...says("ok"), finish()), refused(429, {}, { "Retry-After": "60" })]);
+		show({ session: chat, starters: ["Why?"] });
+		const pressed = async (name: string) => {
+			button(name)!.focus();
+			expect(document.activeElement).toBe(button(name));
+			button(name)!.click();
+			flushSync();
+			await tick();
+		};
+		await pressed("Why?");
+		expect(document.activeElement).toBe(box());
+		await pressed("Stop");
+		await settled(chat);
+		expect(document.activeElement).toBe(box());
+		type("Again");
+		await pressed("Send");
+		expect(document.activeElement).toBe(box());
+		await settled(chat);
+		await pressed("Try again");
+		expect(document.activeElement).toBe(box());
+		await settled(chat);
+		// The limit locks the box itself.
+		type("More");
+		press({ key: "Enter" });
+		await settled(chat);
+		await tick();
+		expect(box().disabled).toBe(true);
+		expect(document.activeElement).toBe(one('[role="log"]'));
+	});
+
+	it("does not take the focus from the page, nor open the keyboard on a phone", async () => {
+		const { chat } = session(["1", "2", "3"].map((word) => whole(start(), ...says(word), finish())));
+		show({ session: chat, starters: ["Why?"] });
+		const outside = document.body.appendChild(document.createElement("input"));
+		outside.focus();
+		button("Why?")!.click();
+		await settled(chat);
+		expect(document.activeElement).toBe(outside);
+		type("More");
+		outside.focus();
+		button("Send")!.click();
+		flushSync();
+		outside.remove(); // The page's own button went away at the same moment.
+		await tick();
+		expect(document.activeElement).toBe(document.body);
+		await settled(chat);
+		forcePhone(true);
+		type("Again");
+		button("Send")!.focus();
+		button("Send")!.click();
+		flushSync();
+		await tick();
+		expect(document.activeElement).toBe(one('[role="log"]'));
+		await settled(chat);
+	});
+
 	it("follows the newest line until the person scrolls up, and again after their next question", async () => {
 		const reply = live();
 		const { chat } = session([reply.response, whole(start(), ...says("Second"), finish())]);
@@ -571,8 +726,20 @@ describe("the chat on the page", () => {
 	});
 
 	describe("ChatPanel", () => {
-		const wide = (is: boolean) =>
-			vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("min-width: 1024px") ? is : false, addEventListener() {}, removeEventListener() {} }));
+		/** The kit keeps one media query for the page, so the tests share this one. */
+		const roomy = Object.assign(new EventTarget(), { matches: false });
+		const wide = (is: boolean) => {
+			roomy.matches = is;
+			vi.stubGlobal("matchMedia", (query: string) => (query.includes("min-width: 1024px") ? roomy : { matches: false, addEventListener() {}, removeEventListener() {} }));
+			roomy.dispatchEvent(new Event("change"));
+			flushSync();
+		};
+		const open = async () => {
+			one("#opener")!.focus();
+			one("#opener")!.click();
+			flushSync();
+			await vi.waitFor(() => expect(document.activeElement).toBe(box()));
+		};
 
 		it("sits beside the page on a wide screen: not a dialog, room made, focus in and back", async () => {
 			forcePhone(null);
@@ -596,6 +763,37 @@ describe("the chat on the page", () => {
 			one("#opener")!.click();
 			flushSync();
 			expect(box().value).toBe("half a question");
+		});
+
+		it("closes with Escape only as its own key, and leaves the focus of someone typing on the page", async () => {
+			const { chat } = session([]);
+			wide(true);
+			show({ session: chat, panel: true });
+			await open();
+			press({ key: "Escape", isComposing: true });
+			expect(one("aside")).not.toBeNull();
+			const outside = document.body.appendChild(document.createElement("input"));
+			outside.focus();
+			button("Close")!.click();
+			flushSync();
+			await tick();
+			expect(one("aside")).toBeNull();
+			expect(document.activeElement).toBe(outside);
+		});
+
+		it("gives the focus back to the opener after the window was made narrower and wider again", async () => {
+			const { chat } = session([]);
+			wide(true);
+			show({ session: chat, panel: true });
+			await open();
+			wide(false);
+			await vi.waitFor(() => expect(one('[role="dialog"]')?.contains(document.activeElement)).toBe(true));
+			wide(true);
+			await vi.waitFor(() => expect(one("aside")?.contains(document.activeElement)).toBe(true));
+			expect(document.activeElement).toBe(box());
+			press({ key: "Escape" });
+			await tick();
+			expect(document.activeElement).toBe(one("#opener"));
 		});
 
 		it("is a dialog over the whole screen on a phone, without opening the keyboard", async () => {

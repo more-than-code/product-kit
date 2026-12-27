@@ -32,6 +32,8 @@
 	const id = $props.id();
 	let panel = $state<HTMLElement | null>(null);
 	let opener: HTMLElement | null = null;
+	/** `open` for a teardown, where Svelte still reads the old value of a state that has just changed. */
+	let shown = false;
 
 	const box = () => panel?.querySelector<HTMLElement>('[data-slot="chat-box"]:not(:disabled)');
 
@@ -46,6 +48,7 @@
 	}
 
 	$effect.pre(() => {
+		shown = open;
 		if (open) opener ??= document.activeElement instanceof HTMLElement ? document.activeElement : null;
 	});
 
@@ -58,8 +61,8 @@
 		return () => {
 			style.paddingRight = was;
 			// Only from the panel: someone already typing on the page stays there.
-			if (!open && (!document.activeElement || document.activeElement === document.body)) giveBack();
-			if (!open) opener = null;
+			if (!shown && (!document.activeElement || document.activeElement === document.body)) giveBack();
+			if (!shown) opener = null;
 		};
 	});
 
@@ -108,7 +111,8 @@
 			}}
 			onCloseAutoFocus={(event) => {
 				event.preventDefault();
-				giveBack();
+				// The window can also have grown: then the panel beside the page goes on, and the focus with it.
+				if (!shown) giveBack();
 			}}
 		>
 			<header class="flex items-center gap-1 border-b py-2 pr-2 pl-4">

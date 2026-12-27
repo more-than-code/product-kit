@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
-## Unreleased
+## v0.76.0 — 2026-12-27
 
 - `chat`: a new entry, the chat with a product's agent (Product Kit tb3k; README, "A chat with the product's agent"): `ChatSession` reads the stream of `server/uistream`, stops a reply and tries a failed one again; `Chat` shows the conversation and the box; `ChatPanel` puts it beside the page, or over the whole screen on a phone. It says how each reply ended: refused, stopped, out of time, too long, failed, or held back by a limit. A reply shows no picture and opens only the links the product allows.
 - `ai` (`^7.0.14`) is a new optional peer dependency, for `chat` only.
