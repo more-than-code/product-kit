@@ -622,6 +622,9 @@ func TestHistoryIsCutAsAWhole(t *testing.T) {
 	turn.History = []Message{{RoleUser, "oldest"}, {RoleUser, strings.Repeat("b", 100)}, {RoleAssistant, strings.Repeat("a", 5000)}}
 	w.run(turn)
 	h := w.model.prepared.History
+	if !strings.HasSuffix(h[len(h)-1].Text, "[cut: 4880 more characters]") {
+		t.Errorf("the note says %q", h[len(h)-1].Text)
+	}
 	// The answer is cut to 30 tokens of 4 characters; the message before it gets what is left.
 	if len(h) != 2 || !strings.HasPrefix(h[1].Text, strings.Repeat("a", 120)+"\n[cut: ") || !strings.HasPrefix(h[0].Text, "bbb") || !strings.Contains(h[0].Text, "[cut: ") {
 		t.Errorf("history %+v", h)
@@ -896,6 +899,7 @@ func TestSecrets(t *testing.T) {
 		"dbt_abc123":                            "[REDACTED]",
 		"gh" + "p_\u200b" + long:                "[REDACTED]",
 		"gh" + "p_\u200c" + long:                "[REDACTED]",
+		"gh\u200d\u200b" + "p_" + long:          "[REDACTED]",
 		"g\ufe0f\u200dh" + "p_" + long:          "[REDACTED]",
 		"postgres://user:pa/ss@db/x":            "postgres://user:[REDACTED]@db/x",
 		"postgres://user:p@ss@db/x":             "postgres://user:[REDACTED]@db/x",
@@ -956,6 +960,42 @@ func TestRedactJSON(t *testing.T) {
 			t.Errorf("%s: got %s, want %s", in, got, want)
 		}
 	}
+}
+
+// Text from a page or a tool must not cost more than its length.
+func TestCleaningLongHostileTextIsFast(t *testing.T) {
+	r := &redactor{}
+	long := strings.Repeat("\u200d", 300_000)
+	deep := strings.Repeat("[", 9000) + strings.Repeat("]", 9000)
+	start := time.Now()
+	r.clean("a" + long + "b")
+	r.redactJSON(quote(long))
+	r.redactJSON([]byte(deep))
+	w := newWorld(t, visitors())
+	turn := w.turn("Hi")
+	for range 20 {
+		turn.History = append(turn.History, Message{RoleUser, "a" + long})
+	}
+	w.run(turn)
+	// Linear, this takes a second or two with the race detector. Quadratic, it takes minutes.
+	if took := time.Since(start); took > 15*time.Second {
+		t.Errorf("took %s", took)
+	}
+	if got := string(r.redactJSON([]byte(strings.Repeat("[", 80) + `{"password":"p"}` + strings.Repeat("]", 80)))); got != strings.Repeat("[", 65)+"null"+strings.Repeat("]", 65) {
+		t.Errorf("got %s", got)
+	}
+}
+
+func TestABusyPersonIsRefusedBeforeCleaning(t *testing.T) {
+	w := newWorld(t, signedIn())
+	release, err := w.g.running.take("ann", w.g.now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	turn := w.turn(" ")
+	turn.Person = "ann"
+	w.refused(turn, CodeBusy) // not CodeEmpty, which is known only once the text is cleaned
 }
 
 func FuzzRedactJSON(f *testing.F) {

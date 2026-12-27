@@ -97,7 +97,8 @@ type Rules struct {
 	// MaxHistory is how many earlier messages go to the model. Optional:
 	// DefaultMaxHistory.
 	MaxHistory int
-	// MaxHistoryChars is how much of them goes, in characters, over all. The
+	// MaxHistoryChars is how much of them goes, in characters, over all, and
+	// a short note for each message that is cut comes on top. The
 	// newest are kept, and what is left starts with one of the person's.
 	// Optional: MaxHistory times MaxMessageChars, and at least room for two
 	// questions with the longest replies. The topic check reads the same
@@ -352,22 +353,24 @@ func (g *Guard) Run(ctx context.Context, t Turn) (Outcome, error) {
 	if err != nil {
 		return Outcome{}, err
 	}
-	history, err := g.history(t.History)
-	if err != nil {
-		return Outcome{}, err
+	for _, m := range t.History {
+		if m.Role != RoleUser && m.Role != RoleAssistant {
+			return Outcome{}, fmt.Errorf("guardrail: a history message has the role %q", m.Role)
+		}
 	}
 	if utf8.RuneCountInString(t.Text) > g.rules.MaxMessageChars {
 		return Outcome{}, &Refused{Code: CodeTooLong}
 	}
-	text, redacted := g.secrets.clean(t.Text)
-	if text == "" {
-		return Outcome{}, &Refused{Code: CodeEmpty}
-	}
+	// The limits come before the work of cleaning, which a page can make long.
 	release, err := g.running.take(t.Person, g.now)
 	if err != nil {
 		return Outcome{}, err
 	}
 	defer release()
+	text, redacted := g.secrets.clean(t.Text)
+	if text == "" {
+		return Outcome{}, &Refused{Code: CodeEmpty}
+	}
 	payer := payer{account: t.Person, trusted: t.Trusted, base: usage.Row{CallSite: t.CallSite, Action: t.Action, RunKey: t.RunKey}}
 	if g.rules.Visitors {
 		payer.account = VisitorAccount
@@ -379,6 +382,7 @@ func (g *Guard) Run(ctx context.Context, t Turn) (Outcome, error) {
 		return Outcome{}, err
 	}
 
+	history := g.history(t.History)
 	run := turnRun{g: g, t: t, payer: payer, tools: tools, w: t.Open()}
 	p := Prepared{System: g.system(t.System), Text: text, History: history, MaxTokens: g.rules.MaxReplyTokens}
 	return Outcome{Outcome: run.do(ctx, p), Text: text, Redacted: redacted}, nil
@@ -392,12 +396,7 @@ func (g *Guard) Clean(text string) string {
 	return clean
 }
 
-func (g *Guard) history(in []Message) ([]Message, error) {
-	for _, m := range in {
-		if m.Role != RoleUser && m.Role != RoleAssistant {
-			return nil, fmt.Errorf("guardrail: a history message has the role %q", m.Role)
-		}
-	}
+func (g *Guard) history(in []Message) []Message {
 	left := g.rules.MaxHistoryChars
 	var out []Message
 	for _, m := range slices.Backward(in[max(0, len(in)-g.rules.MaxHistory):]) {
@@ -409,8 +408,10 @@ func (g *Guard) history(in []Message) ([]Message, error) {
 		if m.Role == RoleAssistant {
 			most = g.rules.maxReplyChars()
 		}
-		text, _ := g.secrets.clean(m.Text)
-		if text = cut(text, min(most, left)); text != "" {
+		// Cleaning reads no more than it needs, with room for what it takes out.
+		raw, rest := head(m.Text, 4*most)
+		text, _ := g.secrets.clean(raw)
+		if text = cutRest(text, min(most, left), rest); text != "" {
 			out = append(out, Message{Role: m.Role, Text: text})
 			left -= utf8.RuneCountInString(text)
 		}
@@ -420,5 +421,5 @@ func (g *Guard) history(in []Message) ([]Message, error) {
 		out = out[:len(out)-1]
 	}
 	slices.Reverse(out)
-	return out, nil
+	return out
 }

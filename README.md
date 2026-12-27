@@ -2948,7 +2948,7 @@ default:
 
 **What happens to a message, in this order.**
 
-1. Too long, a reply to this person still running, or `MaxRunning` replies running: refused.
+1. Too long, a reply to this person still running, or `MaxRunning` replies running: refused, before any cleaning.
 2. A spend cap is reached, or their messages are used up: refused. A message refused at a cap is not counted. Up to
    here nothing has called a model.
 3. Invisible characters and secrets in known shapes are taken out of the message and of `History`, and `History` is cut
@@ -2996,7 +2996,7 @@ is recorded with its input estimated; one that fails on the provider's side with
 
 **What the page and your database get.** A tool's result goes to the page as before, with secrets out. That covers the known
 shapes, everything under a field named like a secret (`password`, `tokens`, `client_secret`), and the value beside such a
-name (`{"name": "DB_PASSWORD", "value": …}`). A secret under a name that does not say so, and with no known shape, goes through. A tool that is meant to hand a secret to the person does not belong in
+name (`{"name": "DB_PASSWORD", "value": …}`). JSON deeper than 64 levels becomes `null` there. A secret under a name that does not say so, and with no known shape, goes through. A tool that is meant to hand a secret to the person does not belong in
 a chat. When stored results go to the model again on a later turn, pass each through `guard.ToolText`, and other text
 of your own through `guard.Clean`.
 

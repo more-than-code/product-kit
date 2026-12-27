@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -14,6 +13,8 @@ import (
 const (
 	redacted = "[REDACTED]"
 	digits   = "0123456789"
+	// maxDepth is how many levels of JSON are read. Each level reads what is in it again.
+	maxDepth = 64
 )
 
 // Secrets are found by shape. A secret that looks like an ordinary word
@@ -130,29 +131,31 @@ func secretValue(name, sep, value string) bool {
 // ("password": …, with all that is inside it) or the name in a pair, such as
 // {"name": "DB_PASSWORD", "value": …}. The rest keeps its bytes and its
 // order. Its input is compact, as encode writes it; what is not JSON comes
-// back as null.
+// back as null, and so does what lies deeper than maxDepth.
 func (r *redactor) redactJSON(in []byte) []byte {
 	if !json.Valid(in) {
 		return []byte("null")
 	}
 	var out bytes.Buffer
-	r.value(&out, bytes.TrimSpace(in), "", false)
+	r.value(&out, bytes.TrimSpace(in), "", false, 0)
 	return out.Bytes()
 }
 
 // value writes one valid JSON value; under is set below a secret's name, and
 // name is that name.
-func (r *redactor) value(out *bytes.Buffer, in []byte, name string, under bool) {
+func (r *redactor) value(out *bytes.Buffer, in []byte, name string, under bool, depth int) {
 	switch c := in[0]; {
+	case depth > maxDepth && (c == '{' || c == '['):
+		out.WriteString("null")
 	case c == '{':
-		r.object(out, in, name, under)
+		r.object(out, in, name, under, depth)
 	case c == '[':
 		out.WriteByte('[')
 		for i, item := range items(in) {
 			if i > 0 {
 				out.WriteByte(',')
 			}
-			r.value(out, item, name, under)
+			r.value(out, item, name, under, depth+1)
 		}
 		out.WriteByte(']')
 	case c == '"':
@@ -176,7 +179,7 @@ func (r *redactor) value(out *bytes.Buffer, in []byte, name string, under bool) 
 	}
 }
 
-func (r *redactor) object(out *bytes.Buffer, in []byte, name string, under bool) {
+func (r *redactor) object(out *bytes.Buffer, in []byte, name string, under bool, depth int) {
 	parts := items(in) // name, value, name, value
 	pair := ""         // the secret this object names, as {"name": …, "value": …} does
 	for i := 0; i < len(parts); i += 2 {
@@ -194,11 +197,11 @@ func (r *redactor) object(out *bytes.Buffer, in []byte, name string, under bool)
 		field := text(parts[i])
 		switch {
 		case isSecretField(field):
-			r.value(out, parts[i+1], field, true)
+			r.value(out, parts[i+1], field, true, depth+1)
 		case pair != "" && pairValue.MatchString(field):
-			r.value(out, parts[i+1], pair, true)
+			r.value(out, parts[i+1], pair, true, depth+1)
 		default:
-			r.value(out, parts[i+1], name, under && !plainField.MatchString(field))
+			r.value(out, parts[i+1], name, under && !plainField.MatchString(field), depth+1)
 		}
 	}
 	out.WriteByte('}')
@@ -266,9 +269,9 @@ func encode(v any) ([]byte, error) {
 // invisible "tag" letters. Joiners and variation marks stay, for emoji and
 // for Persian, but not between two plain letters, where they only hide a word.
 func visible(s string) string {
-	in := []rune(s)
-	out := make([]rune, 0, len(in))
-	for i, c := range in {
+	out := make([]rune, 0, len(s))
+	held := 0 // the joiners at the end of out, which stay or go with the next letter
+	for _, c := range s {
 		switch {
 		case c == '\n' || c == '\t':
 		case c == utf8.RuneError, unicode.IsControl(c),
@@ -278,11 +281,14 @@ func visible(s string) string {
 			c >= 0xE0000 && c <= 0xE0FFF:
 			continue
 		case joins(c):
-			next := slices.IndexFunc(in[i:], func(c rune) bool { return !joins(c) })
-			if len(out) > 0 && plain(out[len(out)-1]) && next > 0 && plain(in[i+next]) {
-				continue
-			}
+			out = append(out, c)
+			held++
+			continue
 		}
+		if before := len(out) - held; held > 0 && before > 0 && plain(out[before-1]) && plain(c) {
+			out = out[:before]
+		}
+		held = 0
 		out = append(out, c)
 	}
 	return string(out)
@@ -292,16 +298,26 @@ func joins(c rune) bool { return c == 0x200C || c == 0x200D || c >= 0xFE00 && c 
 func plain(c rune) bool { return c > ' ' && c < utf8.RuneSelf }
 
 // cut is s in at most n characters, saying how many are left out.
-func cut(s string, n int) string {
-	count := utf8.RuneCountInString(s)
-	if count <= n {
+func cut(s string, n int) string { return cutRest(s, n, 0) }
+
+// cutRest is cut for an s that misses rest characters already.
+func cutRest(s string, n, rest int) string {
+	kept, more := head(s, n)
+	if more += rest; more == 0 {
 		return s
 	}
-	note := "\n[cut: " + strconv.Itoa(count-n) + " more characters]"
+	return kept + "\n[cut: " + strconv.Itoa(more) + " more characters]"
+}
+
+// head is the first n characters of s, and how many follow.
+func head(s string, n int) (string, int) {
 	at := 0
 	for range n {
+		if at == len(s) {
+			break
+		}
 		_, size := utf8.DecodeRuneInString(s[at:])
 		at += size
 	}
-	return s[:at] + note
+	return s[:at], utf8.RuneCountInString(s[at:])
 }
