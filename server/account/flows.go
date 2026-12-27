@@ -20,9 +20,16 @@ const (
 	// MailChangeEmail carries a change-email link to the new address.
 	MailChangeEmail MailKind = "change_email"
 	// MailAlreadyRegistered carries no link. It tells the owner of a confirmed
-	// account that someone, probably they, signed up with its address, and how
-	// the account signs in. Only with Config.TellOwner.
+	// account that someone, probably they, signed up with its address (or the one
+	// added to it), and how the account signs in. Only with Config.TellOwner.
 	MailAlreadyRegistered MailKind = "already_registered"
+	// MailAddEmail carries the link of AddEmailSignIn to the address to add. Its
+	// page asks for a password and calls ConfirmEmailSignIn.
+	MailAddEmail MailKind = "add_email"
+	// MailAddressTaken carries no link. It tells the owner of a confirmed
+	// account that someone, probably they, tried to add its address to another
+	// account, that this is not possible, and how the account signs in.
+	MailAddressTaken MailKind = "address_taken"
 )
 
 // Mail is a mail for the product to send: it writes the text, and for a link
@@ -31,8 +38,8 @@ const (
 type Mail struct {
 	Kind  MailKind
 	To    string
-	Token string // "" for MailAlreadyRegistered
-	// Ways is set for MailAlreadyRegistered only.
+	Token string // "" for MailAlreadyRegistered and MailAddressTaken
+	// Ways is set for MailAlreadyRegistered and MailAddressTaken only.
 	Ways *Ways
 }
 
@@ -139,13 +146,13 @@ func (s *Service) RegisterLater(ctx context.Context, email, name, ip string) (La
 	return func(ctx context.Context) (*Mail, error) {
 		reg, err := s.createRegistration(ctx, email, name, "", true)
 		if errors.Is(err, ErrEmailTaken) {
-			u, err := s.c.Store.UserByEmail(ctx, email)
+			u, err := s.byAddress(ctx, email)
 			if err != nil || u == nil || !u.Verified {
 				// Not verified: another registration of the address came
 				// first a moment ago, and it sends the link.
 				return nil, err
 			}
-			return s.alreadyRegistered(ctx, u)
+			return s.alreadyRegistered(ctx, u, email)
 		}
 		if err != nil {
 			return nil, err
@@ -204,7 +211,7 @@ func (s *Service) admitRegistration(ctx context.Context, email, ip string, refus
 // createRegistration is the part of a registration that looks the account up
 // and stores it, and its link when mailable. hash is "" for no password.
 func (s *Service) createRegistration(ctx context.Context, email, name, hash string, mailable bool) (*Registration, error) {
-	prior, err := s.c.Store.UserByEmail(ctx, email)
+	prior, err := s.byAddress(ctx, email)
 	if err != nil {
 		return nil, err
 	}
@@ -244,28 +251,35 @@ func (s *Service) createRegistration(ctx context.Context, email, name, hash stri
 }
 
 // alreadyRegistered is the mail that tells the owner of a confirmed account
-// that someone signed up with its address; nil when the product does not want
-// it, or the address had its share for the day.
-func (s *Service) alreadyRegistered(ctx context.Context, u *User) (*Mail, error) {
+// that someone signed up with email, an address of theirs; nil when the product
+// does not want it, or as ownerMail.
+func (s *Service) alreadyRegistered(ctx context.Context, u *User, email string) (*Mail, error) {
 	if !s.c.TellOwner {
 		return nil, nil
 	}
+	return s.ownerMail(ctx, u, email, MailAlreadyRegistered)
+}
+
+// ownerMail is a mail of kind to email, an address of u's, that tells u how
+// their account signs in; nil when the address had its share for the day.
+func (s *Service) ownerMail(ctx context.Context, u *User, email string, kind MailKind) (*Mail, error) {
 	ids, err := s.c.Store.Identities(ctx, u.ID)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.c.Limiter.Email(ctx, s.c.Limits.TakenEmailDay, u.Email); limited(err) {
+	if err := s.c.Limiter.Email(ctx, s.c.Limits.TakenEmailDay, email); limited(err) {
 		return nil, nil
 	} else if err != nil {
 		return nil, err
 	}
 	ways := &Ways{Password: u.PasswordHash != ""}
 	for _, id := range ids {
-		if !slices.Contains(ways.Providers, id.Provider) { // an older account may have two of one
+		// EmailProvider is the Password way; an older account may have two of one.
+		if id.Provider != EmailProvider && !slices.Contains(ways.Providers, id.Provider) {
 			ways.Providers = append(ways.Providers, id.Provider)
 		}
 	}
-	return &Mail{Kind: MailAlreadyRegistered, To: u.Email, Ways: ways}, nil
+	return &Mail{Kind: kind, To: email, Ways: ways}, nil
 }
 
 // admitSignUp is admitCaller for a sign-up mail, first or resent.
@@ -347,7 +361,7 @@ func (s *Service) ConfirmRegistration(ctx context.Context, tok, newPlain, ip str
 	if weak(newPlain) {
 		return nil, ErrWeakPassword
 	}
-	link, err := s.consume(ctx, tok, PurposeVerify)
+	link, err := s.consumeVerify(ctx, tok)
 	if err != nil {
 		return nil, err
 	}
@@ -393,7 +407,7 @@ func (s *Service) ConfirmLink(ctx context.Context, tok, ip string) (*Confirmed, 
 	if err := s.c.Limiter.IP(ctx, s.c.Limits.Verify, ip); err != nil {
 		return nil, err
 	}
-	link, err := s.consume(ctx, tok, PurposeVerify)
+	link, err := s.consumeVerify(ctx, tok)
 	if err != nil {
 		return nil, err
 	}
@@ -423,31 +437,18 @@ func (s *Service) ConfirmEmailChange(ctx context.Context, userID, keepSessionID,
 	if err := s.c.Limiter.IP(ctx, s.c.Limits.Verify, ip); err != nil {
 		return nil, err
 	}
-	if !token.WellFormed(tok, s.c.LinkPrefix) {
-		return nil, ErrInvalidToken
-	}
-	// Compared before the link is used, so another account does not burn it.
-	// A link's user never changes, so the check holds for the consume below.
-	link, err := s.c.Store.PeekLink(ctx, token.Hash(tok), PurposeChangeEmail, s.c.Now())
+	u, _, err := s.changeLink(ctx, userID, tok, "")
 	if err != nil {
 		return nil, err
 	}
-	if link == nil {
-		return nil, ErrInvalidToken
-	}
-	if link.UserID != userID {
-		return nil, ErrWrongAccount
-	}
-	u, err := s.c.Store.UserByID(ctx, userID)
+	link, err := s.consume(ctx, tok, PurposeChangeEmail)
 	if err != nil {
 		return nil, err
 	}
-	if u == nil {
-		return nil, ErrInvalidToken
-	}
-	link, err = s.consume(ctx, tok, PurposeChangeEmail)
-	if err != nil {
+	if added, err := s.addedElsewhere(ctx, link.Email, userID); err != nil {
 		return nil, err
+	} else if added {
+		return nil, ErrEmailTaken
 	}
 	res, err := s.c.Store.ConfirmEmailChange(ctx, link.UserID, link.Email, keepSessionID)
 	if err != nil {
@@ -457,6 +458,34 @@ func (s *Service) ConfirmEmailChange(ctx context.Context, userID, keepSessionID,
 		return nil, ErrEmailTaken
 	}
 	return &Confirmed{Purpose: PurposeChangeEmail, UserID: link.UserID, Email: link.Email, NoticeTo: u.Email}, nil
+}
+
+// changeLink reads a change-email link that belongs to userID, and its user,
+// without using it up, so another account does not burn it. A link's user never
+// changes, so the check still holds when the link is used. mark is as in
+// issueMarked.
+func (s *Service) changeLink(ctx context.Context, userID, tok, mark string) (*User, *Link, error) {
+	if !token.WellFormed(tok, s.c.LinkPrefix) {
+		return nil, nil, ErrInvalidToken
+	}
+	link, err := s.c.Store.PeekLink(ctx, token.Hash(mark+tok), PurposeChangeEmail, s.c.Now())
+	if err != nil {
+		return nil, nil, err
+	}
+	if link == nil {
+		return nil, nil, ErrInvalidToken
+	}
+	if link.UserID != userID {
+		return nil, nil, ErrWrongAccount
+	}
+	u, err := s.c.Store.UserByID(ctx, userID)
+	if err != nil {
+		return nil, nil, err
+	}
+	if u == nil {
+		return nil, nil, ErrInvalidToken
+	}
+	return u, link, nil
 }
 
 // ResendVerification is "send the link again". The only refusals are
@@ -484,12 +513,12 @@ func (s *Service) ResendVerification(ctx context.Context, email, ip string) (Lat
 		return quiet(err)
 	}
 	return func(ctx context.Context) (*Mail, error) {
-		u, err := s.c.Store.UserByEmail(ctx, email)
+		u, err := s.byAddress(ctx, email)
 		if err != nil || u == nil {
 			return nil, err
 		}
 		if u.Verified {
-			return s.alreadyRegistered(ctx, u)
+			return s.alreadyRegistered(ctx, u, email)
 		}
 		tok, err := s.issueLink(ctx, u.ID, PurposeVerify, email, nil)
 		if err != nil {
@@ -502,7 +531,8 @@ func (s *Service) ResendVerification(ctx context.Context, email, ip string) (Lat
 // Forgot is "forgot password". The only refusals are *RateLimited, per IP or
 // for everyone, and with Config.HumanCheck the three ErrHumanCheck ones;
 // otherwise the product answers the same whatever the address and runs the
-// Later after it.
+// Later after it. The address may also be the one added to an account
+// (AddEmailSignIn): the link goes there.
 func (s *Service) Forgot(ctx context.Context, email, ip string) (Later, error) {
 	l := s.c.Limits
 	email, ok := NormalEmail(email)
@@ -522,7 +552,7 @@ func (s *Service) Forgot(ctx context.Context, email, ip string) (Later, error) {
 		return quiet(err)
 	}
 	return func(ctx context.Context) (*Mail, error) {
-		u, err := s.c.Store.UserByEmail(ctx, email)
+		u, err := s.byAddress(ctx, email)
 		if err != nil || u == nil {
 			return nil, err
 		}
@@ -562,7 +592,11 @@ func (s *Service) Reset(ctx context.Context, tok, newPlain, ip string) (userID s
 	if err != nil {
 		return "", err
 	}
-	ok, err := s.c.Store.ResetPassword(ctx, link.UserID, link.Email, hash)
+	email, err := s.resetEmail(ctx, link)
+	if err != nil {
+		return "", err
+	}
+	ok, err := s.c.Store.ResetPassword(ctx, link.UserID, email, hash)
 	if err != nil {
 		return "", err
 	}
@@ -653,7 +687,7 @@ func (s *Service) ChangeEmail(ctx context.Context, userID, newEmail, current str
 	if err := s.total(ctx, s.c.Limits.ChangeMails); err != nil {
 		return nil, err
 	}
-	holder, err := s.c.Store.UserByEmail(ctx, newEmail)
+	holder, err := s.byAddress(ctx, newEmail)
 	if err != nil {
 		return nil, err
 	}
@@ -662,7 +696,7 @@ func (s *Service) ChangeEmail(ctx context.Context, userID, newEmail, current str
 		return nil, err
 	}
 	req := &EmailChangeRequest{PendingEmail: newEmail, NoticeTo: u.Email}
-	if holder == nil || !holder.Verified {
+	if holder == nil || !holder.Verified || holder.ID == userID {
 		req.Mail = &Mail{Kind: MailChangeEmail, To: newEmail, Token: tok}
 	}
 	return req, nil
@@ -724,7 +758,8 @@ func (s *Service) ConfirmOwner(ctx context.Context, userID, current, typedEmail 
 	return u.Email, nil
 }
 
-// SignIn checks an address and password and returns the user id; the product
+// SignIn checks an address and password and returns the user id. The address is
+// the account's own or the one added to it (AddEmailSignIn). The product
 // then opens the session (the web cookie, or a mobile bearer). Refusals:
 // *RateLimited, ErrInvalid, ErrInvalidCredentials, ErrEmailUnverified.
 //
@@ -744,7 +779,7 @@ func (s *Service) SignIn(ctx context.Context, email, plain, ip string) (userID s
 	if err := s.c.Limiter.Email(ctx, s.c.Limits.LoginEmail, email); err != nil {
 		return "", err
 	}
-	u, err := s.c.Store.UserByEmail(ctx, email)
+	u, err := s.byAddress(ctx, email)
 	if err != nil {
 		return "", err
 	}
@@ -765,6 +800,13 @@ func (s *Service) SignIn(ctx context.Context, email, plain, ip string) (userID s
 
 // issueLink stores a new link and returns its token.
 func (s *Service) issueLink(ctx context.Context, userID string, p Purpose, email string, pending *Pending) (string, error) {
+	return s.issueMarked(ctx, "", userID, p, email, pending)
+}
+
+// issueMarked is issueLink with a mark in the stored hash. The mark is not in
+// the token, so only the flow that knows it finds the link: two flows can share
+// a purpose, and the store, and neither takes the other's links.
+func (s *Service) issueMarked(ctx context.Context, mark, userID string, p Purpose, email string, pending *Pending) (string, error) {
 	ttl := VerifyTTL
 	switch p {
 	case PurposeReset:
@@ -772,10 +814,10 @@ func (s *Service) issueLink(ctx context.Context, userID string, p Purpose, email
 	case PurposeChangeEmail:
 		ttl = ChangeEmailTTL
 	}
-	plain, hash := token.NewHashed(s.c.LinkPrefix)
+	plain := token.New(s.c.LinkPrefix)
 	now := s.c.Now()
 	err := s.c.Store.IssueLink(ctx, NewLink{
-		UserID: userID, Purpose: p, TokenHash: hash, Email: email, Pending: pending,
+		UserID: userID, Purpose: p, TokenHash: token.Hash(mark + plain), Email: email, Pending: pending,
 		CreatedAt: now, ExpiresAt: now.Add(ttl),
 	})
 	if err != nil {
@@ -802,12 +844,33 @@ func (s *Service) inspect(ctx context.Context, r Rule, p Purpose, tok, ip string
 	return link.Email, nil
 }
 
+// consumeVerify uses a verify link up. Its address may since have been added to
+// another account, whose owner proved it: the registration then stays
+// unconfirmed, or two accounts would have the address.
+func (s *Service) consumeVerify(ctx context.Context, tok string) (*Link, error) {
+	link, err := s.consume(ctx, tok, PurposeVerify)
+	if err != nil {
+		return nil, err
+	}
+	if added, err := s.addedElsewhere(ctx, link.Email, link.UserID); err != nil {
+		return nil, err
+	} else if added {
+		return nil, ErrInvalidToken
+	}
+	return link, nil
+}
+
 // consume uses a link up; the token's shape is checked before it is hashed.
 func (s *Service) consume(ctx context.Context, tok string, purposes ...Purpose) (*Link, error) {
+	return s.consumeMarked(ctx, "", tok, purposes...)
+}
+
+// consumeMarked is consume for a link of issueMarked.
+func (s *Service) consumeMarked(ctx context.Context, mark, tok string, purposes ...Purpose) (*Link, error) {
 	if !token.WellFormed(tok, s.c.LinkPrefix) {
 		return nil, ErrInvalidToken
 	}
-	link, err := s.c.Store.ConsumeLink(ctx, token.Hash(tok), purposes, s.c.Now())
+	link, err := s.c.Store.ConsumeLink(ctx, token.Hash(mark+tok), purposes, s.c.Now())
 	if err != nil {
 		return nil, err
 	}
