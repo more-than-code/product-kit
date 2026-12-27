@@ -4,6 +4,12 @@ export interface SiteLink {
 	label: string;
 }
 
+/** A section of a docs page: the `id` it has on the page, and its words in the navigation. */
+export interface DocsSection {
+	id: string;
+	label: string;
+}
+
 /** One language of the site. With `href` it is a link to this page in that language; without, a button. */
 export interface SiteLanguage {
 	/** The language's tag, such as `zh-CN`. */
