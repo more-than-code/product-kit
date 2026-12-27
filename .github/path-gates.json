@@ -1,5 +1,5 @@
 {
-  "checks": ["server", "server/llm", "web", "site-check", "actions/path-gates"],
+  "checks": ["server", "server/llm", "web", "site", "site-check", "actions/path-gates"],
   "commands": {
     "server": [
       "cd server && test -z \"$(gofmt -l .)\" && go vet ./...",
@@ -12,7 +12,11 @@
     ],
     "web": [
       "cd web && pnpm install --frozen-lockfile && pnpm check && pnpm test && pnpm build",
-      "out=$(mktemp -d); cd web && pnpm pack --pack-destination \"$out\" && ../scripts/check-web-tarball.sh \"$out\"/more-than-code-product-kit-web-*.tgz"
+      "out=$(mktemp -d); cd web && pnpm pack --pack-destination \"$out\" && ../scripts/check-web-tarball.sh \"$out\"/more-than-code-product-kit-web-*.tgz dist/components/button/index.js"
+    ],
+    "site": [
+      "cd site && pnpm install --frozen-lockfile && pnpm check && pnpm test && pnpm build",
+      "out=$(mktemp -d); cd site && pnpm pack --pack-destination \"$out\" && ../scripts/check-web-tarball.sh \"$out\"/more-than-code-product-kit-site-*.tgz dist/player.js dist/updated.js"
     ],
     "site-check": ["node --test site-check/site-check.test.mjs"],
     "actions/path-gates": [
@@ -25,17 +29,27 @@
       "name": "server",
       "paths": ["server/**"],
       "except": ["server/llm/**", "server/CHANGELOG.md"],
-      "skip": ["server/llm", "web", "site-check"]
+      "skip": ["server/llm", "web", "site", "site-check"]
     },
     {
       "name": "server-llm",
       "paths": ["server/llm/**"],
       "except": ["server/llm/CHANGELOG.md"],
-      "skip": ["server", "web", "site-check"]
+      "skip": ["server", "web", "site", "site-check"]
     },
     {
       "name": "web",
-      "paths": ["web/**", "scripts/check-web-tarball.sh"],
+      "paths": ["web/**"],
+      "skip": ["server", "server/llm", "site", "site-check"]
+    },
+    {
+      "name": "site",
+      "paths": ["site/**"],
+      "skip": ["server", "server/llm", "web", "site-check"]
+    },
+    {
+      "name": "tarball-script",
+      "paths": ["scripts/check-web-tarball.sh"],
       "skip": ["server", "server/llm", "site-check"]
     },
     {
@@ -46,27 +60,27 @@
     {
       "name": "changelogs",
       "paths": ["server/CHANGELOG.md", "server/llm/CHANGELOG.md"],
-      "skip": ["site-check"]
+      "skip": ["site", "site-check"]
     },
     {
       "name": "uistream-conformance",
       "paths": ["scripts/uistream-conformance/**"],
-      "skip": ["server/llm", "web", "site-check"]
+      "skip": ["server/llm", "web", "site", "site-check"]
     },
     {
       "name": "release-scripts",
       "paths": ["scripts/check-llm-release.sh", "scripts/release-notes.sh"],
-      "skip": ["server", "server/llm", "web", "site-check"]
+      "skip": ["server", "server/llm", "web", "site", "site-check"]
     },
     {
       "name": "docs",
       "paths": ["docs/**", "README.md", "CONTRIBUTING.md", "AGENTS.md", "CLAUDE.md", "LICENSE", "NOTICE"],
-      "skip": ["server", "server/llm", "web", "site-check"]
+      "skip": ["server", "server/llm", "web", "site", "site-check"]
     },
     {
       "name": "agent-setup",
       "paths": ["skill-forge.json", "skill-forge.lock.json"],
-      "skip": ["server", "server/llm", "web", "site-check"]
+      "skip": ["server", "server/llm", "web", "site", "site-check"]
     },
     {
       "name": "ci",

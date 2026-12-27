@@ -454,6 +454,158 @@ describe('count', () => {
 	});
 });
 
+// --- the shared frame ---
+
+const FRAME = {
+	name: 'Example',
+	links: [{ label: 'How it works', href: '/#how' }, { label: 'Docs', href: '/docs' }],
+	languages: { 'zh-CN': { home: '/zh-cn', links: [{ label: '指南', href: '/zh-cn/guide' }] } },
+	github: 'https://github.com/acme/app',
+	signIn: 'https://app.example.com/signin',
+	email: 'hi@example.com',
+	source: 'https://github.com/acme/site',
+	sections: ['value', 'how']
+};
+
+/** The marks the site package's components write. */
+const header = ({ home: to = '/', links = FRAME.links } = {}) => `<header data-site-header><a href="${to}" aria-label="Example" data-site-brand>Example</a>
+${links.map(({ label, href }) => `<a href="${href}" data-site-link="${label}">${label}</a>`).join('')}
+<a href="${FRAME.github}" data-site-github="row">GitHub</a><a href="${FRAME.signIn}" data-site-sign-in>Sign in</a>
+<details><summary>Menu</summary>${links.map(({ label, href }) => `<a href="${href}" data-site-menu-link="${label}">${label}</a>`).join('')}<a href="${FRAME.github}" data-site-github="menu">GitHub</a></details></header>`;
+const FOOTER = `<footer data-site-footer><a href="/docs" data-site-footer-link="docs">Docs</a><a href="/llms.txt" data-site-footer-link="llms">llms</a>
+<a href="${FRAME.source}" data-site-footer-link="source">Source</a><a href="mailto:hi@example.com" data-site-footer-link="email">hi@example.com</a>
+<time datetime="2026-12-27" data-site-updated>27 Dec 2026</time></footer>`;
+const VIDEO = '<div data-site-video><details><summary><img src="/pic.webp" alt=""></summary><iframe src="/player"></iframe></details></div>';
+const OG = `<meta property="og:type" content="website"/><meta property="og:site_name" content="Example"/><meta property="og:image:type" content="image/png"/>
+<meta property="og:image:width" content="1200"/><meta property="og:image:height" content="630"/><meta name="twitter:image:alt" content="The logo"/>`;
+const wayBack = (href) => `<nav><a href="${href}" data-site-way-back>Back</a></nav>`;
+const framed = (path, body, own) => page(path, `${header(own)}<main>${body}</main>${FOOTER}`, OG);
+
+const PAGES = ['/', '/docs', '/docs/security', '/guides/worker', '/zh-cn', '/zh-cn/guide'];
+const FRAMED = {
+	'index.html': framed('/', `<h1>Hi</h1>${VIDEO}<section aria-labelledby="value"><h2 id="value">Value</h2></section><section id="how" aria-labelledby="how-title"><h2 id="how-title">How</h2></section>`),
+	'docs.html': framed('/docs', '<h1 id="start">Docs</h1>'),
+	'docs/security.html': framed('/docs/security', `${wayBack('/docs')}<h1>Security</h1>`),
+	'guides/worker.html': framed('/guides/worker', `${wayBack('/docs')}<h1>Worker</h1>`),
+	'zh-cn.html': framed('/zh-cn', '<h1>你好</h1>', { home: '/zh-cn', links: FRAME.languages['zh-CN'].links }).replace('lang="en"', 'lang="zh-CN"'),
+	'zh-cn/guide.html': framed('/zh-cn/guide', `${wayBack('/zh-cn')}<h1>指南</h1>`, { home: '/zh-cn', links: FRAME.languages['zh-CN'].links }).replace('lang="en"', 'lang="zh-CN"'),
+	'player.html': '<!doctype html><title>Player</title><meta name="robots" content="noindex"><style>video{width:100%}</style><video src="/film.mp4"></video>',
+	'player/index.html': null,
+	'sitemap.xml': `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${PAGES.map((path) => `<url><loc>${ORIGIN}${path}</loc></url>`).join('')}</urlset>`
+};
+const frameProblems = (changes = {}, frame = {}) => problems({ ...FRAMED, ...changes }, { frame: { ...FRAME, ...frame } });
+const changed = (file, from, to) => {
+	assert.ok(FRAMED[file].includes(from), `${file} has ${from}`);
+	return { [file]: FRAMED[file].replace(from, to) };
+};
+
+describe('the shared frame', () => {
+	test('a site with the frame passes, and without the setting nothing asks for it', () => {
+		assert.deepEqual(frameProblems(), []);
+		assert.deepEqual(problems({}), []);
+	});
+
+	test('the 404 page may go without the frame, and what it has must be right', () => {
+		const notFound = (body) => ({ '404.html': GOOD['404.html'].replace('</body>', `${body}</body>`) });
+		assert.deepEqual(frameProblems(notFound(header())), []);
+		assertOnly(frameProblems(notFound(header().replace('href="/" ', 'href="/docs" '))), /^404\.html: the header's brand/);
+	});
+
+	for (const [what, change, ...patterns] of [
+		['no header', changed('docs.html', 'data-site-header', ''), /^docs\.html: needs the shared header once, has it 0 times/],
+		['another brand', changed('docs.html', 'aria-label="Example"', 'aria-label="Other"'), /brand must be "Example" and lead to \/, is "Other"/],
+		['links in another order', { 'docs.html': framed('/docs', '<h1 id="start">Docs</h1>', { links: [...FRAME.links].reverse() }) }, /the header links Docs \/docs, How it works/, /the header's Menu links/],
+		['a link missing from Menu', changed('docs.html', 'data-site-menu-link="Docs"', ''), /the header's Menu links How it works \/#how, not/],
+		['the wrong Sign in', changed('docs.html', `${FRAME.signIn}" data-site-sign-in`, 'https://app.example.com/other" data-site-sign-in'), /Sign in in the header must lead to/],
+		['no GitHub in Menu', changed('docs.html', 'data-site-github="menu"', ''), /GitHub in the header's Menu must lead to/],
+		['no footer', changed('docs.html', 'data-site-footer>', '>'), /needs the shared footer once/],
+		['two footers', changed('docs.html', '</main>', `</main>${FOOTER}`), /needs the shared footer once, has it 2 times/],
+		['no email', changed('docs.html', 'data-site-footer-link="email"', ''), /the footer's email link must lead to mailto:hi@example\.com, has none/],
+		['no date', changed('docs.html', 'datetime="2026-12-27"', 'datetime="2026-13-40"'), /needs one Updated date, has 2026-13-40/],
+		['a legal page the footer leaves out', { 'privacy.html': framed('/privacy', '<h1>Privacy</h1>'), 'sitemap.xml': FRAMED['sitemap.xml'].replace('</urlset>', `<url><loc>${ORIGIN}/privacy</loc></url></urlset>`) }, ...Array(7).fill(/the footer's privacy link must lead to \/privacy, has none/)],
+		['another site name', changed('docs.html', 'og:site_name" content="Example"', 'og:site_name" content="Other"'), /needs one og:site_name, "Example", has Other/],
+		['a different picture text for X', changed('docs.html', 'twitter:image:alt" content="The logo"', 'twitter:image:alt" content="Else"'), /twitter:image:alt is not the og:image:alt/],
+		['no way back', changed('docs/security.html', wayBack('/docs'), ''), /^docs\/security\.html: needs one way back, to \/docs, has none/],
+		['a way back past the parent', changed('docs/security.html', wayBack('/docs'), wayBack('/')), /needs one way back, to \/docs, has \//],
+		['a way back to the page itself', changed('guides/worker.html', wayBack('/docs'), wayBack('/guides/worker')), /needs one way back, to the page it belongs to/],
+		[
+			'a way back past the nearest parent',
+			{
+				'docs/security/keys.html': framed('/docs/security/keys', `${wayBack('/docs')}<h1>Keys</h1>`),
+				'sitemap.xml': FRAMED['sitemap.xml'].replace('</urlset>', `<url><loc>${ORIGIN}/docs/security/keys</loc></url></urlset>`)
+			},
+			/^docs\/security\/keys\.html: needs one way back, to \/docs\/security, has \/docs$/
+		],
+		['a way back under the title', changed('docs/security.html', `${wayBack('/docs')}<h1>Security</h1>`, `<h1>Security</h1>${wayBack('/docs')}`), /the way back must be above the title/],
+		['a section the ranking table does not have', changed('index.html', '<section id="how"', '<section id="faq"></section><section id="how"'), /the sections are value, faq, how, not value, how/],
+		['a video frame with no video', { 'player.html': FRAMED['player.html'].replace(/<video.*<\/video>/, '') }, /the video's frame must hold a page of this site with a <video>/]
+	]) {
+		test(`it names ${what}`, () => assertOnly(frameProblems(change), ...patterns));
+	}
+
+	test('a site with no sign-in, GitHub or public source says so by leaving them out', () => {
+		const list = frameProblems({}, { signIn: undefined, github: undefined, source: undefined });
+		assert.equal(list.length, PAGES.length * 4);
+		for (const problem of list) assert.match(problem, /must not be there/);
+	});
+
+	describe('_headers that stop the video', () => {
+		const hash = `sha256-${createHash('sha256').update('video{width:100%}').digest('base64')}`;
+		const strict = "/*\n  X-Frame-Options: DENY\n  Content-Security-Policy: default-src 'none'; frame-ancestors 'none'\n";
+		const player = `/player\n  ! X-Frame-Options\n  ! Content-Security-Policy\n  X-Frame-Options: SAMEORIGIN\n  Content-Security-Policy: default-src 'none'; media-src 'self'; style-src '${hash}'; frame-ancestors 'self'\n`;
+
+		test('each thing in the way is named', () => {
+			assertOnly(
+				frameProblems({ _headers: strict }),
+				/\/player needs X-Frame-Options: SAMEORIGIN/,
+				/\/player needs frame-ancestors 'self'/,
+				/the page's content security policy needs frame-src 'self'/,
+				/\/player needs media-src 'self'/,
+				/\/player needs style-src 'sha256-/
+			);
+		});
+
+		test('a rule for the player and frame-src on the page let it play', () => {
+			assert.deepEqual(frameProblems({ _headers: strict.replace("'none'; frame-anc", "'none'; frame-src 'self'; frame-anc") + player }), []);
+		});
+
+		test("'unsafe-inline' does not help beside another hash", () => {
+			const open = strict.replace("'none'; frame-anc", "'none'; frame-src 'self'; frame-anc");
+			const styles = (value) => ({ _headers: open + player.replace(`'${hash}'`, value) });
+			assert.deepEqual(frameProblems(styles("'unsafe-inline'")), []);
+			assertOnly(frameProblems(styles("'unsafe-inline' 'sha256-other'")), /_headers: .* \/player needs style-src 'sha256-/);
+		});
+
+		test('a policy in the page itself or in the player is read too', () => {
+			const meta = (policy) => `<meta http-equiv="Content-Security-Policy" content="${policy}">`;
+			const home = (policy) => changed('index.html', '<head>', `<head>${meta(policy)}`);
+			const film = (policy) => changed('player.html', '<style>', `${meta(policy)}<style>`);
+			assertOnly(frameProblems(home("frame-src 'none'")), /^index\.html: the video can't play: the page's content security policy needs frame-src 'self'/);
+			assertOnly(frameProblems(film("default-src 'none'")), /the video can't play: \/player needs media-src 'self'/, /the video can't play: \/player needs style-src 'sha256-/);
+			assert.deepEqual(frameProblems({ ...home("default-src 'self'"), ...film(`default-src 'none'; media-src 'self'; style-src '${hash}'`) }), []);
+			// Only a header can hold frame-ancestors; browsers skip it here.
+			assert.deepEqual(frameProblems(film("frame-ancestors 'none'")), []);
+		});
+
+		test('a rule for a preview host does not count', () => {
+			assert.deepEqual(frameProblems({ _headers: 'https://:project.pages.dev/*\n  X-Frame-Options: DENY\n' }), []);
+		});
+	});
+
+	for (const [what, frame, pattern] of [
+		['an unknown key', { ...FRAME, colour: 'red' }, /unknown "colour" in "frame"/],
+		['no name', { ...FRAME, name: '' }, /needs "name"/],
+		['no links', { ...FRAME, links: [] }, /needs "links"/],
+		['an address for an email', { ...FRAME, email: 'mailto:hi@example.com' }, /needs "email"/],
+		['a path for Sign in', { ...FRAME, signIn: '/signin' }, /"signIn" in "frame" must be a whole address/],
+		['a language without links', { ...FRAME, languages: { fr: { home: '/fr' } } }, /needs "home" and "links" for fr/],
+		['no sections', { ...FRAME, sections: [] }, /"sections" in "frame" must list ids/],
+		['no object', null, /"frame" must be an object/]
+	]) {
+		test(`settings with ${what} are refused`, () => assert.throws(() => problems({}, { frame }), pattern));
+	}
+});
+
 // Installed as a site installs it: packed, unpacked into node_modules, started through its bin.
 describe('the packed command', () => {
 	const site = join(tmp, 'installed');

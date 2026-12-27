@@ -153,7 +153,47 @@ jobs:
         if: steps.gate.outputs.run == 'true'
         run: |
           pnpm pack --pack-destination "$RUNNER_TEMP"
-          ../scripts/check-web-tarball.sh "$RUNNER_TEMP"/more-than-code-product-kit-web-*.tgz
+          ../scripts/check-web-tarball.sh "$RUNNER_TEMP"/more-than-code-product-kit-web-*.tgz dist/components/button/index.js
+  site:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: path-gates
+        id: gate
+        uses: ./actions/path-gates
+        with:
+          check: site
+      - uses: pnpm/action-setup@v4
+        if: steps.gate.outputs.run == 'true'
+        with:
+          package_json_file: site/package.json
+      - uses: actions/setup-node@v4
+        if: steps.gate.outputs.run == 'true'
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: site/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+        if: steps.gate.outputs.run == 'true'
+      - name: check
+        if: steps.gate.outputs.run == 'true'
+        run: pnpm check
+      - name: test
+        if: steps.gate.outputs.run == 'true'
+        run: pnpm test
+      - name: build
+        if: steps.gate.outputs.run == 'true'
+        run: pnpm build
+      - name: pack (installs need no git or build step)
+        if: steps.gate.outputs.run == 'true'
+        run: |
+          pnpm pack --pack-destination "$RUNNER_TEMP"
+          ../scripts/check-web-tarball.sh "$RUNNER_TEMP"/more-than-code-product-kit-site-*.tgz dist/player.js dist/updated.js
   site-check:
     runs-on: ubuntu-latest
     steps:

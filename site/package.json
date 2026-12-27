@@ -1,0 +1,57 @@
+{
+	"name": "@more-than-code/product-kit-site",
+	"version": "0.1.0",
+	"description": "The shared frame of the more-than-code landing page sites: header, footer, head tags, video, way back",
+	"license": "Apache-2.0",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/more-than-code/product-kit.git",
+		"directory": "site"
+	},
+	"type": "module",
+	"packageManager": "pnpm@10.28.0",
+	"engines": {
+		"node": ">=22"
+	},
+	"files": [
+		"dist",
+		"CHANGELOG.md"
+	],
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"svelte": "./dist/index.js"
+		},
+		"./player": {
+			"types": "./dist/player.d.ts",
+			"default": "./dist/player.js"
+		},
+		"./updated": {
+			"types": "./dist/updated.d.ts",
+			"default": "./dist/updated.js"
+		}
+	},
+	"scripts": {
+		"build": "svelte-package --input src/lib --output dist",
+		"check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
+		"test": "vitest run"
+	},
+	"peerDependencies": {
+		"svelte": "^5.57.2"
+	},
+	"devDependencies": {
+		"@sveltejs/package": "2.5.8",
+		"@sveltejs/vite-plugin-svelte": "6.2.4",
+		"@types/node": "26.6.5",
+		"jsdom": "31.0.1",
+		"svelte": "5.57.2",
+		"svelte-check": "4.7.6",
+		"typescript": "5.9.3",
+		"vite": "7.3.7",
+		"vitest": "5.1.2"
+	},
+	"sideEffects": [
+		"**/*.svelte",
+		"**/*.css"
+	]
+}

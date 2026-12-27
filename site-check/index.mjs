@@ -1,11 +1,12 @@
 // The checks every landing page site runs on its built pages, before they go live. They read the build
 // folder as Cloudflare Pages serves it (/docs is docs.html) and never touch the network. What is
-// particular to one site (its header, sections, wording, video) stays in that site's own tests.
+// particular to one site (its wording, pictures, languages) stays in that site's own tests.
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 
-const SETTINGS = ['origin', 'javascript', 'scripts', 'goatcounter', 'urls', 'llms'];
+const SETTINGS = ['origin', 'javascript', 'scripts', 'goatcounter', 'urls', 'llms', 'frame'];
+const FRAME = ['name', 'links', 'github', 'signIn', 'email', 'source', 'languages', 'sections'];
 const TEXT = /(^|\/)(_redirects|[^/]+\.(html|css|js|mjs|json|webmanifest|svg|xml|txt|vtt|md))$/;
 /** Names in SVG and sitemap files, not addresses anything loads. */
 const NAMESPACES = [
@@ -38,6 +39,7 @@ export function checkSite(dir, settings) {
 		...addressProblems(site),
 		...linkProblems(site),
 		...previewProblems(site),
+		...(settings.frame === undefined ? [] : frameProblems(site)),
 		...crawlerProblems(site)
 	];
 	return { problems: [...new Set(problems)], pages: site.pages.map((page) => page.file) };
@@ -87,7 +89,7 @@ function checkSettings(settings) {
 		throw new Error(`settings: ${message}`);
 	};
 	for (const key of Object.keys(settings)) if (!SETTINGS.includes(key)) fail(`unknown "${key}" (known: ${SETTINGS.join(', ')})`);
-	const { origin, javascript = 'none', scripts = [], goatcounter, urls = [], llms = true } = settings;
+	const { origin, javascript = 'none', scripts = [], goatcounter, urls = [], llms = true, frame } = settings;
 	if (typeof origin !== 'string' || !origin.startsWith('https://') || !URL.canParse(origin) || new URL(origin).origin !== origin) {
 		fail('"origin" must be https with no path, such as https://example.com');
 	}
@@ -97,6 +99,7 @@ function checkSettings(settings) {
 	}
 	if (typeof llms !== 'boolean') fail('"llms" must be true or false');
 	if (!Array.isArray(scripts) || !Array.isArray(urls)) fail('"scripts" and "urls" must be lists');
+	if (frame !== undefined) checkFrameSettings(frame, fail);
 	for (const script of scripts) {
 		for (const key of Object.keys(script)) if (!['tag', 'inline', 'pages'].includes(key)) fail(`unknown "${key}" in a script`);
 		if ((script.tag === undefined) === (script.inline === undefined)) fail('a script has either "tag" or "inline"');
@@ -110,6 +113,24 @@ function checkSettings(settings) {
 		if (url instanceof RegExp) continue;
 		if (typeof url !== 'string' || !/^https?:\/\//.test(url) || !URL.canParse(url)) fail(`"urls" takes whole addresses, got ${url}`);
 	}
+}
+
+function checkFrameSettings(frame, fail) {
+	if (frame === null || typeof frame !== 'object') fail('"frame" must be an object');
+	for (const key of Object.keys(frame)) if (!FRAME.includes(key)) fail(`unknown "${key}" in "frame" (known: ${FRAME.join(', ')})`);
+	const isText = (value) => typeof value === 'string' && value.trim() !== '';
+	const isLinks = (links) => Array.isArray(links) && links.length > 0 && links.every((link) => isText(link?.href) && isText(link?.label));
+	const { name, links, email, languages = {}, sections } = frame;
+	if (!isText(name)) fail('"frame" needs "name", the product\'s name');
+	if (!isLinks(links)) fail('"frame" needs "links", the header\'s page links in order, each with "href" and "label"');
+	if (!isText(email) || !/^[^@\s:]+@[^@\s]+$/.test(email)) fail('"frame" needs "email", the contact address in the footer');
+	for (const key of ['github', 'signIn', 'source']) {
+		if (frame[key] !== undefined && !(isText(frame[key]) && URL.canParse(frame[key]))) fail(`"${key}" in "frame" must be a whole address`);
+	}
+	for (const [lang, own] of Object.entries(languages)) {
+		if (!isText(own?.home) || !isLinks(own?.links)) fail(`"languages" in "frame" needs "home" and "links" for ${lang}`);
+	}
+	if (sections !== undefined && !(Array.isArray(sections) && sections.length > 0 && sections.every(isText))) fail('"sections" in "frame" must list ids');
 }
 
 function listFiles(dir) {
@@ -180,9 +201,14 @@ function readRedirects(text) {
 		.filter((line) => line && !line.startsWith('#'))
 		.map((line) => {
 			const [from, to] = line.split(/\s+/);
-			const pattern = from.split(/(\*|:[A-Za-z]\w*)/).map((part) => (part === '*' ? '.*' : /^:[A-Za-z]/.test(part) ? '[^/]+' : escapeRegExp(part)));
-			return { from, to: to ?? '', matches: new RegExp(`^${pattern.join('')}$`) };
+			return { from, to: to ?? '', matches: pathPattern(from) };
 		});
+}
+
+/** A path in `_redirects` or `_headers`, with its `*` and `:name` parts. */
+function pathPattern(path) {
+	const parts = path.split(/(\*|:[A-Za-z]\w*)/).map((part) => (part === '*' ? '.*' : /^:[A-Za-z]/.test(part) ? '[^/]+' : escapeRegExp(part)));
+	return new RegExp(`^${parts.join('')}$`);
 }
 
 // --- reading HTML ---
@@ -352,9 +378,7 @@ function scriptProblems(site) {
 function policyProblems({ html, files, dir, goatcounter }) {
 	if (goatcounter === undefined) return [];
 	const policies = html.filter(carriesScripts).flatMap((page) =>
-		page.tags
-			.filter((tag) => tag.name === 'meta' && /^content-security-policy$/i.test(tag.attrs['http-equiv'] ?? ''))
-			.map((tag) => ({ file: page.file, policy: tag.attrs.content ?? '' }))
+		metaPolicies(page).map((policy) => ({ file: page.file, policy }))
 	);
 	let path;
 	const headers = files.has('_headers') ? readFileSync(join(dir, '_headers'), 'utf8') : '';
@@ -375,6 +399,11 @@ function policyProblems({ html, files, dir, goatcounter }) {
 			return [`${file}: the content security policy stops GoatCounter: ${names.at(-2)} must allow ${host}`];
 		});
 	});
+}
+
+/** The content security policies a page carries itself, as SvelteKit's `kit.csp` writes them. */
+function metaPolicies({ tags }) {
+	return tags.filter((tag) => tag.name === 'meta' && /^content-security-policy$/i.test(tag.attrs['http-equiv'] ?? '')).map((tag) => tag.attrs.content ?? '');
 }
 
 /** An SVG animation that writes a link, which could be a script. */
@@ -671,7 +700,169 @@ function isPreviewSize(path) {
 	return png.length > 24 && png.readUInt32BE(0) === 0x89504e47 && png.readUInt32BE(16) === 1200 && png.readUInt32BE(20) === 630;
 }
 
-// --- 5. crawler files ---
+// --- 5. the shared frame (the kit's site package, read by its data-site-* marks) ---
+
+function frameProblems(site) {
+	const { html, pages, frame } = site;
+	const problems = [];
+	for (const page of html.filter(carriesScripts)) {
+		const fail = (message) => problems.push(`${page.file}: ${message}`);
+		// The 404 page may go without either: some sites build it empty, or never show it.
+		const needs = (mark) => page.file !== '404.html' || page.tags.some((tag) => tag.attrs[mark] !== undefined);
+		if (needs('data-site-header')) headerProblems(page, frame, fail);
+		if (needs('data-site-footer')) footerProblems(page, site, fail);
+	}
+	for (const page of pages) {
+		const fail = (message) => problems.push(`${page.file}: ${message}`);
+		const { tags } = page;
+		for (const [key, want] of [['og:type', 'website'], ['og:site_name', frame.name], ['og:image:type', 'image/png'], ['og:image:width', '1200'], ['og:image:height', '630']]) {
+			const found = tags.filter((tag) => tag.name === 'meta' && tag.attrs.property === key).map((tag) => tag.attrs.content);
+			if (found.length !== 1 || found[0] !== want) fail(`needs one ${key}, "${want}", has ${list(found)}`);
+		}
+		const alt = (key) => tags.find((tag) => tag.name === 'meta' && (tag.attrs.property ?? tag.attrs.name) === key)?.attrs.content;
+		if (alt('twitter:image:alt') !== alt('og:image:alt')) fail('twitter:image:alt is not the og:image:alt');
+		wayBackProblems(page, site, fail);
+		videoProblems(page, site, fail);
+	}
+	if (frame.sections) {
+		const found = html
+			.find((page) => page.file === 'index.html')
+			.tags.filter((tag) => tag.name === 'section')
+			.map((tag) => tag.attrs.id ?? tag.attrs['aria-labelledby'])
+			.filter(Boolean);
+		if (found.join() !== frame.sections.join()) problems.push(`index.html: the sections are ${found.join(', ') || 'none'}, not ${frame.sections.join(', ')} ("sections")`);
+	}
+	return problems;
+}
+
+function headerProblems({ tags }, frame, fail) {
+	const marked = (mark, value) => tags.filter((tag) => tag.attrs[mark] !== undefined && (value === undefined || tag.attrs[mark] === value));
+	const headers = marked('data-site-header').length;
+	if (headers !== 1) return fail(`needs the shared header once, has it ${headers} times`);
+	const lang = tags.find((tag) => tag.name === 'html')?.attrs.lang;
+	const { home, links } = frame.languages?.[lang] ?? { home: '/', links: frame.links };
+
+	const [brand] = marked('data-site-brand');
+	if (brand?.attrs.href !== home || brand.attrs['aria-label'] !== frame.name) fail(`the header's brand must be "${frame.name}" and lead to ${home}, is "${brand?.attrs['aria-label']}" to ${brand?.attrs.href}`);
+	const want = links.map(({ label, href }) => `${label} ${href}`);
+	for (const [mark, place] of [['data-site-link', 'header'], ['data-site-menu-link', 'header\'s Menu']]) {
+		const found = marked(mark).map(({ attrs }) => `${attrs[mark]} ${attrs.href}`);
+		if (found.join('\n') !== want.join('\n')) fail(`the ${place} links ${list(found)}, not ${list(want)}`);
+	}
+	const one = (what, found, address) => {
+		const hrefs = found.map((tag) => tag.attrs.href);
+		if (hrefs.length !== (address === undefined ? 0 : 1) || hrefs.some((href) => href !== address)) fail(`${what} must ${address === undefined ? 'not be there' : `lead to ${address}`}, has ${list(hrefs)}`);
+	};
+	one('GitHub in the header', marked('data-site-github', 'row'), frame.github);
+	one("GitHub in the header's Menu", marked('data-site-github', 'menu'), frame.github);
+	one('Sign in in the header', marked('data-site-sign-in'), frame.signIn);
+}
+
+function footerProblems({ tags }, { frame, files, llms = true }, fail) {
+	const footers = tags.filter((tag) => tag.attrs['data-site-footer'] !== undefined).length;
+	if (footers !== 1) return fail(`needs the shared footer once, has it ${footers} times`);
+	const wanted = {
+		docs: fileAt('/docs', files) && '/docs',
+		llms: llms ? '/llms.txt' : undefined,
+		privacy: fileAt('/privacy', files) && '/privacy',
+		terms: fileAt('/terms', files) && '/terms',
+		source: frame.source,
+		email: `mailto:${frame.email}`
+	};
+	for (const [kind, address] of Object.entries(wanted)) {
+		const found = tags.filter((tag) => tag.attrs['data-site-footer-link'] === kind).map((tag) => tag.attrs.href);
+		if (found.join() !== (address ?? '')) fail(`the footer's ${kind} link must ${address ? `lead to ${address}` : 'not be there'}, has ${list(found)}`);
+	}
+	const days = tags.filter((tag) => tag.attrs['data-site-updated'] !== undefined).map((tag) => tag.attrs.datetime ?? '');
+	if (days.length !== 1 || !/^\d{4}-\d{2}-\d{2}$/.test(days[0]) || Number.isNaN(Date.parse(days[0]))) fail(`the footer needs one Updated date, has ${list(days)}`);
+}
+
+/**
+ * A page whose address has a parent leads back to it above its title. The parent is the nearest address
+ * above it that is built: /docs for /docs/security. When none is (/guides/x with no /guides), any page will do.
+ */
+function wayBackProblems(page, { files, origin }, fail) {
+	const path = new URL(page.url).pathname.replace(/\/$/, '');
+	const above = path.split('/').slice(1, -1);
+	if (above.length === 0) return;
+	const parents = above.map((_, i) => `/${above.slice(0, i + 1).join('/')}`).reverse();
+	const parent = parents.map((address) => fileAt(address, files)).find(Boolean);
+
+	const ways = page.tags.filter((tag) => tag.attrs['data-site-way-back'] !== undefined);
+	const target = ways.length === 1 ? resolveUrl(ways[0].attrs.href ?? '', page.url) : null;
+	const file = target?.origin === origin ? fileAt(target.pathname, files) : undefined;
+	if (!file || file === page.file || (parent && file !== parent)) {
+		return fail(`needs one way back, to ${parent ? pathOf(parent) : 'the page it belongs to'}, has ${list(ways.map((way) => way.attrs.href))}`);
+	}
+	const title = page.tags.findIndex((tag) => tag.name === 'h1');
+	if (title !== -1 && page.tags.indexOf(ways[0]) > title) fail('the way back must be above the title');
+}
+
+/** The video's own page plays in a frame, and a browser refuses a frame without a word on the page. */
+function videoProblems(page, site, fail) {
+	const start = page.tags.findIndex((tag) => tag.attrs['data-site-video'] !== undefined);
+	if (start === -1) return;
+	const frame = page.tags.slice(start).find((tag) => tag.name === 'iframe');
+	const url = resolveUrl(frame?.attrs.src ?? '', page.url);
+	const player = url?.origin === site.origin ? site.html.find(({ file }) => file === fileAt(url.pathname, site.files)) : undefined;
+	if (!player?.tags.some((tag) => tag.name === 'video')) return fail(`the video's frame must hold a page of this site with a <video>, has ${frame?.attrs.src}`);
+
+	const outer = headersOf(new URL(page.url).pathname, site);
+	const inner = headersOf(url.pathname, site);
+	const self = (source) => source === '*' || source === "'self'" || source === 'https:' || isUnder(url.href, source);
+	const refuses = (policies, names, allows) =>
+		policies.some((policy) => {
+			const directives = policy.split(';').map((directive) => directive.trim().split(/\s+/));
+			const [name, ...sources] = names.map((want) => directives.find(([name]) => name.toLowerCase() === want)).find(Boolean) ?? [];
+			return name !== undefined && !sources.some((source) => allows(source, sources));
+		});
+	const where = `_headers: the video on ${page.file} can't play:`;
+	if ((inner.get('x-frame-options') ?? []).some((value) => !/^sameorigin$/i.test(value))) fail(`${where} ${url.pathname} needs X-Frame-Options: SAMEORIGIN`);
+	const innerPolicies = inner.get('content-security-policy') ?? [];
+	// A browser reads frame-ancestors and X-Frame-Options in headers only.
+	if (refuses(innerPolicies, ['frame-ancestors'], self)) fail(`${where} ${url.pathname} needs frame-ancestors 'self'`);
+	const hashes = player.tags.filter((tag) => tag.name === 'style').map((style) => `'${hashOf(style.body)}'`);
+	// 'unsafe-inline' counts for nothing beside a hash or a nonce.
+	const inline = (source, sources) => source === "'unsafe-inline'" && !sources.some((other) => /^'(sha\d+|nonce)-/i.test(other));
+	for (const [policies, start] of [
+		[{ page: outer.get('content-security-policy') ?? [], player: innerPolicies }, where],
+		[{ page: metaPolicies(page), player: metaPolicies(player) }, "the video can't play:"]
+	]) {
+		if (refuses(policies.page, ['frame-src', 'child-src', 'default-src'], self)) fail(`${start} the page's content security policy needs frame-src 'self'`);
+		if (refuses(policies.player, ['media-src', 'default-src'], self)) fail(`${start} ${url.pathname} needs media-src 'self'`);
+		for (const hash of hashes) {
+			if (refuses(policies.player, ['style-src-elem', 'style-src', 'default-src'], (source, sources) => source === hash || inline(source, sources))) fail(`${start} ${url.pathname} needs style-src ${hash}`);
+		}
+	}
+}
+
+/** The headers Cloudflare Pages sends for a path of the live site, from `_headers`: later rules add to earlier ones, `! Name` takes one off. */
+function headersOf(pathname, { files, dir, origin }) {
+	const sent = new Map();
+	if (!files.has('_headers')) return sent;
+	let applies = false;
+	for (const line of readFileSync(join(dir, '_headers'), 'utf8').split('\n')) {
+		const text = line.trim();
+		if (text === '' || text.startsWith('#')) continue;
+		if (/^\S/.test(line)) {
+			applies = pathPattern(text).test(text.startsWith('/') ? pathname : origin + pathname);
+			continue;
+		}
+		if (!applies) continue;
+		if (text.startsWith('!')) sent.delete(text.slice(1).trim().toLowerCase());
+		else {
+			const name = text.slice(0, text.indexOf(':')).trim().toLowerCase();
+			sent.set(name, [...(sent.get(name) ?? []), text.slice(text.indexOf(':') + 1).trim()]);
+		}
+	}
+	return sent;
+}
+
+function list(values) {
+	return values.length === 0 ? 'none' : values.join(', ');
+}
+
+// --- 6. crawler files ---
 
 function crawlerProblems(site) {
 	const { files, texts, pages, origin, llms = true } = site;

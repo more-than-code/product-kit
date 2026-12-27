@@ -25,9 +25,13 @@ Packages are named by platform (a `mobile/` package may join later).
   Tailwind, bits-ui and the other UI libraries are peer dependencies pinned to the products'
   versions; raise a pin only together with the products. Components use the shadcn token names,
   never literal colours.
+- `site/`: `@more-than-code/product-kit-site`, the frame of the landing page sites (header, footer, way
+  back, head tags, video, Updated date). Svelte 5 with plain scoped CSS: no Tailwind, no literal
+  colours (`--site-*` values), no inline styles, and it must work with no JavaScript.
 - `site-check/`: `@more-than-code/product-kit-site-check`, the check the landing page sites run on
   their built pages. Plain Node (`.mjs` and a hand-written `index.d.ts`), no dependencies, no build. The
-  sites' framework, components and wording stay in the sites.
+  sites' framework and wording stay in the sites. Its `frame` setting reads the `data-site-*` marks that
+  `site/`'s components write: a change to a mark changes both.
 
 ## Gates
 
@@ -37,12 +41,14 @@ Run the gates of every package a change touches, in this order:
 - `web/`: `pnpm install --frozen-lockfile`, `pnpm check` (svelte-check `--fail-on-warnings`),
   `pnpm test` (Vitest, jsdom), `pnpm build`. Tests live in `web/src/tests/`, outside the packaged
   `src/lib`.
+- `site/`: the same four commands as `web/`. Tests live in `site/src/tests/`; one of them runs `site-check` on
+  pages made of the components.
 - `site-check/`: `node --test site-check/site-check.test.mjs` (it packs and installs the package too).
 - `actions/path-gates/`: `node --test actions/path-gates/path-gates.test.mjs`.
 
 CI picks each job's checks from the changed paths with the path map `.github/path-gates.json`
-(`actions/path-gates`; skill `ci-gates`): a change in one of `server/`, `server/llm/`, `web/` and
-`site-check/` skips the other three jobs, and docs, release scripts and agent setup skip all four. The changelogs and anything in the `ci` group
+(`actions/path-gates`; skill `ci-gates`): a change in one of `server/`, `server/llm/`, `web/`,
+`site/` and `site-check/` skips the other jobs (`site-check/` runs `site`'s too), and docs, release scripts and agent setup skip all five. The changelogs and anything in the `ci` group
 (`.github/`, `actions/`, `.gitignore`) run everything. A new tracked file must join a group: the
 `actions/path-gates` job fails otherwise.
 
@@ -93,14 +99,14 @@ PR.
   props is a public contract change for every product: say in the PR whether it is breaking,
   and below 1.0 bump the minor version for a breaking change.
 - Release notes: every PR that changes a package adds a `- ` line to that package's
-  `CHANGELOG.md` (`web/`, `server/`, `server/llm/`, `site-check/`, `actions/path-gates/`) under the version it claims
+  `CHANGELOG.md` (`web/`, `site/`, `server/`, `server/llm/`, `site-check/`, `actions/path-gates/`) under the version it claims
   (`## vX.Y.Z — YYYY-MM-DD`), or under `## Unreleased` until a version is claimed; a breaking change
   starts with `Breaking:` and says how to move. The release turns `Unreleased` into the version.
-- Release: tag `server/vX.Y.Z`, `server/llm/vX.Y.Z`, `web/vX.Y.Z`, `site-check/vX.Y.Z` or `actions/path-gates/vX.Y.Z` on `main` with the `tag`
+- Release: tag `server/vX.Y.Z`, `server/llm/vX.Y.Z`, `web/vX.Y.Z`, `site/vX.Y.Z`, `site-check/vX.Y.Z` or `actions/path-gates/vX.Y.Z` on `main` with the `tag`
   workflow (`.github/workflows/tag.yml`; agent sessions cannot push tags). It refuses a version
   with no changelog entry and makes the entry the tag's GitHub release text; `notes.yml` rewrites
-  an existing release's text. The `version` in `web/package.json` and `site-check/package.json`
-  matches its tag. For both the workflow also attaches the packed `.tgz` that products install;
+  an existing release's text. The `version` in `web/package.json`, `site/package.json` and
+  `site-check/package.json` matches its tag. For these the workflow also attaches the packed `.tgz` that products install;
   `scripts/check-web-tarball.sh` (run in CI too) keeps the tarball free of install scripts.
 - Docs with code: a new package or a changed usage updates `README.md` (how products use it) and
   `docs/ANALYSIS.md` (what moved) in the same PR.

@@ -1,0 +1,172 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { createRawSnippet, type Component, type ComponentProps } from "svelte";
+import { render } from "svelte/server";
+import { afterAll, describe, expect, test } from "vitest";
+// @ts-expect-error Plain JavaScript; its types stand beside it.
+import { checkSite } from "../../../site-check/index.mjs";
+import type { Settings } from "../../../site-check/index.js";
+import { PitchVideo, SiteFooter, SiteHead, SiteHeader, WayBack } from "../lib/index.js";
+import { PLAYER_STYLE_HASH, playerPage } from "../lib/player.js";
+
+const logo = createRawSnippet(() => ({ render: () => '<img src="/mark.svg" alt="">' }));
+const html = <C extends Component<any>>(component: C, props: ComponentProps<C>) => render(component as Component<any>, { props }).body;
+/** The markup as a reader meets it: Svelte's own comments and scoping classes left out. */
+const plain = (body: string) => body.replace(/<!--.*?-->/g, "").replace(/ ?svelte-\w+/g, "").replace(/ class=""/g, "");
+const hrefs = (body: string) => [...body.matchAll(/href="([^"]*)"/g)].map((match) => match[1]);
+
+const links = [
+	{ href: "/#how-it-works", label: "How it works" },
+	{ href: "/docs", label: "Docs" },
+];
+const languages = [
+	{ id: "en", label: "English", href: "/" },
+	{ id: "zh-CN", label: "简体中文", href: "/zh-cn" },
+];
+
+describe("SiteHeader", () => {
+	test("has the brand, the links, GitHub, the languages, Sign in, then the same in Menu", () => {
+		const body = html(SiteHeader, { name: "Example", logo, links, github: { href: "https://github.com/acme/app", label: "Example on GitHub" }, signIn: { href: "https://app.example.com/signin" }, languages, language: "en" });
+		const page = ["/#how-it-works", "/docs", "https://github.com/acme/app", "/", "/zh-cn"];
+		expect(hrefs(body)).toEqual(["/", ...page, "https://app.example.com/signin", ...page]);
+		expect(plain(body)).toContain('<a class="brand" href="/" aria-label="Example"');
+		expect(body.match(/aria-current="page"/g)).toHaveLength(2);
+	});
+
+	test("leaves out what a site does not have", () => {
+		const body = html(SiteHeader, { name: "Example", logo, links, languages: languages.slice(0, 1), language: "en" });
+		expect(hrefs(body)).toEqual(["/", "/#how-it-works", "/docs", "/#how-it-works", "/docs"]);
+		expect(body.match(/<details/g)).toHaveLength(1);
+	});
+
+	test("speaks the page's language, and offers buttons where languages have no address", () => {
+		const body = plain(html(SiteHeader, { name: "Example", logo, links, signIn: { href: "/in", label: "登录" }, languages: [{ id: "en", label: "English" }, { id: "zh-CN", label: "简体中文" }], language: "zh-CN", labels: { main: "主导航", menu: "菜单", language: "语言" } }));
+		for (const words of ['aria-label="主导航"', ">菜单<", ">语言<", ">登录<"]) expect(body).toContain(words);
+		expect(body.match(/<button type="button" lang="zh-CN" aria-current="true"/g)).toHaveLength(2);
+	});
+
+	test("writes a name beside the picture, and a shorter one for narrow phones", () => {
+		const body = plain(html(SiteHeader, { name: "Example Cloud", text: "Example Cloud", shortText: "Example", logo, links }));
+		expect(body).toContain('<span class="text long">Example Cloud</span>');
+		expect(body).toContain('<span class="text short">Example</span>');
+	});
+});
+
+describe("SiteFooter", () => {
+	test("keeps one order, whatever order it is asked in", () => {
+		const body = html(SiteFooter, { email: "hi@example.com", source: "https://github.com/acme/site", terms: "/terms", privacy: "/privacy", extra: [{ href: "/docs/security", label: "Security" }], updated: "2026-12-27" });
+		expect(hrefs(body)).toEqual(["/docs", "/docs/security", "/llms.txt", "/privacy", "/terms", "https://github.com/acme/site", "mailto:hi@example.com"]);
+		expect(plain(body)).toMatch(/Updated\s<time datetime="2026-12-27" data-site-updated="">27 Dec 2026<\/time>/);
+	});
+
+	test("writes the date in the page's language, on the same day everywhere", () => {
+		expect(html(SiteFooter, { email: "hi@example.com", updated: "2026-01-01T23:59:59+13:00", locale: "zh-CN", labels: { updated: "更新于" } })).toMatch(/更新于.*datetime="2026-01-01".*2026年1月1日/s);
+	});
+
+	test("shows the sister products and a line of the site's own only when given", () => {
+		const base = { email: "hi@example.com", updated: "2026-12-27" };
+		expect(html(SiteFooter, base)).not.toContain("<h2");
+		const body = html(SiteFooter, { ...base, docs: null, llms: null, family: [{ name: "Sister", href: "https://sister.example/", line: "Does the rest." }], children: createRawSnippet(() => ({ render: () => "<p>Apache-2.0</p>" })) });
+		expect(hrefs(body)).toEqual(["mailto:hi@example.com", "https://sister.example/"]);
+		expect(body).toMatch(/Apache-2\.0.*More from the family.*Sister.*Does the rest\./s);
+	});
+});
+
+test("PitchVideo loads the film's page only when opened, and lets it play", () => {
+	const body = html(PitchVideo, { player: "/video/player", cover: "/cover.webp", title: "Example", length: "1:00", words: ["Hello."] });
+	const frame = body.match(/<iframe[^>]*>/)?.[0];
+	expect(frame).toContain('src="/video/player"');
+	expect(frame).toContain('loading="lazy"');
+	expect(frame).toMatch(/allow="[^"]*autoplay/);
+	expect(body.indexOf("<iframe")).toBeLessThan(body.indexOf("</details>"));
+});
+
+test("SiteHead links the page in every language", () => {
+	const { head } = render(SiteHead, { props: { site: { origin: "https://example.com", name: "Example", image: "/og.png", imageAlt: "The logo" }, title: "Hi", description: "Hello", path: "/", alternates: [{ lang: "en", path: "/" }, { lang: "zh-CN", path: "/zh-cn" }] } });
+	expect(head).toContain('<link rel="alternate" hreflang="en" href="https://example.com/"');
+	expect(head).toContain('<link rel="alternate" hreflang="zh-CN" href="https://example.com/zh-cn"');
+});
+
+describe("playerPage", () => {
+	test("escapes what it is given", async () => {
+		const response = playerPage({ film: "/a.mp4", cover: '/a".webp', title: "<b>A & B</b>", tracks: [{ src: "/a.vtt", lang: "ja", label: "字幕", kind: "subtitles", default: true }] });
+		expect(response.headers.get("content-type")).toBe("text/html");
+		const page = await response.text();
+		expect(page).toContain("<title>&lt;b&gt;A &amp; B&lt;/b&gt;</title>");
+		expect(page).toContain('poster="/a&quot;.webp"');
+		expect(page).toContain('<track kind="subtitles" src="/a.vtt" srclang="ja" label="字幕" default>');
+	});
+});
+
+// The components write the marks that site-check reads: a site made of them must pass, under the strictest headers.
+describe("with site-check", () => {
+	const origin = "https://example.com";
+	const site = { origin, name: "Example", image: "/og.png", imageAlt: "The logo" };
+	const github = "https://github.com/acme/app";
+	const source = "https://github.com/acme/site";
+	const signIn = "https://app.example.com/signin";
+	const settings: Settings = {
+		origin,
+		urls: [signIn, github, source],
+		frame: { name: "Example", links, github, signIn, email: "hi@example.com", source, sections: ["how-it-works"], languages: { "zh-CN": { home: "/zh-cn", links: [{ href: "/docs", label: "文档" }] } } },
+	};
+	const alternates = [
+		{ lang: "en", path: "/" },
+		{ lang: "zh-CN", path: "/zh-cn" },
+	];
+
+	function page(path: string, title: string, main: string, lang = "en") {
+		const head = render(SiteHead, { props: { site, title, description: `About ${title}`, path, alternates: path === "/docs/security" || path === "/docs" ? [] : alternates } }).head;
+		const own = lang === "en" ? { links } : { home: "/zh-cn", links: settings.frame!.languages!["zh-CN"].links };
+		const header = html(SiteHeader, { name: "Example", logo, github: { href: github, label: "Example on GitHub" }, signIn: { href: signIn }, languages, language: lang, ...own });
+		return `<!doctype html><html lang="${lang}"><head>${head}</head><body>${header}<main>${main}</main>${html(SiteFooter, { source, email: "hi@example.com", updated: "2026-12-27" })}</body></html>`;
+	}
+
+	const dir = mkdtempSync(join(tmpdir(), "kit-site-"));
+	afterAll(() => rmSync(dir, { recursive: true }));
+
+	test("a site made of the components passes", async () => {
+		const png = Buffer.alloc(32);
+		png.writeUInt32BE(0x89504e47, 0);
+		png.writeUInt32BE(1200, 16);
+		png.writeUInt32BE(630, 20);
+		const video = html(PitchVideo, { player: "/video/player", cover: "/cover.webp", title: "Example in a minute", length: "1:00", words: ["Hello."], note: "Made up." });
+		const files = {
+			"index.html": page("/", "Example", `<h1>Hi</h1>${video}<section id="how-it-works"></section>`),
+			"docs.html": page("/docs", "Docs", "<h1>Docs</h1>"),
+			"docs/security.html": page("/docs/security", "Security", `${html(WayBack, { href: "/docs", label: "Docs" })}<h1>Security</h1>`),
+			"zh-cn.html": page("/zh-cn", "例子", "<h1>你好</h1>", "zh-CN"),
+			"404.html": "<!doctype html><title>Not found</title>",
+			"video/player.html": await playerPage({ film: "/film.mp4", cover: "/cover.webp", title: "Example in a minute", tracks: [{ src: "/film.vtt", lang: "en", label: "English" }] }).text(),
+			"film.mp4": "x",
+			"film.vtt": "WEBVTT\n",
+			"cover.webp": "x",
+			"mark.svg": "<svg></svg>",
+			"og.png": png,
+			"llms.txt": "# Example\n",
+			"robots.txt": `User-agent: *\nAllow: /\n\nSitemap: ${origin}/sitemap.xml\n`,
+			"sitemap.xml": `<urlset>${["/", "/docs", "/docs/security", "/zh-cn"].map((path) => `<url><loc>${origin}${path}</loc></url>`).join("")}</urlset>`,
+			_headers: `/*
+  X-Frame-Options: DENY
+  Content-Security-Policy: default-src 'none'; img-src 'self'; style-src 'self'; frame-src 'self'; frame-ancestors 'none'
+
+/video/player
+  ! X-Frame-Options
+  ! Content-Security-Policy
+  X-Frame-Options: SAMEORIGIN
+  Content-Security-Policy: default-src 'none'; img-src 'self'; media-src 'self'; style-src '${PLAYER_STYLE_HASH}'; frame-ancestors 'self'
+`,
+		};
+		for (const [file, content] of Object.entries(files)) {
+			mkdirSync(dirname(join(dir, file)), { recursive: true });
+			writeFileSync(join(dir, file), content);
+		}
+		expect(checkSite(dir, settings).problems).toEqual([]);
+		// The check finds the video by its mark: without the player's own headers it must complain.
+		writeFileSync(join(dir, "_headers"), files._headers.split("\n\n")[0]);
+		expect(checkSite(dir, settings).problems.join("\n")).toContain("/video/player needs X-Frame-Options: SAMEORIGIN");
+		// Strict headers hold only while no component writes an inline style.
+		expect(files["index.html"]).not.toMatch(/\sstyle=/);
+	});
+});

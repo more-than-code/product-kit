@@ -26,6 +26,7 @@ Code moves here only when it is identical or near-identical in at least two prod
 ```
 server/      Go module github.com/more-than-code/product-kit/server
 web/         Svelte 5 / SvelteKit package @more-than-code/product-kit-web
+site/        Svelte 5 package @more-than-code/product-kit-site: the landing page sites' frame
 site-check/  the check the landing page sites run on their built pages
 actions/     GitHub Actions for the products' CI (actions/path-gates)
 docs/        analysis and design notes
@@ -99,6 +100,8 @@ Each package has its own semver tags, prefixed with its folder:
   `server` version it needs, with no `replace` in its `go.mod`.
 - `web/v0.2.0`, ... for the UI package. From `web/v0.2.1` each tag has a GitHub release with
   the built package attached as `more-than-code-product-kit-web-X.Y.Z.tgz`.
+- `site/v0.1.0`, ... for the landing page sites' frame. Each tag has a GitHub release with
+  `more-than-code-product-kit-site-X.Y.Z.tgz` attached.
 - `site-check/v0.1.0`, ... for the landing page check. Each tag has a GitHub release with
   `more-than-code-product-kit-site-check-X.Y.Z.tgz` attached.
 - `actions/path-gates/v0.1.0`, ... for the CI path gate. Its release text gives the `uses:` line
@@ -110,13 +113,13 @@ tags stay and still install, but get no new versions; `server/v0.2.0` and `web/v
 same contents under the new names, so moving is an import path or package name change.
 
 Below 1.0 a minor bump may break callers; each tag's release notes say how to move. The notes
-live in each package's changelog (`web/CHANGELOG.md`, `server/CHANGELOG.md`,
+live in each package's changelog (`web/CHANGELOG.md`, `site/CHANGELOG.md`, `server/CHANGELOG.md`,
 `server/llm/CHANGELOG.md`, `site-check/CHANGELOG.md`), in the same changelog format the products use (`server/release`): a
 breaking change starts with `Breaking:`. Read every entry between your version and the new one
 before moving. Tags are cut from `main` by the `tag` workflow (Actions tab, or
 `gh workflow run tag.yml --ref main -f package=server -f version=0.2.0`). It tags the head of `main`,
 or the full SHA given as `commit`, after checking that the commit is on `main`, the tag is new,
-the `package.json` has that version (for `web` and `site-check`), the package's `CHANGELOG.md` has an entry for that
+the `package.json` has that version (for `web`, `site` and `site-check`), the package's `CHANGELOG.md` has an entry for that
 version, and the package's CI job passed on that commit. That entry becomes the text of the tag's
 GitHub release (one for every package). The `notes` workflow rewrites the text of existing releases
 from the changelogs on `main` (`gh workflow run notes.yml --ref main -f tags="web/v0.19.0"`, or
@@ -125,7 +128,7 @@ For `server/llm` it also runs `scripts/check-llm-release.sh`: the module's `go.m
 `replace` and must require `server` at a version whose `server/vX.Y.Z` tag exists. So the order
 is: tag `server`, merge a PR that drops the `replace` and requires that tag, then tag
 `server/llm` (`-f package=server/llm`).
-For `web` it then builds and packs the package at that commit and creates the tag's GitHub
+For `web` and `site` it then builds and packs the package at that commit and creates the tag's GitHub
 release with the tarball attached; `site-check` is packed and released the same way, with no build.
 
 ## How products use it
@@ -4461,6 +4464,116 @@ Tailwind must also scan the package's components; add this to the product's `app
 
 Each product moves to a shared piece in its own repository, in its own PR, after the tag exists.
 
+## Landing page frame (`site`)
+
+What every landing page site shares around its own content: the header, the footer, the way back, the head
+tags, the video and the Updated date. The order, the labels and the behaviour are the kit's; the look and
+the words are the site's. The components are Svelte 5 with their own scoped CSS, so a site needs no
+Tailwind. Nothing needs JavaScript, and no component writes an inline style, so a strict content security
+policy holds.
+
+```bash
+pnpm add -D https://github.com/more-than-code/product-kit/releases/download/site/v0.1.0/more-than-code-product-kit-site-0.1.0.tgz
+```
+
+The look is a few values on `body`, in the site's stylesheet. They usually point at the site's own tokens,
+so dark mode follows by itself:
+
+```css
+body {
+	--site-bg: var(--background);
+	--site-fg: var(--foreground);
+	--site-muted: var(--muted-foreground);
+	--site-border: var(--border);
+	--site-primary: var(--primary);
+	--site-on-primary: var(--primary-foreground);
+	--site-radius: 8px; /* 999px for round buttons */
+	--site-width: 64rem; /* the page's own content width, its side space included */
+}
+```
+
+| Also, when the default does not fit | Default |
+|---|---|
+| `--site-pad`, the space at the sides | `16px` |
+| `--site-footer-bg` | `--site-bg` |
+| `--site-header-font-size`, `--site-header-gap` | `1rem`, `8px` |
+| `--site-button-weight`, `--site-menu-weight` | `600` |
+| `--site-menu-border`, `--site-menu-divider` | none, `1px solid var(--site-border)` |
+| `--site-video-radius` | `12px` |
+| `--site-play-place`, `--site-play-margin`: where the play sign sits on the cover (`place-self`, `margin`) | `center`, `0` |
+
+The header and the footer go in the root layout, once:
+
+```svelte
+<SiteHeader
+	name="Example"
+	text="Example"
+	links={[{ href: '/#how-it-works', label: 'How it works' }, { href: '/docs', label: 'Docs' }]}
+	github={{ href: APP_REPO_URL, label: 'Example on GitHub' }}
+	signIn={{ href: SIGN_IN_URL }}
+>
+	{#snippet logo()}<img src="/favicon.svg" alt="" width="32" height="32" />{/snippet}
+</SiteHeader>
+<main>{@render children()}</main>
+<SiteFooter privacy="/privacy" terms="/terms" source={SITE_REPO_URL} email={SUPPORT_EMAIL} updated={data.updated} />
+```
+
+- **Header.** Leave out `text` when the picture holds the name, `github` when the product's repository is
+  private, and `signIn` while the product takes no sign-ins. `shortText` replaces `text` below 360 px. The row
+  scrolls away on a computer and stays at the top at 640 px and below, so set `scroll-padding-top` to 72px
+  there when the page links to its own sections.
+- **Languages.** Give `languages` (`id`, `label` and `href`, this page's own included) and `language`. A site
+  that switches language in the browser leaves `href` out and gets the chosen `id` in `onlanguage`.
+  `labels` holds the frame's few words in the page's language; each component has it.
+- **Footer.** Docs and `/llms.txt` are there unless they are `null`. The order is fixed: Docs, `extra`, the guide for AI
+  agents, Privacy, Terms, Site source, the email, and the date. `family` lists sister products under
+  them: Deploybot, Defect Drainer and Skill Forge list each other, Briefed and Tutored list none. What is
+  between the tags (a licence line, say) stands under the links.
+- **Way back.** `<WayBack href="/docs" label="Docs" />`, right above the title of a page under another page.
+- **Head tags.** Keep what every page shares in one place and wrap it once:
+  `<SiteHead site={{ origin, name, image: '/og.png', imageAlt }} title="…" description="…" path="/docs" />`.
+  The picture is a 1200x630 PNG. `alternates` lists the page in each language.
+- **Updated date.** `siteUpdated(['src', 'static'], { repo })` from `@more-than-code/product-kit-site/updated`, in
+  `+layout.server.js` or `vite.config.js`: the day of the last commit that changed those paths, in UTC. Cloudflare
+  Pages clones one commit, so it fetches the rest from `repo`; when git gives no day, the build fails.
+
+The video is a cover that opens a small page of the site in a frame, whose `<video>` plays at once with the
+browser's own controls. Nothing of the film loads before that:
+
+```svelte
+<PitchVideo player="/video/player" cover="/video/cover.webp" title="Example in one minute" length="1:00" words={['…']} />
+```
+
+```js
+// src/routes/video/player/+server.js
+import { playerPage } from '@more-than-code/product-kit-site/player';
+
+export const prerender = true;
+export const GET = () =>
+	playerPage({
+		film: '/video/pitch.mp4',
+		cover: '/video/cover.webp',
+		title: 'Example in one minute',
+		tracks: [{ src: '/video/pitch.vtt', lang: 'en', label: 'English' }]
+	});
+```
+
+A site whose `_headers` forbid frames must allow this one. `site-check` says which line is missing:
+
+```
+/video/player
+  ! X-Frame-Options
+  ! Content-Security-Policy
+  X-Frame-Options: SAMEORIGIN
+  Content-Security-Policy: frame-ancestors 'self'
+```
+
+A policy that limits styles needs `style-src` with `PLAYER_STYLE_HASH` (from the same module) on that path,
+and one that limits frames needs `frame-src 'self'` on the pages. In a browser with JavaScript switched off
+the frame loads with the page, and the film waits for a second press.
+
+`site-check` checks all of this on the built pages ([Checking the frame](#checking-the-frame)).
+
 ## Landing page check (`site-check`)
 
 One test for the built pages of a landing page site, run in the site's own repository after its build
@@ -4491,7 +4604,7 @@ Install the release's tarball (its hash lands in the site's lockfile), so the bu
 its own:
 
 ```bash
-pnpm add -D https://github.com/more-than-code/product-kit/releases/download/site-check/v0.2.0/more-than-code-product-kit-site-check-0.2.0.tgz
+pnpm add -D https://github.com/more-than-code/product-kit/releases/download/site-check/v0.3.0/more-than-code-product-kit-site-check-0.3.0.tgz
 ```
 
 The settings are `site-check.config.mjs` at the site's root:
@@ -4532,8 +4645,40 @@ export default {
   several builds in its own test.
 - It exits 0 only after it checked a built site and found nothing. Settings are part of the gate: review a
   new `urls` or `scripts` entry as you would code.
-- What one site promises (its header, sections, wording, video, languages, `_headers`) stays in that
-  site's own tests.
+- What one site promises (its wording, pictures, languages, other `_headers`) stays in that site's own
+  tests.
+
+### Checking the frame
+
+A site that uses the [`site` package](#landing-page-frame-site) says what its frame holds (since
+`site-check/v0.3.0`), and the check reads it on every built page:
+
+```js
+frame: {
+	name: 'Example', // the brand, and og:site_name
+	links: [{ label: 'How it works', href: '/#how-it-works' }, { label: 'Docs', href: '/docs' }],
+	// Pages in another language, by their <html lang>.
+	languages: { 'zh-CN': { home: '/zh-cn', links: [{ label: '安装指南', href: '/zh-cn/install' }] } },
+	github: 'https://github.com/more-than-code/example', // the product's public repository
+	signIn: 'https://app.example.com/login',
+	email: 'support@example.com',
+	source: 'https://github.com/more-than-code/example-site', // this site's own repository
+	sections: ['value', 'how-it-works', 'start'] // the home page's sections, in the ranking table's order
+}
+```
+
+It also fails when:
+
+- **Left out**: a page shows GitHub, Sign in or Site source and the setting is not there, or the other way
+  round. Docs, Privacy and Terms must be in the footer when those pages are built.
+- **Way back**: a page whose address has a parent (`/docs/security`) does not lead back to it, once, above its
+  title. When no parent is built (`/guides/worker` with no `/guides`), any other page of the site will do.
+- **Video**: the player page has no video, or a header in `_headers` or a policy in the page itself (SvelteKit's
+  `kit.csp`) stops it: a browser then shows an empty frame and says nothing on the page. The message names
+  what to change.
+
+A `<section>` counts by its `id`, or its `aria-labelledby` when it has none; one with neither is left out.
+`404.html` may go without the frame, but a frame it has must be right.
 
 ### Counting visits
 
