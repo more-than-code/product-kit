@@ -35,10 +35,11 @@ type Limits struct {
 	SignUpMails Rule
 	// ResetMails counts requests for a reset link.
 	ResetMails Rule
-	// ChangeMails counts changes, not mails: a change of address (up to three
-	// mails) and an added sign-in method (one). When it is full the change
-	// itself is refused, with RateLimited.Everyone. So a change that happens
-	// always has its notice, and nobody can use the day up to silence it.
+	// ChangeMails counts changes, not mails: a change of address or an added
+	// email sign-in (up to three mails each) and an added provider (one). When it
+	// is full the change itself is refused, with RateLimited.Everyone. So a change
+	// that happens always has its notice, and nobody can use the day up to silence
+	// it.
 	ChangeMails Rule
 
 	// SignUpUnchecked and ResetUnchecked are how many requests a day get by
@@ -64,7 +65,7 @@ type Limits struct {
 	Verify            Rule // inspect and confirm a link, and resend, per IP
 	VerifyResendEmail Rule // resent mails to one address
 	SignUpEmailDay    Rule // sign-up and resent mails together, to one address
-	TakenEmailDay     Rule // MailAlreadyRegistered to one address
+	TakenEmailDay     Rule // MailAlreadyRegistered and MailAddressTaken together, to one address
 	ForgotIP          Rule // forgot password, per IP
 	ForgotDay         Rule // the same, over a day
 	ForgotEmail       Rule // reset mails to one address
@@ -78,8 +79,8 @@ type Limits struct {
 	// per signed-in user.
 	Methods Rule
 	// ChangeDay is one signed-in user's part of ChangeMails, changes of address
-	// and added methods together. Keep it well under that total, so that one
-	// account cannot use it up for everybody.
+	// and added methods together, email sign-in among them. Keep it well under
+	// that total, so that one account cannot use it up for everybody.
 	ChangeDay Rule
 	// MethodNoticeDay bounds, per account, the notices about a method that was
 	// removed or that joined at a sign-in. Neither is refused, since removing

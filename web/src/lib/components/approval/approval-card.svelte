@@ -22,6 +22,7 @@
 	import ApprovalStory from "./approval-story.svelte";
 	import ApprovalTouches from "./approval-touches.svelte";
 	import ApprovalWho, { type Who } from "./approval-who.svelte";
+	import { recordHref } from "./href.js";
 	import type { ApprovalImpact } from "./impact.js";
 	import type { Story } from "./story.js";
 	import { textChange, type ApprovalText } from "./texts.js";
@@ -59,6 +60,7 @@
 		noteMaxLength,
 		hint,
 		after,
+		choices,
 		error,
 		busy = $bindable(false),
 		approveLabel,
@@ -98,6 +100,12 @@
 		hint?: string;
 		/** Shown once the change no longer waits, such as a link to the saved record. */
 		after?: Snippet;
+		/**
+		 * One line once it is approved, for a kind of change the person may let this app save without asking:
+		 * `text` ("Don't want to be asked for Library notes from Claude?") and a link to the app's
+		 * `ApprovalChoices` in Settings. `href` is a path on this site or an `https:` address, else no line.
+		 */
+		choices?: { text: string; href: string; label?: string };
 		/** A decision that could not be sent. */
 		error?: string;
 		busy?: boolean;
@@ -111,6 +119,7 @@
 
 	const uid = $props.id();
 	const pending = $derived(status === "pending");
+	const choicesHref = $derived(status === "approved" ? recordHref(choices?.href) : undefined);
 	// A text is known by what it says: when the change is read again with another text, that one is unread.
 	const shown = $derived(
 		pending ? texts.map((text) => ({ ...text, ...textChange(text), id: JSON.stringify([text.key, text.before ?? null, text.after]) })) : [],
@@ -223,6 +232,12 @@
 			{/each}
 		{:else}
 			{@render after?.()}
+			{#if choices && choicesHref}
+				<p data-slot="approval-choices-link" class="text-sm text-muted-foreground wrap-anywhere">
+					{choices.text}
+					<a href={choicesHref} class="text-foreground underline underline-offset-3 max-sm:inline-flex max-sm:min-h-11 max-sm:items-center">{choices.label ?? kitText("approval_choices_change")}</a>
+				</p>
+			{/if}
 		{/if}
 		{#if pending && note !== undefined}
 			<div class="grid gap-1.5">

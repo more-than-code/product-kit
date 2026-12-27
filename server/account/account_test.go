@@ -1470,6 +1470,12 @@ func TestStoreFailuresAreErrorsNotRefusals(t *testing.T) {
 	check("AddIdentity", err)
 	_, err = e.svc.RemoveIdentity(ctx, "1", "google", "", account.Proof{SignedInAt: e.now})
 	check("RemoveIdentity", err)
+	_, err = e.svc.AddEmailSignIn(ctx, "1", "new@example.com", account.Proof{SignedInAt: e.now})
+	check("AddEmailSignIn", err)
+	_, err = e.svc.InspectEmailSignIn(ctx, "1", tok, ip)
+	check("InspectEmailSignIn", err)
+	_, err = e.svc.ConfirmEmailSignIn(ctx, "1", "", tok, goodPass, ip)
+	check("ConfirmEmailSignIn", err)
 	later, err := e.svc.Forgot(ctx, "ada@example.com", ip)
 	if err != nil {
 		t.Fatal(err)

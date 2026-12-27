@@ -53,7 +53,7 @@ its own.
 | `server/turns` | Stop for a chat turn on any instance: `IsTurnID`, `Registry` (`Start`, `Stop`) over the product's two-method stop-flag `Store`, polled once a second; `MemoryStore` for tests | `server/v0.6.0` |
 | `server/password` | Personal-account passwords in the apps' stored scrypt format (`saltHex:hashHex`, N=16384, r=8, p=1, 64-byte key): `Hash`, `Verify` (one scrypt whatever is stored, constant-time compare), `DummyHash`, `MinLength`, `MaxLength`, `Len` | `server/v0.7.0` |
 | `server/session` | Personal-account sessions behind a product `Store`: one opaque prefixed token for the web cookie and the mobile bearer, only its SHA-256 stored; `Manager` with `Issue`, `Start`, `End`, `Resolve`, `List` (the devices list), `Revoke`, `RevokeOthers`, `CrossSiteWrite`; `sessiontest` has an in-memory store and `Run`, the Store contract suite | `server/v0.7.0` |
-| `server/account` | Personal-account sign-in rules as flows over a product `Store`: `Register`, `RegisterWithoutPassword`, `InspectVerify`, `ConfirmRegistration`, `ConfirmLink`, `ConfirmEmailChange`, `ResendVerification`, `SignIn`, `Forgot`, `InspectReset`, `Reset`, `ChangePassword`, `ChangeEmail`, `CancelEmailChange`, `ConfirmOwner` (the check before an account deletion), `SignInWithIdentity` (the rule for joining an account), `Methods`, `ProveOwner`, `AddIdentity` and `RemoveIdentity` (the ways to sign in, listed and changed); typed `Refusal`s and `*RateLimited`; `Limiter` (fixed windows, HMAC keys) over a `LimitStore`; `Config.HumanCheck` with `WithHumanToken`, a check that a person is there on a busy day; `NormalEmail`; `accounttest` has an in-memory store and `Run`, the Store contract suite | `server/v0.7.0`; `RegisterWithoutPassword` and `InspectVerify` `server/v0.47.0`; the four for sign-in methods `server/v0.58.0`; `HumanCheck` `server/v0.65.0` |
+| `server/account` | Personal-account sign-in rules as flows over a product `Store`: `Register`, `RegisterWithoutPassword`, `InspectVerify`, `ConfirmRegistration`, `ConfirmLink`, `ConfirmEmailChange`, `ResendVerification`, `SignIn`, `Forgot`, `InspectReset`, `Reset`, `ChangePassword`, `ChangeEmail`, `CancelEmailChange`, `ConfirmOwner` (the check before an account deletion), `SignInWithIdentity` (the rule for joining an account), `Methods`, `ProveOwner`, `AddIdentity` and `RemoveIdentity` (the ways to sign in, listed and changed), `AddEmailSignIn`, `InspectEmailSignIn` and `ConfirmEmailSignIn` (a second address with a password); typed `Refusal`s and `*RateLimited`; `Limiter` (fixed windows, HMAC keys) over a `LimitStore`; `Config.HumanCheck` with `WithHumanToken`, a check that a person is there on a busy day; `NormalEmail`; `accounttest` has an in-memory store and `Run`, the Store contract suite | `server/v0.7.0`; `RegisterWithoutPassword` and `InspectVerify` `server/v0.47.0`; the four for sign-in methods `server/v0.58.0`; `HumanCheck` `server/v0.65.0`; the three for a second address: `server/v0.67.0` |
 | `server/humancheck` | Is a person there, or a robot: the one-method `Checker` and `NewTurnstile(secret, hosts...)`, which asks Cloudflare about the token of its widget (5 s timeout, only for the product's own hosts and the form's action, sends the token and the key only); `humanchecktest` has checkers that pass, fail or cannot ask | `server/v0.65.0` |
 | `server/signin/google` | The Google sign-in handshake (go-oidc, x/oauth2): `Handshake.Start` (state, nonce and PKCE S256 in a signed, ten-minute state cookie; `prompt=select_account`) and `Callback` (state, code exchange, ID token signature, issuer, audience, expiry and nonce checked), returning an `account.Identity`, `Next` and `Data`; typed `Error`s. With `Scopes` or `Offline` set it also returns the OAuth token (`Result.Token`), with `Refresh` and `Revoke` (from `server/v0.28.0`). `Verifier.Verify` checks the ID token a product's own iPhone or Android app gets from Google's SDK and returns the same identity (from `server/v0.29.0`) | `server/v0.7.0` |
 | `server/signin/github` | The GitHub sign-in handshake (x/oauth2): `Handshake.Start` (signed state cookie, PKCE S256, returns GitHub's URL) and `Callback` (the person's `ID` and `Login`; the access token is used once and dropped). No permission and no email are asked for, unless `Email` is set: then `Result.Email` is the verified primary address (from `server/v0.57.0`). Know people by `ID`: a login can pass to someone else. GitHub's addresses can be set, for GitHub Enterprise. `githubtest` has a fake GitHub for a product's tests | `server/v0.43.0` |
@@ -598,10 +598,10 @@ is a UTC day, as at Resend.
 |---|---|---|
 | `SignUpMails` | sign-ups and "send again", the whole product | 40 a day |
 | `ResetMails` | password resets, the whole product | 20 a day |
-| `ChangeMails` | changes of address and added sign-in methods, the whole product; a change of address sends up to three mails | 10 a day |
+| `ChangeMails` | changes of address and added sign-in methods, the whole product; a change of address or an added address sends up to three mails | 10 a day |
 | `SignUpHour`, `SignUpDay` | sign-ups and "send again" together, per client address | 10 an hour, 30 a day |
 | `ForgotIP`, `ForgotDay` | resets, per client address | 3 an hour, 5 a day |
-| `SignUpEmailDay`, `ForgotEmailDay`, `TakenEmailDay` | mails to one address: sign-up, reset, "you have an account" | 5, 6 and 3 a day |
+| `SignUpEmailDay`, `ForgotEmailDay`, `TakenEmailDay` | mails to one address: sign-up, reset, "you have an account" or "this address is taken" | 5, 6 and 3 a day |
 | `ChangeDay` | one person's part of `ChangeMails` | 4 a day |
 | `ConfirmOwnerDay` | `ConfirmOwner`, per person | 10 a day |
 | `MethodNoticeDay` | notices to one person that a method was removed, or joined at a sign-in | 6 a day |
@@ -779,6 +779,48 @@ notice, err := accounts.RemoveIdentity(ctx, current.UserID, "google", current.ID
   `AddIdentity` with `account.AddData(current.UserID)`.
 - The store keeps a `Label` with each identity (the Google address, the GitHub login): one nullable text column.
   `UnlinkIdentity` and `LinkIdentity` lock the account's row before they decide; `accounttest.Run` checks the races.
+
+**A second address, with a password.** A person who signs in with Google, GitHub or Apple and has no password can
+add an address that no account has, their work address say, and sign in with it and a password too. The account's
+own address never changes by it: the product goes on writing there and finds the person by it, for invitations as
+well. The added one only signs in, and gets the reset link when "forgot password" is asked with it.
+
+```go
+// POST /api/account/methods/email, on the session and the write check
+req, err := accounts.AddEmailSignIn(ctx, current.UserID, body.Email,
+	account.Proof{SignedInAt: current.CreatedAt, Password: body.Password})
+// a Refusal: proof_needed, invalid, has_password, or *RateLimited; none says whether the address is taken
+// answer the same for every address, and mail req.NoticeTo unless it is "": someone asked to add an address
+m, err := req.Later(context.WithoutCancel(ctx))
+switch {
+case err != nil || m == nil:
+case m.Kind == account.MailAddEmail:     // the link; its page asks for a password
+case m.Kind == account.MailAddressTaken: // no token: "you have an account already", with m.Ways
+case m.Kind == account.MailReset:        // they typed the account's own address: the usual reset link
+}
+
+// the link's page, for the signed-in person (signed out: sign in and come back)
+email, err := accounts.InspectEmailSignIn(ctx, current.UserID, token, clientIP) // "for you@work.example"
+done, err := accounts.ConfirmEmailSignIn(ctx, current.UserID, current.ID, body.Token, body.Password, clientIP)
+if done != nil { /* mail done.NoticeTo that it is done, also when err is set */ }
+```
+
+- An address that another account has is refused, and accounts are never merged. The page answers the same for every
+  address: only a mail to a taken one says so, to its owner.
+- The link works only for the account that asked. It opens a page of its own: `ConfirmEmailChange` refuses it, so it
+  cannot move the account's address. Finishing signs the other devices out.
+- The password is the account's: it signs in with either address. An account that has one gets `ErrHasPassword`.
+- `Methods` returns the address as `added_email`, not among the providers. `RemoveIdentity` with
+  `account.EmailProvider` takes it off again; the password stays. It still signs in with the account's own address,
+  and the account cannot add another address after that (`ErrHasPassword`). So the mail to `NoticeTo` tells a person who
+  did not do this to remove the address and to reset the password.
+- It is stored with the other identities: provider `email`, the address as subject and label. No new table or
+  `Store` method. A table that allows only some providers must allow `email` first. A page or a mail of the product's
+  own that lists identities skips that provider. Set `EmailSignIn: true` in the contract test's `Fixture`.
+- The link has the purpose `change_email`. A product that shows a waiting change of address from its link table
+  shows an address waiting to be added there too.
+- From then on every flow counts the address as taken: sign-up, a change of address, and a new outside sign-in with
+  it, which joins that account or answers `ErrSignInFirst`, as in the table above.
 
 To connect a Google API on the person's behalf (a read-only Gmail connection, say), make a second
 handshake with its own callback and cookie, and set `Scopes` and `Offline`:
@@ -2469,7 +2511,7 @@ wording the outcome stay in the product.
 
 | Export | What it is |
 |---|---|
-| `ApprovalCard` | `title` (required: who asks to do what), `headingId`, `level` (1 or 2, default 1), `meta` (one muted line), `status` (required: `pending`, `approved`, `declined`, `failed` or `expired`, set as `data-status`), `statusText` (required, a `role="status"` line), `who` (required from `web/v0.52.0`: who the approval is for, see "Approve pages"; shown while pending), `impact` (required from `web/v0.69.0`; optional in `web/v0.66.0`: how serious it is and what it touches, an `ApprovalImpact`; shown while pending), `story` (from `web/v0.68.0`: what was asked, what waits for the decision and what follows, a `Story`; it stays after the decision, in its new state), `unverified` (required: the "Unverified app" warning, `unverifiedTitle`, `unverifiedHint`), `children` (the change, shown while pending), `texts` (from `web/v0.71.0`: the texts of more than one line that the change sets, `ApprovalText`s of `{ key, label, before?, after }`; a long one starts closed, see "Long texts"), `note` (bind a string to show a one-line note field; `noteLabel`, `noteMaxLength`), `hint` (the line above the buttons: what approving does), `after` (snippet shown once it is not pending), `error` (an error `Notice`), `busy` (disables both buttons), `approveLabel`, `declineLabel` ("Refuse" for a review), `onapprove`, `ondecline`, `class`. The buttons exist only while `status` is `pending`. After a decision, focus that the pressed button lost goes to the heading, or back to the button when the change still waits |
+| `ApprovalCard` | `title` (required: who asks to do what), `headingId`, `level` (1 or 2, default 1), `meta` (one muted line), `status` (required: `pending`, `approved`, `declined`, `failed` or `expired`, set as `data-status`), `statusText` (required, a `role="status"` line), `who` (required from `web/v0.52.0`: who the approval is for, see "Approve pages"; shown while pending), `impact` (required from `web/v0.69.0`; optional in `web/v0.66.0`: how serious it is and what it touches, an `ApprovalImpact`; shown while pending), `story` (from `web/v0.68.0`: what was asked, what waits for the decision and what follows, a `Story`; it stays after the decision, in its new state), `unverified` (required: the "Unverified app" warning, `unverifiedTitle`, `unverifiedHint`), `children` (the change, shown while pending), `texts` (from `web/v0.71.0`: the texts of more than one line that the change sets, `ApprovalText`s of `{ key, label, before?, after }`; a long one starts closed, see "Long texts"), `note` (bind a string to show a one-line note field; `noteLabel`, `noteMaxLength`), `hint` (the line above the buttons: what approving does), `after` (snippet shown once it is not pending), `choices` (from `web/v0.73.0`: `{ text, href, label? }`, one line with a link to the app's choices, shown once approved; see "The choices of a connected app"), `error` (an error `Notice`), `busy` (disables both buttons), `approveLabel`, `declineLabel` ("Refuse" for a review), `onapprove`, `ondecline`, `class`. The buttons exist only while `status` is `pending`. After a decision, focus that the pressed button lost goes to the heading, or back to the button when the change still waits |
 | `ApprovalWho` (`web/v0.52.0`) | `who`, `class`: the three lines alone, for a decision page with a form of its own. Both cards draw it from their `who` |
 | `ApprovalLevel`, `ApprovalTouches` (`web/v0.66.0`) | `impact`, `class`: the level banner and the strip of touch icons alone, for a decision page with a form of its own. Both cards draw them from their `impact` |
 | `ApprovalEffects` (`web/v0.66.0`) | `effects` of `{ key, label, headline, detail?, mark? }`, `title` ("What approving does"), `class`: what approving does, in rows that are always the same. `headline: null` says "Nothing"; `mark` is a count or `"time"` (a clock) |
@@ -2477,7 +2519,9 @@ wording the outcome stay in the product.
 | `ApprovalStory` (`web/v0.68.0`) | `story`, `status`, `class`: the whole story as a small flow, for a decision page with a form of its own. Both cards draw it from their `story`; see "The whole story" |
 | `ApprovalFields` | `fields` of `{ key, label, before?, after }`, `value` (snippet that draws one field, such as a word diff), `class`. Without `value` it shows `after` only, line breaks kept. A text of more than one line goes in the card's `texts` instead |
 | `ApprovalRecords` | `label`, `records` of `{ title, href? }`, `emptyText`, `class`: what a delete removes. A title is a link only when `href` is a path on this site or an absolute `https:` address |
-| `ApprovalSwitches` | `items` of `{ kind, label, hint? }`, `values` (kind to boolean; a missing kind shows on), `disabled`, `error`, `onchange(kind, checked)`, `class`. It shows `values` and never flips by itself: save, then pass the saved `values` back. It draws its own box, so it goes on a second page such as Connected apps, not inside a `SettingsGroup` |
+| `ApprovalSwitches` | `items` of `{ kind, label, hint?, locked? }` (`locked`, from `web/v0.73.0`: the row says "Always asks" and has no switch), `values` (kind to boolean; a missing kind shows on), `disabled`, `error`, `name` (from `web/v0.73.0`: a form around it posts one field of that name for each kind that is off), `onchange(kind, checked)`, `class`. It shows `values` and never flips by itself: save, then pass the saved `values` back. It draws its own box, so it goes on a second page such as Connected apps, not inside a `SettingsGroup` |
+| `ApprovalChoices` (`web/v0.73.0`) | What one connected app may save without asking: a closed line that says how it stands now, and `ApprovalSwitches` under it. `items`, `values`, `disabled`, `error`, `name` and `onchange` as there, `title` ("Changes it makes"), `hint`, `open` (bindable), `class`; see "The choices of a connected app" |
+| `withoutAsking(items, values)` (`web/v0.73.0`) | The kinds that are off, without the `locked` ones: what a connect screen that posts JSON sends |
 
 ```svelte
 <script lang="ts">
@@ -3763,6 +3807,36 @@ each text of more than one line to the card in `texts`, and the one-line fields 
   that shows a text.
 - The buttons stay at the top of the nearest element that scrolls, so nothing between it and the card may have
   `overflow-hidden`, and no `class` on the card may set it.
+
+#### The choices of a connected app
+
+The web half of `server/approval`'s "A choice for each connected app": the person says, for each app and each
+area, whether its changes ask first (Joe, 2026-12-26). On the connect screen it goes in the card's children,
+after the permissions:
+
+```svelte
+<ConsentCard {title} unverified={app.unverified} {returnsTo} {who} {impact}>
+	<ConsentScopes {legend} bind:value={scopes} items={permissions} />
+	{#if !app.unverified}
+		<ApprovalChoices {items} {values} name="without_asking" onchange={(kind, asks) => (values[kind] = asks)} />
+	{/if}
+</ConsentCard>
+```
+
+- **`values` come from the server**, `DefaultChoices` for a new connection: `{ creates: false }`, as new records
+  save at once until the person switches that on. The closed line then says so. An empty object
+  shows every switch on, so new records would ask too: another start than the default.
+- **`items`**: the areas this app may reach, in the product's words, then `creates`, then one `locked` row for what
+  always asks ("Deleting, sharing and sending"). An app that can add records always gets the `creates` row: the
+  closed line knows only the rows it is given, and without that one it says "It asks you first" while new records
+  save at once. When the person unticks a permission, take its area out of the
+  list: `ParseChoices` refuses an area that was not offered.
+- **An app that named itself gets no list here**, only the "Unverified app" warning. It is in Settings.
+- **In Settings**, each app has its own `ApprovalChoices`, without `name`: `onchange` saves one switch, and the
+  product passes the saved `values` back.
+- **After an approval**, give `ApprovalCard` `choices` with a link to that app in Settings, only for a change that
+  has a switch: not for a delete, nor for a tool that always asks. It is a link and not a one-tap switch, so that
+  saying yes once never means yes from now on.
 
 ### Settings pages: a short list of named groups
 

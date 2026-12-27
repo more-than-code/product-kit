@@ -824,6 +824,25 @@ what the three stores already do in one transaction and gets the decision too, s
 ago is not joined by mistake. Tutored has accounts with two Google identities from before: they are listed in
 one row and removed together. The products keep their routes, their mail and its text.
 
+### `server/account`: a second address with a password (DD qilu)
+
+Joe approved the design on 2026-12-26: a person who signs in with a provider can add a different, unused address, a
+taken one is refused and never merged, and the account keeps the address it was made with as its main one. Read at
+each `dev` that day. Four products run `account`:
+
+| Product | Identities table | To adopt |
+|---|---|---|
+| Deploybot (46fe0ee) | `app.user_identities`, `CHECK (provider IN ('google', 'github'))` | a migration lets it hold `email`; `/me` lists every row |
+| Defect Drainer (9e9c96a) | `user_identities`, any provider | routes, two mails, the page |
+| Briefed (dca1759) | `auth_accounts`, any provider; its own `credential` row holds the password | routes, two mails, the page |
+| Tutored (bb9f799) | `auth_accounts`, any provider; no label yet | first `server/v0.58.0`, whose sign-in methods it does not have; `/me` shows a waiting `change_email` link as a change of address |
+
+- New, not lifted: no product has it. It needs no `Store` method, so no product writes one: the address is an
+  identity of the provider `email`, and the four stores set a first password in `ChangePassword` already.
+- The link takes the purpose `change_email`, since all four link tables allow only that, `verify` and `reset`. Its
+  stored hash is marked, so neither page accepts the other's link.
+- Skill Forge Cloud, Tutored Ops and `marketing-os-kit` do not run `account`.
+
 ### `server/`: request safety, `clientip` and `ratelimit` (`server/v0.9.0`)
 
 Phase 4 item 3, first of three parts (design approved by Joe on 2026-12-07; the write check, the
@@ -1567,6 +1586,20 @@ heads of 2026-12-26:
 - **Tutored** (be62243): the server's removed and added lines in `ApprovalFields`, in a column of its own of 576 px.
 - **Skill Forge Cloud** (0cdea56) shows a skill's files under the card, at 768 px, so its buttons are above them already.
 - **Deploybot** (64cc154) has forms of its own and no comparison; Defect Drainer and Tutored Ops have consent pages only.
+
+### `web/`: the choices of a connected app (`/approval`, DD 5y33)
+
+The web half of `server/approval`'s choices (see "a choice for each connected app" under `server/`). Read at
+each product's `dev` on 2026-12-27:
+
+- **Briefed** (bfd-backend e97751c): three account-wide `ApprovalSwitches` on Connected apps. It can tell an app
+  that proved its web address from one that named itself, so the first kind gets the list on the connect screen.
+- **Tutored** (ttd-webapp be62243): the same three switches. Every app there names itself, so the choice is in
+  Settings only.
+- **Deploybot, Defect Drainer, Skill Forge Cloud, Tutored Ops, Marketing OS**: no such setting, nothing to adopt.
+
+New, not lifted: `ApprovalChoices`, the `locked` row and the card's `choices` line. The areas and their words
+stay in each product.
 
 ### `web/`: report card and connection panel (`/report-card`, `/connection`, DD 9wg9)
 

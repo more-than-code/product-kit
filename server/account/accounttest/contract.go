@@ -25,6 +25,10 @@ type Fixture struct {
 	// the suite also checks that an unverified account with no password can be
 	// stored, and that a verify link without one keeps its registration's name.
 	WithoutPassword bool
+	// EmailSignIn says that the product calls AddEmailSignIn: the suite also
+	// checks that the store takes an identity of account.EmailProvider and a
+	// first password on an account that has none.
+	EmailSignIn bool
 }
 
 // Run is the account.Store contract (and the account.LimitStore contract
@@ -52,7 +56,8 @@ type Fixture struct {
 // bucket and window, also under concurrency.
 //
 // With Fixture.WithoutPassword one more subtest runs, on a registration that
-// has no password.
+// has no password, and with Fixture.EmailSignIn one on an address added as a
+// way in.
 func Run(t *testing.T, newFixture func(t *testing.T) Fixture) {
 	t.Helper()
 	ctx := context.Background()
@@ -128,7 +133,8 @@ func Run(t *testing.T, newFixture func(t *testing.T) Fixture) {
 
 	// Asked once outside the subtests: one that does not apply is not run,
 	// rather than skipped.
-	withoutPassword := newFixture(t).WithoutPassword
+	asked := newFixture(t)
+	withoutPassword, emailSignIn := asked.WithoutPassword, asked.EmailSignIn
 
 	t.Run("users", func(t *testing.T) {
 		f := newFixture(t)
@@ -485,6 +491,57 @@ func Run(t *testing.T, newFixture func(t *testing.T) Fixture) {
 			t.Error("only the kept session must remain")
 		}
 	})
+
+	if emailSignIn {
+		t.Run("an address added as a way in", func(t *testing.T) {
+			f := newFixture(t)
+			id, created, err := f.Store.CreateUser(ctx, account.NewUser{
+				Email: "a@example.com", Name: "Name", Verified: true, Identity: &account.Identity{Provider: "google", Subject: "s1", Label: "a@example.com"},
+			})
+			if err != nil || !created {
+				t.Fatalf("CreateUser = %q, %v, %v", id, created, err)
+			}
+			keep, keepHash := mkSession(t, f, id)
+			_, device := mkSession(t, f, id)
+			const added = "new@example.com"
+			join := account.Join{UserID: id, Provider: account.EmailProvider, Subject: added, Label: added, AllowProven: true}
+			if res, err := f.Store.LinkIdentity(ctx, join); err != nil || res != account.IdentityLinked {
+				t.Fatalf("LinkIdentity = %v, %v", res, err)
+			}
+			if n, err := f.Store.ChangePassword(ctx, id, "hash-1", keep, true); err != nil || n != 1 {
+				t.Fatalf("ChangePassword = %d, %v; want the other device signed out", n, err)
+			}
+			if u := user(t, f, id); u.Email != "a@example.com" || !u.Verified || u.PasswordHash != "hash-1" {
+				t.Errorf("the account's own address stays, with a password now: %+v", u)
+			}
+			if !liveSession(t, f, keepHash) || liveSession(t, f, device) {
+				t.Error("only the kept session must survive")
+			}
+			if u, err := f.Store.UserByEmail(ctx, added); err != nil || u != nil {
+				t.Errorf("UserByEmail finds the added address: %+v, %v", u, err)
+			}
+			if u, err := f.Store.UserByIdentity(ctx, account.EmailProvider, added); err != nil || u == nil || u.ID != id {
+				t.Errorf("UserByIdentity = %+v, %v", u, err)
+			}
+			labels := map[string]string{}
+			for _, i := range identities(t, f, id) {
+				labels[i.Provider] = i.Label
+			}
+			if len(labels) != 2 || labels["google"] != "a@example.com" || labels[account.EmailProvider] != added {
+				t.Errorf("Identities = %v", labels)
+			}
+			join.UserID = mkUser(t, f, "b@example.com", true)
+			if res, err := f.Store.LinkIdentity(ctx, join); err != nil || res != account.IdentityTaken {
+				t.Errorf("the address on a second account = %v, %v; want IdentityTaken", res, err)
+			}
+			if ok, err := f.Store.ResetPassword(ctx, id, "a@example.com", "hash-2"); err != nil || !ok {
+				t.Fatalf("ResetPassword = %v, %v", ok, err)
+			}
+			if u, _ := f.Store.UserByIdentity(ctx, account.EmailProvider, added); u == nil || u.PasswordHash != "hash-2" {
+				t.Errorf("after a reset the added address finds %+v", u)
+			}
+		})
+	}
 
 	t.Run("link an identity", func(t *testing.T) {
 		f := newFixture(t)
