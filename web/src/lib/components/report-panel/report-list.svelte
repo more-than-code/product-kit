@@ -44,8 +44,9 @@
 			goneText: string;
 		};
 		/**
-		 * Under each report: its state and its actions, such as "Add more" or "Delete". `reload` starts
-		 * the list again from the first page.
+		 * In each open report, under its text: its state and its actions, such as "Add more" or "Delete".
+		 * It is made when the person first opens the report and stays while the report is folded, so an
+		 * open form keeps what was typed. `reload` starts the list again from the first page.
 		 */
 		actions?: Snippet<[report: SentReport, reload: () => Promise<void>]>;
 		/** Of each report's title. */
@@ -61,11 +62,11 @@
 	import { Notice } from "../notice/index.js";
 	import { EmptyState, ErrorState, LoadingState } from "../state/index.js";
 	import { cn } from "../../utils.js";
-	import SentPictureTile from "./sent-picture.svelte";
+	import ReportRow from "./report-row.svelte";
 
 	/**
-	 * The reports a person sent, newest first, in the `ReportPanel` or on a page of its own. It loads
-	 * its first page when it appears. Every string is shown as text and every word is the product's.
+	 * The reports a person sent, newest first, in the `ReportPanel` or on a page of its own. Each is one
+	 * row, which opens in place; several can be open. It loads its first page when it appears. Every string is shown as text and every word is the product's.
 	 */
 	let {
 		load,
@@ -126,7 +127,7 @@
 		reports = [...reports, ...page.reports.filter((r) => !known.has(r.id))];
 		hasMore = page.hasMore;
 		await tick();
-		(list?.children[first] as HTMLElement | undefined)?.focus();
+		list?.children[first]?.querySelector("button")?.focus();
 	}
 
 	async function attempt(last?: SentReport): Promise<SentReportPage | null> {
@@ -143,7 +144,7 @@
 	});
 </script>
 
-<div bind:this={root} data-slot="report-list" data-status={phase} tabindex="-1" class={cn("flex min-w-0 flex-col gap-3 outline-none", className)}>
+<div bind:this={root} data-slot="report-list" data-status={phase} tabindex="-1" class={cn("@container/report-list flex w-full min-w-0 flex-col gap-3 outline-none", className)}>
 	{#if phase === "loading"}
 		<LoadingState label={loadingText} />
 	{:else if phase === "failed"}
@@ -151,23 +152,18 @@
 	{:else if reports.length === 0}
 		<EmptyState title={emptyText} />
 	{:else}
-		<ul bind:this={list} class="flex flex-col gap-3">
+		<!-- Clipped, so a row's background keeps to the rounded corners. -->
+		<ul bind:this={list} class="divide-y overflow-hidden rounded-xl border bg-card text-card-foreground">
 			{#each reports as report (report.id)}
-				<li tabindex="-1" data-report-id={report.id} class="min-w-0 rounded-xl border bg-card p-4 text-card-foreground outline-none">
-					<p class="text-xs text-muted-foreground">
-						{report.kind === "requirement" ? requirementLabel : defectLabel} · <time datetime={report.createdAt}>{formatDate(report.createdAt)}</time>
-					</p>
-					<svelte:element this={level === 2 ? "h2" : "h3"} class="mt-1 text-sm font-medium wrap-anywhere">{report.title}</svelte:element>
-					{#if report.details}<p class="mt-2 text-sm wrap-anywhere whitespace-pre-wrap text-muted-foreground">{report.details}</p>{/if}
-					{#if pictures && report.pictures?.length}
-						<ul data-slot="sent-pictures" aria-label={pictures.listLabel} class="mt-3 flex flex-wrap gap-2">
-							{#each report.pictures as picture (picture.id)}
-								<li><SentPictureTile {picture} openLabel={pictures.openLabel(picture)} goneText={pictures.goneText} /></li>
-							{/each}
-						</ul>
-					{/if}
-					{#if actions}<div data-slot="report-actions" class="mt-3 flex flex-wrap items-center gap-2">{@render actions(report, reload)}</div>{/if}
-				</li>
+				{#snippet own()}{@render actions?.(report, reload)}{/snippet}
+				<ReportRow
+					{report}
+					kindLabel={report.kind === "requirement" ? requirementLabel : defectLabel}
+					date={formatDate(report.createdAt)}
+					{level}
+					{pictures}
+					actions={actions && own}
+				/>
 			{/each}
 		</ul>
 		{#if older === "failed"}<Notice tone="error" text={failedText} />{/if}

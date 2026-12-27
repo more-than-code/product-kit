@@ -1638,6 +1638,10 @@ owner box"), because the button belongs to the shell that products share.
 New on the way in: the form outside a chat, pictures picked from the device with their upload shown, and
 the pictures of a sent report. Older reports that fail to load keep the button that loads them.
 
+Rows that open in place (DD ul3h, 2026-12-27): `ReportList` showed every report in full, so 20 of them made
+a page of about 4,660 px on a phone. Joe chose one row per report, several open at once. Deploybot (its Help
+and feedback page), Tutored (My reports) and Briefed (the panel) use the list; the other four do not.
+
 ### `web/`: email account pages (`/sign-in`, DD 2ody)
 
 The web half of `server/account`, read 2026-12-22. Two products had these pages, near-identical in shape:
