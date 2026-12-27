@@ -2946,7 +2946,7 @@ key = strings.TrimSpace(key)
 client := sdk.NewClient(option.WithAPIKey(key))
 switch err := anthropic.CheckKey(ctx, client, "claude-opus-5-6"); {
 case err == nil: // save it
-case errors.Is(err, anthropic.ErrKeyRefused): // "Anthropic does not accept this key."
+case errors.Is(err, anthropic.ErrKeyRefused): // "Anthropic does not accept this key now. Check the key, billing and spending limits."
 case errors.Is(err, anthropic.ErrModelUnavailable): // "This key can't use Claude Opus 5.6."
 default: // anthropic.ErrUnavailable: "We could not check the key. Try again later." Do not save it.
 }
@@ -2955,19 +2955,22 @@ default: // anthropic.ErrUnavailable: "We could not check the key. Try again lat
 - The errors can be logged: they hold the status, never the key or Anthropic's own words.
 - **A pass is not a promise.** It says that the key may read the model's entry. An account without credit, a
   spending limit that is reached, a rate limit, or a model that needs data retention shows only when a message is sent.
-- `ErrKeyRefused` also covers an organization that is on hold or has a billing problem, if Anthropic says so here.
+- `ErrKeyRefused` is not always a wrong key: Anthropic may also refuse a right one whose account is on hold, has a
+  billing problem or has reached a spending limit that its owner set. The sentence for the person names both.
 - Anthropic gives one answer for a model that does not exist and one that the key can't use.
 
-For a Turnstile secret key, ask `humancheck` about any token and look for its one error:
+For a Turnstile secret key, ask `humancheck` about a made-up token and look for its one error:
 
 ```go
 check, err := humancheck.NewTurnstile(secret, "app.example.com")
 // ...
-_, err = check.Check(ctx, "key-check", "any")
+_, err = check.Check(ctx, "key-check", "made-up")
 // errors.Is(err, humancheck.ErrSecretKey): Cloudflare does not know the key. Any other error: try again later.
 ```
 
-No error means that Cloudflare knows the secret key. It does not say that the site key belongs to it.
+**Try this with one wrong key before you rely on it.** That Cloudflare names a wrong secret key beside a made-up token
+is not in its documentation, and the kit has not tried it. If it does not, a wrong key gives no error here. Nor does the
+check say that the site key belongs to the secret key.
 
 ### Guardrails for a chat
 

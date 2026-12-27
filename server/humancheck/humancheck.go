@@ -58,8 +58,11 @@ type turnstile struct {
 // It waits five seconds at most, and sends the token and the key only: not the
 // visitor's address, nor what they typed. A secret key that Cloudflare does not
 // know is an error (ErrSecretKey) and not a failed check, so that it shows in the
-// log and the visitor is not told to try again. To check a key before it is saved,
-// call Check with any token and look for ErrSecretKey.
+// log and the visitor is not told to try again.
+//
+// To check a key before it is saved, call Check with a made-up token and look for
+// ErrSecretKey. That Cloudflare names a wrong key beside a made-up token is not in its
+// documentation and was not tried here: try it with one wrong key before you rely on it.
 //
 // Cloudflare's test keys answer for another host name and with no action, so
 // nothing passes with them: use humanchecktest.

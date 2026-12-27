@@ -2,6 +2,7 @@ package anthropic
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -13,8 +14,9 @@ import (
 
 // The errors of CheckKey, for errors.Is.
 var (
-	// ErrKeyRefused: Anthropic will not serve this key. It is wrong, revoked or
-	// expired, or its organization or workspace is not allowed in.
+	// ErrKeyRefused: Anthropic will not serve this key now. It is wrong, revoked or
+	// expired, or the key is right and its account is on hold, has a billing problem or
+	// has reached a spending limit that its owner set.
 	ErrKeyRefused = errors.New("anthropic: the key is refused")
 	// ErrModelUnavailable: the key works, but not with this model. Anthropic gives
 	// the same answer for a model that does not exist.
@@ -66,7 +68,7 @@ func CheckKey(ctx context.Context, client sdk.Client, modelID string) error {
 	}
 	kind := ErrKeyRefused
 	switch status := answer.StatusCode; {
-	case answer.Type() == "": // not Anthropic's: a proxy on the way
+	case !fromAnthropic(answer): // a proxy on the way
 		kind = ErrUnavailable
 	case status == http.StatusNotFound:
 		kind = ErrModelUnavailable
@@ -75,4 +77,12 @@ func CheckKey(ctx context.Context, client sdk.Client, modelID string) error {
 		kind = ErrUnavailable
 	}
 	return fmt.Errorf("%w (status %d)", kind, answer.StatusCode)
+}
+
+// fromAnthropic says whether an error answer has the shape of Anthropic's own.
+func fromAnthropic(answer *sdk.Error) bool {
+	var body struct {
+		Type string `json:"type"`
+	}
+	return json.Unmarshal([]byte(answer.RawJSON()), &body) == nil && body.Type == "error"
 }

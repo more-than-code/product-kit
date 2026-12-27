@@ -3,7 +3,7 @@
 Newest first, in the kit's one changelog format (`server/release`). Every release before 1.0 says
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 
-## Unreleased
+## v0.6.0 — 2026-12-27
 
 - `anthropic`: `CheckKey` asks whether a Claude key works with a model, without sending a message (Product Kit sya9; README, "Check a key before it is saved"). It reads the model's entry, once and for five seconds at most, and answers `ErrKeyRefused`, `ErrModelUnavailable` or `ErrUnavailable`, never with the key or Anthropic's own words.
 - Not breaking: additions only, no new dependency, and `server` v0.20.0 as before.
