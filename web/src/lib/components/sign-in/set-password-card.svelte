@@ -4,7 +4,7 @@
 	import { Notice } from "../notice/index.js";
 	import { kitText } from "../i18n/kit-text.svelte.js";
 	import AccountCard from "./account-card.svelte";
-	import { accountErrorText, PASSWORD_MAX, PASSWORD_MIN } from "./answer.js";
+	import { AccountRefusal, accountErrorText, PASSWORD_MAX, PASSWORD_MIN } from "./answer.js";
 	import { createAttempt } from "./attempt.svelte.js";
 	import CheckMail from "./check-mail.svelte";
 	import EmailForm from "./email-form.svelte";
@@ -15,8 +15,8 @@
 	import TextLink from "./text-link.svelte";
 
 	/**
-	 * The card of the page a mailed link opens: the sign-up's (`purpose="verify"`) or a password
-	 * reset's. It takes the token out of the address (`/verify#<token>`), shows whose link it is and
+	 * The card of the page a mailed link opens: the sign-up's (`purpose="verify"`), a password reset's,
+	 * or the one that adds an address and a password to the account that is signed in (`"add"`). It takes the token out of the address (`/verify#<token>`), shows whose link it is and
 	 * takes the new password. Only the button uses the link up, so a mail scanner that opens it does
 	 * no harm. A dead link offers a new one; no connection or a limit offers "Try again" with the same.
 	 */
@@ -28,6 +28,7 @@
 		humanCheck,
 		onresend,
 		forgotHref,
+		methodsHref,
 		signInHref,
 		footer,
 		class: className,
@@ -36,7 +37,7 @@
 		/** Whose link it is, without using it up; rejects with the refusal. */
 		oninspect: (token: string) => Promise<{ email: string }>;
 		/**
-		 * Sets the password; rejects with the refusal. After "verify" the product goes to the next page and
+		 * Sets the password; rejects with the refusal. After "verify" and "add" the product goes to the next page and
 		 * the card stays busy until then; after "reset" the card says it is done and links to sign in.
 		 */
 		onsubmit: (values: { token: string; password: string }) => Promise<unknown>;
@@ -51,6 +52,7 @@
 				/** Sends a new confirmation link to an address. The token comes with a passed check, for `account.WithHumanToken`. */
 				onresend: (email: string, humanToken?: string) => Promise<unknown>;
 				forgotHref?: undefined;
+				methodsHref?: undefined;
 		  }
 		| {
 				purpose: "reset";
@@ -58,12 +60,23 @@
 				forgotHref: string;
 				onresend?: undefined;
 				humanCheck?: undefined;
+				methodsHref?: undefined;
+		  }
+		| {
+				purpose: "add";
+				/** The page with `SignInMethodsCard`, where a new link is asked for. */
+				methodsHref: string;
+				onresend?: undefined;
+				humanCheck?: undefined;
+				forgotHref?: undefined;
 		  }
 	) = $props();
 
 	const attempt = createAttempt();
 	const gate = createHumanGate(() => humanCheck, "sign-up");
-	let view = $state<"checking" | "ready" | "retry" | "dead" | "sent" | "done">("checking");
+	let view = $state<"checking" | "ready" | "retry" | "dead" | "sent" | "done" | "signed-out">("checking");
+	/** Why the link cannot be used, when it is not simply dead. */
+	let ended = $state("");
 	let token = "";
 	let email = $state("");
 	let password = $state("");
@@ -71,16 +84,29 @@
 	let weak = $state(false);
 	let passwordField = $state<HTMLInputElement | null>(null);
 
+	/** With "add", a refusal no other try with this link gets past. The dead view says it. */
+	function ends(code: string | undefined): boolean {
+		ended = purpose === "add" && (code === "has_password" || code === "email_taken") ? code : "";
+		return code === "invalid_token" || ended !== "";
+	}
+
 	async function inspect() {
 		const checked = token;
 		view = "checking";
-		const outcome = await attempt.run(() => oninspect(checked));
+		let signedOut = false;
+		const outcome = await attempt.run(() =>
+			oninspect(checked).catch((error: unknown) => {
+				signedOut = purpose === "add" && error instanceof AccountRefusal && error.status === 401;
+				throw error;
+			})
+		);
 		// Another link was opened in this tab meanwhile.
 		if (checked !== token) return;
 		if (outcome.ok) {
 			email = outcome.value.email;
 			view = "ready";
-		} else view = outcome.code === "invalid_token" ? "dead" : "retry";
+		} else if (ends(outcome.code)) view = "dead";
+		else view = signedOut ? "signed-out" : "retry";
 	}
 
 	function open(found: string) {
@@ -113,7 +139,7 @@
 		weak = password.length < PASSWORD_MIN || password.length > PASSWORD_MAX;
 		if (!weak) {
 			const used = token;
-			const outcome = await attempt.run(() => onsubmit({ token: used, password }), purpose === "verify");
+			const outcome = await attempt.run(() => onsubmit({ token: used, password }), purpose !== "reset");
 			if (used !== token) return;
 			if (outcome.ok) {
 				if (purpose === "reset") {
@@ -122,7 +148,7 @@
 				}
 				return;
 			}
-			if (outcome.code === "invalid_token") {
+			if (ends(outcome.code)) {
 				attempt.clear();
 				password = "";
 				view = "dead";
@@ -136,15 +162,19 @@
 		passwordField?.focus();
 	}
 
+	const submitLabels = { verify: "signin_verify_submit", reset: "signin_reset_submit", add: "signin_add_submit" } as const;
 	const heading = $derived.by(() => {
 		if (view === "dead") return kitText("signin_link_dead_title");
 		if (view === "sent") return kitText("signin_mail_title");
 		if (view === "done") return kitText("signin_reset_done_title");
-		return title ?? kitText(purpose === "verify" ? "signin_verify_title" : "signin_reset_title");
+		if (view === "signed-out") return kitText("signin_add_signed_out_title");
+		return title ?? kitText(purpose === "reset" ? "signin_reset_title" : "signin_verify_title");
 	});
 	const lead = $derived.by(() => {
 		if (view === "checking") return kitText("signin_link_checking");
 		if (view === "ready") return kitText("signin_password_for", { email });
+		if (view === "signed-out") return kitText("signin_add_signed_out_lead");
+		if (view === "dead" && ended) return ended === "email_taken" ? kitText("signin_error_added_taken") : accountErrorText({ code: ended });
 		if (view === "dead") return kitText(purpose === "verify" ? "signin_link_dead_verify" : "signin_link_dead_reset");
 		if (view === "sent") return kitText("signin_verify_sent", { email });
 		if (view === "done") return kitText("signin_reset_done_lead");
@@ -164,7 +194,7 @@
 			<Field
 				type="password"
 				name="password"
-				label={kitText(purpose === "verify" ? "signin_password" : "signin_new_password")}
+				label={kitText(purpose === "reset" ? "signin_new_password" : "signin_password")}
 				autocomplete="new-password"
 				bind:value={password}
 				bind:shown
@@ -172,7 +202,7 @@
 				hint={kitText("signin_password_hint", { min: PASSWORD_MIN })}
 				error={weak ? accountErrorText({ code: "weak_password" }) : ""}
 			/>
-			<SubmitButton busy={attempt.busy}>{kitText(purpose === "verify" ? "signin_verify_submit" : "signin_reset_submit")}</SubmitButton>
+			<SubmitButton busy={attempt.busy}>{kitText(submitLabels[purpose])}</SubmitButton>
 		</form>
 	{:else if view === "retry"}
 		<Notice tone="error" text={attempt.error} />
@@ -190,12 +220,12 @@
 				}}
 			/>
 		{:else}
-			<Button size="lg" class="w-full" href={forgotHref}>{kitText("signin_get_link")}</Button>
+			<Button size="lg" class="w-full" href={forgotHref ?? methodsHref}>{kitText(ended ? "signin_add_back" : "signin_get_link")}</Button>
 		{/if}
-		<div class="text-sm text-muted-foreground"><TextLink href={signInHref}>{kitText("signin_back")}</TextLink></div>
+		{#if purpose !== "add"}<div class="text-sm text-muted-foreground"><TextLink href={signInHref}>{kitText("signin_back")}</TextLink></div>{/if}
 	{:else if view === "sent" && onresend}
 		<CheckMail {gate} onresend={(token) => (token ? onresend(email, token) : onresend(email))} onother={() => (view = "dead")} {signInHref} />
-	{:else if view === "done"}
+	{:else if view === "done" || view === "signed-out"}
 		<Button size="lg" class="w-full" href={signInHref}>{kitText("signin_title")}</Button>
 	{/if}
 </AccountCard>
