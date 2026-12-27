@@ -9,15 +9,15 @@
 //     usual web types. Files under _app/immutable/ are content-hashed and
 //     cached for a year; other files are revalidated (no-cache).
 //   - A path with a dot segment (/.env, /a/.git/config) is never a file: it
-//     is a page like any other path (Skill Forge has pages such as
-//     /repos/owner/.github).
+//     is a page like any other path (a product can have pages such
+//     as /repos/owner/.github).
 //   - A missing file under _app/ is 404, never the page, so a script tag
 //     never gets HTML.
 //   - Every other path gets the page (the SPA fallback), revalidated.
 //
 // A signed-in app sets Options.NoIndex, which keeps it out of search engines.
 //
-// A product with public pages built as HTML beside the app (Briefed, Tutored)
+// A product with public pages built as HTML beside the app
 // adds, per host: Options.Prerendered to serve those pages, Options.NotFound
 // with Redirect for a host that has no app, and ByHost to choose the handler
 // by the request's host.
@@ -54,13 +54,12 @@ type Options struct {
 	// product's Content-Security-Policy, Referrer-Policy and the like.
 	Header http.Header
 	// Pages are the fallback page files, the first that exists wins. Nil
-	// means index.html. Deploybot's build has 200.html, then index.html.
+	// means index.html. A build with 200.html lists it first, then index.html.
 	Pages []string
-	// PageCacheControl is the page's Cache-Control. Empty means no-cache;
-	// Deploybot sends no-store.
+	// PageCacheControl is the page's Cache-Control. Empty means no-cache.
 	PageCacheControl string
 	// Page, when set, returns the page to send for r, given the page file's
-	// bytes; it must not change them in place. Defect Drainer adds
+	// bytes; it must not change them in place. A product can add
 	// link-preview tags for the request's query here.
 	Page func(r *http.Request, page []byte) []byte
 	// Prerendered serves a page the build wrote as HTML: /privacy gets

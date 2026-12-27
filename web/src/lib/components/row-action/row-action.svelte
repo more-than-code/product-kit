@@ -10,7 +10,7 @@
 	import { cn } from "../../utils.js";
 
 	/**
-	 * One icon action in a table row (Deploybot's, plus DD's `href`): an icon button with a tooltip.
+	 * One icon action in a table row: an icon button with a tooltip.
 	 * `blockedReason` keeps it focusable with `aria-disabled` and says why it cannot run; `trigger`
 	 * renders a dialog's trigger with the same look; `type="submit"` submits the row's form. A click
 	 * never reaches the row behind it.

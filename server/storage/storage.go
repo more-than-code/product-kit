@@ -90,7 +90,7 @@ type Config struct {
 	Key string
 	// Token is a JWT of the project for Role. Secret.
 	Token string
-	// Role is the Postgres role Token must be for, such as skfcloud_storage. New refuses another
+	// Role is the Postgres role Token must be for, such as example_storage. New refuses another
 	// one, so a pasted service key, which opens every bucket of the project, stops the server. A
 	// product that still runs on the service key says so with "service_role", and may then give
 	// that key as Key too.

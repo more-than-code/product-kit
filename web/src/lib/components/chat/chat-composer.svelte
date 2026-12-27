@@ -4,7 +4,7 @@
 
 	export type ChatComposerProps = {
 		session: ChatSession;
-		/** "Ask about Deploybot". */
+		/** "Ask about Example". */
 		placeholder?: string;
 		/** The box's name for a screen reader. Default: "Message". */
 		label?: string;

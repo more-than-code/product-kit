@@ -9,8 +9,7 @@
 	/**
 	 * The help icon beside a title, a field or a table heading that holds its explanation. Hover or
 	 * keyboard focus shows it; a click, a tap, Enter or Space pins it open until a second press,
-	 * Escape or a press outside. `Tooltip` is for a control's name: it does not open by tap. Lifted
-	 * from Defect Drainer's console (`HelpTip`).
+	 * Escape or a press outside. `Tooltip` is for a control's name: it does not open by tap.
 	 */
 	let {
 		label,

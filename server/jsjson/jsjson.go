@@ -10,9 +10,6 @@
 // A JavaScript string can hold a lone UTF-16 surrogate, which a Go string cannot: the parsers
 // keep one as its WTF-8 bytes (ED A0–BF xx, never valid UTF-8), Marshal writes it back as a
 // \uXXXX escape as JSON.stringify does, and Len16 counts it as one code unit.
-//
-// Lifted from Tutored (ttd-backend go/internal/jsjson) and Tutored Ops (ttd-ops-backend
-// server/internal/jsv).
 package jsjson
 
 import (

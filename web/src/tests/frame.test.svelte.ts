@@ -66,7 +66,7 @@ describe("AppNav functions", () => {
 	});
 });
 
-// Tutored Ops' nine pages (DD asuw): work pages, a "Reference" section, then the rest.
+// Example Ops' nine pages: work pages, a "Reference" section, then the rest.
 const opsNav: NavItem[] = ["Packs", "Images", "Jobs", "PDF", "Templates", "Audios", "Library", "Analytics", "Settings"].map((label, i) => ({
 	href: `/${label.toLowerCase()}`,
 	label,
@@ -133,7 +133,7 @@ describe("AppShell and AppNav", () => {
 		expect(document.querySelector("[data-slot=app-shell]")!.className).toContain("max-w-6xl");
 	});
 
-	it("renders no navigation without items (Deploybot)", () => {
+	it("renders no navigation without items", () => {
 		app = mount(FrameFixture, { target: document.body, props: {} });
 		flushSync();
 		expect(document.querySelector("nav")).toBeNull();

@@ -15,7 +15,7 @@
 	 * Previous and next page controls, the range shown ("21–40 of 57") and an optional "Rows per
 	 * page" choice: `DataTable`'s pager, for lists that are not a table. Pages count from 1 and the
 	 * page shown is `page` clamped into range. With `href`, previous and next are links to the
-	 * pages a server renders (Tutored's practice pages), and `page` is only read. Every word is a
+	 * pages a server renders, and `page` is only read. Every word is a
 	 * prop with an English default.
 	 */
 	let {

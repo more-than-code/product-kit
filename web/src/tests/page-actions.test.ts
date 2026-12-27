@@ -1,5 +1,5 @@
 // @vitest-environment node
-// The guard's action-below-list rule (DD lhzh): forms sit above the list they act on.
+// The guard's action-below-list rule: forms sit above the list they act on.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -186,7 +186,7 @@ describe("checkKitGuard: action-below-list", () => {
 	});
 
 	it("allows a listed file, and only for this rule", () => {
-		expect(check(`${table}\n${form}`, { [KEY]: "moves up (DD 12ab)" })).toEqual([]);
+		expect(check(`${table}\n${form}`, { [KEY]: "moves up (#12)" })).toEqual([]);
 		expect(check(`${table}\n${form}`, { "src/routes/+page.svelte": "brand" }).map((v) => v.rule).sort()).toEqual(["action-below-list", "unused-allow"]);
 		expect(check(`${table}\n<i class="bg-red-500"></i>${form}`, { [KEY]: "moves up" }).map((v) => v.rule)).toEqual(["colour"]);
 		expect(check(`${form}\n${table}`, { [KEY]: "moves up" }).map((v) => v.rule)).toEqual(["unused-allow"]);

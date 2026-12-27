@@ -1,4 +1,4 @@
-// Section navigation of a long page (DD jh1e). jsdom has no layout: tests set each section's top.
+// Section navigation of a long page. jsdom has no layout: tests set each section's top.
 import { createRawSnippet, flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SectionNav, type SectionNavGroup, type SectionNavItem } from "../lib/components/section-nav/index.js";

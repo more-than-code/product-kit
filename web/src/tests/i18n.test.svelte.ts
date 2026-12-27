@@ -1,4 +1,4 @@
-// Shared translation (DD 134z): createI18n, formats, error text, the language switch and the kit's own text.
+// Shared translation: createI18n, formats, error text, the language switch and the kit's own text.
 import { flushSync, mount, tick, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import KitTextFixture, { PARTS } from "./KitTextFixture.svelte";
@@ -327,7 +327,7 @@ describe("formats", () => {
 });
 
 describe("errorText", () => {
-	it("reads the kit's answer and Deploybot's envelope: reason first, then code", async () => {
+	it("reads the kit's answer and the code, msg and payload envelope: reason first, then code", async () => {
 		const i18n = make();
 		await i18n.setLocale("zh-CN");
 		expect(i18n.errorText({ error: "not_found" })).toBe("已不存在。");

@@ -1,4 +1,4 @@
-// DataTable's Load more on phones (DD 2n1r) and the LoadMore piece.
+// DataTable's Load more on phones and the LoadMore piece.
 import { flushSync, mount, tick, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { forcePhone } from "../lib/index.js";

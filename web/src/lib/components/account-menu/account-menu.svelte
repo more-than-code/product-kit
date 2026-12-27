@@ -14,7 +14,7 @@
 	import { kitText } from "../i18n/kit-text.svelte.js";
 
 	/**
-	 * The signed-in person's menu, from Deploybot's console. From 640 px an avatar-and-name button
+	 * The signed-in person's menu. From 640 px an avatar-and-name button
 	 * opens a dropdown; below, an avatar button opens a bottom sheet with the same rows: the links,
 	 * the product's `extra` rows, the language, the theme switch and Sign out. The avatar shows the image (https
 	 * only) and falls back to the name's initial.

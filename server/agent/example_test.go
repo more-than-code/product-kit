@@ -21,7 +21,7 @@ var (
 	store    func(user, turn string, chunks []any, out agent.Outcome)
 )
 
-// A chat route and its stop route, wired the way Briefed does it.
+// A chat route and its stop route, wired together.
 func Example() {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/chat", func(w http.ResponseWriter, r *http.Request) {

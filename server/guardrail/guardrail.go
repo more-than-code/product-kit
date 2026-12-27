@@ -62,7 +62,7 @@ type Rules struct {
 	Visitors bool
 
 	// Topics are what the chat helps with, in plain words, each a phrase that
-	// can follow "helps with": "deploying services with Deploybot".
+	// can follow "helps with": "deploying services with Example".
 	Topics []string
 	// Refusal is the one line a person gets for anything else.
 	Refusal string

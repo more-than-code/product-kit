@@ -1,4 +1,4 @@
-// Moving a project to another organization (Product Kit icb9).
+// Moving a project to another organization.
 import { flushSync, mount, tick, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { orgErrorText } from "../lib/components/handle-field/index.js";

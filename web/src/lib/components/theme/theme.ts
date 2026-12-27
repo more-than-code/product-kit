@@ -1,7 +1,6 @@
 /**
- * The three-state theme (system, light, dark) of every product console, as plain functions.
- * Lifted from Deploybot's console (`console/src/lib/theme.ts`, `static/theme-init.js`), with the
- * choice kept in `localStorage` under a key each product names. `theme-init.js` in this entry is
+ * The three-state theme (system, light, dark) of every product console, as plain functions,
+ * with the choice kept in `localStorage` under a key each product names. `theme-init.js` in this entry is
  * the same rule for the first paint and must stay in step with `parseTheme` and `applyTheme`.
  */
 

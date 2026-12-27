@@ -1,4 +1,4 @@
-// Release notes in the kit's changelog format (DD l64h): the parser mirrors server/release.
+// Release notes in the kit's changelog format: the parser mirrors server/release.
 import { mount, unmount } from "svelte";
 import { afterEach, describe, expect, it } from "vitest";
 import {

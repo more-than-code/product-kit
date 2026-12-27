@@ -1,4 +1,4 @@
-// The report button, its panel and "My reports" (Product Kit ouhp).
+// The report button, its panel and "My reports".
 import { createRawSnippet, flushSync, mount, tick, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ReportButton, ReportList, ReportPanel, type SentReport } from "../lib/components/report-panel/index.js";

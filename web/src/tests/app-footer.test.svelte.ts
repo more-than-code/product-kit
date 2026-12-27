@@ -1,4 +1,4 @@
-// The contact email in an app's footer (Product Kit mxg9). Wrapping and the 44 px were checked in a browser (the PR has the pictures).
+// The contact email in an app's footer. Wrapping and the 44 px were checked in a browser (the PR has the pictures).
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it } from "vitest";
 import AppFooterFixture from "./AppFooterFixture.svelte";

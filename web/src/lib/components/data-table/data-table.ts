@@ -1,10 +1,9 @@
 /**
  * Sort and phone layout over rows a page has already loaded, for `DataTable`. Plain functions
- * over plain data. The comparison (empty values last, stable, numbers by value, text with a
- * numeric, case-insensitive `localeCompare`) is Defect Drainer's (`console/src/lib/table.ts`); the header's click
- * order (first click in the column's `firstDir`, then toggle) and the stacked phone rows are
- * Deploybot's (`console/src/lib/table.ts`, `phone-stack.ts`). Search, paging and selection are
- * Defect Drainer's (`console/src/lib/table.ts`), with pages counted from 1.
+ * over plain data. It holds the comparison (empty values last, stable, numbers by value, text with a
+ * numeric, case-insensitive `localeCompare`), the header's click order (first click in the column's
+ * `firstDir`, then toggle), the stacked phone rows, search, selection, and paging with pages counted
+ * from 1.
  */
 
 export type SortDir = "asc" | "desc";
@@ -193,7 +192,7 @@ export function pageState(selected: ReadonlySet<string>, pageKeys: readonly stri
 
 /**
  * What a click on a row may land on and still toggle its detail row: not a control, a link, a
- * menu or anything marked `data-no-row-toggle`. From Deploybot (`console/src/lib/catalog-open.ts`).
+ * menu or anything marked `data-no-row-toggle`.
  */
 export const ROW_CLICK_IGNORE =
 	'button, a, input, select, textarea, label, summary, [role="button"], [role="checkbox"], [role="menuitem"], [role="menu"], [data-no-row-toggle]';

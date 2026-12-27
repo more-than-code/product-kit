@@ -28,9 +28,9 @@
  * ```ts
  * import { checkKitGuard, formatViolations } from '@more-than-code/product-kit-web/guard';
  * const violations = checkKitGuard({ root: new URL('..', import.meta.url), bareRoutes: isBareRoute, allow: {
- *   'ui/command': 'not in the kit yet (DD j0db)',
- *   'action-below-list:src/routes/members/+page.svelte': 'moves to the header (DD 12ab)',
- *   'settings-page:src/routes/settings/+page.svelte': 'groups come with DD 34cd',
+ *   'ui/command': 'not in the kit yet',
+ *   'action-below-list:src/routes/members/+page.svelte': 'moves to the header (#12)',
+ *   'settings-page:src/routes/settings/+page.svelte': 'groups come with #34',
  *   'page-width:src/lib/components/Landing.svelte': 'the public landing page has its own layout',
  * } });
  * assert.deepEqual(violations, [], formatViolations(violations));

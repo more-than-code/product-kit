@@ -1,4 +1,4 @@
-// Record header (Product Kit rivn): RecordHeader rows and RecordLabel's three forms.
+// Record header: RecordHeader rows and RecordLabel's three forms.
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import RecordHeaderFixture from "./RecordHeaderFixture.svelte";

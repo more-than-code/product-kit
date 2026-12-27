@@ -4,7 +4,7 @@ import BacklogTableFixture from "./BacklogTableFixture.svelte";
 import RowFixture from "./RowFixture.svelte";
 import { ThemeSwitch, createTheme } from "../lib/components/theme/index.js";
 
-// Kit backlog fixes (Product Kit DD hmz6, n9nz, l9ev, s3lc, gee3, 9ar2, 1xst). jsdom has no layout,
+// Kit backlog fixes. jsdom has no layout,
 // so phone sizes are checked through the `max-sm:` classes.
 
 let app: Record<string, unknown> | undefined;
@@ -21,7 +21,7 @@ const rows = [
 const classes = (el: Element | null) => (el?.getAttribute("class") ?? "").split(/\s+/);
 const sortButton = () => document.querySelector<HTMLButtonElement>('button[aria-label^="Sort"]');
 
-describe("DataTable stack={false} (hmz6)", () => {
+describe("DataTable stack={false}", () => {
 	it("still offers the phone Sort button, with the default sort on a column hidden below 640 px", () => {
 		app = mount(BacklogTableFixture, { target: document.body, props: { rows, stack: false } });
 		flushSync();
@@ -42,7 +42,7 @@ describe("DataTable stack={false} (hmz6)", () => {
 	});
 });
 
-describe("DataTable rowOpenLabel (n9nz)", () => {
+describe("DataTable rowOpenLabel", () => {
 	it("names the clickable row apart from its checkbox", () => {
 		app = mount(BacklogTableFixture, {
 			target: document.body,
@@ -66,7 +66,7 @@ describe("DataTable stacked cells", () => {
 	/** The stacked link variant: every link but a Badge. */
 	const LINK = "max-sm:[&_a:not([data-slot=badge])]";
 
-	it("gives links in the title and fields a 44 px tap height (l9ev)", () => {
+	it("gives links in the title and fields a 44 px tap height", () => {
 		app = mount(BacklogTableFixture, { target: document.body, props: { rows } });
 		flushSync();
 		const title = cellOf('a[href="/x/a"]');
@@ -75,7 +75,7 @@ describe("DataTable stacked cells", () => {
 		expect(classes(cellOf("[data-path=a]"))).toContain(`${LINK}:min-h-11`);
 	});
 
-	it("leaves a Badge link its pill height (i1dp)", () => {
+	it("leaves a Badge link its pill height", () => {
 		app = mount(BacklogTableFixture, { target: document.body, props: { rows } });
 		flushSync();
 		const c = classes(cellOf('a[href="/x/a"]'));
@@ -83,14 +83,14 @@ describe("DataTable stacked cells", () => {
 		for (const k of ["inline-flex", "min-h-11", "items-center"]) expect(c).toContain(`${LINK}:${k}`);
 	});
 
-	it("keeps an interactive field whose value is blank, and still hides a plain blank one (s3lc)", () => {
+	it("keeps an interactive field whose value is blank, and still hides a plain blank one", () => {
 		app = mount(BacklogTableFixture, { target: document.body, props: { rows: [{ ...rows[0], path: "" }] } });
 		flushSync();
 		expect(classes(cellOf("[data-owner=a]"))).not.toContain("max-sm:hidden");
 		expect(classes(cellOf("[data-path=a]"))).toContain("max-sm:hidden");
 	});
 
-	it("lets truncated text wrap when rows stack (gee3)", () => {
+	it("lets truncated text wrap when rows stack", () => {
 		app = mount(BacklogTableFixture, { target: document.body, props: { rows } });
 		flushSync();
 		const c = classes(cellOf("[data-path=a]"));
@@ -106,7 +106,7 @@ describe("DataTable stacked cells", () => {
 	});
 });
 
-describe("RowAction disabled (9ar2)", () => {
+describe("RowAction disabled", () => {
 	it("does not pass a click on a disabled action to the row", () => {
 		const onrowclick = vi.fn();
 		const onaction = vi.fn();
@@ -129,7 +129,7 @@ describe("RowAction disabled (9ar2)", () => {
 	});
 });
 
-describe("ThemeSwitch on phones (1xst)", () => {
+describe("ThemeSwitch on phones", () => {
 	it("makes each choice 44 x 44 px below 640 px", () => {
 		const cleanup = $effect.root(() => {
 			const theme = createTheme({ key: "b.theme" });

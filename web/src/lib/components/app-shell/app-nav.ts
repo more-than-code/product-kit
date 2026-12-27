@@ -1,8 +1,7 @@
 import type { Component } from "svelte";
 
 /**
- * The console's page navigation, as plain functions for `AppNav`. Lifted from SKF Cloud's console
- * (`console/src/lib/nav.ts` and `+layout.svelte`): a phone's bottom tab bar holds at most five
+ * The console's page navigation, as plain functions for `AppNav`: a phone's bottom tab bar holds at most five
  * places and shows the first four and a "More" tab past that.
  */
 

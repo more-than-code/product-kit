@@ -1,4 +1,4 @@
-// Consent card (Product Kit doeo): ConsentCard, ConsentScopes, ConsentUnavailable, consentRedirect.
+// Consent card: ConsentCard, ConsentScopes, ConsentUnavailable, consentRedirect.
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ConsentUnavailable, consentRedirect } from "../lib/components/consent/index.js";

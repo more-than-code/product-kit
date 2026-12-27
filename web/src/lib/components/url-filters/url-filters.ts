@@ -1,8 +1,7 @@
 /**
  * A list page's filters in the URL's query string, so a filtered view can be bookmarked, shared
  * and linked to. Plain functions over `URLSearchParams`; values are strings (a flag is `'1'` or
- * `''`). Lifted from Defect Drainer's console (`console/src/lib/listState.ts`), with an optional `prefix` for
- * pages with more than one list (Deploybot's `<id>.q`).
+ * `''`), with an optional `prefix` for pages with more than one list (`<id>.q`).
  */
 import type { Sort, SortDir } from "../data-table/data-table.js";
 

@@ -17,7 +17,7 @@
 	} from "./section-nav.js";
 
 	/**
-	 * The sections of a long page, from Defect Drainer's project settings, around the page's content
+	 * The sections of a long page, around the page's content
 	 * (README, "Long pages"). Where the column is 880 px or wider it is a sidebar that stays in view;
 	 * below that, one "Jump to" menu that sticks to the top. It marks the section in view, keeps the
 	 * address on it without adding steps to Back, and lands on the section a link names, also when

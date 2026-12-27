@@ -1,8 +1,7 @@
 # How a product's JSON API answers
 
 One answer shape for the JSON APIs of the products on the kit, so a client, a test or an agent
-that knows one product's API knows how the others refuse. Approved by Joe on 2026-12-07 (Product
-Kit items `w06f`, answer shape, and `wty2`, request id and access log). The kit's `server/httpx`
+that knows one product's API knows how the others refuse. The kit's `server/httpx`
 writes these answers; the rules hold whatever writes them.
 
 ## The rules
@@ -46,17 +45,10 @@ fields (a client address, database counts) with `LogOptions.Fields`; headers, co
 are never logged. `RequestID` makes a new UUID for every request, ignores one the client sends,
 sets `X-Request-Id` on the answer and puts the id in the context (`RequestIDFrom`).
 
-## Where the products stand
+## An API that is older than these rules
 
-- **Deploybot** keeps its own envelope, `{code, msg, payload}` with `snake_case` codes
-  (`api/internal/api/write.go`). It is fixed by its frozen api-v1 contract and read by its CLI and
-  host agent, so it is exempt from rule 1.
-- **Defect Drainer** has the right key; some refusals carry a sentence instead of a code, and 404
-  is spelled both `not_found` and `not found`. It moves to codes as routes are touched.
-- **Skill Forge Cloud** has the right key; most values are sentences. It moves to codes as routes
-  are touched.
-- **Tutored** and **Briefed** keep their answers unchanged through their Go ports (the port answers
-  exactly as Node did). Routes new in Go follow these rules from the start; the old drift is fixed
-  in one contract change after each port.
+A published API keeps its answers until its own next contract change. Routes that are new follow the
+rules from the start. An API with a frozen contract that uses another envelope, such as
+`{code, msg, payload}`, may keep it: the web package's `errorText` reads that one too.
 
 A review checks a new or changed route against rules 1 to 4.

@@ -1,4 +1,4 @@
-// The Refresh button (Product Kit b0ti). Widths, the 44 px and reduced motion were checked in a browser (the PR has the pictures).
+// The Refresh button. Widths, the 44 px and reduced motion were checked in a browser (the PR has the pictures).
 import { flushSync, mount, tick, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import RefreshButtonFixture from "./RefreshButtonFixture.svelte";

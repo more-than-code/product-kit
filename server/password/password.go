@@ -1,11 +1,10 @@
 // Package password hashes and checks the passwords of personal accounts
-// (Tutored learners, Briefed job seekers) in the format both apps already
-// store, so every existing password verifies unchanged.
+// in the format Node's crypto.scrypt gives, so a product that moves from Node
+// verifies every existing password unchanged.
 //
 // The stored form is "<saltHex>:<hashHex>": a 16-byte random salt and the
 // 64-byte scrypt key (N=16384, r=8, p=1) of the password's UTF-8 bytes, both
-// as lower-case hex. These are Node's crypto.scrypt defaults, which the apps'
-// TypeScript code used. The plain password is never stored or logged.
+// as lower-case hex. These are Node's crypto.scrypt defaults. The plain password is never stored or logged.
 package password
 
 import (

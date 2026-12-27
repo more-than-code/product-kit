@@ -1,4 +1,4 @@
-// One connection as a row (Product Kit hz8n): Briefed's Gmail on Connected apps.
+// One connection as a row: Gmail on a page of connected apps.
 import { flushSync, mount, tick, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ConnectionRow } from "../lib/components/connection/index.js";

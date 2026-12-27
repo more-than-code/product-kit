@@ -19,7 +19,7 @@ const (
 )
 
 // Measure is something of the server's own that can fill up, which the product reads itself: its
-// database, today's sign-ups, a file store. A host's memory and disk are Deploybot's to watch.
+// database, today's sign-ups, a file store. A host's memory and disk are for the tool that watches the host.
 type Measure struct {
 	// Code, Daily, What and Help are as a Limit's.
 	Code       string

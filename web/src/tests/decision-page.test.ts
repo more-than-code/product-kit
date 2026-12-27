@@ -1,6 +1,6 @@
 // @vitest-environment node
-// The guard's decision-page rule (Product Kit w8u5): a page with an approval or a consent card stands alone.
-// And decision-impact (d26j): a page with a form of its own shows the level and the touches.
+// The guard's decision-page rule: a page with an approval or a consent card stands alone.
+// And decision-impact: a page with a form of its own shows the level and the touches.
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -93,8 +93,8 @@ describe("checkKitGuard: decision-page", () => {
 
 	it("takes an exception with a reason, and reports one that matches nothing", () => {
 		const key = `decision-page:${page}`;
-		expect(run({ [page]: approval }, { allow: { [key]: "moves in DD 12ab" } })).toEqual([]);
-		expect(run({ [page]: approval }, { allow: { [key]: "moves in DD 12ab" }, bareRoutes: () => true })).toMatchObject([{ rule: "unused-allow", file: key }]);
+		expect(run({ [page]: approval }, { allow: { [key]: "moves in #12" } })).toEqual([]);
+		expect(run({ [page]: approval }, { allow: { [key]: "moves in #12" }, bareRoutes: () => true })).toMatchObject([{ rule: "unused-allow", file: key }]);
 	});
 });
 
@@ -147,7 +147,7 @@ describe("checkKitGuard: decision-impact", () => {
 
 	it("holds beside decision-page, each with an exception of its own", () => {
 		expect(run({ [page]: parts("ApprovalWho") }).map((v) => v.rule).sort()).toEqual(["decision-impact", "decision-page"]);
-		const allow = { [`decision-impact:${page}`]: "comes with DD 12ab" };
+		const allow = { [`decision-impact:${page}`]: "comes with #12" };
 		expect(check({ [page]: parts("ApprovalWho") }, allow)).toEqual([]);
 		expect(run({ [page]: parts("ApprovalWho") }, { allow })).toMatchObject([{ rule: "decision-page" }]);
 		expect(check({ [page]: parts("ApprovalCard") }, allow)).toMatchObject([{ rule: "unused-allow", file: `decision-impact:${page}` }]);

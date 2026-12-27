@@ -1,4 +1,4 @@
-// The line diff and its view (Product Kit hjkd, part 1 of svqn).
+// The line diff and its view.
 import { flushSync, mount, tick, unmount } from "svelte";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { diffChanged, diffHunks, lineDiff, lineEndingsDiffer, TextDiff, type DiffLine } from "../lib/components/text-diff/index.js";

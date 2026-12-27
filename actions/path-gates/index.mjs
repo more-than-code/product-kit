@@ -1,7 +1,5 @@
-// path-gates: picks the checks a required CI job runs from the changed paths (Skill Forge skill
-// `ci-gates`, core rule `gates`). Lifted from skill-forge's .github/scripts/path-gates.mjs
-// (more-than-code/skill-forge PR 196, Apache-2.0), with `except` globs per group, the map read from
-// the base commit, a GitHub Action interface and a coverage mode.
+// path-gates: picks the checks a required CI job runs from the changed paths, with a
+// map read from the base commit. It has a GitHub Action interface and a coverage mode.
 //
 // The map (.github/path-gates.json by default) lists groups. Each group names the files it covers
 // (`paths`, minus `except`; `json` for a JSON file whose differences lie under listed key paths) and

@@ -1,4 +1,4 @@
-// Shared XSS corpus for the Markdown view's tests (Product Kit qceh).
+// Shared XSS corpus for the Markdown view's tests.
 export const XSS = [
 	"<script>alert(1)</script>",
 	"<img src=x onerror=alert(1)>",

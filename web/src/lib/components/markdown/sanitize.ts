@@ -4,7 +4,7 @@
 import DOMPurify from "dompurify";
 
 export type SanitizeOptions = {
-	/** Extra tags and attributes a product's extension writes (Tutored's speak button). */
+	/** Extra tags and attributes a product's extension writes (a speak button, say). */
 	allow?: { tags?: string[]; attrs?: string[] };
 };
 

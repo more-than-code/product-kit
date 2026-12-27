@@ -25,7 +25,7 @@ func box(t *testing.T, keys string) *seal.Box {
 
 func TestSealAndOpen(t *testing.T) {
 	b := box(t, "k1:"+key('a'))
-	for _, secret := range []string{"dd_ing_secret", "", "naïve ☂", strings.Repeat("x", 5000)} {
+	for _, secret := range []string{"ex_ing_secret", "", "naïve ☂", strings.Repeat("x", 5000)} {
 		s := b.Seal(secret, "row:1")
 		if !strings.HasPrefix(s, "v1.k1.") || (secret != "" && strings.Contains(s, secret)) {
 			t.Fatalf("sealed form %q", s)

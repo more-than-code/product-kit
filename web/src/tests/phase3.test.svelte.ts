@@ -344,13 +344,13 @@ describe("theme", () => {
 			};
 			new Function("document", "localStorage", "window", source)(doc, localStorage, window);
 		};
-		localStorage.setItem("dd.colorMode", " Dark ");
-		run("dd.colorMode");
+		localStorage.setItem("example.colorMode", " Dark ");
+		run("example.colorMode");
 		expect(root.classList.contains("dark")).toBe(true);
 		expect(root.style.colorScheme).toBe("dark");
-		localStorage.setItem("dd.colorMode", "light");
+		localStorage.setItem("example.colorMode", "light");
 		systemDark = true;
-		run("dd.colorMode");
+		run("example.colorMode");
 		expect(root.classList.contains("dark")).toBe(false);
 		run(null);
 		expect(root.classList.contains("dark")).toBe(true);

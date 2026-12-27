@@ -12,9 +12,9 @@
 	import { kitText } from "../i18n/kit-text.svelte.js";
 
 	/**
-	 * A page's trail, for `PageHeader`'s `before` slot (Deploybot's `Breadcrumbs`). An item with
+	 * A page's trail, for `PageHeader`'s `before` slot. An item with
 	 * `href` is a link. The last item without one is the current page (`aria-current="page"`); an
-	 * earlier one without `href` is plain text (Skill Forge's "In no project").
+	 * earlier one without `href` is plain text ("In no project", say).
 	 */
 	let {
 		items,

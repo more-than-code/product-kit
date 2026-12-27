@@ -1,17 +1,31 @@
 # product-kit Repository Instructions
 
-This repository holds the shared shell of the more-than-code products (Deploybot, Defect Drainer,
-Skill Forge Cloud); see `README.md` for scope and `docs/ANALYSIS.md` for what is shared. These
-rules apply only when working inside it.
+This repository holds the shared shell of a family of web products; see `README.md` for the scope.
+These rules apply only when working inside it.
+
+## Public repository: write for any product
+
+Everything here is public: files, commits, branch names, pull requests and their comments, release notes.
+
+- Do not name a product that uses the kit, its repositories, or the people who decide. Write "a product".
+  Examples and tests use Example, Northwind and `example.com`.
+- Never write how a product is built inside: file paths, commits, versions in use, settings, limits, hosts,
+  database roles, or what it lacks. This holds for a pull request's text too.
+- Evidence that code is shared, each product's adoption steps, survey notes and design decisions go to the
+  maintainers' private notes repository, never here.
+- A weakness in the kit or in a product is reported as [SECURITY.md](SECURITY.md) says, never in a pull
+  request, an issue or a commit message.
+- A service the kit has a client for may be named where a reader needs it (`server/feedback` files reports in
+  Defect Drainer, `server/skillstore` reads the Skill Forge registry), as may a reserved name in code.
 
 ## Scope
 
 - Shell only: UI frame and components, sign-in and sessions, roles, MCP and API plumbing. No
   product domain logic, database schema, API response shapes, colours or brand copy.
 - Extract only code that is identical or near-identical in at least two products. Record the
-  evidence (product files and commits) in the PR and update `docs/ANALYSIS.md`.
-- Never edit a product repository from here. Draft each product's adoption change in the PR body
-  under "Adoption"; each product changes its own repository.
+  evidence (product files and commits) in the private notes; the PR says only that it was checked.
+- Never edit a product repository from here. The PR body says under "How to adopt" what any product
+  has to change; steps for one product go to the private notes. Each product changes its own repository.
 
 ## Layout
 
@@ -47,14 +61,14 @@ Run the gates of every package a change touches, in this order:
 - `actions/path-gates/`: `node --test actions/path-gates/path-gates.test.mjs`.
 
 CI picks each job's checks from the changed paths with the path map `.github/path-gates.json`
-(`actions/path-gates`; skill `ci-gates`): a change in one of `server/`, `server/llm/`, `web/`,
+(`actions/path-gates`): a change in one of `server/`, `server/llm/`, `web/`,
 `site/` and `site-check/` skips the other jobs (`site-check/` runs `site`'s too), and docs, release scripts and agent setup skip all five. The changelogs and anything in the `ci` group
 (`.github/`, `actions/`, `.gitignore`) run everything. A new tracked file must join a group: the
 `actions/path-gates` job fails otherwise.
 
 CI (`.github/workflows/ci.yml`) runs on release PRs only: PRs into `main`, pushes to `main` and
-runs started by hand (`workflow_dispatch`), on GitHub-hosted runners (this repository is public, so
-never the shared self-hosted runner). PRs into `dev` and pushes to `dev` run no CI, and no check is
+runs started by hand (`workflow_dispatch`), on GitHub-hosted runners only (this repository is
+public). PRs into `dev` and pushes to `dev` run no CI, and no check is
 required on `dev`. Report pass, fail and skip counts; a skipped test is not a pass.
 
 ## Merging into dev
@@ -94,7 +108,8 @@ PR.
 
 - Pull requests go into `dev`. `main` moves only by a fast-forward from `dev`, and tags are cut
   from `main`.
-- Work items: Defect Drainer project "Product Kit" (prj_1ce084d9e2f47608). Every fix or feature starts from an item there.
+- Maintainers track work in a private tracker. Every fix or feature of theirs starts from an item there;
+  its id stays out of this repository, and the item links the PR instead.
 - One package per PR where possible. A change to an exported Go identifier or a UI component's
   props is a public contract change for every product: say in the PR whether it is breaking,
   and below 1.0 bump the minor version for a breaking change.
@@ -108,7 +123,7 @@ PR.
   an existing release's text. The `version` in `web/package.json`, `site/package.json` and
   `site-check/package.json` matches its tag. For these the workflow also attaches the packed `.tgz` that products install;
   `scripts/check-web-tarball.sh` (run in CI too) keeps the tarball free of install scripts.
-- Docs with code: a new package or a changed usage updates `README.md` (how products use it) and
-  `docs/ANALYSIS.md` (what moved) in the same PR.
+- Docs with code: a new package or a changed usage updates `README.md` (how products use it) in the
+  same PR; what moved from where goes to the private notes.
 - Commits are signed off (DCO, `git commit -s`); see `CONTRIBUTING.md`.
-- No secrets, personal data or private host names in tracked files, PRs or logs.
+- No secrets, personal data, private host names or product details in tracked files, PRs or logs.

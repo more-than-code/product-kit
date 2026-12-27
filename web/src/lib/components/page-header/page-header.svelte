@@ -3,7 +3,7 @@
 	import { cn } from "../../utils.js";
 
 	/**
-	 * A page's heading block: Deploybot's layout with DD's slots. `before` holds breadcrumbs, `help`
+	 * A page's heading block. `before` holds breadcrumbs, `help`
 	 * sits beside the title (a help tip), `meta` is a count such as "42 defects", `actions` are the
 	 * buttons on the right, and `children` a filter row under it. Breadcrumbs and the help tip are
 	 * the product's own components passed into the slots. With `level={2}` it is a section's header: an

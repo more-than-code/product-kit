@@ -1,4 +1,4 @@
-// The help icon and the heading tips built on it (Product Kit y2kj). jsdom has no layout: where the
+// The help icon and the heading tips built on it. jsdom has no layout: where the
 // panel lands and the phone's 44 px were checked in a browser (the PR has the pictures).
 import { createRawSnippet, flushSync, mount, tick, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";

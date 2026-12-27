@@ -1,4 +1,4 @@
-// The kit's own release notes (DD 7hvd): each package keeps a changelog in the kit's one format,
+// The kit's own release notes: each package keeps a changelog in the kit's one format,
 // and the version web/package.json names has its entry, so the tag workflow finds its notes.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";

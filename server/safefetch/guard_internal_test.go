@@ -15,7 +15,7 @@ func blockedErr(err error) bool {
 	return errors.As(err, &e) && e.Code == CodeBlockedAddress
 }
 
-// Lifted from Deploybot's registry guard: the socket check refuses what the
+// The socket check refuses what the
 // dial path should never have passed on.
 func TestDialerControlRechecksAddress(t *testing.T) {
 	g := &guard{}

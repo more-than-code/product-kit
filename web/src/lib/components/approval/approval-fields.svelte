@@ -14,7 +14,7 @@
 
 	/**
 	 * The fields a change sets. Without `value` only the new text is shown, with its line breaks; a
-	 * product that has `before` passes `value` to draw what changes (Briefed's word diff).
+	 * product that has `before` passes `value` to draw what changes (a word diff, say).
 	 */
 	let {
 		fields,

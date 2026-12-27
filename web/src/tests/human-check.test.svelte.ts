@@ -1,4 +1,4 @@
-// The check that a person is there (Product Kit q203): Turnstile's box, and the sign-in cards that ask for it.
+// The check that a person is there: Turnstile's box, and the sign-in cards that ask for it.
 import { createRawSnippet, mount, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HumanCheck } from "../lib/components/human-check/index.js";

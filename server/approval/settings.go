@@ -23,7 +23,7 @@ func (k Kind) known() bool { return slices.Contains(Kinds, k) }
 type Settings map[Kind]bool
 
 // Defaults are the settings before the person changes them: edits and deletes wait, new records save
-// at once (Joe, 2026-12-21).
+// at once.
 func Defaults() Settings {
 	return Settings{Edits: true, Deletes: true, Creates: false}
 }

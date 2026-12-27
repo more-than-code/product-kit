@@ -1,4 +1,4 @@
-// The two-line text (Product Kit vj2m). jsdom has no layout, so these tests say how tall each text is;
+// The two-line text. jsdom has no layout, so these tests say how tall each text is;
 // the cut itself, the even rows and the phone's 44 px were checked in a browser (the PR has the pictures).
 import { flushSync, mount, tick, unmount } from "svelte";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -129,7 +129,7 @@ describe("ClampText", () => {
 	});
 });
 
-describe("ClampText in a full table (Product Kit erjk)", () => {
+describe("ClampText in a full table", () => {
 	it("holds its column open with an invisible line of its text, and says the text once", () => {
 		show(ClampText, { text: SHORT });
 		const [text] = texts();

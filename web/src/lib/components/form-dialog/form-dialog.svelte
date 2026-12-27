@@ -14,7 +14,6 @@
 	 * focus to the button. The form unmounts on close, so anything it holds (a pasted secret) is
 	 * dropped. It is never taller than the screen: the form scrolls under the title. Below 640 px it
 	 * is a sheet at the bottom of the screen, as `Confirm` is. `Confirm` stays for yes-or-no questions.
-	 * Lifted from Deploybot's console.
 	 */
 	const uid = $props.id();
 	let {

@@ -212,7 +212,7 @@ func TestMemStoreStaysBoundedUnderAFlood(t *testing.T) {
 	}
 }
 
-// Product Kit item q06c: a store full of live buckets must not refuse a
+// A store full of live buckets must not refuse a
 // caller it has not seen. A flood of distinct keys on one rule fills the
 // store; a new caller on that rule and on another one is still let in, the
 // store stays at its cap, and callers at their limit stay refused.

@@ -5,8 +5,7 @@ import (
 	"testing"
 )
 
-// Vectors made with Node 22's crypto.scryptSync(password, salt, 64), the call
-// behind hashPassword in ttd-backend and bfd-backend src/lib/password.ts.
+// Vectors made with Node 22's crypto.scryptSync(password, salt, 64).
 var nodeVectors = []struct{ plain, stored string }{
 	{"correct horse battery", "000102030405060708090a0b0c0d0e0f:e96ec6ba8c63a23698220f37c7fc042925d430c7feadec9ceb04af03cabb9f2f1cad3fcfbd59a87b9872dc79dac9824a2cfac809032b2acd343d16464bf99488"},
 	{"pässwörd-日本語-🔑-long", "ffeeddccbbaa99887766554433221100:c7cab184075e8a299e4919aadd78b102292600660e93b94e1f399c6ab7f08c3d75bfaae47b3644eae613925ed91cf182fbccd2f845b536648412e254bcc13521"},

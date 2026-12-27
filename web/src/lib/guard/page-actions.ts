@@ -54,7 +54,7 @@ const LAST = "ActivityList";
 /** The kit's connections: each is an action, Connect, with its words around it. */
 const CONNECTIONS = new Set(["ConnectionRow", "ConnectionPanel"]);
 const BUTTONS = new Set(["button", "Button"]);
-/** A wrapper a product draws its whole page in, such as Briefed's `PageShell`. */
+/** A wrapper a product draws its whole page in, such as a `PageShell`. */
 const PAGE = /(Page|Shell|Layout)$/;
 const OVERLAY_FOOTER = /(Dialog|Sheet|Drawer|Popover)\.Footer$/;
 /** Words that finish what is above. Not start, send, reset or copy: "Send invite" begins something. */

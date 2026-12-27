@@ -7,8 +7,8 @@
 	import { kitText } from "../i18n/kit-text.svelte.js";
 
 	/**
-	 * A failed load (DD's), with Briefed's optional Try again: `onretry` may return a promise, and
-	 * the button is disabled and its icon spins until it settles. Briefed's `details` keep the raw
+	 * A failed load, with an optional Try again: `onretry` may return a promise, and
+	 * the button is disabled and its icon spins until it settles. `details` keep the raw
 	 * error behind a closed disclosure, and `variant="default"` draws a calm card instead of a red one.
 	 */
 	let {

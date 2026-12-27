@@ -1,4 +1,4 @@
-// Small page pieces, second batch (DD j0db): row-menu, row-action, page-header, sheet-resize.
+// Small page pieces, second batch: row-menu, row-action, page-header, sheet-resize.
 import { flushSync, mount, tick, unmount } from "svelte";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { forcePhone } from "../lib/index.js";
@@ -123,7 +123,7 @@ describe("RowMenu on a wide screen", () => {
 	};
 	const isOpen = () => document.querySelector('[data-slot="dropdown-menu-content"]') !== null;
 
-	// DD hb2z: without an id, RowMenu blanked bits-ui's trigger id, so every id-less outside target
+	// Without an id, RowMenu blanked bits-ui's trigger id, so every id-less outside target
 	// matched the trigger and the menu never closed (and the page stayed unclickable).
 	it("keeps a stable trigger id when the app passes none", () => {
 		app = mount(RowFixture, { target: document.body, props: { items: [{ label: "Deploy api" }], onrow: vi.fn(), noId: true } });

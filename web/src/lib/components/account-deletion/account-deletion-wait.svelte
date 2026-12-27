@@ -10,7 +10,7 @@
 	/**
 	 * The one page a person sees after signing in to an account that waits to be deleted: the date, and
 	 * keep it or sign out. The product shows it in place of every page while the API answers
-	 * `account_leaving`. Lifted from Tutored.
+	 * `account_leaving`.
 	 */
 	let {
 		deletionAt,

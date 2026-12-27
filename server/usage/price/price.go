@@ -14,10 +14,9 @@
 // Two ways to price a model the table does not have:
 //
 //   - Cost, for reports: it answers false, and the product shows the call as
-//     unpriced (Defect Drainer, SKF Cloud).
+//     unpriced.
 //   - Meter, for allowances: it charges the dearest row of the model's family
-//     and says which row it used, so a new model id never counts as free
-//     (Briefed, Tutored).
+//     and says which row it used, so a new model id never counts as free.
 package price
 
 import (

@@ -1,4 +1,4 @@
-// The list of a record's versions and the comparison of two (Product Kit svqn, part 3).
+// The list of a record's versions and the comparison of two.
 import { flushSync, mount, tick, unmount } from "svelte";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { byText, VersionCompare } from "../lib/components/version-history/index.js";
@@ -19,8 +19,8 @@ afterEach(async () => {
 });
 
 const versions: Saved[] = [
-	{ number: 4, hash: "d", at: "2026-12-04T10:00:00Z", by: { name: "Joe" }, restoredFrom: 2 },
-	{ number: 3, hash: "c", at: "2026-12-03T10:00:00Z", by: { name: "Joe", agent: "<b>Claude</b>" }, note: "Shorter\nsteps" },
+	{ number: 4, hash: "d", at: "2026-12-04T10:00:00Z", by: { name: "Sam" }, restoredFrom: 2 },
+	{ number: 3, hash: "c", at: "2026-12-03T10:00:00Z", by: { name: "Sam", agent: "<b>Claude</b>" }, note: "Shorter\nsteps" },
 	{ number: 2, hash: "b", at: "2026-12-02T10:00:00Z", by: { name: "Mira" }, approved: true },
 ];
 const formatDate = (iso: string) => iso.slice(0, 10);
@@ -48,16 +48,16 @@ describe("VersionList", () => {
 	it("shows characters that turn a line around as their codes, in both names and the note", () => {
 		expect(byText({ name: "Jo\u200be\u2066", agent: "Claude\u202e" })).toBe("ClaudeU+202E, for JoU+200BeU+2066");
 		expect(byText({ name: "Zoë 李\u{1f469}\u{1f3fd}\u200d\u{1f4bb}" })).toBe("Zoë 李\u{1f469}\u{1f3fd}\u200d\u{1f4bb}");
-		app = mount(VersionListFixture, { target: document.body, props: { versions: [{ ...versions[1], by: { name: "Joe", agent: "Claude\u202e" }, note: "a\u202eb\nc" }] } });
+		app = mount(VersionListFixture, { target: document.body, props: { versions: [{ ...versions[1], by: { name: "Sam", agent: "Claude\u202e" }, note: "a\u202eb\nc" }] } });
 		flushSync();
-		expect(document.querySelector("bdi")?.textContent).toBe("ClaudeU+202E, for Joe");
+		expect(document.querySelector("bdi")?.textContent).toBe("ClaudeU+202E, for Sam");
 		expect(document.querySelector("li p")?.textContent).toBe("aU+202Eb\nc");
 	});
 	it("shows each version with who, when, the note, where it came from and the product's marks", () => {
 		show();
 		expect(rows().map(text)).toEqual([
-			"Version 4 newest Joe 2026-12-04 Restored from version 2",
-			"Version 3 <b>Claude</b>, for Joe agent 2026-12-03 Shorter steps",
+			"Version 4 newest Sam 2026-12-04 Restored from version 2",
+			"Version 3 <b>Claude</b>, for Sam agent 2026-12-03 Shorter steps",
 			"Version 2 Approved Mira 2026-12-02",
 		]);
 		expect(document.querySelectorAll("button")).toHaveLength(0);
@@ -95,7 +95,7 @@ describe("VersionList", () => {
 	});
 
 	it("loads older versions, moves the focus to the first of them, and says when it failed", async () => {
-		const first: Saved = { number: 1, hash: "a", at: "2026-12-01T10:00:00Z", by: { name: "Joe" } };
+		const first: Saved = { number: 1, hash: "a", at: "2026-12-01T10:00:00Z", by: { name: "Sam" } };
 		let fail = true;
 		const props = show({
 			more: true,

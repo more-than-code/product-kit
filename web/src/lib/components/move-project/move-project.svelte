@@ -13,7 +13,7 @@
 	 * Moves a project into another organization its owner owns (`server/org`'s `Mover`): the choice of
 	 * the organization, and a dialog that says who and what will not follow before the person confirms.
 	 * What holds the project shows in the dialog, and nothing has changed then. For the project's
-	 * settings, on a page only an owner of its organization sees. Lifted from Defect Drainer's console.
+	 * settings, on a page only an owner of its organization sees.
 	 */
 	const uid = $props.id();
 	let {

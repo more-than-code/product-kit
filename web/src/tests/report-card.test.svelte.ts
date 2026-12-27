@@ -1,4 +1,4 @@
-// The report card of the shared feedback channel (Product Kit 9wg9).
+// The report card of the shared feedback channel.
 import { flushSync, mount, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanReport, REPORT_DETAILS_MAX, REPORT_NOTE_MAX, REPORT_TITLE_MAX, ReportAdditionCard, ReportCard, type ReportDraft } from "../lib/components/report-card/index.js";
@@ -167,8 +167,8 @@ describe("ReportCard", () => {
 	});
 
 	it("cancels, and shows the reporter's role only when given", () => {
-		const props = show({ reporter: "Sent as: learner" });
-		expect(q("[data-slot=report-reporter]")!.textContent).toBe("Sent as: learner");
+		const props = show({ reporter: "Sent as: member" });
+		expect(q("[data-slot=report-reporter]")!.textContent).toBe("Sent as: member");
 		cancel()!.click();
 		expect(props.oncancel).toHaveBeenCalledTimes(1);
 		unmount(app!);

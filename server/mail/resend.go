@@ -17,11 +17,11 @@ const ResendEndpoint = "https://api.resend.com/emails"
 const DefaultTimeout = 10 * time.Second
 
 // Config is a Resend sender's configuration. APIKey and From are required;
-// the product reads them from its own settings (Briefed and Tutored use
+// the product reads them from its own settings (such as
 // RESEND_API_KEY, EMAIL_FROM and EMAIL_REPLY_TO).
 type Config struct {
 	APIKey string
-	// From is the sender, such as "Tutored <no-reply@example.com>".
+	// From is the sender, such as "Example <no-reply@example.com>".
 	From string
 	// ReplyTo, when set, is where replies to the no-reply sender go.
 	ReplyTo string

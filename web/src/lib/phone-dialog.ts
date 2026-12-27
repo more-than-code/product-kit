@@ -1,5 +1,5 @@
 /**
- * Deploybot's phone rule for dialogs (its `app.css`), as classes: below 640 px the dialog is a sheet
+ * The phone rule for dialogs, as classes: below 640 px the dialog is a sheet
  * at the bottom of the screen, above the on-screen keyboard. `!` beats an alert dialog's
  * `data-[size=default]:max-w-xs`. Used by `Confirm` and `FormDialog`.
  */

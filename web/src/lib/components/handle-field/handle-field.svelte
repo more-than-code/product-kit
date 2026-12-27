@@ -7,8 +7,7 @@
 	/**
 	 * The name box of an account or organization (`server/handle`): its label, the rule under it, and
 	 * the server's refusal in words. The browser checks the form of a name; the server decides the
-	 * rest. Put it in the product's form, beside its submit button. Lifted from Skill Forge Cloud's
-	 * console.
+	 * rest. Put it in the product's form, beside its submit button.
 	 */
 	const uid = $props.id();
 	let {

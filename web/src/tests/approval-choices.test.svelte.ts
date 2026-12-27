@@ -1,4 +1,4 @@
-// What a connected app may save without asking (Product Kit 5y33): ApprovalChoices, ApprovalSwitches' locked row and
+// What a connected app may save without asking: ApprovalChoices, ApprovalSwitches' locked row and
 // form field, and ApprovalCard's line to Settings.
 import { flushSync, mount, unmount, type Component } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";

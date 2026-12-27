@@ -89,7 +89,6 @@ function save(key: string, locale: string): void {
 /**
  * A product's translations. Call it once, in one module, and export `t` from it. English is the
  * base table and the default: it types the keys, and any text another language lacks shows in it.
- * Lifted from Tutored's `src/lib/i18n.svelte.ts` (Product Kit 134z).
  */
 export function createI18n<const Base extends Messages, Id extends string>({
 	key,

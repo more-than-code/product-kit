@@ -10,7 +10,7 @@
 	import { kitText } from "../i18n/kit-text.svelte.js";
 
 	/**
-	 * System, Light and Dark as a toggle group of three, from Deploybot's console. Icons only below
+	 * System, Light and Dark as a toggle group of three. Icons only below
 	 * 1024 px, with each name in a tooltip; the names show from `lg`. Each choice is 44 x 44 px to
 	 * tap below 640 px. Pass the `createTheme` object.
 	 */

@@ -1,4 +1,4 @@
-// A record's comments: the state, the panel and the button beside a line (Product Kit svqn, part 5).
+// A record's comments: the state, the panel and the button beside a line.
 import { flushSync, mount, tick, unmount } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CommentButton, CommentPanel, createComments, quoteOf, type CommentsApi, type ThreadItem } from "../lib/components/comments/index.js";
@@ -39,12 +39,12 @@ function server(threads: ThreadItem[], pageSize = 100) {
 			return { threads: page, next: list.length > from + pageSize ? page.at(-1)!.id : undefined };
 		}),
 		start: vi.fn<CommentsApi["start"]>(async ({ text, ...rest }) => {
-			const t = { ...rest, id: "new", comments: [{ id: "new-1", by: { name: "Joe" }, at: at(59), text, mine: true }] };
+			const t = { ...rest, id: "new", comments: [{ id: "new-1", by: { name: "Sam" }, at: at(59), text, mine: true }] };
 			all.set(t.id, t);
 			return t;
 		}),
-		answer: vi.fn<CommentsApi["answer"]>(async (id, text) => change(id, { comments: [...all.get(id)!.comments, { id: `${id}-2`, by: { name: "Joe" }, at: at(58), text, mine: true }] })),
-		close: vi.fn<CommentsApi["close"]>(async (id) => change(id, { closed: { by: { name: "Joe" }, at: at(57) } })),
+		answer: vi.fn<CommentsApi["answer"]>(async (id, text) => change(id, { comments: [...all.get(id)!.comments, { id: `${id}-2`, by: { name: "Sam" }, at: at(58), text, mine: true }] })),
+		close: vi.fn<CommentsApi["close"]>(async (id) => change(id, { closed: { by: { name: "Sam" }, at: at(57) } })),
 		reopen: vi.fn<CommentsApi["reopen"]>(async (id) => change(id, { closed: undefined })),
 		remove: vi.fn<CommentsApi["remove"]>(async (id, comment) => change(id, { comments: all.get(id)!.comments.map((c) => (c.id === comment ? { ...c, text: "", deleted: true } : c)) })),
 	};
@@ -54,7 +54,7 @@ const ids = (list: readonly ThreadItem[]) => list.map((t) => t.id);
 
 describe("createComments", () => {
 	it("loads every page of the open threads and counts them by line", async () => {
-		const api = server([thread("a", 1, { anchor: "x" }), thread("b", 2, { anchor: "x" }), thread("c", 3), thread("d", 4, { closed: { by: { name: "Joe" }, at: at(5) } })], 1);
+		const api = server([thread("a", 1, { anchor: "x" }), thread("b", 2, { anchor: "x" }), thread("c", 3), thread("d", 4, { closed: { by: { name: "Sam" }, at: at(5) } })], 1);
 		const comments = createComments(api);
 		expect(comments.status).toBe("loading");
 		await comments.load();
@@ -108,7 +108,7 @@ describe("createComments beside other changes", () => {
 		api.list.mockReturnValueOnce(new Promise((r) => (answer = r)));
 		return () => answer({ threads });
 	};
-	const joe = { by: { name: "Joe" }, at: at(50) };
+	const sam = { by: { name: "Sam" }, at: at(50) };
 
 	it("keeps both the first load and a comment sent while it runs", async () => {
 		const api = server([]);
@@ -134,7 +134,7 @@ describe("createComments beside other changes", () => {
 	});
 
 	it("reads the closed ones again too, so a thread is in one list only", async () => {
-		const api = server([thread("a", 1), thread("b", 2, { closed: joe }), thread("c", 3, { closed: joe }), thread("d", 4, { closed: joe })], 1);
+		const api = server([thread("a", 1), thread("b", 2, { closed: sam }), thread("c", 3, { closed: sam }), thread("d", 4, { closed: sam })], 1);
 		const comments = createComments(api);
 		await comments.load();
 		await comments.loadClosed();
@@ -263,7 +263,7 @@ describe("CommentPanel", () => {
 		const oncompare = vi.fn();
 		await show(
 			[
-				thread("a", 1, { anchor: "opening", version: 3, quote: "Hello!", comments: [{ id: "1", by: { name: "Joe", agent: "Claude" }, at: at(1), text: "<b>Shorter</b>\u200b" }] }),
+				thread("a", 1, { anchor: "opening", version: 3, quote: "Hello!", comments: [{ id: "1", by: { name: "Sam", agent: "Claude" }, at: at(1), text: "<b>Shorter</b>\u200b" }] }),
 				thread("b", 2, { anchor: "title", version: 3, quote: "At the café" }),
 				thread("c", 3, { anchor: "gone", version: 2, quote: "Bye" }),
 				thread("d", 4),
@@ -271,7 +271,7 @@ describe("CommentPanel", () => {
 			{ oncompare }
 		);
 		expect(cards().map((c) => c.dataset.thread)).toEqual(["d", "b", "a", "c"]);
-		expect(text(card("a"))).toBe("Opening Close Hello! Written on version 3. The line has changed since. What changed Claude, for Joe agent 10:01 <b>Shorter</b>U+200B Answer");
+		expect(text(card("a"))).toBe("Opening Close Hello! Written on version 3. The line has changed since. What changed Claude, for Sam agent 10:01 <b>Shorter</b>U+200B Answer");
 		expect(text(card("b"))).toBe("Title Close At the café Written on version 3. Mira 10:02 text of b Answer");
 		expect(text(card("d"))).toContain("The whole record");
 		expect(text(card("c"))).toContain("A line that is no longer there Close Bye");
@@ -325,7 +325,7 @@ describe("CommentPanel", () => {
 		await press("Answer", card("a"));
 		expect(api.answer).toHaveBeenCalledWith("a", "Done");
 		expect(card("a").querySelector("textarea")).toBeNull();
-		expect(text(card("a"))).toContain("Joe 10:58 Done");
+		expect(text(card("a"))).toContain("Sam 10:58 Done");
 		expect(document.activeElement).toBe(button("Answer", card("a")));
 		await press("Answer", card("a"));
 		await press("Cancel", card("a"));
@@ -341,14 +341,14 @@ describe("CommentPanel", () => {
 		expect(cards().map((c) => c.dataset.thread)).toEqual(["b"]);
 		expect(document.activeElement).toBe(document.querySelector("[data-slot=comment-panel]"));
 		await press("Show closed comments");
-		expect(text(card("a"))).toBe("The whole record closed Reopen Mira 10:01 text of a Closed by Joe, 10:57");
+		expect(text(card("a"))).toBe("The whole record closed Reopen Mira 10:01 text of a Closed by Sam, 10:57");
 		await press("Reopen", card("a"));
 		expect(text(card("a"))).toContain("Answer");
 		expect(document.body.textContent).toContain("No closed comments.");
 	});
 
 	it("reads the closed ones a page at a time, and says when it failed", async () => {
-		const closed = { by: { name: "Joe" }, at: at(9) };
+		const closed = { by: { name: "Sam" }, at: at(9) };
 		const { api } = await show([thread("a", 1, { closed }), thread("b", 2, { closed })], {}, 1);
 		api.list.mockRejectedValueOnce(new Error("x"));
 		await press("Show closed comments");
@@ -361,7 +361,7 @@ describe("CommentPanel", () => {
 	});
 
 	it("deletes one's own comment only after the question, and keeps its place", async () => {
-		const { api } = await show([thread("a", 1, { comments: [{ id: "1", by: { name: "Mira" }, at: at(1), text: "hers" }, { id: "2", by: { name: "Joe" }, at: at(2), text: "mine", mine: true }] })]);
+		const { api } = await show([thread("a", 1, { comments: [{ id: "1", by: { name: "Mira" }, at: at(1), text: "hers" }, { id: "2", by: { name: "Sam" }, at: at(2), text: "mine", mine: true }] })]);
 		expect([...card("a").querySelectorAll("button")].filter((b) => text(b) === "Delete")).toHaveLength(1);
 		await press("Delete", card("a"));
 		expect(api.remove).not.toHaveBeenCalled();
@@ -370,7 +370,7 @@ describe("CommentPanel", () => {
 		await press("Delete", dialog);
 		expect(api.remove).toHaveBeenCalledWith("a", "2");
 		await vi.waitFor(() => expect(document.querySelector("[role=alertdialog]")).toBeNull());
-		expect(text(card("a"))).toContain("hers Joe 10:02 This comment was deleted.");
+		expect(text(card("a"))).toContain("hers Sam 10:02 This comment was deleted.");
 		expect(button("Delete", card("a"))).toBeUndefined();
 		await vi.waitFor(() => expect(document.activeElement).toBe(card("a")));
 	});

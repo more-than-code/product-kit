@@ -3,7 +3,7 @@
 	import * as Empty from "../empty/index.js";
 	import { cn } from "../../utils.js";
 
-	/** An empty list or page (Briefed's shape on the shadcn empty primitive): a dashed card. */
+	/** An empty list or page (on the shadcn empty primitive): a dashed card. */
 	let {
 		title,
 		description,

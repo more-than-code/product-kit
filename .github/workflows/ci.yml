@@ -218,7 +218,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      # A broken tracked symlink stops GitHub downloading the repo for `uses:` (wci3).
+      # A broken tracked symlink stops GitHub downloading the repo for `uses:`.
       - name: every tracked symlink resolves inside the repo
         run: |
           root=$(pwd -P)

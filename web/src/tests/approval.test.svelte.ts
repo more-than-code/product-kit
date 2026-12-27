@@ -1,4 +1,4 @@
-// Approval page pieces (Product Kit g2ic): ApprovalCard, ApprovalFields, ApprovalRecords, ApprovalSwitches.
+// Approval page pieces: ApprovalCard, ApprovalFields, ApprovalRecords, ApprovalSwitches.
 import { flushSync, mount, unmount, type Component } from "svelte";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ApprovalRecords, ApprovalSwitches, ApprovalWho, type Who } from "../lib/components/approval/index.js";
@@ -187,13 +187,13 @@ describe("ApprovalWho", () => {
 		show(ApprovalWho, { who });
 		return [...document.querySelectorAll("dl > div")].map((row) => [...row.querySelectorAll("dt, dd > span")].map((e) => e.textContent));
 	};
-	const rest = { affects: "Everyone can install it.", role: "Example operator", account: "joe" };
+	const rest = { affects: "Everyone can install it.", role: "Example operator", account: "sam" };
 
 	it("names the selected organization a product-wide approval is not for", () => {
 		expect(lines({ scope: "product", owner: "Example, the public catalog", notFor: "Acme", ...rest })).toEqual([
 			["Approving for", "Example, the public catalog", "Not for Acme or any other organization."],
 			["Who it affects", "Everyone can install it."],
-			["You approve as", "Example operator", "Signed in as joe"],
+			["You approve as", "Example operator", "Signed in as sam"],
 		]);
 	});
 

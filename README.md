@@ -1,7 +1,7 @@
 # product-kit
 
-The shared shell of the more-than-code products: Deploybot, Defect Drainer and Skill Forge Cloud.
-It holds what every product's console and API need and none of them should write three times:
+The shared shell for a family of web products: Go APIs with SvelteKit front ends.
+It holds what every product's front end and API need and none of them should write again:
 the UI frame and components, sign-in and sessions, roles, and MCP and API plumbing.
 
 ## Scope: shell, not logic
@@ -13,13 +13,14 @@ In product-kit:
 
 Not in product-kit:
 
-- Anything that knows about a product's domain (deploys, defects, skills), its database schema or
+- Anything that knows about a product's domain, its database schema or
   its API's response shapes.
 - A product's colours, brand or copy. Components use the shadcn token names (`bg-primary`,
   `text-muted-foreground`, ...); each product defines their values in its own `app.css`.
 
 Code moves here only when it is identical or near-identical in at least two products.
-[docs/ANALYSIS.md](docs/ANALYSIS.md) records what is shared today and what to extract first.
+
+Report a security hole privately: see [SECURITY.md](SECURITY.md).
 
 ## Layout
 
@@ -29,7 +30,7 @@ web/         Svelte 5 / SvelteKit package @more-than-code/product-kit-web
 site/        Svelte 5 package @more-than-code/product-kit-site: the landing page sites' frame
 site-check/  the check the landing page sites run on their built pages
 actions/     GitHub Actions for the products' CI (actions/path-gates)
-docs/        analysis and design notes
+docs/        rules that go beyond one package
 ```
 
 Packages are named by platform; a `mobile/` package can join them later. Each is versioned on
@@ -47,7 +48,7 @@ its own.
 | `server/console` | Deprecated: the old name of `server/webui`, the same identifiers forwarding to it. Removed in the next server minor after `v0.23.0`; change the import | `server/v0.3.0` |
 | `server/mcpkit` | The `/mcp` endpoint: `NewHandler(Options, Bind)` (go-sdk Streamable HTTP, stateless, JSON responses, a fresh server per request, one schema cache) and its call log, one `Call` record per request | `server/v0.4.0` |
 | `server/oauth/authserver` | The MCP host's OAuth 2.1 server behind a product `Store[R]`: metadata, client registration, authorize, token (PKCE S256, rotation, reuse revokes), `Bearer`, `AccessHash`, `SetChallenge`; revocation with an optional `Revoker` store; options to keep a ported server's clients; another protected path and a single token, with no expiry or a fixed lifetime (`ResourcePath`, `SingleToken`, `TokenTTL`); `authservertest` has an in-memory store and `Run`, the Store contract suite | `server/v0.5.0`; revocation and options `server/v0.19.0`; `ResourcePath`, `SingleToken`, `Result.Extra` `server/v0.26.0`; `TokenTTL` `server/v0.46.0` |
-| `server/oauth/connect` | One connection from a product's server to a service that runs `oauth/authserver` in single-token mode (Defect Drainer's Connect): `Start`, `Callback`, `Status`, `Disconnect`, `Token` and `MarkEnded` behind a product `Store`; discovery, client registration, PKCE S256, state tied to the owner's session, revocation; the token stored sealed. `connecttest` has an in-memory store, a stand-in service and `Run`, the Store contract suite | `server/v0.27.0` |
+| `server/oauth/connect` | One connection from a product's server to a service that runs `oauth/authserver` in single-token mode: `Start`, `Callback`, `Status`, `Disconnect`, `Token` and `MarkEnded` behind a product `Store`; discovery, client registration, PKCE S256, state tied to the owner's session, revocation; the token stored sealed. `connecttest` has an in-memory store, a stand-in service and `Run`, the Store contract suite | `server/v0.27.0` |
 | `server/seal` | A stored secret the product must read back (another service's token), sealed with AES-256-GCM: `Parse("id:key,...")`, `Seal(secret, binding)`, `Open(sealed, binding)`; the key id lets the key change. Standard library only | `server/v0.27.0` |
 | `server/uistream` | Writer for the AI SDK UI message stream v1: headers, typed chunks, `[DONE]`, and every chunk written (`Chunks`), so a turn whose client left can still be stored. `NewRecorder()` is a writer for a turn with no browser, and `Text()` is what the turn said | `server/v0.6.0`; `NewRecorder` and `Text` `server/v0.52.0` |
 | `server/agent` | One chat turn: the `Model` interface, `Tool`, `Run` with a step cap, a 780 s deadline, an `abort` part on Stop or deadline, a last step that may not call tools, tools in order, and an `Outcome` with token usage; since `server/v0.13.0` `Outcome.Calls` lists each model call (answering model, usage with 1-hour cache writes apart, cut off or not, bytes streamed); `Tool.ModelOutput` gives the model its own text for a tool's result while the stream keeps the result, and `Options.MessageID` sets the start part's `messageId`; since `server/v0.20.0` `Tool.EndsTurn` ends the turn after a tool, `Options.PrepareStep` locks the tools for a step with a note for the model (`Request.Note`), and `Options.StepTimeout` bounds each step | `server/v0.6.0` |
@@ -144,8 +145,8 @@ go get github.com/more-than-code/product-kit/server@v0.2.0
 ```go
 import "github.com/more-than-code/product-kit/server/token"
 
-plain, hash := token.NewHashed("dd_ing_") // show plain once, store hash
-if !token.WellFormed(presented, "dd_ing_") { /* 401 before any lookup */ }
+plain, hash := token.NewHashed("ex_ing_") // show plain once, store hash
+if !token.WellFormed(presented, "ex_ing_") { /* 401 before any lookup */ }
 ok := token.Equal(token.Hash(presented), stored)
 ```
 
@@ -163,7 +164,7 @@ import (
 if !redirect.Valid(uri) { /* 400 invalid_redirect_uri at registration */ }
 if !redirect.Matches(client.RedirectURIs, req.RedirectURI) { /* refuse the authorization */ }
 
-signin.SetCookie(w, "__Host-dd_session", plain, 7*24*time.Hour)
+signin.SetCookie(w, "__Host-example_session", plain, 7*24*time.Hour)
 http.Redirect(w, r, signin.SafeNext(state.Next), http.StatusSeeOther)
 
 if !role.AtLeast(member.Role, role.Admin) { /* 403; the rule itself stays in the product */ }
@@ -187,7 +188,7 @@ httpx.WriteError(w, http.StatusNotFound, "not_found", nil)            // {"error
 `webui.Handler` serves `_app/immutable/` for a year, revalidates other files and the page,
 answers 404 for a missing file under `_app/`, never serves a dot file, and answers every other
 path with the page. Products pass their own policy headers; `Page` lets a product rewrite the page
-per request (Defect Drainer's link previews).
+per request (link previews, say).
 
 `NoIndex` keeps a signed-in app out of search engines the way Google asks: `X-Robots-Tag: noindex`
 on every answer, and a `/robots.txt` that lets crawlers in to read it. A `Disallow: /` beside the
@@ -200,7 +201,7 @@ for them and its own `X-Robots-Tag` on the pages. Search Console then reports th
 Naming: "web UI" is the generic name for every product's front end, the same across all
 products; there is no separate console or app name.
 
-A web app whose public pages live on another host than the app (Briefed, Tutored: the apex has
+A web app whose public pages live on another host than the app (the apex has
 the landing, plans, privacy and terms pages, built as HTML; the app is on `app.`) serves both
 hosts from one build:
 
@@ -236,7 +237,7 @@ import (
 )
 
 h := mcpkit.NewHandler(mcpkit.Options{
-	Implementation: &sdk.Implementation{Name: "defect-drainer", Title: "Defect Drainer", Version: release},
+	Implementation: &sdk.Implementation{Name: "example", Title: "Example", Version: release},
 	Instructions:   instructions,
 	MaxBodyBytes:   28 << 20,                         // 0: the SDK default, 4 MiB
 	Middleware:     []sdk.Middleware{openOutputSchemas}, // runs inside the call log
@@ -260,7 +261,7 @@ the module; a product that does not import `mcpkit` does not compile it.
 
 `oauth/authserver` is the MCP host's OAuth server. The kit owns the protocol; the product owns
 the data behind six `Store` methods, each one atomic step that receives hashes only. `R` is what a
-grant reaches (Defect Drainer: orgs and projects; SKF: one organization and a project limit).
+grant reaches (some organizations and projects, say).
 
 ```go
 import (
@@ -269,9 +270,9 @@ import (
 )
 
 as, err := authserver.New(authserver.Config[Reach]{
-	Issuer: "https://mcp.example.com", ConsoleOrigin: "https://app.example.com", ResourceName: "Skill Forge",
+	Issuer: "https://mcp.example.com", ConsoleOrigin: "https://app.example.com", ResourceName: "Example",
 	BaseScope: "console:read", OptionalScopes: []string{"console:write"},
-	AccessPrefix: "skfm_at_", RefreshPrefix: "skfm_rt_", CodePrefix: "skfm_ac_",
+	AccessPrefix: "ex_at_", RefreshPrefix: "ex_rt_", CodePrefix: "ex_ac_",
 	Store: store,                                          // the product's tables and SQL
 	Event: func(r *http.Request, e authserver.Event) {}, // audit: registered, issued, reused
 })
@@ -319,7 +320,7 @@ request and a 303 to the consent page with its id) and later passes the rebuilt 
 `Approve`. New clients always get `ClientPrefix` ids.
 
 A second server can protect something other than `/mcp` and issue one token that only files into the
-product (Defect Drainer's Connect: a product's server gets an intake token for one project). It
+product (another product's server gets an intake token for one project, say). It
 needs its own `Issuer`, prefixes and `Store`, and that store must know only its own clients and codes:
 
 ```go
@@ -345,7 +346,7 @@ refuse the second time), and never prune it or its client while it is live. Tell
 apart by `RefreshHash`; a pair with a lifetime of 0 has already expired.
 
 `TokenTTL` gives that token a lifetime, for a client that works for months without a browser and
-then signs in again (SKF Cloud's setup of a person's computer: 180 days). The answer gains
+then signs in again (a command-line tool set up once on a person's computer, say). The answer gains
 `expires_in`; there is still no refresh token. `RedeemCode` gets the lifetime as `AccessTTL`, still
 with a nil `RefreshHash`: store the expiry, refuse the token in `Verify` after it, and keep reading
 0 as no expiry. A store written before `TokenTTL` may ignore `AccessTTL`, and its tokens would then
@@ -392,11 +393,11 @@ import (
 )
 
 box, err := seal.Parse(os.Getenv("CONNECTION_TOKEN_KEY")) // "k1:" + openssl rand -base64 32
-dd, err := connect.New(connect.Config{
-	Name: "defect_drainer", Issuer: "https://api.example.com", // the service's origin, from settings
+tracker, err := connect.New(connect.Config{
+	Name: "example_tracker", Issuer: "https://api.example.com", // the service's origin, from settings
 	ResourcePath: "/api/intake", Scope: "intake:write",         // as the service's authserver has them
-	ClientName:  "Tutored",                                     // on the service's approval page
-	RedirectURL: "https://app.example.org/api/connections/defect-drainer/callback",
+	ClientName:  "Example App",                                 // on the service's approval page
+	RedirectURL: "https://app.example.org/api/connections/tracker/callback",
 	Fields:      []string{"project_name"},                      // extra answer fields to keep and show
 	// Asked for once the service offers it; the approver may leave it out.
 	OptionalScopes: []string{"intake:check"},
@@ -404,16 +405,16 @@ dd, err := connect.New(connect.Config{
 })
 
 // Every route below is owner-only; Start and Disconnect are POST, behind the write check. sessionID is the browser session's id or token hash.
-to, err := dd.Start(ctx, sessionID)                  // answer with it; the page then goes there
-_, err = dd.Callback(ctx, sessionID, r.URL.Query())  // then always redirect to the page: the code leaves the address bar
-in, err := dd.Status(ctx)                            // in.Status: disconnected, connected or ended; in.Fields; in.Scopes
-revoked, err := dd.Disconnect(ctx)                   // false: an admin can still revoke it at the service
+to, err := tracker.Start(ctx, sessionID)                  // answer with it; the page then goes there
+_, err = tracker.Callback(ctx, sessionID, r.URL.Query())  // then always redirect to the page: the code leaves the address bar
+in, err := tracker.Status(ctx)                            // in.Status: disconnected, connected or ended; in.Fields; in.Scopes
+revoked, err := tracker.Disconnect(ctx)                   // false: an admin can still revoke it at the service
 
 // Calling the service.
-tok, err := dd.Token(ctx)                            // connect.ErrNotConnected: offer nothing
+tok, err := tracker.Token(ctx)                            // connect.ErrNotConnected: offer nothing
 req.Header.Set("Authorization", "Bearer "+tok.Secret())
 if res.StatusCode == http.StatusUnauthorized {
-	err = dd.MarkEnded(ctx, tok.ID)                  // a newer connection is left alone
+	err = tracker.MarkEnded(ctx, tok.ID)                  // a newer connection is left alone
 }
 ```
 
@@ -436,14 +437,14 @@ if res.StatusCode == http.StatusUnauthorized {
   to start from. Run `connecttest.Run` against the real one, and use `connecttest.NewService` in route
   tests in place of the real service.
 
-`seal` also suits any other token a product stores (Briefed's Google refresh token). The binding says
+`seal` also suits any other token a product stores (a Google refresh token). The binding says
 what the value belongs to, such as `"mail_connections/user:42"`, and a value copied to another row does
 not open. To change the key, put the new one first and keep the old one
 (`k2:<new>,k1:<old>`) until every value it sealed has been opened and sealed again. Losing the key
 loses the values: the person connects again.
 
 `password` and `session` are the first two packages of personal sign-in: accounts for individual
-people (Tutored learners, Briefed job seekers), as opposed to the consoles' organization sign-in.
+people, as opposed to an organization's sign-in.
 The app keeps its routes, error codes, tables, and cookie name and lifetime.
 
 ```go
@@ -991,18 +992,18 @@ var prices = must(price.New(price.Claude(), []price.Row{
 
 c := price.Counts{Input: u.InputTokens, CacheRead: u.CacheReadTokens, CacheWrite5m: w5m, Output: u.OutputTokens}
 
-// Reports (DD, SKF): a model the table lacks is shown as unpriced.
+// Reports: a model the table lacks is shown as unpriced.
 micro, priced := prices.Cost(model, c, at)
 
-// Allowances (Briefed, Tutored): a model the table lacks never counts as free.
+// Allowances: a model the table lacks never counts as free.
 micro, used, exact := prices.Meter(model, c, at)
 if !exact {
 	slog.Warn("usage: no price for model", "model", model, "charged_as", used.Model)
 }
 ```
 
-`usage` meters what each account's AI calls cost and checks the allowance before the next call
-(Tutored and Briefed). The product implements `Store` on its own usage table (the kit ships no
+`usage` meters what each account's AI calls cost and checks the allowance before the next call.
+The product implements `Store` on its own usage table (the kit ships no
 schema; a table whose input column includes cache reads and writes stores their sum there), keeps
 its plans, limits and HTTP answers, and shows amounts as it likes (credits, percent).
 
@@ -1030,23 +1031,23 @@ meter.Record(ctx, usage.Row{Account: userID, Plan: plan, Surface: usage.SurfaceT
 
 `skillstore` lets a product change a skill or system prompt by moving a pin in its own
 database, without a release. The product keeps the two tables (sample schema in the package
-doc), which skills it stores, its own layer appended after the Skill Forge text, and how its
+doc), which skills it stores, its own layer appended after the skill's text, and how its
 operator pins:
 
 ```go
 import "github.com/more-than-code/product-kit/server/skillstore"
 
-embedded, _ := skillstore.NewVersion("cv-authoring", "embedded", "", cvDoctrine, nil) // today's in-code copy
-skills := &skillstore.Loader{Store: pgSkillStore, Embedded: map[string]skillstore.Version{"cv-authoring": embedded}}
+embedded, _ := skillstore.NewVersion("release-notes", "embedded", "", notesPrompt, nil) // today's in-code copy
+skills := &skillstore.Loader{Store: pgSkillStore, Embedded: map[string]skillstore.Version{"release-notes": embedded}}
 
 // Per request: the pinned version (hash checked, cached a minute), else the embedded copy.
-s, err := skills.Get(ctx, "cv-authoring") // s.Live, s.Version, s.Fallback ("no_pin", "store_error", "hash_mismatch")
-system := s.Content + "\n\n" + briefedLayer // the product's private layer goes after the Skill Forge text
+s, err := skills.Get(ctx, "release-notes") // s.Live, s.Version, s.Fallback ("no_pin", "store_error", "hash_mismatch")
+system := s.Content + "\n\n" + productLayer // the product's private layer goes after the skill's text
 
 // Operator script: store a registry version, then pin it. Rollback is Pin of the older version.
-v, err := skillstore.FromRegistry(lockJSON, "cv-authoring", commit, files) // files fetched at the same commit
+v, err := skillstore.FromRegistry(lockJSON, "release-notes", commit, files) // files fetched at the same commit
 err = pgSkillStore.Put(ctx, v)
-err = pgSkillStore.Pin(ctx, "cv-authoring", v.Version)
+err = pgSkillStore.Pin(ctx, "release-notes", v.Version)
 ```
 
 A product's Store passes `skillstoretest.Run(t, newStore)` against its own Postgres.
@@ -1893,13 +1894,13 @@ import "github.com/more-than-code/product-kit/server/feedback"
 
 reports, err := feedback.New(feedback.Config[pgx.Tx]{
 	Store:     pgReports, // the product's table
-	Product:   "tutored",
+	Product:   "example",
 	URL:       ddURL,                               // Defect Drainer's API address
 	Token:     intakeToken,                         // func(ctx) (secret, id string, err error); secret "" while not connected
 	Ended:     connectionEnded,                     // optional, func(ctx, id): Defect Drainer refused that token (401)
-	Reporters: []string{"learner", "tester"},       // roles, never a person
-	Sources:   map[string]string{"tutored-pip": "chat", "tutored-mcp": "mcp"}, // with the surface when there is no route
-	Area:      "learner-report",
+	Reporters: []string{"member", "tester"},       // roles, never a person
+	Sources:   map[string]string{"example-chat": "chat", "example-mcp": "mcp"}, // with the surface when there is no route
+	Area:      "user-report",
 	Redact:    redactString,
 	Context:   recentErrors, // optional: technical detail the product already holds, redacted
 })
@@ -1907,7 +1908,7 @@ reports, err := feedback.New(feedback.Config[pgx.Tx]{
 // The card's Send, POST /api/reports (signed-in session only):
 r, err := feedback.ReadReport(body) // jsjson.ParseBody of the request
 if err == nil {
-	saved, err = reports.Send(ctx, feedback.From{UserID: user, Reporter: "learner", Source: "tutored-pip", DailyLimit: 10}, r)
+	saved, err = reports.Send(ctx, feedback.From{UserID: user, Reporter: "member", Source: "example-chat", DailyLimit: 10}, r)
 }
 if status, code, ok := feedback.Status(err); ok {
 	httpx.WriteError(w, status, code, nil) // else a 500
@@ -2101,7 +2102,7 @@ model := &anthropic.Model{
 	Client: client, ModelID: "claude-sonnet-5-5", Effort: sdk.OutputConfigEffortLow,
 	MaxTokens: 4000, Fallbacks: true,
 	SystemBlocks: []anthropic.SystemBlock{
-		{Text: persona + toolRules, Cache: true}, {Text: learner, Cache: true}, {Text: turnLines},
+		{Text: persona + toolRules, Cache: true}, {Text: person, Cache: true}, {Text: turnLines},
 	},
 	Messages: []sdk.MessageParam{sdk.NewUserMessage(
 		sdk.NewImageBlockBase64("image/jpeg", photo), sdk.NewTextBlock("Read the page."),
@@ -2162,14 +2163,14 @@ import * as Table from '@more-than-code/product-kit-web/table';
 ```
 
 The main entry also has the CSRF helper for writes to the product's own API. The header name is
-the product's (`X-Deploybot-Console`, `X-DD-CSRF`, `X-SKF-Console`); writes (any method but GET and
+the product's (`X-Example-CSRF`, say); writes (any method but GET and
 HEAD) get `header: 1`, and reads are left alone. Response handling stays in each product.
 
 ```ts
 import { csrfFetch, withCsrf } from '@more-than-code/product-kit-web';
 
-const apiFetch = csrfFetch('X-DD-CSRF');           // wraps the global fetch, or pass a load's fetch
-const res = await fetch('/api/x', withCsrf('X-DD-CSRF', { method: 'POST', body }));
+const apiFetch = csrfFetch('X-Example-CSRF');           // wraps the global fetch, or pass a load's fetch
+const res = await fetch('/api/x', withCsrf('X-Example-CSRF', { method: 'POST', body }));
 ```
 
 List pages and confirms (`web/v0.4.0`), each its own entry point, styled with token names and
@@ -2261,17 +2262,17 @@ the package's file.
 
 ```svelte
 <!-- app.html <head> -->
-<script src="%sveltekit.assets%/theme-init.js" data-key="defect-drainer.colorMode"></script>
+<script src="%sveltekit.assets%/theme-init.js" data-key="example.colorMode"></script>
 
 <!-- +layout.svelte -->
 <script lang="ts">
 	import { ThemeSwitch, createTheme } from '@more-than-code/product-kit-web/theme';
-	const theme = createTheme({ key: 'defect-drainer.colorMode' });
+	const theme = createTheme({ key: 'example.colorMode' });
 </script>
 <ThemeSwitch {theme} />
 ```
 
-A product whose tokens use `light-dark()` (SKF) declares `@custom-variant dark (&:where(.dark, .dark *));`
+A product whose tokens use `light-dark()` declares `@custom-variant dark (&:where(.dark, .dark *));`
 so Tailwind's `dark:` follows the class, and its tokens follow the `color-scheme` the kit sets.
 
 The app frame (`web/v0.6.0`): entries `/app-shell` and `/account-menu`. Arrangement only; the org
@@ -2282,9 +2283,9 @@ and project menus, the bell and start-up logic (who is signed in, which project)
 | `/app-shell` | `AppShell`: skip link, header (snippets `brand`, `context` for the org and project menus, `actions` for the bell, `account`), page navigation, `<main id="content">`, optional `footer`. Props `nav` (`NavItem[]`: `href`, `label`, `icon` (required: the phone bar shows it), `short?`, `group?`: consecutive items with the same group form a section, divided on the tabs and listed under its heading there and in the More sheet; the bottom bar ignores it), `pathname`, `isCurrent?`, `barMax` (5), `width` (`wide`, 1152 px, the default, or `full`; `6xl` is the older name of `wide`; see "Page width"), and from `web/v0.52.0` `bare`: only the brand and the page, for a page that asks for one decision (see "Approve pages"). Below 640 px the header is one sticky row. Also `AppNav` alone, `splitNav`, `groupNav`, `isCurrentPath` (a page and the paths below it; `/` only itself), `BAR_MAX`. |
 | `/account-menu` | `AccountMenu`: `user` (`name`, `detail?`, `avatarUrl?`, https only, initial as fallback), `links` (`href`, `label`, `icon`, `meta?`), `extra` snippet (called with `"menu"` or `"sheet"`), `i18n` (shows a Language row, `web/v0.31.0`), `theme` (shows `ThemeSwitch`), `onsignout`. An avatar-and-name dropdown from 640 px, an avatar button and bottom sheet below. Also `avatarSrc`, `avatarInitial`. |
 
-`AppNav` is SKF's: a row of tabs under the header from 640 px; below, a bottom tab bar (icon over
+`AppNav` is a row of tabs under the header from 640 px; below, a bottom tab bar (icon over
 label, never scrolling, the first four and "More" past five, safe-area padding). With no items it
-renders nothing (Deploybot). `main` gets bottom padding for the bar on phones.
+renders nothing. `main` gets bottom padding for the bar on phones.
 
 ```svelte
 <script lang="ts">
@@ -2310,8 +2311,7 @@ Each primitive has its own entry point (`/alert`, `/alert-dialog`, `/badge`, `/b
 `/popover`, `/radio-group`, `/select`, `/separator`, `/sheet`, `/sidebar`, `/skeleton`, `/sonner`,
 `/switch`, `/table`, `/tabs`, `/textarea`, `/toggle`, `/toggle-group`, `/tooltip`) with
 the same exports as the shadcn-svelte copy it replaces, so adopting one is an import change.
-`/dialog`, `/textarea`, `/input-group`, `/collapsible` and `/radio-group` arrived in `web/v0.7.0`
-(from Briefed); `/dialog` and `/input-group` use the kit's own `button`, `input` and `textarea`,
+`/dialog`, `/textarea`, `/input-group`, `/collapsible` and `/radio-group` arrived in `web/v0.7.0`; `/dialog` and `/input-group` use the kit's own `button`, `input` and `textarea`,
 so a product that adopts them drops its local copies of those too. `/radio-group` styles the
 checked item with Tailwind's `data-checked:` variant, like `/checkbox`: the product's CSS supplies
 it (shadcn-svelte's `tailwind.css`, or `@custom-variant data-checked (&[data-state=checked]);`).
@@ -2342,16 +2342,16 @@ More generally, the primitives use shadcn-svelte's `data-*` shorthand variants (
 `data-closed:`, `data-checked:` and the like) for bits-ui's `data-state`; the product's CSS defines
 them, as `shadcn-svelte/tailwind.css` does.
 
-`/sidebar` (`web/v0.8.0`, from Briefed) is shadcn-svelte's sidebar for a personal app's frame
-(Briefed, Tutored); a console uses `/app-shell` instead, and the two never share a page. Below
-768 px it opens as a sheet; that breakpoint is the two apps' own and differs on purpose from the
-kit's 640 px phone helpers. From 768 px it stays expanded (as in Briefed): `setOpen` does nothing
+`/sidebar` (`web/v0.8.0`) is shadcn-svelte's sidebar for a personal app's frame;
+a console uses `/app-shell` instead, and the two never share a page. Below
+768 px it opens as a sheet; that breakpoint differs on purpose from the
+kit's 640 px phone helpers. From 768 px it stays expanded: `setOpen` does nothing
 there, so `collapsible`, `Sidebar.Trigger` and `Sidebar.Rail` only act on phones; show the
 trigger below `md` only (`class="md:hidden"`). Two props beyond shadcn-svelte's, on
 `Sidebar.Root`: `menuLabel` (required; the phone sheet's accessible title, in the product's
 words) and `showCloseButton` (passed to the sheet). The sheet keeps shadcn's `[&>button]:hidden`,
-so its own close button never shows: with `true` it is in the DOM but `display: none` (Briefed
-today), with `false` it is left out (Tutored, which renders its own translated close). The width is
+so its own close button never shows: with `true` it is in the DOM but `display: none`,
+with `false` it is left out, for an app that renders its own translated close. The width is
 16rem; a product sets its own with `style="--sidebar-width: 16.5rem"` on `Sidebar.Provider`. It
 uses the kit's `sheet`, `tooltip`, `skeleton`, `separator`, `input` and `button`, so a product
 adopts those with it.
@@ -2363,7 +2363,7 @@ Page pieces (`web/v0.13.0`), each its own entry; every word is a prop with an En
 
 | Entry | What it is |
 |---|---|
-| `/command` | shadcn-svelte's command menu (as DD and Tutored generated it), on the kit's `dialog` and `input-group` |
+| `/command` | shadcn-svelte's command menu, on the kit's `dialog` and `input-group` |
 | `/empty` | shadcn-svelte's empty primitive, which `EmptyState` uses |
 | `/copy-button` | `CopyButton` (`value`, `label`, `iconOnly`, `tip`, `icon`, `copiedLabel`, `failedLabel`, `onResult(copied)`): says Copied, or that the copy failed and to copy by hand; `copyText(value)` for copies without a button |
 | `/secret-once` | `SecretOnce` (`id`, `label`, `value`, `note`, `ondismiss`, labels): a value the server shows once, a read-only field that selects on focus, a copy button, a warning and Done; the value lives only in the component. From `web/v0.22.0` Done is an outline button, `donePrimary` makes it primary and `oncopy(copied)` reports each copy, so the product can make Done primary once everything is copied |
@@ -2396,9 +2396,9 @@ Page pieces (`web/v0.13.0`), each its own entry; every word is a prop with an En
 | `/settings` (`web/v0.28.0`) | `SettingsGroup` (`title`, `kind`, `description`, `id` for an anchor) and `SettingsRow` (`title`, `description`, `error`; snippets `leading`, `trailing`): the only two pieces a Settings page needs. A row with `href` is one link with a chevron; one with a `control` snippet holds a switch, select or toggle group; with neither it is a line of information. `control` gets the `id` and `aria-*` that name the control by the row's text and make a press on the text work it: spread them on a switch or select, and leave them off a button, which keeps its own name. See "Settings pages" below |
 | `/sheet-resize` | `SheetResize` (`bind:width`, `min`, `max`, `label`, `oncommit(width)`, and from `web/v0.16.0` `step` and `largeStep` (default 20 and 80 px) and `onreset()`, called on a double-click): the drag handle for a side sheet's `after` slot; pointer drag and arrow keys (Shift for `largeStep`; Home the narrowest, End the widest), hidden below 768 px; the product saves the width, and on reset sets its default and forgets the saved one. From `web/v0.16.1` it sets `aria-valuemax` (`max`, or the window less 48 px, following a window resize) and a lost pointer capture ends the drag and commits the width reached |
 | `/badge` tone (`web/v0.17.0`) | `Badge` takes `tone`: `neutral`, `info`, `success`, `warning` or `error` (the `Notice` names and theme colours). With `variant="outline"` it tints the border and text, with any other variant it is a soft fill; without `tone` nothing changes. `badgeToneClass` holds the classes; from `web/v0.17.1` a toned link badge hovers in its tone. The product keeps its own map from status word to tone |
-| `/dropdown-menu` highlight (`web/v0.19.0`) | Menu items (and so `RowMenu` from 640 px up) highlight with `--menu-highlight` and `--menu-highlight-foreground`, which fall back to `--accent` and `--accent-foreground`. A product whose `--accent` is a brand colour sets the two in its `app.css` (Briefed: `--menu-highlight: var(--muted); --menu-highlight-foreground: var(--foreground);`); without them nothing changes |
+| `/dropdown-menu` highlight (`web/v0.19.0`) | Menu items (and so `RowMenu` from 640 px up) highlight with `--menu-highlight` and `--menu-highlight-foreground`, which fall back to `--accent` and `--accent-foreground`. A product whose `--accent` is a brand colour sets the two in its `app.css` (such as `--menu-highlight: var(--muted); --menu-highlight-foreground: var(--foreground);`); without them nothing changes |
 | `/button` destructive label (`web/v0.24.1`) | The `destructive` variant's label uses `--destructive-tint-foreground`, which falls back to `color-mix(in oklch, var(--destructive), var(--foreground) 30%)`, so it reaches 4.5:1 on its own tint in every product theme checked, light and dark. A product that wants another colour sets the token in its `app.css`; without it the fallback applies. From `web/v0.24.2` the `destructive` badge, the `tone="error"` fill badge and a focused `destructive` menu item use it too |
-| `/breadcrumb` (`web/v0.17.0`) | shadcn-svelte's breadcrumb (`Root`, `List`, `Item`, `Link`, `Page`, `Separator`, `Ellipsis`, from Deploybot) and `Breadcrumbs` (`items` of `{ label, href? }`, `label` for the nav, default "Breadcrumb"), for `PageHeader`'s `before`: an item with `href` is a link, the last one without is the current page (`aria-current="page"`), an earlier one without is plain text |
+| `/breadcrumb` (`web/v0.17.0`) | shadcn-svelte's breadcrumb (`Root`, `List`, `Item`, `Link`, `Page`, `Separator`, `Ellipsis`) and `Breadcrumbs` (`items` of `{ label, href? }`, `label` for the nav, default "Breadcrumb"), for `PageHeader`'s `before`: an item with `href` is a link, the last one without is the current page (`aria-current="page"`), an earlier one without is plain text |
 | `/pager` (`web/v0.17.0`) | `Pager` (`count`, bindable `page` from 1 and `pageSize`, `pageSizes` for "Rows per page", `href(page)`, `rowsPerPageLabel`, `previousLabel`, `nextLabel`, `rangeText(range)`, `class`): `DataTable`'s pager for lists that are not a table; the table uses it. The page shown is `page` clamped into range; a new page size goes back to page 1. With `href`, previous and next are links to server-rendered pages and `page` is only read. From `web/v0.23.0` also `LoadMore` (`count`, `shown`, `onmore`, `label`, `text(shown, count)`, `class`): "25 of 57" and a full-width 44 px Load more button; the product adds a page on `onmore`; once every item shows the button goes and focus moves to the line |
 
 The theme contract gains three colour names beside shadcn's `destructive`: `info`, `warning` and
@@ -2422,7 +2422,7 @@ this entry installs.
 
 | Export | What it is |
 |---|---|
-| `renderMarkdown(source, options?)` | Layer 1 and the security boundary: marked (GFM), no DOM, so it runs on a server. Returns `{ html, headings }`. Raw HTML is never markup; every link and image address passes `safeUrl` (`http`, `https`, `mailto`, `tel`, a path, `#` or `?`, after control characters and spaces are stripped); a refused link is its text; an outside link opens in a new tab with `rel="noopener noreferrer nofollow"`, an internal one stays in the tab with `data-internal`; a linked image is the outer link's label, or the image itself when an `images` function shows it; a task list's box is a mark (`<span data-task="done">☑</span>` or `todo` ☐), not a field; tables sit in a scrolling `div.md-table`. Options: `breaks`, `rawHtml` (`text`, default, or `drop`), `images` (`link`, default, `omit` or `allow` for `<img loading="lazy">`, or a function that decides each one, below), `link(url)` returning `external`, `internal` or `text`, or `{ kind: "text", title }` to leave the link out with the reason as the hover title of a `<span>` (default `defaultLinkKind`: a scheme or `//host` is external), `showHost` (the host after an outside link, a protocol-relative `//host`, `\\host` or `/\host` one included), `headingIds` (ids and the outline, Briefed's slugs), `extensions` (marked extensions for product syntax; the kit's html, link, image and heading renderers always win). `escapeHtml` and `safeUrl` are exported for extensions |
+| `renderMarkdown(source, options?)` | Layer 1 and the security boundary: marked (GFM), no DOM, so it runs on a server. Returns `{ html, headings }`. Raw HTML is never markup; every link and image address passes `safeUrl` (`http`, `https`, `mailto`, `tel`, a path, `#` or `?`, after control characters and spaces are stripped); a refused link is its text; an outside link opens in a new tab with `rel="noopener noreferrer nofollow"`, an internal one stays in the tab with `data-internal`; a linked image is the outer link's label, or the image itself when an `images` function shows it; a task list's box is a mark (`<span data-task="done">☑</span>` or `todo` ☐), not a field; tables sit in a scrolling `div.md-table`. Options: `breaks`, `rawHtml` (`text`, default, or `drop`), `images` (`link`, default, `omit` or `allow` for `<img loading="lazy">`, or a function that decides each one, below), `link(url)` returning `external`, `internal` or `text`, or `{ kind: "text", title }` to leave the link out with the reason as the hover title of a `<span>` (default `defaultLinkKind`: a scheme or `//host` is external), `showHost` (the host after an outside link, a protocol-relative `//host`, `\\host` or `/\host` one included), `headingIds` (ids and the outline), `extensions` (marked extensions for product syntax; the kit's html, link, image and heading renderers always win). `escapeHtml` and `safeUrl` are exported for extensions |
 | `sanitizeMarkdown(html, options?)` | Layer 2: the kit's own DOMPurify instance with the html profile, no `style`, forms, form fields or `button`, no `style` attribute, and `rel` kept on new-tab links. `allow: { tags, attrs }` keeps a product's extension markup. Without a DOM it returns its input. A heading keeps its slug id even where DOMPurify would drop it as a `document` property ("Images", "Title") |
 | `Markdown` | `source`, `breaks`, `options` (the render options), `sanitize` (the clean options), `dense`, `demoteHeadings`, `copyCode` (default on) with `copyLabel`, `copiedLabel`, `copyFailedLabel`, `onheadings(headings)`, `serverRendered`, `class`. Renders, cleans and writes the HTML. Styles in `em` and tokens (`--border`, `--muted`, `--muted-foreground`, `--primary`, `--ring`, `--background`, `--foreground`, `--font-mono`) under `:where(.kit-markdown)`, so the product's own rules win. On a page the server rendered, set `serverRendered`: DOMPurify writes entities differently from marked, so the first client render keeps layer 1's HTML and the cleaned HTML replaces it after mount |
 
@@ -2619,7 +2619,7 @@ shown as text. Posting the report, its id and storing the outcome stay in the pr
 
 | Export | What it is |
 |---|---|
-| `ReportCard` | `report` (`{ kind, title, details }`, read once: wrap the card in `{#key id}` when another draft can take its place), `status` (`draft`, `sending`, `sent`, `failed` or `limited`, set as `data-status`), `onsend(report)` (cleaned as below), `oncancel()`, `level` (2 or 3, default 3), `reporter` (one line, a role only: "Sent as: learner"; never a name, e-mail or id), `class`, and the words `title`, `kindLabel`, `defectLabel`, `requirementLabel`, `titleLabel`, `detailsLabel`, `hint`, `sendLabel`, `sendingLabel`, `cancelLabel`, `sentText`, `failedText`, `limitedText`. `failed` and `limited` keep what was typed and leave Send on. Focus that Send lost comes back to it, or goes to the heading once sent. With pictures, also `pictures` (`ReportPicture[]`, at most `REPORT_PICTURES_MAX`, 4), `picturesLabel`, `removePictureLabel(picture)` and `onremovepicture(id)`: all four or none. The product keeps the list: take the picture out of it, and send the ones still in it. With them, optional: `addPicturesLabel` and `onaddpictures(files)`, a button that picks files, as on `ReportAdditionCard`. `onedit(report)` reports each edit, for a product that keeps the draft while the card is gone. Two optional props: `addMore` (`{ label, onclick }`), a button on the sent card that opens a `ReportAdditionCard`, and `match` (`ReportMatch`: `text`, `summary`, `joinLabel`, `sendLabel`, `onjoin(report)`), which says that it may already be reported and puts a "Me too" button before Send. The check behind it can be wrong, so Send stays, under `sendLabel` |
+| `ReportCard` | `report` (`{ kind, title, details }`, read once: wrap the card in `{#key id}` when another draft can take its place), `status` (`draft`, `sending`, `sent`, `failed` or `limited`, set as `data-status`), `onsend(report)` (cleaned as below), `oncancel()`, `level` (2 or 3, default 3), `reporter` (one line, a role only: "Sent as: member"; never a name, e-mail or id), `class`, and the words `title`, `kindLabel`, `defectLabel`, `requirementLabel`, `titleLabel`, `detailsLabel`, `hint`, `sendLabel`, `sendingLabel`, `cancelLabel`, `sentText`, `failedText`, `limitedText`. `failed` and `limited` keep what was typed and leave Send on. Focus that Send lost comes back to it, or goes to the heading once sent. With pictures, also `pictures` (`ReportPicture[]`, at most `REPORT_PICTURES_MAX`, 4), `picturesLabel`, `removePictureLabel(picture)` and `onremovepicture(id)`: all four or none. The product keeps the list: take the picture out of it, and send the ones still in it. With them, optional: `addPicturesLabel` and `onaddpictures(files)`, a button that picks files, as on `ReportAdditionCard`. `onedit(report)` reports each edit, for a product that keeps the draft while the card is gone. Two optional props: `addMore` (`{ label, onclick }`), a button on the sent card that opens a `ReportAdditionCard`, and `match` (`ReportMatch`: `text`, `summary`, `joinLabel`, `sendLabel`, `onjoin(report)`), which says that it may already be reported and puts a "Me too" button before Send. The check behind it can be wrong, so Send stays, under `sendLabel` |
 | `ReportAdditionCard` | Adds to a report the person sent: `subject` (that report's title), `note` (a draft, read once), `status` (`draft`, `sending`, `sent`, `failed`, `limited` or `closed`), `onsend(note)` (cleaned; `""` when only pictures go), `onnewreport(note)` (takes Send's place once `closed`), `oncancel()`, `level`, `class`, the pictures as on `ReportCard`, and the words `title`, `noteLabel`, `hint`, `sendLabel`, `sendingLabel`, `cancelLabel`, `sentText`, `failedText`, `limitedText`, `closedText`, `newReportLabel`. Optional, both or none: `addPicturesLabel` and `onaddpictures(files)`, a button that picks PNG, JPEG and WebP files. It passes on no more than there is room for; size and type are the server's to check |
 | `cleanReport(draft)`, `REPORT_TITLE_MAX` (120), `REPORT_DETAILS_MAX` (4000), `cleanNote(note)`, `REPORT_NOTE_MAX` (4000) | The title on one line, the texts trimmed and cut to the limits of `server/feedback` |
 | `ReportPicture` | `{ id, src, label }`: `src` is the product's own address or a blob address, `label` the alternative text ("Picture 1"). While it is not on the server yet, `upload`: `{ text, percent? }` on its way, or `{ text, retryLabel, onretry }` once it failed. Send waits until no picture has one |
@@ -2658,7 +2658,7 @@ Report button (`web/v0.43.0`), entry `/report-panel`: a person reports a problem
 agent, and sees the reports they sent. Every word is a prop and the kit names no route: the product
 uploads, sends and loads.
 
-**Its place is a row in Settings** (Joe, 2026-12-24), in a "Help and feedback" group of `kind="about"`, before
+**Its place is a row in Settings**, in a "Help and feedback" group of `kind="about"`, before
 About: not an icon in the side menu, a header or a footer. The row's button opens the panel.
 
 | Export | What it is |
@@ -2731,19 +2731,19 @@ other secret belongs in a prop.
 
 ```svelte
 <ConnectionPanel
-	title="Defect Drainer"
-	description={t('dd.about')}
+	title="Issue tracker"
+	description={t('tracker.about')}
 	status={connection.status}
-	statusText={t(`dd.status.${connection.status}`)}
-	note={connection.status === 'ended' ? t('dd.ended') : undefined}
-	details={[{ label: t('dd.project'), value: connection.project }]}
+	statusText={t(`tracker.status.${connection.status}`)}
+	note={connection.status === 'ended' ? t('tracker.ended') : undefined}
+	details={[{ label: t('tracker.project'), value: connection.project }]}
 	{error}
-	connectLabel={connection.status === 'ended' ? t('dd.connectAgain') : t('dd.connect')}
-	connectHref="/api/connections/dd/start"
-	disconnectLabel={t('dd.disconnect')}
-	disconnectTitle={t('dd.confirm.title')}
-	disconnectMessage={t('dd.confirm.message')}
-	disconnectConfirmLabel={t('dd.confirm.yes')}
+	connectLabel={connection.status === 'ended' ? t('tracker.connectAgain') : t('tracker.connect')}
+	connectHref="/api/connections/tracker/start"
+	disconnectLabel={t('tracker.disconnect')}
+	disconnectTitle={t('tracker.confirm.title')}
+	disconnectMessage={t('tracker.confirm.message')}
+	disconnectConfirmLabel={t('tracker.confirm.yes')}
 	cancelLabel={t('cancel')}
 	ondisconnect={disconnect}
 />
@@ -2983,8 +2983,8 @@ when a rule is missing. Make the guards when the server starts, and do not start
 demo, err := guardrail.New(guardrail.Config{
 	Rules: guardrail.Rules{
 		Name: "demo", Visitors: true, // people who are not signed in: one shared budget, and always a topic check
-		Topics:  []string{"deploying services with Deploybot", "what the demo shows"},
-		Refusal: "I can only help with Deploybot and this demo.",
+		Topics:  []string{"deploying services with Example", "what the demo shows"},
+		Refusal: "I can only help with Example and this demo.",
 		Tools:   []string{"list_hosts", "get_host"}, MaxToolCalls: 6,
 		MaxMessageChars: 500, MessagesPerConversation: 20, MaxReplyTokens: 600, MaxRunning: 5,
 		Spend: guardrail.Spend{Day: 2_000_000, PerCall: 20_000}, // micro-USD: $2 a day, at most 2 cents a call
@@ -3093,7 +3093,7 @@ func TestDemoChatRules(t *testing.T) {
 ### Database connections: one pool with small-host limits
 
 An idle Postgres connection keeps the memory of its last heavy read until it closes, and several products
-share one small host. So `server/pgdb` builds every product's pool with the same limits. The product adds
+often share one small host. So `server/pgdb` builds every product's pool with the same limits. The product adds
 its own settings and opens the pool.
 
 ```go
@@ -3142,23 +3142,11 @@ limits.Apply(db)                       // then CheckSQL and StatSQL
    maximum is at least one more than the connections held.
 4. No code takes a second connection while it holds one. With a small pool that can lock the service up.
 5. On a shared host every database role has a connection limit (`ALTER ROLE … CONNECTION LIMIT`), and the
-   host's budget table lists each product's pool and job numbers. The total stays under the server's limit.
+   host's budget, kept where you document your hosting, lists each product's pool and job numbers. The total stays under the server's limit.
    If a new version starts while the old one still runs, the role's limit has to fit both pools.
-6. A change that raises a pool, adds a role or adds a product to a host updates the budget table first and
+6. A change that raises a pool, adds a role or adds a product to a host updates that budget first and
    checks free memory after.
 7. Tests build their pool with the same function production uses (`pgtest`).
-
-**The shared host's budget.** Its Postgres allows 30 connections in all and reserves 3 of them, which leaves
-27 for the products. The numbers marked "proposed" are not set anywhere yet. Role limits are what
-each product's project or docs said on 2026-12-25; a limit marked "not confirmed" has not been read on the host
-(`rolconnlimit` in `pg_roles`).
-
-| Product | App pool | Job role | Role limits today |
-|---|---|---|---|
-| SKF Cloud | 3 | 3 (proposed); each job uses 1 | app 5, jobs 4 in its setup file; not confirmed |
-| Deploybot | 4 | 3 (proposed); migrations use 1 | none in its setup file; not confirmed |
-| Defect Drainer | 5 (proposed) | 5 | app 12, jobs 5 |
-| Left for administration, the 3 reserved included | 7 | | |
 
 ### Limits per account
 
@@ -3252,8 +3240,8 @@ if person.Operator {
 }
 ```
 
-`Server` holds what the product can measure about itself. Memory, disk and CPU of the host are Deploybot's
-(`list_problems` there), not the product's:
+`Server` holds what the product can measure about itself. Memory, disk and CPU of the host are for the
+tool that watches the host, not the product:
 
 ```go
 serverLimits, err := limits.NewServer(logger, nil,
@@ -3368,8 +3356,8 @@ link, err := files.SignDownload(ctx, orgID+"/"+fileID, time.Hour) // after the p
 err = files.Delete(ctx, orgID+"/"+fileID)                         // one that is gone is not an error
 ```
 
-**The role.** Several products share one Supabase project, and its service key opens every bucket in it.
-So each product has a role of its own that reaches one bucket, and a long-lived token (a JWT of the
+**The role.** The service key of a Supabase project opens every bucket in it, also those of another product
+that shares the project. So each product has a role of its own that reaches one bucket, and a long-lived token (a JWT of the
 project with `"role": "example_storage"`) for it. As `postgres`, once:
 
 ```sql
@@ -3540,7 +3528,7 @@ bills it.
 
 ### Page layout: actions go above the list
 
-The rule for every product (Joe, 2026-12-22): **an action that starts something, or acts on a whole
+The rule for every product: **an action that starts something, or acts on a whole
 list, sits above that list, never under it.** Under a long list nobody finds it.
 
 - **A page's actions** (create, add, invite, propose, import) go in the page header: `PageHeader`'s
@@ -3587,7 +3575,7 @@ and "Approve all" is a bulk action, so those are reported. A button whose words 
 the check cannot read them. It reads one file at a time, so an action inside a component of your own
 is still for review.
 
-A comment, note or chat box under its thread passes (Joe, 2026-12-22): a form whose one field is a
+A comment, note or chat box under its thread passes: a form whose one field is a
 textarea, under a `<ul>` or `<ol>`; a label and a file to attach are fine. A composer the check cannot
 tell apart (with a second field, under a table, or in a component named `…Form`), and a "go to page"
 field under a table, are expected `allow` entries: `action-below-list:<file>`, with the reason. The
@@ -3595,14 +3583,14 @@ other way round, a form with one textarea that is not a composer passes too: che
 
 ### Page width: the kit sets it
 
-The rule for every product (Joe, 2026-12-22): **pages of one product are the same width, and the kit
+The rule for every product: **pages of one product are the same width, and the kit
 sets it.** A page never writes its own greatest width.
 
 | Width | Greatest width | For |
 |---|---|---|
-| `page` | 768 px | Every page of an app with a sidebar (Tutored, Briefed): lists, settings, a record, the chat |
-| `wide` | 1152 px | A console (Deploybot, Skill Forge Cloud), and an app's page with side panels or a document |
-| `full` | none | A console whose tables need the room (Defect Drainer, Tutored Ops) |
+| `page` | 768 px | Every page of an app with a sidebar: lists, settings, a record, the chat |
+| `wide` | 1152 px | A console, and an app's page with side panels or a document |
+| `full` | none | A console whose tables need the room |
 | `narrow` | 448 px | A page outside the app's frame with one short task: sign-in, consent |
 
 - **An app with a sidebar** puts each page's content in `PageBody`. It takes the whole room up to the
@@ -3638,7 +3626,7 @@ A page with a layout of its own, such as a public landing page, is an `allow` en
 
 ### Long pages: a list of the sections
 
-The rule for every product (Joe, 2026-12-23): **a page with five or more sections lists them.** The
+The rule for every product: **a page with five or more sections lists them.** The
 `/section-nav` entry (`web/v0.46.0`) does it: where the page's column is 880 px or wider, a sidebar at the
 left that stays in view; below that, and so on every `page`-wide page, one "Jump to" menu that sticks to
 the top. A shorter page gets neither: there the action above the list is enough. The sidebar holds
@@ -3682,7 +3670,7 @@ stays short enough not to need one ("Settings pages" below).
 
 ### The contact email in the footer
 
-Every product shows its own contact email at the foot of its landing site and of its app (Joe, 2026-12-25), so a
+Every product shows its own contact email at the foot of its landing site and of its app, so a
 person who is stuck can write without looking for the address. In an app that line is `AppFooter`, in the
 one place that every page of that app has:
 
@@ -3714,8 +3702,7 @@ one place that every page of that app has:
 
 ### The Users page: who has an account
 
-Every product with accounts has a page called **Users** that lists them, and only the product's owner sees it
-(Joe, 2026-12-25). Never "People"; the people of an organization stay "Members". `server/owner` is the check
+Every product with accounts has a page called **Users** that lists them, and only the product's owner sees it. Never "People"; the people of an organization stay "Members". `server/owner` is the check
 that protects it. `UserList` is what the page shows:
 
 ```svelte
@@ -3825,7 +3812,7 @@ route's answer goes in as it is.
   can move to another record.
 - **`from` and `to`** may be left out: the newest version against the one before it. With only `to` set, `from`
   is the version before that.
-- **An agent** shows as "Claude, for Joe" with an "agent" mark. `byText` gives the same words elsewhere. An agent
+- **An agent** shows as "Claude, for Sam" with an "agent" mark. `byText` gives the same words elsewhere. An agent
   picks its own name, so characters in a name that show nothing or turn the line around appear as their codes
   (`U+202E`), as they do in a note.
 - Approving a version is the product's own button, with the version's `number` and `hash` (`Ref`).
@@ -3970,9 +3957,9 @@ What stays in the product: storing and listing conversations, attachments, voice
 
 ### Approve pages: one decision, and who it is for
 
-The rule for every product (Joe, 2026-12-24, from `web/v0.52.0`), for every page whose job is one
-decision: an approval, an agent's consent, a request to fill in. A Skill Forge operator approved a public
-skill on a page whose header showed their own organization, and took it for that organization's approval.
+The rule for every product (from `web/v0.52.0`), for every page whose job is one
+decision: an approval, an agent's consent, a request to fill in. On a page whose header shows their own
+organization, an operator can take a decision for the whole product for that organization's.
 
 1. **The page stands alone.** The product's name, the decision and one link back into the app under the
    card. No navigation, organization or project menu, bell, account menu or footer. Signing in from the
@@ -3981,12 +3968,11 @@ skill on a page whose header showed their own organization, and took it for that
 
 | Line | `Who` | What it says |
 |---|---|---|
-| Approving for | `scope`, `owner`, `notFor` or `note` | The owner of the decision. `product`: "Skill Forge, the public catalog", and `notFor`, the organization selected in the app (`null` when the person is in none), gives "Not for More Than Code or any other organization." `organization` and `project`: its name, with that word under it; `note` replaces the word ("Project in More Than Code"; `""` for none, as with several). `account`: "Your Briefed account" |
-| Who it affects | `affects` | Who will see or get the result, in one sentence: "Everyone who uses Skill Forge can install this skill.", "Only you." |
-| You approve as | `role`, `account` | The role that lets this person decide, never their role in the selected organization: "Skill Forge operator", "Owner of More Than Code", "Yourself". Under it, "Signed in as" and `account` |
+| Approving for | `scope`, `owner`, `notFor` or `note` | The owner of the decision. `product`: "Example, the public catalog", and `notFor`, the organization selected in the app (`null` when the person is in none), gives "Not for Northwind or any other organization." `organization` and `project`: its name, with that word under it; `note` replaces the word ("Project in Northwind"; `""` for none, as with several). `account`: "Your Example account" |
+| Who it affects | `affects` | Who will see or get the result, in one sentence: "Everyone who uses Example can install this skill.", "Only you." |
+| You approve as | `role`, `account` | The role that lets this person decide, never their role in the selected organization: "Example operator", "Owner of Northwind", "Yourself". Under it, "Signed in as" and `account` |
 
-3. **The page shows at a glance how serious it is and what it touches** (from `web/v0.66.0`; Joe,
-   2026-12-26: "Without looking into the words, people will grab the idea at the first glance"). Both
+3. **The page shows at a glance how serious it is and what it touches** (from `web/v0.66.0`). Both
    cards require `impact`; see "The level and the touches" below.
 4. **The decision is made on the page.** The note and what approving does stand above the buttons, so no
    confirm dialog follows. A list has no Approve button of its own: its row links to the page.
@@ -4016,10 +4002,10 @@ export const isBareRoute = (path: string) => /^\/(oauth\/consent|catalog\/[^/]+\
 		{statusText}
 		who={{
 			scope: 'product',
-			owner: 'Skill Forge, the public catalog',
+			owner: 'Example, the public catalog',
 			notFor: selectedOrg?.name ?? null,
-			affects: 'Everyone who uses Skill Forge can install this skill.',
-			role: 'Skill Forge operator',
+			affects: 'Everyone who uses Example can install this skill.',
+			role: 'Example operator',
 			account: me.login,
 		}}
 		impact={skillImpact(skill)}
@@ -4111,7 +4097,7 @@ the page is for review. An exception is `decision-impact:<file>`, with the reaso
 
 #### The whole story
 
-`story` draws the order things happen in as a small flow, after the touches (Joe, 2026-12-26): who
+`story` draws the order things happen in as a small flow, after the touches: who
 asked, the decision that everything waits for, what it makes possible, and what the agent says comes
 next. Steps run downwards on a phone and in one row where there is room.
 
@@ -4126,7 +4112,7 @@ export function accessStory(request: Request, status: ApprovalStatus): Story {
 		act: status === 'approved' ? 'You approved 1 permission' : refused ? 'Nothing changed' : '1 permission',
 		next: refused ? 'The project cannot deploy here' : 'The project can deploy here',
 		claim: request.reason,
-		claimHint: 'Deploybot starts nothing by itself.',
+		claimHint: 'Example starts nothing by itself.',
 	};
 }
 ```
@@ -4150,7 +4136,7 @@ export function accessStory(request: Request, status: ApprovalStatus): Story {
 #### Long texts
 
 An assistant's change to a note or a prompt can be pages long. The person must be able to read it, must see
-that there is something to read, and must reach the buttons without scrolling past it (Joe, 2026-12-26). Give
+that there is something to read, and must reach the buttons without scrolling past it. Give
 each text of more than one line to the card in `texts`, and the one-line fields to `ApprovalFields` as before:
 
 ```svelte
@@ -4179,7 +4165,7 @@ each text of more than one line to the card in `texts`, and the one-line fields 
 #### The choices of a connected app
 
 The web half of `server/approval`'s "A choice for each connected app": the person says, for each app and each
-area, whether its changes ask first (Joe, 2026-12-26). On the connect screen it goes in the card's children,
+area, whether its changes ask first. On the connect screen it goes in the card's children,
 after the permissions:
 
 ```svelte
@@ -4208,7 +4194,7 @@ after the permissions:
 
 ### Settings pages: a short list of named groups
 
-The rule for every product (Joe, 2026-12-22), for each page whose job is to change how the product
+The rule for every product, for each page whose job is to change how the product
 behaves for a person, an organization or a project:
 
 1. **Groups, not a pile.** Every row sits in a named group; nothing stands outside one.
@@ -4302,7 +4288,7 @@ Every card also takes `title`, `lead` (not `SetPasswordCard`), `footer` (a snipp
 	import { postAccount, SignInCard } from '@more-than-code/product-kit-web/sign-in';
 
 	let { data } = $props(); // methods from GET /auth/methods, next checked by the product
-	const post = <T,>(url: string, body: object) => postAccount<T>(url, body, csrfFetch('X-Deploybot-Console'));
+	const post = <T,>(url: string, body: object) => postAccount<T>(url, body, csrfFetch('X-Example-CSRF'));
 </script>
 
 <SignInCard
@@ -4544,7 +4530,7 @@ page of its own, and that page is `DeleteAccount`:
 	confirm={{ name: user.login }}
 	plan={() => api.get('/account/deletion')}
 	orgHref={(org) => `/orgs/${org.id}/members`}
-	ondelete={(typed) => postAccount('/v1/account/deletion', { confirm: typed }, csrfFetch('X-SKF-Console'))}
+	ondelete={(typed) => postAccount('/v1/account/deletion', { confirm: typed }, csrfFetch('X-Example-CSRF'))}
 />
 
 <!-- The root layout, in place of every page while the API answers account_leaving -->
@@ -4664,7 +4650,7 @@ does not call `createI18n` sees no change.
    import { en } from './i18n/en';
 
    export const i18n = createI18n({
-   	key: 'deploybot.locale', // localStorage
+   	key: 'example.locale', // localStorage
    	base: en,
    	locales: { 'zh-CN': () => import('./i18n/zh-CN') },
    	regions: { en: 'en-NZ' }, // whose dates and numbers English uses
@@ -4725,7 +4711,7 @@ Without JavaScript a press outside closes the list, except in a header with `tra
 `backdrop-filter`, `contain` or `will-change` (a blurred sticky header, say): there only the button closes it.
 `compact` hides the language's name below 640 px, for a header with no room, and keeps the icon and arrow.
 The list lines up with the button's right edge; `align="start"` is for a switch on the left. A page that changes language in place
-(Tutored's landing page) uses `LanguageSwitch`; it takes any `{ locale, locales, setLocale }`, not only a
+(a landing page, say) uses `LanguageSwitch`; it takes any `{ locale, locales, setLocale }`, not only a
 `createI18n` object. A site that has no kit yet adds the web package as a development dependency. Its Tailwind
 `@source` line can name `…/product-kit-web/dist/components/i18n` alone, so the page's CSS grows by this
 control only.
@@ -4733,7 +4719,7 @@ control only.
 **API errors.** The API sends a code, not a sentence, and the client translates. `errorText(error)` looks
 for `error_<code>_<reason>`, then `error_<code>`, and fills in the answer's other fields; then the
 server's own sentence (in English), then `error_general`. It reads the kit's answer
-(`docs/api-answers.md`), Deploybot's `{ code, msg, payload }` and an `Error` carrying either. A code that
+(`docs/api-answers.md`), a `{ code, msg, payload }` answer and an `Error` carrying either. A code that
 covers many refusals needs a `reason` before it can be translated.
 
 **Formats** give `""` for a value that is missing or can't be read, so the product writes its own "Never".
@@ -4745,7 +4731,7 @@ covers many refusals needs a `reason` before it can be translated.
 ```ts
 checkKitGuard({
 	root,
-	i18n: { base: en, locales: { 'zh-CN': zhCN }, folders: ['src/routes/login'], words: ['Deploybot', 'GitHub'] },
+	i18n: { base: en, locales: { 'zh-CN': zhCN }, folders: ['src/routes/login'], words: ['Example', 'GitHub'] },
 });
 ```
 
@@ -4791,8 +4777,8 @@ test('no local copies of kit components, no colour literals, page and Settings l
 			'ui/command': 'not in the kit yet',
 			'src/lib/components/GoogleLogo.svelte': "Google's brand colours",
 			// One rule each; the plain path above allows colours only.
-			'action-below-list:src/routes/members/+page.svelte': 'moves to the header (DD 12ab)',
-			'settings-page:src/routes/settings/+page.svelte': 'groups come with DD 34cd',
+			'action-below-list:src/routes/members/+page.svelte': 'moves to the header (#12)',
+			'settings-page:src/routes/settings/+page.svelte': 'groups come with #34',
 			'page-width:src/lib/components/Landing.svelte': 'the public landing page has its own layout',
 		},
 	});
@@ -4887,7 +4873,7 @@ The header and the footer go in the root layout, once:
   `labels` holds the frame's few words in the page's language; each component has it.
 - **Footer.** Docs and `/llms.txt` are there unless they are `null`. The order is fixed: Docs, `extra`, the guide for AI
   agents, Privacy, Terms, Site source, the email, and the date. `family` lists sister products under
-  them: Deploybot, Defect Drainer and Skill Forge list each other, Briefed and Tutored list none. What is
+  them. What is
   between the tags (a licence line, say) stands under the links.
 - **Way back.** `<WayBack href="/docs" label="Docs" />`, right above the title of a page under another page.
   Not inside `DocsNav`.
@@ -4901,7 +4887,7 @@ The header and the footer go in the root layout, once:
 
 #### Docs pages
 
-Every docs and guide page, however short, stands inside `DocsNav` (Joe, 2026-12-27; not privacy and terms).
+Every docs and guide page, however short, stands inside `DocsNav` (not privacy and terms).
 From 1024 px it is a bar on the left that stays in view; below that, a row "On this page" under the header
 that opens the same list. It replaces a list of sections of the page's own.
 
@@ -4922,8 +4908,7 @@ that opens the same list. It replaces a list of sections of the page's own.
 - `sections`: each `id` stands on the section or its heading. Short labels read best; a long one wraps.
 - `pages` and `path` only where the site has more than one docs page in that language. The build fails when
   `path` is not one of them.
-- No `<WayBack>` inside: the bar lists the docs pages on one level, so none is above another (Joe, 2026-12-27;
-  needs `site-check/v0.3.1`).
+- No `<WayBack>` inside: the bar lists the docs pages on one level, so none is above another (needs `site-check/v0.3.1`).
 - `labels`: `page`, `docs` and `more`, in the page's language.
 - The space above the page's first line is the component's. The text is about 270 px narrower than the header
   from 1024 px on, so check rows and drawings that filled the whole width there.
@@ -4934,7 +4919,7 @@ that opens the same list. It replaces a list of sections of the page's own.
 - Lightning CSS may warn that it does not know `target-current`; it keeps the rule.
 
 The section being read is marked by a small script (since `site/v0.3.0`). A site that runs Svelte in the browser
-(Briefed, Tutored) has it by itself. A site that ships no JavaScript serves it as a file and names it:
+has it by itself. A site that ships no JavaScript serves it as a file and names it:
 
 ```js
 // src/routes/docs-nav.js/+server.js
@@ -5046,7 +5031,7 @@ export default {
 };
 ```
 
-- `javascript: 'sveltekit'` for a site whose pages start SvelteKit in the browser (Briefed, Tutored). The
+- `javascript: 'sveltekit'` for a site whose pages start SvelteKit in the browser. The
   default, `'none'`, is for pages that ship no JavaScript but `scripts`.
 - An inline script is listed by its hash: `{ inline: 'sha256-…' }`. The failure prints the hash to copy;
   read the script before you do.
@@ -5142,7 +5127,7 @@ goatcounter: 'example', // counted at https://example.goatcounter.com
 ## CI path gates (`actions/path-gates`)
 
 A required CI job keeps one name and always reports one result, but skips its checks when the
-change cannot affect them (Skill Forge skill `ci-gates`). The job's first step after a full-history
+change cannot affect them. The job's first step after a full-history
 checkout runs the action; every later step runs only when it says so:
 
 ```yaml
@@ -5242,4 +5227,4 @@ and [CONTRIBUTING.md](CONTRIBUTING.md) for the licence and DCO sign-off.
 ## License
 
 Apache License 2.0; see [LICENSE](LICENSE) and [NOTICE](NOTICE). The packages are public and
-permissively licensed so that every product can use them, including the AGPL-licensed Deploybot.
+permissively licensed so that every product can use them, whatever its own licence.

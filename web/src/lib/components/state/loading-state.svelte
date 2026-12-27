@@ -3,7 +3,7 @@
 	import { cn } from "../../utils.js";
 	import { kitText } from "../i18n/kit-text.svelte.js";
 
-	/** A spinner and a label, announced politely (DD's). */
+	/** A spinner and a label, announced politely. */
 	let { label, class: className }: { label?: string; class?: string } = $props();
 </script>
 

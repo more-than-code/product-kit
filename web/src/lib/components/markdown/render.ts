@@ -1,4 +1,4 @@
-// Layer 1 of the kit's Markdown view (DD's two layers, Product Kit qceh): marked, no DOM, so it
+// Layer 1 of the kit's Markdown view: marked, no DOM, so it
 // runs on a server too. It is the security boundary: raw HTML never becomes markup, every link
 // and image address passes one scheme check, and the kit writes every link, image and raw HTML
 // tag itself. Layer 2 (`sanitizeMarkdown`) cleans the result again where there is a DOM.
@@ -195,7 +195,7 @@ export function renderMarkdown(source: string, options: MarkdownOptions = {}): {
 			heading(this: Parser, token: Tokens.Heading) {
 				const inner = this.parser.parseInline(token.tokens);
 				if (!headingIds) return `<h${token.depth}>${inner}</h${token.depth}>\n`;
-				// Slugified from the escaped text, as Briefed's ids are, so saved anchors keep working.
+				// Slugified from the escaped text, so saved anchors keep working.
 				const plain = inner.replace(/<[^>]+>/g, "").trim();
 				const base = slugify(plain);
 				const n = used.get(base) ?? 0;
