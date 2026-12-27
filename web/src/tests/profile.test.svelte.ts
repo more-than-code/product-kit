@@ -189,12 +189,12 @@ describe("ProfileCard", () => {
 		type("   ");
 		await submit();
 		expect(live.onsavename).not.toHaveBeenCalled();
-		expect(note()).toBe("Enter a name of 1 to 100 characters, on one line.");
+		expect(note()).toBe("Enter a name of 1 to 100 characters, on one line and without hidden characters.");
 		expect(field().getAttribute("aria-invalid")).toBe("true");
 		expect(document.activeElement).toBe(field());
 		type("Ada B");
 		await submit();
-		expect(note()).toBe("Enter a name of 1 to 100 characters, on one line.");
+		expect(note()).toBe("Enter a name of 1 to 100 characters, on one line and without hidden characters.");
 		expect(field().value).toBe("Ada B");
 	});
 
@@ -262,6 +262,50 @@ describe("ProfileCard", () => {
 		refuse(new AccountRefusal("picture_too_large", 413));
 		await settle();
 		expect(dialog()!.querySelector("[role=alert]")!.textContent).toContain("This picture was not accepted. Choose another one.");
+	});
+
+	it("starts the next picture without the last one's refusal", async () => {
+		await show({ onsavepicture: vi.fn(async () => Promise.reject(new AccountRefusal("invalid_picture", 400))) });
+		await pick();
+		named("Save picture", dialog()!).click();
+		await settle();
+		expect(dialog()!.querySelector("[role=alert]")).not.toBeNull();
+		named("Cancel", dialog()!).click();
+		await settle();
+		bitmap = { width: 300, height: 400, close: vi.fn() };
+		await pick();
+		expect(dialog()).not.toBeNull();
+		expect(dialog()!.querySelector("[role=alert]")).toBeNull();
+	});
+
+	it("forgets a finger that was down when the dialog closed", async () => {
+		await show();
+		await pick();
+		const point = (type: string, pointerId: number, clientX: number) => {
+			find("[data-profile=place]")!.dispatchEvent(new PointerEvent(type, { pointerId, clientX, bubbles: true, pointerType: "touch" }));
+			flushSync();
+		};
+		point("pointerdown", 1, 100);
+		named("Cancel", dialog()!).click();
+		await settle();
+		await pick();
+		point("pointerdown", 2, 200);
+		point("pointermove", 2, 300);
+		expect(find<HTMLInputElement>("input[type=range]")!.value).toBe("1");
+	});
+
+	it("keeps what is typed while a name is being saved", async () => {
+		let done = () => {};
+		const live = await show({ onsavename: vi.fn(() => new Promise<void>((r) => (done = r))) });
+		type("Ada B");
+		await submit();
+		type("Ada Bc");
+		live.name = "Ada B";
+		done();
+		await settle();
+		expect(field().value).toBe("Ada Bc");
+		expect(note()).toBe("Other people see this name.");
+		expect(save().getAttribute("aria-disabled")).toBeNull();
 	});
 
 	it("says when a file is not a picture, and takes the next one", async () => {

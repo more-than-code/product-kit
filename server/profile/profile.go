@@ -20,12 +20,12 @@ const MaxName = 100
 var ErrName = errors.New("profile: a name is 1 to 100 characters on one line, with something to see in it")
 
 // Name is a typed name as it is stored: trimmed, 1 to MaxName long. Other people read it in their
-// lists, so it holds no control characters, no line breaks, nothing that turns the direction of the
-// text around it, and at least one character that shows. Names are not unique: show the address
+// lists, so it holds no control characters, no line breaks, no characters that nobody sees or that
+// turn the direction of the text around them, and at least one that shows. Names are not unique: show the address
 // beside a name wherever it matters who somebody is.
 func Name(raw string) (string, error) {
 	name := jsjson.Trim(raw)
-	if !utf8.ValidString(name) || strings.ContainsFunc(name, breaksLine) || !strings.ContainsFunc(name, shows) {
+	if !utf8.ValidString(name) || strings.ContainsFunc(name, refused) || !strings.ContainsFunc(name, shows) {
 		return "", ErrName
 	}
 	length := 0
@@ -38,9 +38,11 @@ func Name(raw string) (string, error) {
 	return name, nil
 }
 
-func breaksLine(r rune) bool {
-	return unicode.IsControl(r) || r == '\u2028' || r == '\u2029' ||
-		(r >= '\u202a' && r <= '\u202e') || (r >= '\u2066' && r <= '\u2069') // the direction characters
+// refused says whether a character has no place in a name: controls, line breaks, and Unicode's
+// format characters (direction marks, zero-width spaces, tags), but for the two joiners, which
+// Persian, Indian languages and emoji need.
+func refused(r rune) bool {
+	return unicode.In(r, unicode.Cc, unicode.Zl, unicode.Zp, unicode.Cf) && r != '\u200c' && r != '\u200d'
 }
 
 // shows says whether a character can be seen on its own. Unicode counts four fillers as letters and

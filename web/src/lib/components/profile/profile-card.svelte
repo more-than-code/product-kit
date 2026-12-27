@@ -52,6 +52,8 @@
 	const naming = createAttempt();
 	let badName = $state(false);
 	let nameSaved = $state(false);
+	/** What is typed while a name is being saved: the page's new `name` does not take it away. */
+	let typedLater: string | null = null;
 	let nameField = $state<HTMLInputElement | null>(null);
 	const wanted = $derived(typed.trim());
 	const nameError = $derived(badName ? kitText("profile_error_name", { max: NAME_MAX }) : profileErrorText(naming));
@@ -62,9 +64,13 @@
 		naming.clear();
 		badName = wanted === "" || wanted.length > NAME_MAX;
 		if (!badName) {
+			typedLater = null;
 			const outcome = await naming.run(() => onsavename(wanted));
-			nameSaved = outcome.ok;
-			if (outcome.ok) return;
+			if (outcome.ok) {
+				nameSaved = typedLater === null;
+				if (typedLater !== null) typed = typedLater;
+				return;
+			}
 		}
 		await tick(); // So the field names its error when it gets the focus.
 		nameField?.focus();
@@ -161,7 +167,8 @@
 				class="max-sm:h-11"
 				aria-invalid={nameError ? "true" : undefined}
 				aria-describedby="{uid}-note"
-				oninput={() => {
+				oninput={(event) => {
+					if (naming.busy) typedLater = event.currentTarget.value;
 					nameSaved = false;
 					badName = false;
 				}}
@@ -185,9 +192,10 @@
 	{/if}
 </div>
 
-{#if opened}
+<!-- Anew for each picked picture: nothing of the last one stays, not its refusal nor a finger. -->
+{#key opened}{#if opened}
 	<PictureDialog bind:open={placing} picture={opened} onsave={onsavepicture} onsaved={() => (pictureNews = kitText("profile_picture_saved"))} onCloseAutoFocus={refocus} />
-{/if}
+{/if}{/key}
 
 <Confirm
 	bind:open={asking}

@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
-## Unreleased
+## v0.78.0 — 2026-12-27
 
 - Comments and examples name no product. No code changed.
 - `profile`: a new entry, `ProfileCard`, where a person changes their picture and the name others see (README, "A person's profile"). They pick a photo, move and zoom it under a circle, and the browser sends a JPEG of 256 by 256. The server's half is `server/profile` (`server/v0.73.0`).

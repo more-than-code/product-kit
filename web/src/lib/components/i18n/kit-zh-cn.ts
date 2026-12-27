@@ -275,7 +275,7 @@ export const zhCN: KitTable = {
 	org_unnamed: "尚无名称",
 	pages: "页面",
 	previous_page: "上一页",
-	profile_error_name: "请输入 1 到 {max} 个字符的姓名，且不能换行。",
+	profile_error_name: "请输入 1 到 {max} 个字符的姓名，不能换行，也不能含有隐藏字符。",
 	profile_error_open: "无法打开此文件。请选择 PNG、JPEG 或 WebP 图片。",
 	profile_error_picture: "此图片无法使用。请选择另一张。",
 	profile_methods: "登录方式",

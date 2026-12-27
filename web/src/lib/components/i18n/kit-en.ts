@@ -273,7 +273,7 @@ export const en = {
 	org_unnamed: "No name yet",
 	pages: "Pages",
 	previous_page: "Previous page",
-	profile_error_name: "Enter a name of 1 to {max} characters, on one line.",
+	profile_error_name: "Enter a name of 1 to {max} characters, on one line and without hidden characters.",
 	profile_error_open: "This file could not be opened. Choose a PNG, JPEG or WebP picture.",
 	profile_error_picture: "This picture was not accepted. Choose another one.",
 	profile_methods: "Sign-in methods",
