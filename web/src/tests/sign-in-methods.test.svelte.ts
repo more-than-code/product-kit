@@ -289,7 +289,7 @@ describe("SignInMethodsHelp", () => {
 	it("names the product's ways in, the main email and the rule on two accounts", async () => {
 		const words = await show();
 		expect(document.querySelectorAll("section > h2")).toHaveLength(4);
-		expect(words).toContain("You can sign in to the same account in more than one way: Google, GitHub, Email and password. Each can have a different email address.");
+		expect(words).toContain("You can sign in to the same account in more than one way: Google, GitHub, email and password. Each can have a different email address.");
 		expect(words.join(" ")).toContain("Your main email is the one you signed up with");
 		expect(words.join(" ")).toContain("Two accounts can’t be merged.");
 	});

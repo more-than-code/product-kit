@@ -293,6 +293,12 @@ describe("the note for a person who has an account (Product Kit 801p)", () => {
 		expect(press("How this works")).toBeUndefined();
 	});
 
+	it("gives way to the notice on sign-up too, which keeps its link", async () => {
+		await show(SignUpCard, { ...signUp, methodsHint: true, refusal: "sign_in_first" });
+		expect(hint()).toBeNull();
+		expect(document.querySelectorAll("a[href='/signin']")).toHaveLength(1);
+	});
+
 	it("gives way to the notice that says the same", async () => {
 		await show(SignInCard, { ...signIn, methodsHint: true, refusal: "sign_in_first" });
 		expect(hint()).toBeNull();

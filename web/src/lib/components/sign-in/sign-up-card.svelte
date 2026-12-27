@@ -111,6 +111,8 @@
 	const links = $derived({ methods, githubHref, ongithub, googleHref, ongoogle, apple });
 	const others = $derived(Object.values(offered(links)).includes(true));
 	const sentText = $derived(tellsOwner ? kitText("signin_signup_sent_owner", { email }) : kitText("signin_signup_sent", { email }));
+	/** The notice for an address that has an account says the same as the note. */
+	const hinted = $derived(methodsHint && (attempt.tried ? attempt.code : refusal) !== "sign_in_first");
 	const held = $derived(!!agreement && !agreed);
 
 	async function onheld() {
@@ -132,7 +134,7 @@
 	{#if sent}
 		<CheckMail {gate} onresend={(token) => (token ? onresend(email, token) : onresend(email))} onother={() => (sent = false)} {signInHref} {forgotHref} />
 	{:else}
-		{#if methodsHint}<MethodsHint {signInHref} helpHref={methodsHelpHref} />{/if}
+		{#if hinted}<MethodsHint {signInHref} helpHref={methodsHelpHref} />{/if}
 		<RefusalNotice {attempt} {error} {refusal} {contact} />
 		<!-- Above every way in, since it holds them all. -->
 		{#if agreement}<AgreementBox {labelId} error={agreementError} bind:checked={agreed} bind:missing bind:ref={box}>{@render agreement()}</AgreementBox>{/if}
@@ -158,6 +160,6 @@
 				<Field type="text" name="name" label={kitText("signin_name")} autocomplete="name" maxlength={200} bind:value={name} />
 			</EmailForm>
 		{/if}
-		{#if !methodsHint}<div class="text-sm text-muted-foreground"><TextLink href={signInHref}>{kitText("signin_have_account")}</TextLink></div>{/if}
+		{#if !hinted}<div class="text-sm text-muted-foreground"><TextLink href={signInHref}>{kitText("signin_have_account")}</TextLink></div>{/if}
 	{/if}
 </AccountCard>

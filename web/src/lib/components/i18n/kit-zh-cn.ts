@@ -183,6 +183,7 @@ export const zhCN: KitTable = {
 	methods_help_add_title: "添加另一种登录方式",
 	methods_help_main: "主邮箱是你注册时使用的邮箱，除非你之后更改过。我们用它来显示你的账户。其他邮箱仅用于登录，你可以在“登录方式”中查看。",
 	methods_help_main_title: "我们显示哪个邮箱",
+	methods_help_password: "邮箱和密码",
 	methods_help_two: "两个账户无法合并。如果某个登录方式已有自己的账户，就无法添加到另一个账户。",
 	methods_help_two_title: "如果你有两个账户",
 	methods_help_ways: "你可以用多种方式登录同一个账户：{ways}。每种方式可以使用不同的邮箱。",

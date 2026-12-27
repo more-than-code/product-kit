@@ -17,7 +17,7 @@
 		class?: string;
 	} = $props();
 
-	const ways = $derived([...inOrder(providers).map(providerName), kitText("methods_email")].join(kitText("methods_comma")));
+	const ways = $derived([...inOrder(providers).map(providerName), kitText("methods_help_password")].join(kitText("methods_comma")));
 	const sections = $derived([
 		[kitText("methods_help_ways_title"), kitText("methods_help_ways", { ways })],
 		[kitText("methods_help_add_title"), kitText("methods_help_add")],

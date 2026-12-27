@@ -181,6 +181,7 @@ export const en = {
 	methods_help_add_title: "Add another way in",
 	methods_help_main: "Your main email is the one you signed up with, unless you changed it since. It is the one shown as your account. The others are only for signing in, and you see them under “Sign-in methods”.",
 	methods_help_main_title: "Which email we show",
+	methods_help_password: "email and password",
 	methods_help_two: "Two accounts can’t be merged. A sign-in that already has an account of its own can’t be added to another one.",
 	methods_help_two_title: "If you have two accounts",
 	methods_help_ways: "You can sign in to the same account in more than one way: {ways}. Each can have a different email address.",
