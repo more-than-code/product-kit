@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## Unreleased
+
+- `guardrail`: a new package that puts an in-app agent chat under rules (Product Kit biaj; README, "Guardrails for a chat"). `Guard.Run` takes the place of `agent.Run` and checks, in one order: the message's length and count, one reply at a time, the spend caps before every model call, secrets in known shapes, the topic (a small model call, always for visitors), only the listed tools up to a number of calls, and each tool result cut, cleaned and marked as data. It records each call's cost, so the product must not call `RecordTurn` for these turns. `New` returns an error when a rule is missing.
+- `guardrail/guardrailtest`: `Run` checks a product's own chat route against its rules with a stand-in model.
+- Not breaking: a new package, no new dependency, and nothing else changes.
+
 ## v0.68.0 — 2026-12-27
 
 - `account`: the reset mail (`MailReset`) says in `Mail.Ways` how the account signs in, as the mail to the owner of a taken address does (Product Kit lyjq; README, "The reset mail"). The product can then write "This account has no password yet. You sign in with Google." to a person who never had one. `Ways` is nil when it could not be read, and the mail goes out all the same.
