@@ -37,12 +37,19 @@ var (
 	// named is a value after a secret's name: DB_PASSWORD=x, "api_key": "x".
 	named = regexp.MustCompile(`(?i)([A-Za-z0-9_.-]*(?:` + secretNames + `))(["']?\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s"',;&})\]{\[][^\s"',;&})\]]*)`)
 	// secretField is a JSON field that holds a secret.
-	secretField = regexp.MustCompile(`(?i)(?:` + secretNames + `|authorization|cookie)$`)
+	secretField = regexp.MustCompile(`(?i)(?:` + secretNames + `|authorization|cookies?)$`)
+	// countName is a name whose number is a count: max_tokens, inputTokens.
+	countName = regexp.MustCompile(`(?i)tokens?$`)
+	// pairName and pairValue are the fields of {"name": "DB_PASSWORD", "value": "x"}.
+	pairName  = regexp.MustCompile(`(?i)^(?:name|key|variable|field|header)$`)
+	pairValue = regexp.MustCompile(`(?i)value$`)
+	// plainField says which secret it is, below a secret's name, and is not the secret.
+	plainField = regexp.MustCompile(`(?i)^(?:id|name|type)$`)
 	// pageToken is a place in a list, which is no secret and which a tool needs back.
 	pageToken = regexp.MustCompile(`(?i)(?:next|page|continuation|cursor)`)
 )
 
-const secretNames = `password|passwd|passphrase|pwd|secret|api[_-]?key|access[_-]?key|private[_-]?key|secret[_-]?key|account[_-]?key|token|credentials?`
+const secretNames = `(?:password|passwd|passphrase|pwd|secret|api[_-]?key|access[_-]?key|private[_-]?key|secret[_-]?key|account[_-]?key|token|credential)s?`
 
 // redactor takes the kit's and the product's secret shapes out of text.
 type redactor struct{ own []*regexp.Regexp }
@@ -97,61 +104,129 @@ func secretValue(name, sep, value string) bool {
 	if value == "" || strings.HasPrefix(value, "[REDACTED") || pageToken.MatchString(name) {
 		return false
 	}
-	if _, err := strconv.Atoi(value); err == nil && strings.HasSuffix(strings.ToLower(name), "token") {
+	if _, err := strconv.Atoi(value); err == nil && countName.MatchString(name) {
 		return false // A count.
 	}
 	// "password: incorrect" is a sentence; "password=incorrect" is a setting.
 	return strings.Contains(sep, "=") || strings.ContainsAny(sep, `"'`) || looksRandom(value)
 }
 
-// redactJSON takes the secrets out of a JSON value's strings, and out of any
-// field with a secret's name. Everything else stays byte for byte.
+// redactJSON takes the secrets out of a JSON value: out of its strings by
+// shape, and whatever stands under a secret's name. That is a field's name
+// ("password": …, with all that is inside it) or the name in a pair, such as
+// {"name": "DB_PASSWORD", "value": …}. The rest keeps its bytes and its
+// order. Its input is compact, as encode writes it; what is not JSON comes
+// back as null.
 func (r *redactor) redactJSON(in []byte) []byte {
+	if !json.Valid(in) {
+		return []byte("null")
+	}
 	var out bytes.Buffer
-	field := "" // the name of the field whose value comes next
-	for i := 0; i < len(in); {
-		if in[i] != '"' {
-			if in[i] == '}' || in[i] == ']' {
-				field = ""
+	r.value(&out, bytes.TrimSpace(in), "", false)
+	return out.Bytes()
+}
+
+// value writes one valid JSON value; under is set below a secret's name, and
+// name is that name.
+func (r *redactor) value(out *bytes.Buffer, in []byte, name string, under bool) {
+	switch c := in[0]; {
+	case c == '{':
+		r.object(out, in, name, under)
+	case c == '[':
+		out.WriteByte('[')
+		for i, item := range items(in) {
+			if i > 0 {
+				out.WriteByte(',')
 			}
-			out.WriteByte(in[i])
-			i++
-			continue
+			r.value(out, item, name, under)
 		}
-		end := i + 1
-		for end < len(in) && in[end] != '"' {
-			if in[end] == '\\' {
-				end++
-			}
-			end++
-		}
-		end = min(end+1, len(in))
-		literal := in[i:end]
-		i = end
-		var s string
-		if json.Unmarshal(literal, &s) != nil {
-			out.Write(literal)
-			continue
-		}
-		if next := bytes.TrimLeft(in[i:], " \t\r\n"); len(next) > 0 && next[0] == ':' {
-			field = s
-			out.Write(literal)
-			continue
-		}
+		out.WriteByte(']')
+	case c == '"':
+		s := text(in)
 		clean := s
 		// Redact what a reader sees, so an invisible letter inside a secret does not hide it.
 		if seen := visible(s); r.redact(seen) != seen {
 			clean = r.redact(seen)
 		}
-		if s != "" && secretField.MatchString(field) && !pageToken.MatchString(field) {
+		if under && s != "" {
 			clean = redacted
 		}
 		if clean != s {
-			literal = quote(clean)
+			in = quote(clean)
 		}
-		out.Write(literal)
+		out.Write(in)
+	case under && (c == '-' || c >= '0' && c <= '9') && !countName.MatchString(name):
+		out.Write(quote(redacted))
+	default:
+		out.Write(in)
 	}
-	return out.Bytes()
+}
+
+func (r *redactor) object(out *bytes.Buffer, in []byte, name string, under bool) {
+	parts := items(in) // name, value, name, value
+	pair := ""         // the secret this object names, as {"name": …, "value": …} does
+	for i := 0; i < len(parts); i += 2 {
+		if v := parts[i+1]; v[0] == '"' && pairName.MatchString(text(parts[i])) && isSecretField(text(v)) {
+			pair = text(v)
+		}
+	}
+	out.WriteByte('{')
+	for i := 0; i < len(parts); i += 2 {
+		if i > 0 {
+			out.WriteByte(',')
+		}
+		out.Write(parts[i])
+		out.WriteByte(':')
+		field := text(parts[i])
+		switch {
+		case isSecretField(field):
+			r.value(out, parts[i+1], field, true)
+		case pair != "" && pairValue.MatchString(field):
+			r.value(out, parts[i+1], pair, true)
+		default:
+			r.value(out, parts[i+1], name, under && !plainField.MatchString(field))
+		}
+	}
+	out.WriteByte('}')
+}
+
+func isSecretField(name string) bool {
+	return secretField.MatchString(name) && !pageToken.MatchString(name)
+}
+
+// items are the values of a JSON array, or the names and values of an object
+// in turn, each as its own bytes.
+func items(in []byte) (out [][]byte) {
+	depth, start, quoted := 0, 1, false
+	add := func(end int) {
+		if item := bytes.TrimSpace(in[start:end]); len(item) > 0 {
+			out = append(out, item)
+		}
+		start = end + 1
+	}
+	for i := 1; i < len(in)-1; i++ {
+		switch c := in[i]; {
+		case quoted && c == '\\':
+			i++
+		case c == '"':
+			quoted = !quoted
+		case quoted:
+		case c == '{' || c == '[':
+			depth++
+		case c == '}' || c == ']':
+			depth--
+		case depth == 0 && (c == ',' || c == ':'):
+			add(i)
+		}
+	}
+	add(len(in) - 1)
+	return out
+}
+
+func text(literal []byte) string {
+	var s string
+	_ = json.Unmarshal(literal, &s) // It is a valid string.
+	return s
 }
 
 // quote is s as a JSON string, without HTML escaping.

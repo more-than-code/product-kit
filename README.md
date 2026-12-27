@@ -2948,8 +2948,9 @@ default:
 
 **What happens to a message, in this order.**
 
-1. Too long, a reply to this person still running, `MaxRunning` replies running, or their messages used up: refused.
-2. A spend cap is reached: refused. Up to here nothing has called a model.
+1. Too long, a reply to this person still running, or `MaxRunning` replies running: refused.
+2. A spend cap is reached, or their messages are used up: refused. A message refused at a cap is not counted. Up to
+   here nothing has called a model.
 3. Invisible characters and secrets in known shapes are taken out of the message and of `History`.
 4. `Blocked` patterns, if the product has any, and the topic check. On "no" the person gets `Refusal`, as a reply that
    ends with `refused`, and no tool has run. When the check itself fails, the reply fails too.
@@ -2986,8 +2987,9 @@ first word. `PerCall` is the dearest call you allow, its longest input included;
 difference, and with several server processes by up to `MaxRunning` calls for each process beyond the first. Costs that could not be stored
 still count until the day ends, in that process. `PersonDay` counts all the usage of that account, not only this chat's.
 
-**What the page and your database get.** A tool's result goes to the page as before, with secrets out, also under
-fields named like one (`password`, `token`, `client_secret`). A tool that is meant to hand a secret to the person does not belong in
+**What the page and your database get.** A tool's result goes to the page as before, with secrets out. That covers the known
+shapes, everything under a field named like a secret (`password`, `tokens`, `client_secret`), and the value beside such a
+name (`{"name": "DB_PASSWORD", "value": …}`). A secret under a name that does not say so, and with no known shape, goes through. A tool that is meant to hand a secret to the person does not belong in
 a chat. When stored results go to the model again on a later turn, pass each through `guard.ToolText`, and other text
 of your own through `guard.Clean`.
 

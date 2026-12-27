@@ -4,9 +4,11 @@
 //
 // For every message, in this order:
 //
-//  1. The message's length, one reply at a time for each person, the replies
-//     running at once, and the person's messages (a day, a conversation).
-//  2. The spend caps. Nothing up to here calls a model.
+//  1. The message's length, one reply at a time for each person, and the
+//     replies running at once.
+//  2. The spend caps, then the person's messages (a day, a conversation), so
+//     that a message refused at a cap is not counted. Nothing up to here
+//     calls a model.
 //  3. Secrets in known shapes are taken out of the message and the history.
 //  4. The product's own blocked phrases, if any, and the topic check: a small
 //     model call of its own, always for a chat with visitors. On "no" the turn
@@ -349,14 +351,14 @@ func (g *Guard) Run(ctx context.Context, t Turn) (Outcome, error) {
 		return Outcome{}, err
 	}
 	defer release()
-	if err := g.takeMessage(ctx, t); err != nil {
-		return Outcome{}, err
-	}
 	payer := payer{account: t.Person, trusted: t.Trusted, base: usage.Row{CallSite: t.CallSite, Action: t.Action, RunKey: t.RunKey}}
 	if g.rules.Visitors {
 		payer.account = VisitorAccount
 	}
 	if err := g.spend.check(ctx, payer); err != nil {
+		return Outcome{}, err
+	}
+	if err := g.takeMessage(ctx, t); err != nil {
 		return Outcome{}, err
 	}
 

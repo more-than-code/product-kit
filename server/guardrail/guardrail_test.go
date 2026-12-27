@@ -372,6 +372,75 @@ func TestSpendCaps(t *testing.T) {
 	}
 }
 
+func TestARunningReplyHoldsItsCostAgainstOthers(t *testing.T) {
+	r := signedIn()
+	r.Spend = Spend{Day: 150, PersonDay: 150, PerCall: 100}
+	in, leave := make(chan bool), make(chan bool)
+	w := newWorld(t, r, func(context.Context, agent.Request, *uistream.Writer) (agent.Step, error) {
+		in <- true
+		<-leave
+		return agent.Step{Finish: uistream.FinishStop, Model: "m"}, nil
+	}, says("Hi.", 1))
+	first := w.turn("Hi")
+	first.Open = uistream.NewRecorder
+	var done sync.WaitGroup
+	done.Go(func() { _, _ = w.g.Run(context.Background(), first) })
+	<-in
+	second := w.turn("Hi")
+	second.Person = "p2"
+	w.refused(second, CodeSpend)
+	close(leave)
+	done.Wait()
+	w.run(second)
+}
+
+func TestAMessageRefusedAtACapIsNotCounted(t *testing.T) {
+	w := newWorld(t, visitors())
+	w.spent("x", "demo", 950, noon.Add(-time.Second))
+	for range 4 {
+		w.refused(w.turn("Hi"), CodeSpend)
+	}
+	w.now = noon.Add(12 * time.Hour)
+	for range 3 {
+		w.run(w.turn("Hi"))
+	}
+	w.refused(w.turn("Hi"), CodeMessages)
+}
+
+func TestACallWithNoPriceIsChargedAsTheDearest(t *testing.T) {
+	w := newWorld(t, signedIn())
+	w.g.spend.meter.Prices = &price.Table{}
+	w.run(w.turn("Hi"))
+	if got := w.g.spend.lost["p1"]; got != 100 {
+		t.Errorf("counted %d, want PerCall", got)
+	}
+}
+
+// keys notes the buckets a store is asked for.
+type keys struct {
+	ratelimit.Store
+	seen []string
+}
+
+func (k *keys) Take(ctx context.Context, bucket string, start time.Time, limit int) (bool, error) {
+	k.seen = append(k.seen, bucket)
+	return k.Store.Take(ctx, bucket, start, limit)
+}
+
+func TestTheCountsDoNotHoldTheSession(t *testing.T) {
+	r := visitors()
+	r.MessagesPerDay = 5
+	w := newWorld(t, r)
+	k := &keys{Store: w.g.counts}
+	w.g.counts = k
+	turn := w.turn("Hi")
+	turn.Person, turn.Conversation = "secret-session", "secret-conversation"
+	w.run(turn)
+	if len(k.seen) != 2 || strings.Contains(strings.Join(k.seen, " "), "secret") {
+		t.Errorf("buckets %v", k.seen)
+	}
+}
+
 func TestVisitorsShareOneAccount(t *testing.T) {
 	w := newWorld(t, visitors())
 	w.run(w.turn("Hi"))
@@ -542,6 +611,23 @@ func TestStopDuringTheTopicCheck(t *testing.T) {
 		if rows := w.store.Rows(); len(rows) != 1 || !rows[0].Estimated {
 			t.Errorf("rows %+v", rows)
 		}
+	}
+}
+
+func TestTheTurnsDeadlineCoversTheTopicCheck(t *testing.T) {
+	w := newWorld(t, visitors())
+	w.verdict = func(ctx context.Context) (Answer, error) {
+		select {
+		case <-ctx.Done():
+			return Answer{}, ctx.Err()
+		case <-time.After(5 * time.Second):
+			return Answer{Text: "yes", Model: "m"}, nil
+		}
+	}
+	turn := w.turn("Hi")
+	turn.Options.Deadline = 20 * time.Millisecond
+	if out := w.run(turn); out.End != agent.EndDeadline || w.model.calls != 0 {
+		t.Errorf("%+v, %d calls", out.Outcome, w.model.calls)
 	}
 }
 
@@ -741,7 +827,8 @@ func TestSecrets(t *testing.T) {
 		"password: incorrect":                    "password: incorrect",
 		"Which token: the new one?":              "Which token: the new one?",
 		"Bearer authentication":                  "Bearer authentication",
-		"max_token=4096 nextPageToken=abc":       "max_token=4096 nextPageToken=abc",
+		"max_tokens=4096 nextPageToken=abc":      "max_tokens=4096 nextPageToken=abc",
+		"API_KEYS=abc":                           "API_KEYS=[REDACTED]",
 		"https://deploybot.dev:443/docs a@b.c":   "https://deploybot.dev:443/docs a@b.c",
 		"the class sk-learn-something-long-name": "the class sk-learn-something-long-name",
 		"👩‍💻 می‌خواهم":                           "👩‍💻 می‌خواهم",
@@ -760,14 +847,21 @@ func TestRedactJSON(t *testing.T) {
 	r := &redactor{}
 	hidden := "gh" + "p_\u200b" + strings.Repeat("a1", 15)
 	for in, want := range map[string]string{
-		`{"a":1.50,"b":[true,null,"x\u003cy"],"c":"<é\n>"}`:             `{"a":1.50,"b":[true,null,"x\u003cy"],"c":"<é\n>"}`,
-		`{"password":"p","n":"password=p <b>"}`:                         `{"password":"[REDACTED]","n":"password=[REDACTED] <b>"}`,
-		`{"client_secret":["a","b"],"ok":"c"}`:                          `{"client_secret":["[REDACTED]","[REDACTED]"],"ok":"c"}`,
-		`[{"token":"t"},"after"]`:                                       `[{"token":"[REDACTED]"},"after"]`,
-		`{"token":"","nextPageToken":"n","token_count":"3","cookie":1}`: `{"token":"","nextPageToken":"n","token_count":"3","cookie":1}`,
-		`{"apiKey": "a\"b"}`:                                            `{"apiKey": "[REDACTED]"}`,
-		`{"x":"` + hidden + `"}`:                                        `{"x":"[REDACTED]"}`,
-		`"plain"`:                                                       `"plain"`,
+		`{"a":1.50,"b":[true,null,"x\u003cy"],"c":"<é\n>"}`:                       `{"a":1.50,"b":[true,null,"x\u003cy"],"c":"<é\n>"}`,
+		`{"password":"p","n":"password=p <b>"}`:                                   `{"password":"[REDACTED]","n":"password=[REDACTED] <b>"}`,
+		`{"client_secret":["a","b"],"ok":"c"}`:                                    `{"client_secret":["[REDACTED]","[REDACTED]"],"ok":"c"}`,
+		`[{"token":"t"},"after"]`:                                                 `[{"token":"[REDACTED]"},"after"]`,
+		`{"token":"","nextPageToken":"n","token_count":"3","on":1}`:               `{"token":"","nextPageToken":"n","token_count":"3","on":1}`,
+		`{"password":12345678,"pwd":true,"passwd":null}`:                          `{"password":"[REDACTED]","pwd":true,"passwd":null}`,
+		`{"max_tokens":4096,"inputTokens":[1,2]}`:                                 `{"max_tokens":4096,"inputTokens":[1,2]}`,
+		`{"tokens":["abc123def456"],"api_keys":{"a":"b"}}`:                        `{"tokens":["[REDACTED]"],"api_keys":{"a":"[REDACTED]"}}`,
+		`{"secret":{"id":"s1","value":"hunter2","n":[{"x":7}]}}`:                  `{"secret":{"id":"s1","value":"[REDACTED]","n":[{"x":"[REDACTED]"}]}}`,
+		`[{"name":"DB_PASSWORD","value":"hunter2"},{"name":"PORT","value":"80"}]`: `[{"name":"DB_PASSWORD","value":"[REDACTED]"},{"name":"PORT","value":"80"}]`,
+		`{"value":"hunter2","key":"API_TOKEN"}`:                                   `{"value":"[REDACTED]","key":"API_TOKEN"}`,
+		`[]`:                                                                      `[]`, `{}`: `{}`, `7`: `7`, `{"a":[[],{}],"b":"],{:\\"}`: `{"a":[[],{}],"b":"],{:\\"}`,
+		`{"apiKey":"a\"b"}`:      `{"apiKey":"[REDACTED]"}`,
+		`{"x":"` + hidden + `"}`: `{"x":"[REDACTED]"}`,
+		`"plain"`:                `"plain"`,
 	} {
 		got := string(r.redactJSON([]byte(in)))
 		if got != want || !json.Valid([]byte(got)) {
@@ -778,10 +872,14 @@ func TestRedactJSON(t *testing.T) {
 
 func FuzzRedactJSON(f *testing.F) {
 	f.Add(`{"password":"p\"","a":["b\\",{"token":1}]}`)
+	f.Add(`{ "secrets" : [ {"name":"X_KEY", "value": -1.5e3} ] }`)
 	f.Fuzz(func(t *testing.T, in string) {
 		got := (&redactor{}).redactJSON([]byte(in))
 		if json.Valid([]byte(in)) && !json.Valid(got) {
 			t.Errorf("%q became %q", in, got)
+		}
+		if again := (&redactor{}).redactJSON(got); string(again) != string(got) {
+			t.Errorf("%q changes again to %q", got, again)
 		}
 	})
 }
