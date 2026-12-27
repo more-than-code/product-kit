@@ -1,0 +1,122 @@
+<script lang="ts">
+	import X from "@lucide/svelte/icons/x";
+	import { tick } from "svelte";
+	import { Button } from "../button/index.js";
+	import * as Sheet from "../sheet/index.js";
+	import { besidePage, phone } from "../../phone.js";
+	import { kitText } from "../i18n/kit-text.svelte.js";
+	import Chat, { type ChatProps } from "./chat.svelte";
+
+	/**
+	 * A chat beside the page. From 1024 px it is a panel on the right that the page makes room for, so
+	 * both can be used at once; below that it is a drawer over the page, and on a phone the whole
+	 * screen. Mount it once, in the root layout: the conversation goes on from page to page.
+	 */
+	let {
+		open = $bindable(false),
+		title,
+		newLabel,
+		onnew,
+		...chat
+	}: ChatProps & {
+		open?: boolean;
+		/** The panel's title: "Help". */
+		title: string;
+		/** Default: "New chat". */
+		newLabel?: string;
+		/** What New chat does. Default: `session.clear()`. */
+		onnew?: () => void;
+	} = $props();
+
+	const beside = $derived(besidePage.current);
+	const id = $props.id();
+	let panel = $state<HTMLElement | null>(null);
+	let opener: HTMLElement | null = null;
+
+	const box = () => panel?.querySelector<HTMLElement>('[data-slot="chat-box"]:not(:disabled)');
+
+	/** On a phone the box would bring up the keyboard over the starters, so the panel itself takes the focus. */
+	function focusPanel() {
+		((!phone.current && box()) || panel)?.focus();
+	}
+
+	function giveBack() {
+		if (opener?.isConnected) opener.focus();
+		opener = null;
+	}
+
+	$effect.pre(() => {
+		if (open) opener ??= document.activeElement instanceof HTMLElement ? document.activeElement : null;
+	});
+
+	$effect(() => {
+		if (!open || !beside) return;
+		void tick().then(focusPanel);
+		const { style } = document.body;
+		const was = style.paddingRight;
+		style.paddingRight = "26rem";
+		return () => {
+			style.paddingRight = was;
+			// Only from the panel: someone already typing on the page stays there.
+			if (!open && (!document.activeElement || document.activeElement === document.body)) giveBack();
+			if (!open) opener = null;
+		};
+	});
+
+	function startNew() {
+		if (onnew) onnew();
+		else chat.session.clear();
+		focusPanel();
+	}
+</script>
+
+{#snippet newChat()}
+	<Button variant="ghost" size="sm" disabled={chat.session.messages.length === 0} onclick={startNew}>{newLabel ?? kitText("chat_new")}</Button>
+{/snippet}
+
+{#if beside}
+	{#if open}
+		<!-- svelte-ignore a11y_no_noninteractive_element_interactions (Escape closes it from anywhere inside) -->
+		<aside
+			bind:this={panel}
+			data-slot="chat-panel"
+			aria-labelledby="{id}-title"
+			tabindex="-1"
+			class="bg-background text-foreground fixed inset-y-0 right-0 z-40 flex w-[26rem] flex-col border-l outline-none"
+			onkeydown={(event) => {
+				if (event.key === "Escape" && !event.defaultPrevented && !event.isComposing) open = false;
+			}}
+		>
+			<header class="flex items-center gap-1 border-b py-2 pr-2 pl-4">
+				<h2 id="{id}-title" class="min-w-0 flex-1 text-base font-medium wrap-anywhere">{title}</h2>
+				{@render newChat()}
+				<Button variant="ghost" size="icon-sm" aria-label={kitText("close")} onclick={() => (open = false)}><X /></Button>
+			</header>
+			<Chat {...chat} class="flex-1" />
+		</aside>
+	{/if}
+{:else}
+	<Sheet.Root bind:open>
+		<Sheet.Content
+			bind:ref={panel}
+			data-chat-panel
+			showCloseButton={false}
+			class="bg-background gap-0 pt-[env(safe-area-inset-top)] pb-[max(env(safe-area-inset-bottom),var(--keyboard-inset,0px))] outline-none max-sm:w-full! max-sm:border-l-0! data-[side=right]:sm:max-w-md"
+			onOpenAutoFocus={(event) => {
+				event.preventDefault();
+				focusPanel();
+			}}
+			onCloseAutoFocus={(event) => {
+				event.preventDefault();
+				giveBack();
+			}}
+		>
+			<header class="flex items-center gap-1 border-b py-2 pr-2 pl-4">
+				<Sheet.Title class="min-w-0 flex-1 wrap-anywhere">{title}</Sheet.Title>
+				{@render newChat()}
+				<Button variant="ghost" size="icon-sm" aria-label={kitText("close")} onclick={() => (open = false)}><X /></Button>
+			</header>
+			<Chat {...chat} class="flex-1" />
+		</Sheet.Content>
+	</Sheet.Root>
+{/if}

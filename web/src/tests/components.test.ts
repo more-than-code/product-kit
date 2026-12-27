@@ -99,6 +99,7 @@ describe("package layout", () => {
 				"breadcrumb",
 				"button",
 				"card",
+				"chat",
 				"checkbox",
 				"clamp-text",
 				"collapsible",

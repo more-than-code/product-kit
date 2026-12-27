@@ -2790,3 +2790,24 @@ This is one product's code taken before the second had written its own: Joe appr
   checks that audio (`ErrAudio` when it is not an MP3) and measures it.
 
 What stays in each product: the choice of voice, the stored audio, jobs, screens, limits and price rows.
+
+### `web/`: chat (`/chat`, DD tb3k)
+
+Read at each `dev` on 2026-12-27. Joe approved the plan the same day; Deploybot's support agent and public demo
+wait for it.
+
+| Product | Today | Fate |
+|---|---|---|
+| Briefed (`bfd-backend` 59ffb01) | `web/src/lib/chat-session.svelte.ts` (1,146 lines), `components/chat/ChatMessages.svelte`, `ChatInput.svelte`, `LimitNotice.svelte` | can move to `ChatSession` and the two halves; keeps its library, attachments, quotes and approvals |
+| Tutored (`ttd-webapp` be62243) | `src/lib/components/chat/ChatCanvas.svelte` (4,260 lines, the stream at 2776–2799), `ChatMessages.svelte`, `ChatInput.svelte` | the same; keeps voice, lessons and its cards |
+| Deploybot (`bot-control-plane` 3ff3af3) | none; specified in `docs/spec-support-agent.md` and `docs/spec-public-demo.md` | adopts first, all of it |
+| Defect Drainer, SKF Cloud, Tutored Ops, Marketing OS | no chat with an agent (DD's job chat shows a job's log) | nothing to move |
+
+- In both: the `ai` package's `readUIMessageStream` over the product's own `fetch`, a client-made turn id, a Stop route,
+  Enter to send, a box that grows, Send that becomes Stop, following the newest line until the person scrolls up.
+- From Briefed: waiting out `chat_busy` after a Stop, one update a frame, the note on a reply that was cut off.
+- New: the six endings under one name each, the same as `server/agent`'s; the limit that rests the box; the count of
+  characters; no pictures and only allowed links by default; the panel beside the page.
+- Changed: a finished tool call shows nothing without a card (Joe's progress line, DD xmbo).
+- What stays in each product: storing and listing conversations, attachments, voice, quoting, the tools, their words
+  and cards.

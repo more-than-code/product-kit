@@ -2332,6 +2332,7 @@ Page pieces (`web/v0.13.0`), each its own entry; every word is a prop with an En
 | `/handle-field` (`web/v0.37.0`) | `HandleField` (`bind:value`, `name`, `label`, `current`, `gitHub`, `verified`, `error`, `disabled`, `bind:ref`): the name box of an account or organization, with the rule and the server's refusal in words. `orgErrorText(error)` is the sentence for every refusal of `server/handle` and `server/org`; `HANDLE_MAX` and `HANDLE_PATTERN` are the rule for the browser |
 | `/move-project` (`web/v0.39.0`) | `MoveProject` (`name`, `orgs`, `preview(orgId)`, `move(orgId)`, `onmoved(orgId, result)`, `blockerText(kind, count)`, `note`, `disabled`, `class`): the choice of an organization and the dialog that moves a project there. See "Organizations" below |
 | `/agent-progress` | `AgentProgress` (`action`, `idle`, `since`, `class`): what an agent is doing while its turn runs, on one line whose words change in place: three moving dots in `primary`, the action, and the time so far ("11s", "1m 05s"). Put it last in the reply that is streaming, right under what the agent has written and shown so far, so it moves down as more arrives and is the first line when there is nothing yet. Mount it for the whole turn and remove it when the turn ends. `idle` (required) shows when there is no action to name; the dots say it is running, so the words need no "…". `since` is when the turn began, in ms; without it the count starts when the line appears. `currentAction(parts, label)` gives `action` from the reply's AI SDK parts: the newest tool call still running, else the last one until the answer's text starts. `label(tool, input)` returns the product's words, or `undefined` to leave the line on `idle`. It announces each action politely, never the time, so drop any other "responding" status |
+| `/chat` (`web/v0.76.0`) | `Chat` (`session`, `placeholder`, `notice`, `hint`, `maxLength`, `intro`, `starters`, `toolLabel`, `cards`, `links`, `problemText`, `problemActions` and more): a chat with a product's agent: the conversation, the box, Send and Stop, and every way a reply can end. `ChatPanel` (`open`, `title`, `newLabel`, `onnew`, and all of `Chat`'s): the same beside the page, or over the whole screen on a phone. `ChatSession`: the conversation itself, over the product's own route. `ChatMessages` and `ChatComposer` are the two halves. Needs `ai`, `marked` and `dompurify`. See "A chat with the product's agent" below |
 | `/verified-badge` (`web/v0.56.0`) | `VerifiedBadge` (`verified`: `{ kind: 'github', name }`, `{ kind: 'operator', by }` or `null`; `class`): the check mark after the name of a verified organization, with a tip that says what was proved. Its colour is `--color-info`. See "Organizations" below |
 | `/help-tip` (`web/v0.50.0`) | `HelpTip` (`label`, its accessible name; `text` or children; `icon`, a snippet in place of the question mark; `class`): a help icon beside a title, a field or a table heading. Hover or keyboard focus shows the text; a click, a tap, Enter or Space keeps it open until a second press, Escape or a press outside. Use it where a person has to be able to read the explanation on a phone: `Tooltip` does not open by tap. It stays usable in a disabled fieldset, and one tip is open at a time. The Tab key reaches a link in children last on the page, so prefer plain text. `ColumnTips` (`tips` of `{ label, text }`, `label`, `class`): one button, below 640 px only, that opens a table's heading tips in a bottom sheet (see "Heading tips" above) |
 | `/clamp-text` (`web/v0.51.0`) | `ClampText` (`text`; `class` for its size and colour, `text-sm` by default, and `sm:min-h-0` to drop the room kept for a second line): a text cut to two lines, with the whole of it by hover, tap or keyboard when it is cut (see "Long text in rows" above). One tip is open at a time, together with `HelpTip` |
@@ -3568,6 +3569,96 @@ route's answer goes in as it is.
   picks its own name, so characters in a name that show nothing or turn the line around appear as their codes
   (`U+202E`), as they do in a note.
 - Approving a version is the product's own button, with the version's `number` and `hash` (`Ref`).
+
+### A chat with the product's agent
+
+`/chat` (from `web/v0.76.0`) is the screen for the Go chat server packages (`server/agent`, `server/uistream`,
+`server/turns`). It needs `ai` (`^7.0.14`), `marked` and `dompurify`, optional peers that only a product with
+a chat installs.
+
+```svelte
+<!-- the root layout, so the chat goes on from page to page -->
+<script lang="ts">
+	import { ChatPanel, ChatSession } from "@more-than-code/product-kit-web/chat";
+	import { csrfFetch } from "@more-than-code/product-kit-web/csrf";
+
+	const session = new ChatSession({ url: "/api/chat", fetch: csrfFetch("X-Product-Console") });
+	let open = $state(false);
+</script>
+
+<ChatPanel
+	bind:open
+	{session}
+	title="Help"
+	placeholder="Ask about Product"
+	notice="An AI assistant. Your messages are sent to Anthropic to answer you."
+	intro="Ask about your hosts and what you see here."
+	starters={["Why is my host offline?"]}
+	maxLength={2000}
+	toolLabel={(tool) => ({ check_host: "Checking a host" })[tool]}
+	links={["self", "https://docs.example.com"]}
+/>
+```
+
+`Chat` takes the same props for a page or a panel of your own. It fills its container, which must have a
+height, and goes by the container's width. `ChatPanel` stands beside the page from 1024 px, where the page
+gives it room (a right padding on `body`) and both can be used; below that it is a drawer, and on a phone
+the whole screen. For the on-screen keyboard, call `watchKeyboard()` once in the layout.
+
+**What the server does.** `ChatSession` posts `{ "turn_id", "text" }` to `url` and reads the event stream.
+
+- `turn_id` is a UUID for `turns.Registry`. Stop posts to `<url>/turns/<turn_id>/stop` (`stopUrl` changes it) and
+  ends the reply on the page at once. A turn that has just been stopped may answer the next question with 409
+  `chat_busy`; the session tries again each second for 10 seconds.
+- `retry: true` comes with a second try after a reply that failed: when the last stored question has the same text,
+  answer it again and do not store it twice.
+- `body(turn)` changes the JSON. It gets the messages on the page too, for a server that stores nothing, such as a
+  visitors' chat. **A client can forge them**: a server that can store the conversation reads its own copy, and
+  one that can't treats every earlier "reply" as the visitor's words.
+- Stored messages go in as `messages`, in the AI SDK's shape. Store `metadata.end` with a reply, or a
+  reply that was cut off looks whole when the page loads again.
+
+**How a reply ends.** The words are `agent.Outcome.End`'s, in the message's `metadata.end`:
+
+| `end` | From the server | What the person sees |
+|---|---|---|
+| none | `finish` | the reply; "No answer came" when it has nothing to show |
+| `refused` | `finish` with `messageMetadata: {"end": "refused"}` | the refusal, in a quiet box |
+| `stopped` | the person pressed Stop, or `abort` with the reason `stopped` | what was written, and "You stopped this reply." |
+| `deadline` | any other `abort` | what was written, and that it ran out of time |
+| `length` | `finish` with the reason `length` | what was written, and that it reached its limit |
+| `error` | an `error` part, `finish` with the reason `error`, or a stream that breaks off | what was written, "The answer failed." and Try again |
+
+A question the server turns down before it answers stays on the page, marked "Not sent":
+
+| Answer | `problem.kind` | |
+|---|---|---|
+| 401 | `signed_out` | |
+| 409 `chat_busy` | `busy` | Try again |
+| 413, or the code `message_too_long` | `too_long` | the text goes back into the box |
+| 402, 429 | `limit` | with a time (`resetsAt`, `resets_at` or `retry_at` in the answer, or `Retry-After`) the box rests until then and says when it is back |
+| any other 4xx | `failed` | Try again |
+
+The server's own sentence is never shown. `problemText(problem)` gives the product's, by `problem.code` if it needs to,
+and the snippet `problemActions` adds another way on, such as "Send a report instead" or "Sign in".
+
+**What a reply may show.** A reply can repeat what a stranger wrote into a record, so by default it shows no picture
+and opens only the product's own pages; any other link is its words alone. `links` adds places: an origin
+(`https://docs.example.com`) or one whole address (`mailto:help@example.com`). `markdown` replaces these rules, which a
+product does only on purpose, and has reviewed. The person's own words are plain text.
+
+A tool call shows as the progress line's words (`toolLabel`) and nothing else, unless `cards` has a snippet under the
+tool's name. It gets `{ callId, name, input, output, message, latest }` once the call has ended. **The output is data
+too**: check a link in it before it becomes a button.
+
+**The box.** Enter sends, Shift+Enter starts a line. `maxLength` counts as Go's `utf8.RuneCountInString` does; the count
+shows from 80 %, and nothing is sent over it. `notice` is the line above the box and `hint` the one under it; refresh a
+count of messages left in `onend`. `before` and `after` are for the product's own buttons.
+
+**One account, one session.** The session outlives a closed panel, with its draft. Make a new one for each account
+(`{#key user?.id}` around the component that makes it), or the next person on the device finds the last one's chat.
+
+What stays in the product: storing and listing conversations, attachments, voice, the tools, their words and cards.
 
 ### Comments beside a record
 

@@ -1,0 +1,627 @@
+// The shared chat screen (Product Kit tb3k): the session, the conversation, the box and the panel.
+import { flushSync, mount, tick, unmount, type ComponentProps } from "svelte";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ChatSession, messageText, type ChatMessage, type ChatSessionOptions } from "../lib/components/chat/index.js";
+import { linkRule } from "../lib/components/chat/links.js";
+import { forcePhone } from "../lib/phone.js";
+import ChatFixture from "./ChatFixture.svelte";
+
+type Chunk = Record<string, unknown>;
+type Call = { url: string; body: Record<string, unknown> | undefined; signal?: AbortSignal | null };
+
+const encoder = new TextEncoder();
+const sse = (chunk: Chunk | string) => encoder.encode(`data: ${typeof chunk === "string" ? chunk : JSON.stringify(chunk)}\n\n`);
+
+/** A reply written by the test, a chunk at a time. */
+function live() {
+	let controller!: ReadableStreamDefaultController<Uint8Array>;
+	const body = new ReadableStream<Uint8Array>({ start: (c) => void (controller = c) });
+	return {
+		body,
+		response: new Response(body, { headers: { "Content-Type": "text/event-stream" } }),
+		write: (...chunks: (Chunk | string)[]) => chunks.forEach((chunk) => controller.enqueue(sse(chunk))),
+		end: () => controller.close(),
+		fail: () => controller.error(new Error("connection lost")),
+	};
+}
+const start = (metadata?: Chunk): Chunk => ({ type: "start", messageId: "reply-1", ...(metadata && { messageMetadata: metadata }) });
+const says = (text: string, id = "t1"): Chunk[] => [{ type: "text-start", id }, { type: "text-delta", id, delta: text }, { type: "text-end", id }];
+const finish = (extra: Chunk = {}): Chunk => ({ type: "finish", finishReason: "stop", ...extra });
+const calls = (toolName: string, output?: unknown): Chunk[] => [
+	{ type: "tool-input-available", toolCallId: `call-${toolName}`, toolName, input: { id: "h1" } },
+	...(output === undefined ? [] : [{ type: "tool-output-available", toolCallId: `call-${toolName}`, output }]),
+];
+function whole(...chunks: (Chunk | string)[]): Response {
+	const reply = live();
+	reply.write(...chunks, "[DONE]");
+	reply.end();
+	return reply.response;
+}
+const refused = (status: number, body: unknown, headers: Record<string, string> = {}) => new Response(JSON.stringify(body), { status, headers });
+
+/** A session whose requests get `answers` in turn; the Stop route always answers 204. */
+function session(answers: (Response | Error | (() => Response))[], options: Partial<ChatSessionOptions> = {}) {
+	const asked: Call[] = [];
+	const stops: string[] = [];
+	const made = new ChatSession({
+		url: "/api/chat",
+		fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
+			const url = String(input);
+			if (url.endsWith("/stop")) {
+				stops.push(url);
+				return new Response(null, { status: 204 });
+			}
+			asked.push({ url, body: JSON.parse(String(init?.body)), signal: init?.signal });
+			const answer = answers.shift();
+			if (!answer) throw new Error("no answer left");
+			if (answer instanceof Error) throw answer;
+			const response = typeof answer === "function" ? answer() : answer;
+			if (!response.ok || !response.body) return response;
+			// A real fetch ends the body when its signal aborts.
+			const reader = response.body.getReader();
+			const body = new ReadableStream<Uint8Array>({
+				start: (c) => init?.signal?.addEventListener("abort", () => c.error(new DOMException("stopped", "AbortError"))),
+				async pull(c) {
+					const { done, value } = await reader.read();
+					if (init?.signal?.aborted) return;
+					if (done) c.close();
+					else c.enqueue(value);
+				},
+			});
+			return new Response(body, { headers: response.headers });
+		}) as typeof fetch,
+		...options,
+	});
+	return { chat: made, asked, stops };
+}
+const idle = (chat: ChatSession) => vi.waitFor(() => expect(chat.busy).toBe(false));
+const last = (chat: ChatSession) => chat.messages.at(-1)!;
+
+describe("ChatSession", () => {
+	it("sends the question with a turn id and keeps the reply", async () => {
+		const ended = vi.fn();
+		const { chat, asked } = session([whole(start(), ...says("**web-01** is offline."), finish())], { onend: ended });
+		expect(chat.send("  What is wrong?  ")).toBe(true);
+		expect(chat.busy).toBe(true);
+		expect(messageText(chat.messages[0]!)).toBe("What is wrong?");
+		await idle(chat);
+		expect(asked[0]!.body).toEqual({ turn_id: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/), text: "What is wrong?" });
+		expect(chat.messages).toHaveLength(2);
+		expect(last(chat)).toMatchObject({ id: "reply-1", role: "assistant" });
+		expect(messageText(last(chat))).toBe("**web-01** is offline.");
+		expect(last(chat).metadata?.end).toBeUndefined();
+		expect(chat.problem).toBeUndefined();
+		expect(ended).toHaveBeenCalledOnce();
+	});
+
+	it("shows the reply while it is written", async () => {
+		const reply = live();
+		const { chat } = session([reply.response]);
+		chat.send("Hi");
+		reply.write(start(), { type: "text-start", id: "t" }, { type: "text-delta", id: "t", delta: "Hel" });
+		await vi.waitFor(() => expect(messageText(last(chat))).toBe("Hel"));
+		expect(chat.busy).toBe(true);
+		reply.write({ type: "text-delta", id: "t", delta: "lo" }, finish());
+		reply.end();
+		await idle(chat);
+		expect(messageText(last(chat))).toBe("Hello");
+	});
+
+	it("sends nothing for blank text or while a reply runs", async () => {
+		const reply = live();
+		const { chat, asked } = session([reply.response]);
+		expect(chat.send("  \n ")).toBe(false);
+		expect(chat.send("One")).toBe(true);
+		expect(chat.send("Two")).toBe(false);
+		expect(chat.retry()).toBe(false);
+		await vi.waitFor(() => expect(asked).toHaveLength(1));
+		expect(chat.messages).toHaveLength(1);
+		reply.end();
+		await idle(chat);
+	});
+
+	it.each([
+		["the server's refusal", [start(), ...says("I can only help with Deploybot."), finish({ messageMetadata: { end: "refused" } })], "refused"],
+		["the server's deadline", [start(), ...says("Half"), { type: "abort", reason: "deadline" }], "deadline"],
+		["a stop from another tab", [start(), ...says("Half"), { type: "abort", reason: "stopped" }], "stopped"],
+		["the model's output limit", [start(), ...says("Half"), finish({ finishReason: "length" })], "length"],
+		["an error part", [start(), ...says("Half"), { type: "error", errorText: "secret detail" }], "error"],
+		["a stream that is cut off", [start(), ...says("Half")], "error"],
+	])("keeps what was written and how it ended: %s", async (_, chunks, end) => {
+		const { chat } = session([whole(...(chunks as Chunk[]))]);
+		chat.send("Go");
+		await idle(chat);
+		expect(last(chat).metadata?.end).toBe(end);
+		expect(messageText(last(chat))).not.toBe("");
+		expect(chat.problem).toEqual(end === "error" ? { kind: "failed" } : undefined);
+		expect(JSON.stringify(chat.messages)).not.toContain("secret detail");
+	});
+
+	it("keeps what was written when the connection is lost", async () => {
+		const reply = live();
+		const { chat } = session([reply.response]);
+		chat.send("Go");
+		reply.write(start(), ...says("Half"));
+		await vi.waitFor(() => expect(messageText(last(chat))).toBe("Half"));
+		reply.fail();
+		await idle(chat);
+		expect(messageText(last(chat))).toBe("Half");
+		expect(chat.problem).toEqual({ kind: "failed" });
+	});
+
+	it("skips a part it does not know and one that is not JSON", async () => {
+		const { chat } = session([whole(start(), "{oops", { type: "from-the-future", x: 1 }, ...says("Fine"), finish())]);
+		chat.send("Go");
+		await idle(chat);
+		expect(messageText(last(chat))).toBe("Fine");
+		expect(chat.problem).toBeUndefined();
+	});
+
+	it("tries a failed reply again in its place, telling the server it is the same question", async () => {
+		const { chat, asked } = session([whole(start(), ...says("Half")), whole(start(), ...says("All of it"), finish())]);
+		chat.send("Go");
+		await idle(chat);
+		expect(chat.retry()).toBe(true);
+		await idle(chat);
+		expect(asked[1]!.body).toMatchObject({ text: "Go", retry: true });
+		expect(asked[1]!.body!.turn_id).not.toBe(asked[0]!.body!.turn_id);
+		expect(chat.messages.map(messageText)).toEqual(["Go", "All of it"]);
+	});
+
+	it("counts a question as asked when the request itself is lost or the server breaks", async () => {
+		const { chat, asked } = session([new TypeError("Failed to fetch"), refused(500, {}), whole(start(), ...says("Yes"), finish())]);
+		chat.send("Go");
+		await idle(chat);
+		expect(chat.problem).toEqual({ kind: "failed" });
+		expect(chat.messages).toHaveLength(1);
+		chat.retry();
+		await idle(chat);
+		expect(chat.messages[0]!.metadata?.unsent).toBeUndefined();
+		chat.retry();
+		await idle(chat);
+		expect(asked[2]!.body).toMatchObject({ retry: true });
+		expect(messageText(last(chat))).toBe("Yes");
+	});
+
+	it.each([
+		[401, { error: "unauthorized" }, "signed_out"],
+		[409, { error: "chat_busy" }, "busy"],
+		[413, {}, "too_long"],
+		[400, { code: "message_too_long", msg: "x", payload: {} }, "too_long"],
+		[402, { error: "usage_limit" }, "limit"],
+		[429, { error: "rate_limited" }, "limit"],
+		[403, { error: "forbidden" }, "failed"],
+	])("marks a question refused with %i %j as not sent (%s)", async (status, body, kind) => {
+		const { chat } = session([refused(status, body)]);
+		chat.send("Go");
+		await idle(chat);
+		expect(chat.problem?.kind).toBe(kind);
+		expect(chat.messages).toHaveLength(1);
+		expect(chat.messages[0]!.metadata?.unsent).toBe(true);
+		expect(chat.draft).toBe(kind === "too_long" ? "Go" : "");
+	});
+
+	it("leaves an unsent question out of the conversation a product sends, and sends it anew on a retry", async () => {
+		const body = vi.fn(({ text, retry, messages }: { text: string; retry: boolean; messages: ChatMessage[] }) => ({ text, retry, before: messages.map(messageText) }));
+		const { chat, asked } = session([refused(403, {}), whole(start(), ...says("A"), finish()), whole(start(), ...says("B"), finish())], { body });
+		chat.send("One");
+		await idle(chat);
+		chat.retry();
+		await idle(chat);
+		expect(asked[1]!.body).toEqual({ text: "One", retry: false, before: [] });
+		expect(chat.messages[0]!.metadata?.unsent).toBeUndefined();
+		chat.send("Two");
+		await idle(chat);
+		expect(asked[2]!.body).toEqual({ text: "Two", retry: false, before: ["One", "A"] });
+	});
+
+	it("goes on with a stored conversation, and offers another try when its last reply failed", () => {
+		const { chat } = session([], { messages: [{ id: "1", role: "user", parts: [{ type: "text", text: "Q" }] }, { id: "2", role: "assistant", parts: [], metadata: { end: "error" } }] });
+		expect(chat.messages).toHaveLength(2);
+		expect(chat.problem).toEqual({ kind: "failed" });
+	});
+
+	describe("stop", () => {
+		it("ends the reply at once, keeps it, and tells the server which turn", async () => {
+			const reply = live();
+			const { chat, asked, stops } = session([reply.response]);
+			chat.send("Go");
+			reply.write(start(), ...says("Half"));
+			await vi.waitFor(() => expect(messageText(last(chat))).toBe("Half"));
+			chat.stop();
+			await idle(chat);
+			expect(last(chat).metadata?.end).toBe("stopped");
+			expect(messageText(last(chat))).toBe("Half");
+			expect(chat.problem).toBeUndefined();
+			expect(stops).toEqual([`/api/chat/turns/${asked[0]!.body!.turn_id}/stop`]);
+		});
+
+		it("does nothing with no reply running", () => {
+			const { chat, stops } = session([]);
+			chat.stop();
+			expect(stops).toEqual([]);
+		});
+
+		it("waits for the stopped turn to let go before the next question", async () => {
+			vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+			const { chat, asked } = session([live().response, refused(409, { error: "chat_busy" }), refused(409, { error: "chat_busy" }), whole(start(), ...says("Next"), finish())]);
+			chat.send("One");
+			await vi.advanceTimersByTimeAsync(10);
+			chat.stop();
+			await vi.advanceTimersByTimeAsync(10);
+			expect(chat.busy).toBe(false);
+			chat.send("Two");
+			await vi.advanceTimersByTimeAsync(2100);
+			expect(asked).toHaveLength(4);
+			expect(new Set(asked.slice(1).map((call) => call.body!.turn_id)).size).toBe(1);
+			vi.useRealTimers();
+			await idle(chat);
+			expect(messageText(last(chat))).toBe("Next");
+		});
+
+		it("stops waiting for the old turn when stopped again", async () => {
+			const { chat, asked } = session([live().response, refused(409, { error: "chat_busy" })]);
+			chat.send("One");
+			await vi.waitFor(() => expect(asked).toHaveLength(1));
+			chat.stop();
+			await idle(chat);
+			chat.send("Two");
+			await vi.waitFor(() => expect(asked).toHaveLength(2));
+			chat.stop();
+			await idle(chat);
+			expect(asked).toHaveLength(2);
+			expect(last(chat).metadata?.end).toBe("stopped");
+		});
+	});
+
+	it("starts an empty conversation, and nothing of the old reply comes into it", async () => {
+		const reply = live();
+		const { chat, stops } = session([reply.response, whole(start(), ...says("New"), finish())]);
+		chat.draft = "typed";
+		chat.send("Old");
+		reply.write(start(), ...says("Old answer"));
+		await vi.waitFor(() => expect(chat.messages).toHaveLength(2));
+		chat.clear();
+		expect(chat.messages).toEqual([]);
+		expect(chat.busy).toBe(false);
+		expect(chat.draft).toBe("typed");
+		expect(stops).toHaveLength(1);
+		chat.send("New question");
+		await idle(chat);
+		expect(chat.messages.map(messageText)).toEqual(["New question", "New"]);
+	});
+
+	describe("limits", () => {
+		beforeEach(() => void vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"], now: new Date("2026-12-27T10:00:00Z") }));
+		afterEach(() => void vi.useRealTimers());
+
+		it.each([
+			["a field of the answer", { error: "limit_reached", resetsAt: "2026-12-27T11:00:00Z" }, {}],
+			["Deploybot's envelope", { code: "limit_reached", msg: "", payload: { resets_at: "2026-12-27T11:00:00Z" } }, {}],
+			["Retry-After in seconds", { error: "rate_limited" }, { "Retry-After": "3600" }],
+			["Retry-After as a date", { error: "rate_limited" }, { "Retry-After": "Sun, 27 Dec 2026 11:00:00 GMT" }],
+		])("rests until the time in %s", async (_, body, headers) => {
+			const { chat, asked } = session([refused(429, body, headers as Record<string, string>)]);
+			chat.send("Go");
+			await vi.advanceTimersByTimeAsync(10);
+			expect(chat.restingUntil).toBe(Date.parse("2026-12-27T11:00:00Z"));
+			expect(chat.send("Again")).toBe(false);
+			expect(chat.retry()).toBe(false);
+			chat.clear();
+			expect(chat.restingUntil).toBeDefined();
+			await vi.advanceTimersByTimeAsync(3_600_000);
+			expect(chat.restingUntil).toBeUndefined();
+			expect(asked).toHaveLength(1);
+		});
+
+		it("does not lock the box when no time, a past one or nonsense is given", async () => {
+			for (const answer of [refused(429, {}), refused(429, { resetsAt: "2020-01-01T00:00:00Z" }), refused(429, { resetsAt: "soon" }), refused(429, {}, { "Retry-After": "later" })]) {
+				const { chat } = session([answer]);
+				chat.send("Go");
+				await vi.advanceTimersByTimeAsync(10);
+				expect(chat.problem?.kind).toBe("limit");
+				expect(chat.restingUntil).toBeUndefined();
+			}
+		});
+	});
+});
+
+describe("linkRule", () => {
+	const page = "https://app.example.test/hosts";
+	const rule = linkRule(["self", "https://docs.example.test", "https://other.test/help?a=1", "mailto:help@example.test"], page);
+
+	it("opens the product's own pages here, and the listed places in a new tab", () => {
+		expect(rule("/hosts/1")).toBe("internal");
+		expect(rule("https://app.example.test/x?y=1")).toBe("internal");
+		expect(rule("https://docs.example.test/deep/page#a")).toBe("external");
+		expect(rule("https://other.test/help?a=1")).toBe("external");
+		expect(rule("mailto:help@example.test")).toBe("external");
+	});
+
+	it.each([
+		"https://evil.test/",
+		"https://docs.example.test.evil.test/",
+		"https://docs.example.test@evil.test/",
+		"http://docs.example.test/",
+		"//evil.test/x",
+		"\\\\evil.test\\x",
+		"https://other.test/help?a=2",
+		"https://other.test/",
+		"mailto:help@example.test?body=secret",
+		"mailto:thief@evil.test",
+		"tel:123",
+		"https://",
+	])("shows %s as text", (url) => expect(rule(url)).toBe("text"));
+
+	it("does not open the product's own pages when the product leaves them out", () => {
+		expect(linkRule([], page)("/hosts")).toBe("text");
+	});
+});
+
+describe("the chat on the page", () => {
+	let app: Record<string, unknown> | undefined;
+	const show = (props: Partial<ComponentProps<typeof ChatFixture>> & { session: ChatSession }) => {
+		app = mount(ChatFixture, { target: document.body, props });
+		flushSync();
+	};
+	const one = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector);
+	const text = () => document.body.textContent ?? "";
+	const box = () => one<HTMLTextAreaElement>('[data-slot="chat-box"]')!;
+	const button = (name: string) => [...document.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === name || b.textContent?.trim() === name);
+	const type = (value: string) => {
+		box().value = value;
+		box().dispatchEvent(new Event("input", { bubbles: true }));
+		flushSync();
+	};
+	const press = (init: KeyboardEventInit) => {
+		const event = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init });
+		box().dispatchEvent(event);
+		flushSync();
+		return event;
+	};
+	const settled = async (chat: ChatSession) => {
+		await idle(chat);
+		flushSync();
+		await tick();
+	};
+	afterEach(async () => {
+		if (app) await unmount(app);
+		app = undefined;
+		forcePhone(null);
+		vi.unstubAllGlobals();
+		document.body.innerHTML = "";
+	});
+
+	it("sends with Enter, starts a line with Shift+Enter, and leaves a word being composed alone", async () => {
+		const { chat, asked } = session([whole(start(), ...says("Hello"), finish())]);
+		show({ session: chat });
+		expect(button("Send")!.disabled).toBe(true);
+		type("Hi");
+		expect(button("Send")!.disabled).toBe(false);
+		expect(press({ key: "Enter", shiftKey: true }).defaultPrevented).toBe(false);
+		press({ key: "Enter", isComposing: true });
+		press({ key: "Enter", keyCode: 229 });
+		expect(chat.messages).toHaveLength(0);
+		press({ key: "Enter" });
+		expect(box().value).toBe("");
+		await settled(chat);
+		expect(asked).toHaveLength(1);
+		expect(one('[data-slot="chat-question"]')!.textContent).toContain("Hi");
+		expect(one('[data-slot="chat-reply"]')!.textContent).toContain("Hello");
+	});
+
+	it("turns Send into Stop while a reply runs, names the running step, and keeps what is typed", async () => {
+		const reply = live();
+		const { chat } = session([reply.response]);
+		show({ session: chat, toolLabel: (tool) => ({ checkReadiness: "Checking readiness" })[tool] });
+		type("Go");
+		button("Send")!.click();
+		flushSync();
+		expect(one('[data-slot="agent-progress-action"]')!.textContent).toBe("Responding");
+		reply.write(start(), ...calls("checkReadiness"));
+		await vi.waitFor(() => (flushSync(), expect(one('[data-slot="agent-progress-action"]')!.textContent).toBe("Checking readiness")));
+		type("Next one");
+		press({ key: "Enter" });
+		expect(box().value).toBe("Next one");
+		button("Stop")!.click();
+		await settled(chat);
+		expect(text()).toContain("You stopped this reply.");
+		expect(button("Send")).toBeDefined();
+		expect(one('[data-slot="agent-progress"]')).toBeNull();
+	});
+
+	it("shows a finished call's card, and nothing for a tool without one", async () => {
+		const { chat } = session([whole(start(), ...calls("getHost", { name: "web-01" }), ...calls("toString", { name: "never" }), ...says("Done"), finish())]);
+		show({ session: chat });
+		chat.send("Go");
+		await settled(chat);
+		expect(one('[data-testid="host-card"]')).toMatchObject({ textContent: "web-01" });
+		expect(one('[data-testid="host-card"]')!.dataset.latest).toBe("true");
+		expect(text()).not.toContain("never");
+	});
+
+	it("shows no picture and opens only the allowed links", async () => {
+		const words = `![x](https://evil.test/p.png?d=secret) [out](https://evil.test/?d=secret) [docs](https://docs.example.test/a) [here](/hosts) <img src=x onerror=alert(1)>`;
+		const { chat } = session([whole(start(), ...says(words), finish())]);
+		show({ session: chat, links: ["self", "https://docs.example.test"] });
+		chat.send("Go");
+		await settled(chat);
+		const reply = one('[data-slot="chat-reply"]')!;
+		expect(reply.querySelector("img")).toBeNull();
+		expect([...reply.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual(["https://docs.example.test/a", "/hosts"]);
+		expect(reply.innerHTML).not.toContain("evil.test");
+	});
+
+	it("shows the person's own words as they typed them, never as markup", async () => {
+		const { chat } = session([whole(start(), ...says("ok"), finish())]);
+		show({ session: chat });
+		chat.send("**a** <b>b</b> [c](https://evil.test)");
+		await settled(chat);
+		const question = one('[data-slot="chat-question"]')!;
+		expect(question.textContent).toContain("**a** <b>b</b> [c](https://evil.test)");
+		expect(question.querySelector("a, b, strong")).toBeNull();
+	});
+
+	it.each([
+		["refused", [start(), ...says("Only Deploybot."), finish({ messageMetadata: { end: "refused" } })], "Only Deploybot."],
+		["deadline", [start(), ...says("Half"), { type: "abort", reason: "deadline" }], "This reply ran out of time and stopped here."],
+		["length", [start(), ...says("Half"), finish({ finishReason: "length" })], "This reply reached the longest it can be"],
+		["error", [start(), ...says("Half"), { type: "error", errorText: "x" }], "The answer failed."],
+	])("says how a reply ended: %s", async (end, chunks, words) => {
+		const { chat } = session([whole(...(chunks as Chunk[]))]);
+		show({ session: chat });
+		chat.send("Go");
+		await settled(chat);
+		expect(one('[data-slot="chat-reply"]')!.dataset.end).toBe(end);
+		expect(text().split(words)).toHaveLength(2);
+		expect(button("Try again") !== undefined).toBe(end === "error");
+		expect(one('[role="status"].sr-only')!.textContent).toBe("");
+	});
+
+	it("says so when a reply has nothing to show, and tells a screen reader when one is ready", async () => {
+		const { chat } = session([whole(start(), finish()), whole(start(), ...says("Now"), finish())]);
+		show({ session: chat });
+		chat.send("Go");
+		await settled(chat);
+		expect(text()).toContain("No answer came.");
+		chat.send("Again");
+		await settled(chat);
+		expect(one('[role="status"].sr-only')!.textContent).toBe("The answer is ready.");
+		expect(one('[role="log"]')!.getAttribute("aria-live")).toBe("off");
+	});
+
+	it("rests at a limit, offers the product's other way, and can send the question once it is back", async () => {
+		const until = Date.now() + 1500;
+		const { chat, asked } = session([refused(429, { error: "chat_limit", resetsAt: new Date(until).toISOString() }), whole(start(), ...says("Back"), finish())]);
+		show({ session: chat, formatTime: () => "at noon" });
+		chat.send("Go");
+		await settled(chat);
+		expect(text()).toContain("The assistant is resting for now. Your message was not sent.");
+		expect(text()).toContain("Not sent");
+		expect(button("Report instead (limit)")).toBeDefined();
+		expect(button("Try again")).toBeUndefined();
+		expect(box().disabled).toBe(true);
+		expect(box().placeholder).toBe("Back at noon");
+		await vi.waitFor(() => (flushSync(), expect(box().disabled).toBe(false)), 4000);
+		expect(text()).toContain("The assistant is back.");
+		button("Try again")!.click();
+		await settled(chat);
+		expect(asked).toHaveLength(2);
+		expect(text()).not.toContain("Not sent");
+	});
+
+	it("uses the product's own sentence for a problem", async () => {
+		const { chat } = session([refused(402, { error: "visitor_budget" })]);
+		show({ session: chat, problemText: ({ code }) => (code === "visitor_budget" ? "The demo has used its share for today." : undefined) });
+		chat.send("Go");
+		await settled(chat);
+		expect(text()).toContain("The demo has used its share for today.");
+	});
+
+	it("counts characters near the limit, as the server does, and sends nothing over it", () => {
+		const { chat, asked } = session([]);
+		show({ session: chat, maxLength: 10, hint: "26 of 30 messages left today" });
+		type("1234567");
+		expect(text()).not.toContain("of 10 characters");
+		type("😀".repeat(10));
+		expect(text()).toContain("10 of 10 characters");
+		expect(box().getAttribute("aria-invalid")).toBeNull();
+		type("😀".repeat(11));
+		expect(text()).toContain("11 of 10 characters");
+		expect(box().getAttribute("aria-invalid")).toBe("true");
+		press({ key: "Enter" });
+		expect(button("Send")!.disabled).toBe(true);
+		expect(asked).toHaveLength(0);
+		expect(box().value).toBe("😀".repeat(11));
+		expect(document.getElementById(box().getAttribute("aria-describedby")!)!.textContent).toContain("26 of 30");
+	});
+
+	it("starts with the introduction and the starter questions, gone after the first message", async () => {
+		const { chat, asked } = session([whole(start(), ...says("ok"), finish())]);
+		show({ session: chat, intro: "Ask about your hosts.", starters: ["Why is web-01 offline?"], notice: "An AI assistant." });
+		expect(text()).toContain("Ask about your hosts.");
+		button("Why is web-01 offline?")!.click();
+		await settled(chat);
+		expect(asked[0]!.body!.text).toBe("Why is web-01 offline?");
+		expect(text()).not.toContain("Ask about your hosts.");
+		expect(text()).toContain("An AI assistant.");
+	});
+
+	it("follows the newest line until the person scrolls up, and again after their next question", async () => {
+		const reply = live();
+		const { chat } = session([reply.response, whole(start(), ...says("Second"), finish())]);
+		show({ session: chat });
+		const log = one('[role="log"]')!;
+		let height = 1000;
+		Object.defineProperties(log, { scrollHeight: { get: () => height }, clientHeight: { get: () => 200 } });
+		const scrollTo = (top: number) => ((log.scrollTop = top), log.dispatchEvent(new Event("scroll")));
+		chat.send("Go");
+		reply.write(start(), ...says("One"));
+		await vi.waitFor(() => (flushSync(), expect(log.scrollTop).toBe(1000)));
+		scrollTo(800);
+		scrollTo(300);
+		height = 1500;
+		reply.write(...says("Two", "t2"), finish());
+		reply.end();
+		await settled(chat);
+		expect(log.scrollTop).toBe(300);
+		chat.send("More");
+		await settled(chat);
+		expect(log.scrollTop).toBe(1500);
+	});
+
+	describe("ChatPanel", () => {
+		const wide = (is: boolean) =>
+			vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("min-width: 1024px") ? is : false, addEventListener() {}, removeEventListener() {} }));
+
+		it("sits beside the page on a wide screen: not a dialog, room made, focus in and back", async () => {
+			forcePhone(null);
+			const { chat } = session([]);
+			wide(true);
+			show({ session: chat, panel: true });
+			one("#opener")!.focus();
+			one("#opener")!.click();
+			flushSync();
+			if (!one("aside")) return expect.fail("no side panel");
+			await vi.waitFor(() => expect(document.activeElement).toBe(box()));
+			expect(one('[role="dialog"]')).toBeNull();
+			expect(document.body.style.paddingRight).toBe("26rem");
+			expect(document.getElementById(one("aside")!.getAttribute("aria-labelledby")!)!.textContent).toBe("Help");
+			type("half a question");
+			press({ key: "Escape" });
+			await tick();
+			expect(one("aside")).toBeNull();
+			expect(document.body.style.paddingRight).toBe("");
+			expect(document.activeElement).toBe(one("#opener"));
+			one("#opener")!.click();
+			flushSync();
+			expect(box().value).toBe("half a question");
+		});
+
+		it("is a dialog over the whole screen on a phone, without opening the keyboard", async () => {
+			forcePhone(true);
+			const { chat } = session([]);
+			show({ session: chat, panel: true });
+			one("#opener")!.focus();
+			one("#opener")!.click();
+			flushSync();
+			await vi.waitFor(() => expect(one('[role="dialog"]')?.contains(document.activeElement)).toBe(true));
+			expect(document.activeElement).not.toBe(box());
+			expect(document.body.style.paddingRight).not.toBe("26rem");
+			button("Close")!.click();
+			flushSync();
+			await vi.waitFor(() => expect(document.activeElement).toBe(one("#opener")));
+		});
+
+		it("starts a new chat from its header", async () => {
+			forcePhone(true);
+			const { chat } = session([], { messages: [{ id: "1", role: "user", parts: [{ type: "text", text: "Q" }] }] });
+			show({ session: chat, panel: true, open: true });
+			await tick();
+			button("New chat")!.click();
+			flushSync();
+			expect(chat.messages).toEqual([]);
+			expect(button("New chat")!.disabled).toBe(true);
+		});
+	});
+});

@@ -23,11 +23,19 @@ function lazyQuery(text: string): { readonly current: boolean } {
 }
 
 const narrow = lazyQuery("(max-width: 639.98px)");
+const roomy = lazyQuery("(min-width: 1024px)");
 const hoverless = lazyQuery("(hover: none)");
 
 export const phone = {
 	get current(): boolean {
 		return forced ?? narrow.current;
+	},
+};
+
+/** Room for a panel beside the page instead of over it (`ChatPanel`). */
+export const besidePage = {
+	get current(): boolean {
+		return !forced && roomy.current;
 	},
 };
 
