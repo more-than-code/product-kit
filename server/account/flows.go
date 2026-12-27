@@ -51,7 +51,7 @@ type Mail struct {
 type Ways struct {
 	// Providers is "google", "github", "apple", each once. It is empty for an
 	// account with only a password, and on a MailReset also for one with no way
-	// in yet: its sign-up was never confirmed.
+	// in yet, neither a provider nor a password.
 	Providers []string
 	// Password is false when the account has none. "Forgot password" sets one,
 	// also for an account that has no other way in.

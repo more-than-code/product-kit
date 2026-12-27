@@ -553,7 +553,7 @@ names it. Only the mail does: the page's answer stays the same for every address
 |---|---|
 | `Password` true | Choose a new password. The old one works until then |
 | `Password` false, some `Providers` | This account has no password yet. You sign in with Google or GitHub. Open the link to add a password as well |
-| `Password` false, no `Providers` | Choose a password. This sign-up was never confirmed |
+| `Password` false, no `Providers` | Choose a password |
 | nil: it could not be read | The product's usual reset text |
 
 `ConfirmOwner` asks an account with a password for it, also when the account signs in with Google
