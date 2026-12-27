@@ -4,6 +4,11 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## v0.71.0 — 2026-12-27
+
+- `humancheck`: `ErrSecretKey`, which `errors.Is` finds in `Check`'s error when Cloudflare does not know the secret key (Product Kit foiu; README, "Check a key before it is saved"). A product can then tell a wrong key from an outage without reading the text.
+- Not breaking: `Check` answers as before. The text of this one error is new, and still ends in Cloudflare's code (`invalid-input-secret`). No new dependency.
+
 ## v0.70.0 — 2026-12-27
 
 - `mail`: one look for all of a product's mails (Product Kit 58yu; README, "Branded mails"). `NewLayout` takes the product's `Brand` (name, logo, light and dark colours, site, support address) and refuses colours that do not read. `Layout.Message` takes a mail's `Content` (title, text, rows with a level, a button, a quiet box, a reason and an opt-out link) and returns a `Message` with both the HTML and the plain text, every value escaped. The layout's own words are in English, Simplified and Traditional Chinese.

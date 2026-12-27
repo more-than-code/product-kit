@@ -663,6 +663,11 @@ cached (`src/skills/chat.ts` `claudeChatSystemBlocks`). The adapter gains `Model
 from Go (Deploybot, DD, SKF and Ops checked). Additive: an unset field keeps today's requests and
 streams.
 
+`CheckKey` (2026-12-27, DD sya9): new, not lifted. Deploybot's owner saves the support agent's Claude key in its
+console, and the server refuses a key that does not work. It is in the kit because the adapter and its SDK are. On
+2026-12-27 Anthropic answered three made-up keys with 401 in under 50 ms. The other answers are from its
+documentation: nobody has tried a key that is on hold, out of credit, or without access to the model.
+
 ### `server/`: personal sign-in, `password` and `session` (`server/v0.7.0`)
 
 "Personal sign-in" is accounts for individual people (Tutored learners, Briefed job seekers), as
@@ -2256,6 +2261,9 @@ too".
   script loaded on demand, the wording for a screen reader and giving up on a wrong key. Changed: it loads again after a
   failure, gives up after 20 s, follows the page's language and theme, and is compact where the wide box would not fit.
   New: the sign-in cards show it when the server asks, and send the form again themselves.
+
+- `ErrSecretKey` (2026-12-27, DD foiu): Deploybot's owner saves the keys in its console (`bot-control-plane` PR 329),
+  which matched the end of the error's text to tell a wrong key from an outage.
 
 What stays in each product: the two keys, the Content-Security-Policy and the privacy policy.
 
