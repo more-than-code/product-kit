@@ -6,6 +6,7 @@
 	import CheckMail from "./check-mail.svelte";
 	import Field from "./field.svelte";
 	import { createHumanGate, type HumanCheckOptions } from "./human-gate.svelte.js";
+	import MethodsHint from "./methods-hint.svelte";
 	import ProviderButtons from "./provider-buttons.svelte";
 	import type { AppleSignIn, SignInFirst, SignInMethods } from "./providers.js";
 	import RefusalNotice from "./refusal-notice.svelte";
@@ -28,6 +29,7 @@
 		contact,
 		signInFirst,
 		methodsHint = false,
+		methodsHelpHref,
 		githubHref,
 		ongithub,
 		googleHref,
@@ -57,6 +59,8 @@
 		 * have and add other ways there. Without that page leave it out: it is untrue.
 		 */
 		methodsHint?: boolean;
+		/** The product's page with `SignInMethodsHelp`: the note links to it. */
+		methodsHelpHref?: string;
 		/** The route that sends the browser to GitHub; a full page load. */
 		githubHref?: string;
 		/** Or the call that starts it. */
@@ -130,7 +134,7 @@
 		<CheckMail {gate} onresend={(token) => (token ? onresend!(email.trim(), token) : onresend!(email.trim()))} onother={() => (unverified = false)} />
 	{:else}
 		<!-- The notice for an address that has an account says the same, and more. -->
-		{#if methodsHint && (attempt.tried ? attempt.code : refusal) !== "sign_in_first"}<p data-slot="methods-hint" class="text-sm text-muted-foreground">{kitText("signin_have_account_hint")}</p>{/if}
+		{#if methodsHint && (attempt.tried ? attempt.code : refusal) !== "sign_in_first"}<MethodsHint helpHref={methodsHelpHref} />{/if}
 		<RefusalNotice {attempt} {error} {refusal} {contact} {signInFirst} />
 		<ProviderButtons {links} {attempt} />
 		{#if methods.email}

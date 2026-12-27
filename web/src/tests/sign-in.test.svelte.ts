@@ -285,6 +285,14 @@ describe("the note for a person who has an account (Product Kit 801p)", () => {
 		expect(hint()!.querySelector("a")!.getAttribute("href")).toBe("/signin");
 	});
 
+	it.each([["SignInCard", SignInCard, signIn], ["SignUpCard", SignUpCard, signUp]])("links to the product's help page, when it has one: %s", async (_, card, props) => {
+		await show(card, { ...props, methodsHint: true, methodsHelpHref: "/help/sign-in" });
+		expect(press("How this works").getAttribute("href")).toBe("/help/sign-in");
+		await unmount(app!);
+		await show(card, { ...props, methodsHint: true });
+		expect(press("How this works")).toBeUndefined();
+	});
+
 	it("gives way to the notice that says the same", async () => {
 		await show(SignInCard, { ...signIn, methodsHint: true, refusal: "sign_in_first" });
 		expect(hint()).toBeNull();

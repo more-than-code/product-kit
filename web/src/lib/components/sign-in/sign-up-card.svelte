@@ -8,6 +8,7 @@
 	import EmailForm from "./email-form.svelte";
 	import Field from "./field.svelte";
 	import { createHumanGate, type HumanCheckOptions } from "./human-gate.svelte.js";
+	import MethodsHint from "./methods-hint.svelte";
 	import ProviderButtons from "./provider-buttons.svelte";
 	import { offered, type AppleSignIn, type SignInMethods } from "./providers.js";
 	import RefusalNotice from "./refusal-notice.svelte";
@@ -33,6 +34,7 @@
 		contact,
 		tellsOwner = false,
 		methodsHint = false,
+		methodsHelpHref,
 		githubHref,
 		ongithub,
 		googleHref,
@@ -72,6 +74,8 @@
 		 * have and add other ways there. Without that page leave it out: it is untrue.
 		 */
 		methodsHint?: boolean;
+		/** The product's page with `SignInMethodsHelp`: the note links to it. */
+		methodsHelpHref?: string;
 		/** The route that sends the browser to GitHub; a full page load. */
 		githubHref?: string;
 		/** Or the call that starts it. */
@@ -116,8 +120,6 @@
 	}
 </script>
 
-{#snippet signInLink()}<TextLink href={signInHref}>{kitText("signin_have_account")}</TextLink>{/snippet}
-
 <svelte:window onpageshow={(event) => event.persisted && attempt.release()} />
 
 <AccountCard
@@ -130,12 +132,7 @@
 	{#if sent}
 		<CheckMail {gate} onresend={(token) => (token ? onresend(email, token) : onresend(email))} onother={() => (sent = false)} {signInHref} {forgotHref} />
 	{:else}
-		{#if methodsHint}
-			<div data-slot="methods-hint" class="flex flex-col items-start gap-2 text-sm text-muted-foreground max-sm:gap-0">
-				<p>{kitText("signin_have_account_hint")}</p>
-				{@render signInLink()}
-			</div>
-		{/if}
+		{#if methodsHint}<MethodsHint {signInHref} helpHref={methodsHelpHref} />{/if}
 		<RefusalNotice {attempt} {error} {refusal} {contact} />
 		<!-- Above every way in, since it holds them all. -->
 		{#if agreement}<AgreementBox {labelId} error={agreementError} bind:checked={agreed} bind:missing bind:ref={box}>{@render agreement()}</AgreementBox>{/if}
@@ -161,6 +158,6 @@
 				<Field type="text" name="name" label={kitText("signin_name")} autocomplete="name" maxlength={200} bind:value={name} />
 			</EmailForm>
 		{/if}
-		{#if !methodsHint}<div class="text-sm text-muted-foreground">{@render signInLink()}</div>{/if}
+		{#if !methodsHint}<div class="text-sm text-muted-foreground"><TextLink href={signInHref}>{kitText("signin_have_account")}</TextLink></div>{/if}
 	{/if}
 </AccountCard>
