@@ -91,20 +91,80 @@ describe("ReportButton", () => {
 describe("ReportList", () => {
 	const show = (load: unknown, more = {}) => (app = mount(ReportList, { target: document.body, props: { ...listWords, load, ...more } as never }));
 
-	it("loads the first page once, and shows kind, date, title and details as text", async () => {
+	const rows = () => all("li[data-report-id]");
+	const toggle = (id: number) => q(`[data-report-id='${id}'] [data-report=toggle]`)!;
+	function press(id: number) {
+		toggle(id).click();
+		flushSync();
+	}
+
+	it("loads the first page once, and shows each report as a row with its title, kind and date", async () => {
 		const load = vi.fn(async () => ({ reports: [report(2, { kind: "requirement", title: "<b>x</b>", details: "a\nb" }), report(1)], hasMore: false }));
 		show(load);
 		expect(q("[role=status]")!.textContent).toContain("Loading reports");
 		await settle();
 		expect(load).toHaveBeenCalledExactlyOnceWith(undefined);
 		const [first, second] = all("li");
-		expect(first.textContent).toContain("Idea · 2026-12-02");
-		expect(first.querySelector("h3")!.textContent).toBe("<b>x</b>");
+		expect(first.querySelector("h3")!.textContent!.trim().replace(/\s+/g, " ")).toBe("<b>x</b> Idea · 2026-12-02");
 		expect(first.querySelector("time")!.dateTime).toBe("2026-12-02T00:00:00Z");
-		expect(first.textContent).toContain("a\nb");
+		expect(first.textContent).not.toContain("a\nb");
 		expect(second.textContent).toContain("Problem · 2026-12-01");
 		expect(q("[data-report=older]")).toBeNull();
 		expect(document.activeElement).toBe(document.body);
+	});
+
+	it("opens a report in place and folds it again, several at a time", async () => {
+		show(async () => ({ reports: [report(2, { details: "a\n<b>b</b>" }), report(1)], hasMore: false }), { level: 2 });
+		await settle();
+		const button = toggle(2);
+		const title = button.querySelector("span span")!;
+		expect([title.textContent, title.classList.contains("truncate")]).toEqual(["Report 2", true]);
+		expect([button.tagName, button.parentElement!.tagName, button.getAttribute("aria-expanded")]).toEqual(["BUTTON", "H2", "false"]);
+		press(2);
+		press(1);
+		expect([toggle(2), toggle(1)].map((b) => b.getAttribute("aria-expanded"))).toEqual(["true", "true"]);
+		const content = document.getElementById(button.getAttribute("aria-controls")!)!;
+		expect(rows()[0].contains(content)).toBe(true);
+		expect(content.hidden).toBe(false);
+		expect(title.classList.contains("truncate")).toBe(false);
+		expect(content.querySelector("p")!.textContent).toBe("a\n<b>b</b>");
+		expect(q("[data-slot=report-actions]")).toBeNull(); // the product gave none
+		press(2);
+		expect(button.getAttribute("aria-expanded")).toBe("false");
+		expect(content.hidden).toBe(true);
+		expect(title.classList.contains("truncate")).toBe(true);
+		expect(toggle(1).getAttribute("aria-expanded")).toBe("true");
+	});
+
+	it("makes a report's actions when it is first opened, and keeps what was typed while it is folded and after a reload", async () => {
+		let again!: () => Promise<void>;
+		const made = vi.fn();
+		const actions = createRawSnippet((r: () => SentReport, reload: () => () => Promise<void>) => ({
+			render: () => `<textarea data-form="${r().id}"></textarea>`,
+			setup: () => {
+				made(r().id);
+				again = reload();
+			},
+		}));
+		const load = vi
+			.fn()
+			.mockResolvedValueOnce({ reports: [report(3), report(2), report(1)], hasMore: false })
+			.mockResolvedValueOnce({ reports: [report(4), report(2, { title: "Changed" }), report(1)], hasMore: false });
+		show(load, { actions });
+		await settle();
+		expect(made).not.toHaveBeenCalled();
+		press(3);
+		press(2);
+		q<HTMLTextAreaElement>("[data-form='2']")!.value = "half a thought";
+		press(2);
+		press(2);
+		expect(q<HTMLTextAreaElement>("[data-form='2']")!.value).toBe("half a thought");
+		await again();
+		await settle();
+		expect(rows().map((li) => [li.dataset.reportId, li.dataset.state])).toEqual([["4", "closed"], ["2", "open"], ["1", "closed"]]);
+		expect(toggle(2).textContent).toContain("Changed");
+		expect(q<HTMLTextAreaElement>("[data-form='2']")!.value).toBe("half a thought");
+		expect(made.mock.calls).toEqual([[3], [2]]);
 	});
 
 	it("says when there are none", async () => {
@@ -140,7 +200,7 @@ describe("ReportList", () => {
 		next.resolve({ reports: [report(4), report(3)], hasMore: false });
 		await settle();
 		expect(all("li").map((li) => li.dataset.reportId)).toEqual(["5", "4", "3"]);
-		expect(document.activeElement).toBe(all("li")[2]);
+		expect(document.activeElement).toBe(toggle(3));
 		expect(q("[data-report=older]")).toBeNull();
 	});
 
@@ -163,6 +223,9 @@ describe("ReportList", () => {
 		const load = async () => ({ reports: [report(2, { pictures }), report(1)], hasMore: false });
 		show(load, { pictures: { listLabel: "Pictures", openLabel: (p: { label: string }) => `Open ${p.label}`, goneText: "No longer available" } });
 		await settle();
+		expect(q("img")).toBeNull(); // nothing loads before the report is opened
+		press(2);
+		press(1);
 		expect(all("[data-slot=sent-pictures]")).toHaveLength(1);
 		expect(q("[data-slot=sent-pictures]")!.getAttribute("aria-label")).toBe("Pictures");
 		const tiles = all("[data-slot=sent-picture]");
@@ -186,6 +249,7 @@ describe("ReportList", () => {
 	it("leaves the pictures out without the words for them", async () => {
 		show(async () => ({ reports: [report(1, { pictures: [{ id: "1", src: "/p/1", label: "Picture 1" }] })], hasMore: false }));
 		await settle();
+		press(1);
 		expect(q("img")).toBeNull();
 	});
 
@@ -203,6 +267,7 @@ describe("ReportList", () => {
 		show(load, { actions });
 		await settle();
 		q("[data-report=older]")!.click();
+		press(2);
 		q("[data-delete='2']")!.click();
 		await settle();
 		late.resolve({ reports: [report(0)], hasMore: false });
@@ -223,6 +288,7 @@ describe("ReportList", () => {
 		}));
 		show(load, { actions });
 		await settle();
+		press(3);
 		q("[data-delete='3']")!.click();
 		await settle();
 		q("[data-report=older]")!.click();

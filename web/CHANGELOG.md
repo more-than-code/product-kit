@@ -4,6 +4,11 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## v0.77.0 — 2026-12-27
+
+- `report-panel`: `ReportList` is a short list now, also in `ReportPanel` (Product Kit ul3h): each report is one row with its title, kind and date, and a press opens it in place to its whole title, text, pictures and `actions`. Several can be open. What a report holds is made when it is first opened and stays while it is folded, so an open form in `actions` keeps what was typed. "Show older reports" works as before and puts the focus on the first new row.
+- Not breaking for code: no prop or word changed. It is a change of behaviour: a report's text and `actions` are not on the page until the person opens it. A product test that reads them, or presses a button in `actions`, presses the row first (`[data-report=toggle]`), and a state that `actions` shows, such as what was added, shows only in an open report.
+
 ## v0.76.0 — 2026-12-27
 
 - `chat`: a new entry, the chat with a product's agent (Product Kit tb3k; README, "A chat with the product's agent"): `ChatSession` reads the stream of `server/uistream`, stops a reply and tries a failed one again; `Chat` shows the conversation and the box; `ChatPanel` puts it beside the page, or over the whole screen on a phone. It says how each reply ended: refused, stopped, out of time, too long, failed, or held back by a limit. A reply shows no picture and opens only the links the product allows.
