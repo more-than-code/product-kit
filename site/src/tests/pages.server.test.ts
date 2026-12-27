@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createRawSnippet, type Component, type ComponentProps } from "svelte";
@@ -98,6 +98,15 @@ describe("DocsNav", () => {
 			const mark = body.match(new RegExp(`<span id="${id}" hidden(="")?>`));
 			expect(mark?.index).toBeLessThan(body.indexOf('class="toggle'));
 		}
+	});
+
+	test("opens the list on the mark that the opening link leads to", () => {
+		const css = readFileSync(new URL("../lib/DocsNav.svelte", import.meta.url), "utf8").split("<style>")[1];
+		expect([...css.matchAll(/(\S+):target ~ (\S+)/g)].map((rule) => rule.slice(1))).toEqual([
+			["#on-this-page", ".open"],
+			["#on-this-page", ".close"],
+			["#on-this-page", ".drop"],
+		]);
 	});
 
 	test("with several docs pages, has this page's sections under it, and on a phone the others after them", () => {

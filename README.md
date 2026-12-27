@@ -4723,7 +4723,7 @@ Tailwind. Nothing needs JavaScript, and no component writes an inline style, so 
 policy holds.
 
 ```bash
-pnpm add -D https://github.com/more-than-code/product-kit/releases/download/site/v0.1.0/more-than-code-product-kit-site-0.1.0.tgz
+pnpm add -D https://github.com/more-than-code/product-kit/releases/download/site/v0.2.0/more-than-code-product-kit-site-0.2.0.tgz
 ```
 
 The look is a few values on `body`, in the site's stylesheet. They usually point at the site's own tokens,
