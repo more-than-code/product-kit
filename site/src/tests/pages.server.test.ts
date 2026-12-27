@@ -7,8 +7,9 @@ import { afterAll, describe, expect, test } from "vitest";
 // @ts-expect-error Plain JavaScript; its types stand beside it.
 import { checkSite } from "../../../site-check/index.mjs";
 import type { Settings } from "../../../site-check/index.js";
-import { DocsNav, PitchVideo, SiteFooter, SiteHead, SiteHeader, WayBack } from "../lib/index.js";
+import { DocsNav, PitchVideo, SiteFooter, SiteHead, SiteHeader, WayBack, type SiteHeaderLink } from "../lib/index.js";
 import { docsNavScript } from "../lib/docs-nav.js";
+import { icons } from "../lib/icons.js";
 import { PLAYER_STYLE_HASH, playerPage } from "../lib/player.js";
 
 const logo = createRawSnippet(() => ({ render: () => '<img src="/mark.svg" alt="">' }));
@@ -17,9 +18,9 @@ const html = <C extends Component<any>>(component: C, props: ComponentProps<C>) 
 const plain = (body: string) => body.replace(/<!--.*?-->/g, "").replace(/ ?svelte-\w+/g, "").replace(/ class=""/g, "");
 const hrefs = (body: string) => [...body.matchAll(/href="([^"]*)"/g)].map((match) => match[1]);
 
-const links = [
-	{ href: "/#how-it-works", label: "How it works" },
-	{ href: "/docs", label: "Docs" },
+const links: SiteHeaderLink[] = [
+	{ href: "/#how-it-works", label: "How it works", icon: "steps" },
+	{ href: "/docs", label: "Docs", icon: "docs" },
 ];
 const languages = [
 	{ id: "en", label: "English", href: "/" },
@@ -33,6 +34,23 @@ describe("SiteHeader", () => {
 		expect(hrefs(body)).toEqual(["/", ...page, "https://app.example.com/signin", ...page]);
 		expect(plain(body)).toContain('<a class="brand" href="/" aria-label="Example"');
 		expect(body.match(/aria-current="page"/g)).toHaveLength(2);
+	});
+
+	test("a page link has the same icon in the row and in Menu; Sign in, Menu and a link without one have none", () => {
+		const body = plain(html(SiteHeader, { name: "Example", logo, links: [{ href: "/docs", label: "Docs", icon: "docs" }, { href: "/new", label: "New" }], signIn: { href: "/in" } }));
+		const icon = `<svg class="icon"[^>]*aria-hidden="true"[^>]*><path d="${icons.docs}"></path></svg>`;
+		for (const mark of ["link", "menu-link"]) {
+			expect(body).toMatch(new RegExp(`data-site-${mark}="Docs"[^>]*>${icon}Docs</a>`));
+			expect(body).toMatch(new RegExp(`data-site-${mark}="New"[^>]*>New</a>`));
+		}
+		expect(body.match(/<svg/g)).toHaveLength(2);
+	});
+
+	test("the languages start with the same globe in the row and in Menu", () => {
+		const body = plain(html(SiteHeader, { name: "Example", logo, links: [], languages, language: "en" }));
+		const [row, menu] = [...body.matchAll(/<svg.*?<\/svg>/gs)].map((match) => match[0]);
+		expect(menu).toBe(row);
+		expect(body).toMatch(/<div class="menu-languages">\s*<svg/);
 	});
 
 	test("leaves out what a site does not have", () => {
