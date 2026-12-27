@@ -149,7 +149,7 @@
 		tabindex="0"
 		class="focus-visible:ring-ring/50 min-h-0 flex-1 overflow-y-auto overscroll-contain outline-none focus-visible:ring-3 focus-visible:ring-inset"
 	>
-		<div bind:this={content} class="mx-auto flex w-full max-w-3xl flex-col gap-4 px-4 py-4">
+		<div bind:this={content} class="flex flex-col gap-4 px-4 py-4">
 			{#if !last}
 				{#if typeof intro === "string"}<p class="text-muted-foreground text-sm">{intro}</p>{:else}{@render intro?.()}{/if}
 				{#if starters.length > 0}

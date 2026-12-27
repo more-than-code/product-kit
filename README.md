@@ -3574,7 +3574,7 @@ route's answer goes in as it is.
 
 `/chat` (from `web/v0.76.0`) is the screen for the Go chat server packages (`server/agent`, `server/uistream`,
 `server/turns`). It needs `ai` (`^7.0.14`), `marked` and `dompurify`, optional peers that only a product with
-a chat installs.
+a chat installs. What it uses of `ai` adds about 50 kB (gzipped) to the page that has the chat.
 
 ```svelte
 <!-- the root layout, so the chat goes on from page to page -->
@@ -3601,7 +3601,7 @@ a chat installs.
 ```
 
 `Chat` takes the same props for a page or a panel of your own. It fills its container, which must have a
-height, and goes by the container's width. `ChatPanel` stands beside the page from 1024 px, where the page
+height, and goes by the container's width; on a page of its own, `PageBody` sets that width. `ChatPanel` stands beside the page from 1024 px, where the page
 gives it room (a right padding on `body`) and both can be used; below that it is a drawer, and on a phone
 the whole screen. For the on-screen keyboard, call `watchKeyboard()` once in the layout.
 

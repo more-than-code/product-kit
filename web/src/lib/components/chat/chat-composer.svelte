@@ -79,7 +79,7 @@
 	}
 </script>
 
-<div data-slot="chat-composer" class={cn("mx-auto w-full max-w-3xl shrink-0 px-3 pt-1 pb-3", className)}>
+<div data-slot="chat-composer" class={cn("shrink-0 px-3 pt-1 pb-3", className)}>
 	{#if notice}
 		<div class="text-muted-foreground px-1 pb-2 text-xs">{#if typeof notice === "string"}{notice}{:else}{@render notice()}{/if}</div>
 	{/if}
