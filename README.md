@@ -4526,8 +4526,9 @@ The header and the footer go in the root layout, once:
   that switches language in the browser leaves `href` out and gets the chosen `id` in `onlanguage`.
   `labels` holds the frame's few words in the page's language; each component has it.
 - **Footer.** Docs and `/llms.txt` are there unless they are `null`. The order is fixed: Docs, `extra`, the guide for AI
-  agents, Privacy, Terms, Site source, the email, and the date. `family` lists sister products under them,
-  and what is between the tags (a licence line, say) stands under the links.
+  agents, Privacy, Terms, Site source, the email, and the date. `family` lists sister products under
+  them: Deploybot, Defect Drainer and Skill Forge list each other, Briefed and Tutored list none. What is
+  between the tags (a licence line, say) stands under the links.
 - **Way back.** `<WayBack href="/docs" label="Docs" />`, right above the title of a page under another page.
 - **Head tags.** Keep what every page shares in one place and wrap it once:
   `<SiteHead site={{ origin, name, image: '/og.png', imageAlt }} title="…" description="…" path="/docs" />`.

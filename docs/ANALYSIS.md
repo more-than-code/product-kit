@@ -2688,6 +2688,9 @@ It was built into local copies of all five sites before release: every site buil
 
 Stays in each site: the words, the sections, the pictures, the covers and films, and the look.
 
+Sister products in the footer (Joe, 2026-12-27): Deploybot, Defect Drainer and Skill Forge, the products for
+engineers, list each other. Briefed and Tutored list none.
+
 ## Open questions for Joe
 
 1. ~~**UI distribution.**~~ Decided (Joe, 2026-12-06, in the project's standing rules): products
