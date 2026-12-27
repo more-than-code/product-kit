@@ -2,6 +2,7 @@ package humancheck
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -29,19 +30,25 @@ func TestTurnstile(t *testing.T) {
 		status       int
 		body         string
 		passed, fail bool
+		badKey       bool // the error is ErrSecretKey
 	}{
-		"passed":             {200, `{"success":true,"hostname":"app.example.com","action":"sign-up"}`, true, false},
-		"second host":        {200, `{"success":true,"hostname":"WWW.example.com","action":"sign-up"}`, true, false},
-		"another host":       {200, `{"success":true,"hostname":"evil.example","action":"sign-up"}`, false, false},
-		"a host's suffix":    {200, `{"success":true,"hostname":"x.app.example.com","action":"sign-up"}`, false, false},
-		"another form":       {200, `{"success":true,"hostname":"app.example.com","action":"reset"}`, false, false},
-		"no action":          {200, `{"success":true,"hostname":"app.example.com"}`, false, false},
-		"refused":            {200, `{"success":false,"error-codes":["invalid-input-response"]}`, false, false},
-		"used before":        {200, `{"success":false,"error-codes":["timeout-or-duplicate"]}`, false, false},
-		"wrong key":          {200, `{"success":false,"error-codes":["invalid-input-secret"]}`, false, true},
-		"Cloudflare's fault": {200, `{"success":false,"error-codes":["internal-error"]}`, false, true},
-		"server error":       {500, `{"success":true,"hostname":"app.example.com","action":"sign-up"}`, false, true},
-		"not JSON":           {200, `<html>`, false, true},
+		"passed":              {200, `{"success":true,"hostname":"app.example.com","action":"sign-up"}`, true, false, false},
+		"second host":         {200, `{"success":true,"hostname":"WWW.example.com","action":"sign-up"}`, true, false, false},
+		"another host":        {200, `{"success":true,"hostname":"evil.example","action":"sign-up"}`, false, false, false},
+		"a host's suffix":     {200, `{"success":true,"hostname":"x.app.example.com","action":"sign-up"}`, false, false, false},
+		"another form":        {200, `{"success":true,"hostname":"app.example.com","action":"reset"}`, false, false, false},
+		"no action":           {200, `{"success":true,"hostname":"app.example.com"}`, false, false, false},
+		"refused":             {200, `{"success":false,"error-codes":["invalid-input-response"]}`, false, false, false},
+		"used before":         {200, `{"success":false,"error-codes":["timeout-or-duplicate"]}`, false, false, false},
+		"wrong key":           {200, `{"success":false,"error-codes":["invalid-input-secret"]}`, false, true, true},
+		"wrong key, 400":      {400, `{"success":false,"error-codes":["invalid-input-secret"]}`, false, true, true},
+		"wrong key and token": {200, `{"success":false,"error-codes":["invalid-input-response","invalid-input-secret"]}`, false, true, true},
+		"no key":              {200, `{"success":false,"error-codes":["missing-input-secret"]}`, false, true, true},
+		"refused, 400":        {400, `{"success":false,"error-codes":["invalid-input-response"]}`, false, true, false},
+		"bad request":         {200, `{"success":false,"error-codes":["bad-request"]}`, false, true, false},
+		"Cloudflare's fault":  {200, `{"success":false,"error-codes":["internal-error"]}`, false, true, false},
+		"server error":        {500, `{"success":true,"hostname":"app.example.com","action":"sign-up"}`, false, true, false},
+		"not JSON":            {200, `<html>`, false, true, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var sent url.Values
@@ -58,6 +65,9 @@ func TestTurnstile(t *testing.T) {
 			passed, err := at(t, srv).Check(context.Background(), "sign-up", token)
 			if passed != tc.passed || (err != nil) != tc.fail {
 				t.Errorf("Check = %v, %v", passed, err)
+			}
+			if errors.Is(err, ErrSecretKey) != tc.badKey {
+				t.Errorf("Check = %v, want ErrSecretKey: %v", err, tc.badKey)
 			}
 			hidden(t, err)
 			if len(sent) != 2 || sent.Get("secret") != secret || sent.Get("response") != token {
@@ -99,7 +109,7 @@ func TestTurnstileCannotAsk(t *testing.T) {
 	}
 	ts.client.Timeout = 20 * time.Millisecond
 	passed, err := ts.Check(context.Background(), "sign-up", token)
-	if passed || err == nil {
+	if passed || err == nil || errors.Is(err, ErrSecretKey) {
 		t.Errorf("no answer: %v, %v, want an error", passed, err)
 	}
 	hidden(t, err)

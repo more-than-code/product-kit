@@ -30,6 +30,12 @@ type Checker interface {
 	Check(ctx context.Context, action, token string) (passed bool, err error)
 }
 
+// ErrSecretKey is in Check's error when Cloudflare does not know the secret key: it
+// is wrong, or the widget was deleted or got a new one. Asking again does not help.
+// Every other error of Check means that Cloudflare could not be asked, or could not
+// answer.
+var ErrSecretKey = errors.New("humancheck: Turnstile does not know the secret key")
+
 const (
 	siteverify = "https://challenges.cloudflare.com/turnstile/v0/siteverify"
 	timeout    = 5 * time.Second
@@ -51,8 +57,9 @@ type turnstile struct {
 //
 // It waits five seconds at most, and sends the token and the key only: not the
 // visitor's address, nor what they typed. A secret key that Cloudflare does not
-// know is an error and not a failed check, so that it shows in the log and the
-// visitor is not told to try again.
+// know is an error (ErrSecretKey) and not a failed check, so that it shows in the
+// log and the visitor is not told to try again. To check a key before it is saved,
+// call Check with any token and look for ErrSecretKey.
 //
 // Cloudflare's test keys answer for another host name and with no action, so
 // nothing passes with them: use humanchecktest.
@@ -93,21 +100,30 @@ func (t *turnstile) Check(ctx context.Context, action, token string) (bool, erro
 		return false, fmt.Errorf("humancheck: Turnstile did not answer: %w", err)
 	}
 	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		return false, fmt.Errorf("humancheck: Turnstile answered with status %d", res.StatusCode)
-	}
 	var out struct {
 		Success  bool     `json:"success"`
 		Hostname string   `json:"hostname"`
 		Action   string   `json:"action"`
 		Codes    []string `json:"error-codes"`
 	}
-	if err := json.NewDecoder(io.LimitReader(res.Body, maxAnswer)).Decode(&out); err != nil {
+	unread := json.NewDecoder(io.LimitReader(res.Body, maxAnswer)).Decode(&out)
+	// Looked for first: Cloudflare does not document the status that comes with these.
+	if unread == nil && !out.Success {
+		for _, code := range []string{"invalid-input-secret", "missing-input-secret"} {
+			if slices.Contains(out.Codes, code) {
+				return false, fmt.Errorf("%w: %s", ErrSecretKey, code)
+			}
+		}
+	}
+	if res.StatusCode != http.StatusOK {
+		return false, fmt.Errorf("humancheck: Turnstile answered with status %d", res.StatusCode)
+	}
+	if unread != nil {
 		return false, errors.New("humancheck: Turnstile's answer could not be read")
 	}
 	if !out.Success {
 		// These say that the product or Cloudflare is at fault, not the visitor.
-		for _, code := range []string{"missing-input-secret", "invalid-input-secret", "bad-request", "internal-error"} {
+		for _, code := range []string{"bad-request", "internal-error"} {
 			if slices.Contains(out.Codes, code) {
 				return false, errors.New("humancheck: Turnstile refused to check: " + code)
 			}

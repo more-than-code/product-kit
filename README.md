@@ -55,7 +55,7 @@ its own.
 | `server/password` | Personal-account passwords in the apps' stored scrypt format (`saltHex:hashHex`, N=16384, r=8, p=1, 64-byte key): `Hash`, `Verify` (one scrypt whatever is stored, constant-time compare), `DummyHash`, `MinLength`, `MaxLength`, `Len` | `server/v0.7.0` |
 | `server/session` | Personal-account sessions behind a product `Store`: one opaque prefixed token for the web cookie and the mobile bearer, only its SHA-256 stored; `Manager` with `Issue`, `Start`, `End`, `Resolve`, `List` (the devices list), `Revoke`, `RevokeOthers`, `CrossSiteWrite`; `sessiontest` has an in-memory store and `Run`, the Store contract suite | `server/v0.7.0` |
 | `server/account` | Personal-account sign-in rules as flows over a product `Store`: `Register`, `RegisterWithoutPassword`, `InspectVerify`, `ConfirmRegistration`, `ConfirmLink`, `ConfirmEmailChange`, `ResendVerification`, `SignIn`, `Forgot`, `InspectReset`, `Reset`, `ChangePassword`, `ChangeEmail`, `CancelEmailChange`, `ConfirmOwner` (the check before an account deletion), `SignInWithIdentity` (the rule for joining an account), `Methods`, `ProveOwner`, `AddIdentity` and `RemoveIdentity` (the ways to sign in, listed and changed), `AddEmailSignIn`, `InspectEmailSignIn` and `ConfirmEmailSignIn` (a second address with a password); typed `Refusal`s and `*RateLimited`; `Limiter` (fixed windows, HMAC keys) over a `LimitStore`; `Config.HumanCheck` with `WithHumanToken`, a check that a person is there on a busy day; `NormalEmail`; `accounttest` has an in-memory store and `Run`, the Store contract suite | `server/v0.7.0`; `RegisterWithoutPassword` and `InspectVerify` `server/v0.47.0`; the four for sign-in methods `server/v0.58.0`; `HumanCheck` `server/v0.65.0`; the three for a second address: `server/v0.67.0` |
-| `server/humancheck` | Is a person there, or a robot: the one-method `Checker` and `NewTurnstile(secret, hosts...)`, which asks Cloudflare about the token of its widget (5 s timeout, only for the product's own hosts and the form's action, sends the token and the key only); `humanchecktest` has checkers that pass, fail or cannot ask | `server/v0.65.0` |
+| `server/humancheck` | Is a person there, or a robot: the one-method `Checker` and `NewTurnstile(secret, hosts...)`, which asks Cloudflare about the token of its widget (5 s timeout, only for the product's own hosts and the form's action, sends the token and the key only), with `ErrSecretKey` for a key that Cloudflare does not know; `humanchecktest` has checkers that pass, fail or cannot ask | `server/v0.65.0` |
 | `server/signin/google` | The Google sign-in handshake (go-oidc, x/oauth2): `Handshake.Start` (state, nonce and PKCE S256 in a signed, ten-minute state cookie; `prompt=select_account`) and `Callback` (state, code exchange, ID token signature, issuer, audience, expiry and nonce checked), returning an `account.Identity`, `Next` and `Data`; typed `Error`s. With `Scopes` or `Offline` set it also returns the OAuth token (`Result.Token`), with `Refresh` and `Revoke` (from `server/v0.28.0`). `Verifier.Verify` checks the ID token a product's own iPhone or Android app gets from Google's SDK and returns the same identity (from `server/v0.29.0`) | `server/v0.7.0` |
 | `server/signin/github` | The GitHub sign-in handshake (x/oauth2): `Handshake.Start` (signed state cookie, PKCE S256, returns GitHub's URL) and `Callback` (the person's `ID` and `Login`; the access token is used once and dropped). No permission and no email are asked for, unless `Email` is set: then `Result.Email` is the verified primary address (from `server/v0.57.0`). Know people by `ID`: a login can pass to someone else. GitHub's addresses can be set, for GitHub Enterprise. `githubtest` has a fake GitHub for a product's tests | `server/v0.43.0` |
 | `server/signin/apple` | Sign in with Apple. For a website: `Start`, `Return` (the form Apple posts back) and `Callback`, returning an `account.Identity`, `Next` and `Data`. For the product's iPhone app: `App` trades the authorization code. `Revoke` ends the sign-in when the person deletes their account, from the `Grant` each sign-in returns. The client secret is made fresh from the team's key for every call, so nothing has to be renewed. `appletest` has a fake Apple for a product's tests | `server/v0.60.0` |
@@ -88,7 +88,7 @@ its own.
 | `server/speech`, `server/speech/openai`, `server/speech/google`, `server/speech/azure` | Text to speech: a `Speaker` reads a text aloud (`Speak`) and lists its `Voices` with the languages they speak. The answer is an MP3, its length, the model and what the service charges for, in the form `server/usage` records, also when the call failed. OpenAI is a chat model that speaks, so its transcript is compared with the text, audio too short for the text is thrown away, and it is asked twice at most. Google has the Chirp 3 HD voices, and Azure (since `server/v0.63.0`) its neural voices. No prices: those rows are the product's. `speechtest` has a pretend service for all three. See "Text to speech" below | `server/v0.62.0` |
 | `server/live` | Tells an open page that something it shows has changed; the page then reads it through the product's own API. A signal carries a topic and a stamp, never data. `Publisher`, with two implementations: `Hub` (streams held in this process, for a product on a long-running server; checks each listener) and `Supabase` (one request per change through Supabase Realtime, for a product on short-lived functions). `Topics` makes unguessable topic names for the second. The web half is `/live` | `server/v0.36.0` |
 | `server/storage` | A product's files in one Supabase Storage bucket: `New(Config)`, then `Put` (streamed, with a size and a content type; a taken key is `ErrExists` unless `Overwrite`), `Get`, `List`, `Delete` and `SignDownload` (a download link that expires). It uses a token of the product's own Postgres role and refuses any other, so a pasted service key stops the server. An expired token is an error and never `ErrNotFound`. Errors name no key, bucket or credential | `server/v0.41.0` |
-| `server/llm/anthropic` (module `server/llm`) | The `agent.Model` for Claude on the Messages API (official Go SDK): adaptive thinking with summarized reasoning, effort, cached system prompt and conversation, eager tool input, web search 20260318 with its code execution step, `tool_choice` none on the final step; the app shapes provider tool output with `ServerToolOutput`; since `server/llm/v0.2.0` each step reports the answering model and the 1-hour cache writes (for `server/usage`); `Call` runs one call with no tools (text, optional text-delta callback, answering model, usage; no cache mark for the conversation or `System` since `server/llm/v0.3.1`), `Fallbacks` sends the server-side refusal fallback, `RefusalText` ends a refused step with a text and `content-filter`, `SystemBlocks` sends the system prompt as blocks with or without a cache mark | `server/llm/v0.1.0` |
+| `server/llm/anthropic` (module `server/llm`) | The `agent.Model` for Claude on the Messages API (official Go SDK): adaptive thinking with summarized reasoning, effort, cached system prompt and conversation, eager tool input, web search 20260318 with its code execution step, `tool_choice` none on the final step; the app shapes provider tool output with `ServerToolOutput`; since `server/llm/v0.2.0` each step reports the answering model and the 1-hour cache writes (for `server/usage`); `Call` runs one call with no tools (text, optional text-delta callback, answering model, usage; no cache mark for the conversation or `System` since `server/llm/v0.3.1`), `Fallbacks` sends the server-side refusal fallback, `RefusalText` ends a refused step with a text and `content-filter`, `SystemBlocks` sends the system prompt as blocks with or without a cache mark; `CheckKey` checks a key and a model without sending a message | `server/llm/v0.1.0` |
 
 ## Versions and tags
 
@@ -2934,6 +2934,40 @@ What the kit cannot check, for each product's adoption:
   `X-Accel-Buffering`.
 - Something that ends without a write (a turn that died) sends no signal. A page that shows
   "running" also needs its own timer for that.
+
+### Check a key before it is saved
+
+When a person types a Claude key into the product, `CheckKey` says whether it works with the model the
+product uses. It reads that model's entry, so it sends no message and costs nothing. It asks once and
+waits five seconds at most:
+
+```go
+key = strings.TrimSpace(key)
+client := sdk.NewClient(option.WithAPIKey(key))
+switch err := anthropic.CheckKey(ctx, client, "claude-opus-5-6"); {
+case err == nil: // save it
+case errors.Is(err, anthropic.ErrKeyRefused): // "Anthropic does not accept this key."
+case errors.Is(err, anthropic.ErrModelUnavailable): // "This key can't use Claude Opus 5.6."
+default: // anthropic.ErrUnavailable: "We could not check the key. Try again later." Do not save it.
+}
+```
+
+- The errors can be logged: they hold the status, never the key or Anthropic's own words.
+- **A pass is not a promise.** It says that the key may read the model's entry. An account without credit, a
+  spending limit that is reached, a rate limit, or a model that needs data retention shows only when a message is sent.
+- `ErrKeyRefused` also covers an organization that is on hold or has a billing problem, if Anthropic says so here.
+- Anthropic gives one answer for a model that does not exist and one that the key can't use.
+
+For a Turnstile secret key, ask `humancheck` about any token and look for its one error:
+
+```go
+check, err := humancheck.NewTurnstile(secret, "app.example.com")
+// ...
+_, err = check.Check(ctx, "key-check", "any")
+// errors.Is(err, humancheck.ErrSecretKey): Cloudflare does not know the key. Any other error: try again later.
+```
+
+No error means that Cloudflare knows the secret key. It does not say that the site key belongs to it.
 
 ### Guardrails for a chat
 
