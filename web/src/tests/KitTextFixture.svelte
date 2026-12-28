@@ -3,7 +3,7 @@
 	export const PARTS = [
 		"account", "activity", "shell", "approval", "bell", "bell-empty", "bell-loading", "breadcrumbs", "command", "confirm", "consent", "consent-unavailable",
 		"copy", "dialog", "filters", "form-dialog", "limits", "load-more", "markdown", "notice", "pager", "orgs", "pager-empty", "profile", "refresh", "release-list",
-		"release-list-empty", "resize", "secret", "section-nav", "set-password", "sheet", "bottom-sheet", "sidebar", "sign-in", "sign-in-methods", "sign-in-methods-one", "sign-in-methods-email", "sign-up", "forgot-password", "delete-account", "deletion-wait", "states", "table", "text-diff", "toaster", "users", "users-empty", "versions", "version-compare", "comments", "comments-failed", "comments-line", "chat", "chat-panel",
+		"release-list-empty", "resize", "secret", "section-nav", "set-password", "sheet", "bottom-sheet", "sidebar", "sign-in", "sign-in-methods", "sign-in-methods-one", "sign-in-methods-email", "sign-up", "forgot-password", "delete-account", "deletion-wait", "states", "table", "text-diff", "toaster", "users", "users-empty", "versions", "version-compare", "comments", "comments-failed", "comments-line", "chat", "chat-panel", "chat-actions",
 	] as const;
 	export type Part = (typeof PARTS)[number];
 </script>
@@ -46,7 +46,7 @@
 	import { Toaster } from "../lib/components/sonner/index.js";
 	import { StarToggle } from "../lib/components/star-toggle/index.js";
 	import { LimitsCard, type LimitUse } from "../lib/components/limits-card/index.js";
-	import { ChatPanel, Chat, ChatSession, type ChatEnd, type ChatMessage } from "../lib/components/chat/index.js";
+	import { ChatAction, ChatActions, ChatPanel, Chat, ChatSession, type ChatActionRecord, type ChatCard, type ChatEnd, type ChatMessage } from "../lib/components/chat/index.js";
 	import { RefreshButton } from "../lib/components/refresh-button/index.js";
 	import { ErrorState, LoadingState } from "../lib/components/state/index.js";
 	import { SignInMethodsCard } from "../lib/components/sign-in-methods/index.js";
@@ -94,6 +94,24 @@
 	const stored = new ChatSession({ url: "", messages: [{ ...asked, metadata: { unsent: true } }, ended("stopped"), ended("deadline"), ended("length"), ended()] });
 	stored.draft = "字字";
 	const failed = new ChatSession({ url: "", messages: [asked, ended("error")] });
+	/** A chat for each prepared change: an older one in the same chat would be replaced. */
+	const prepared = (over: Partial<ChatActionRecord>) => {
+		const record = { id: "1", state: "waiting", title: "字", impact: { severity: "high", reason: "字", touches: {} }, changes: [{ label: "字", before: "1", after: "2" }], ...over };
+		const part = { type: "tool-prepare", toolCallId: "1", state: "output-available", input: {}, output: record } as ChatMessage["parts"][number];
+		return new ChatActions({
+			session: new ChatSession({ url: "", messages: [{ id: "1", role: "assistant", parts: [part] }] }),
+			record: (output) => output as ChatActionRecord,
+			confirm: later as never,
+			cancel: later,
+			again: () => "字",
+		});
+	};
+	const inFiveMinutes = Date.now() + 299_500;
+	const changesPrepared = [
+		prepared({ expiresAt: inFiveMinutes }),
+		prepared({ passkey: true, changes: [{ label: "字", before: "1", after: null }, { label: "字", after: "2" }] }),
+		...(["running", "done", "failed", "cancelled", "expired", "replaced", "unknown"] as ChatActionRecord["state"][]).map((state) => prepared({ state })),
+	];
 </script>
 
 {#snippet word()}字{/snippet}
@@ -224,6 +242,11 @@
 	<VersionList versions={[]} />
 {:else if part === "chat"}
 	<Chat session={stored} maxLength={2} />
+{:else if part === "chat-actions"}
+	{#each changesPrepared as actions, i (i)}
+		{#snippet action(card: ChatCard)}<ChatAction {actions} {card} />{/snippet}
+		<Chat session={actions.session} cards={{ prepare: action }} />
+	{/each}
 {:else if part === "chat-panel"}
 	<ChatPanel open title="字" session={failed} />
 {:else if part === "comments"}
