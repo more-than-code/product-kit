@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
-## Unreleased
+## v0.74.0 — 2026-12-28
 
 - Breaking: `org`: an account refuses everybody but its person. Ask the new `Facts.Join`, with the organization locked, before every way into an organization; `Facts.SetRole` answers `ErrPersonal` for every change of a role in an account. `orgtest.Run` fails until `Harness.Join` refuses an account. The kit removes nobody: before moving to this version, turn each account that has other people into an organization (`Converter`, below), or remove the people.
 - `project`: a new package for who may open a project inside an organization (README, "Projects: who can open one"). `Person.Access` answers a person's role (`admin`, `member`, `viewer`) and whether it is their own, their organization role's or the project's visibility's (`private`, `org_view`, `org_work`). `Facts` and `Store` add, change and remove people, set the visibility, and accept an invitation into the organization and the project in one step. `project/projecttest` has an in-memory store and the contract suite.
