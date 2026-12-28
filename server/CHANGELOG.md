@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## Unreleased
+
+- `project`: a new package for who may open a project inside an organization (README, "Projects: who can open one"). `Person.Access` answers a person's role (`admin`, `member`, `viewer`) and whether it is their own, their organization role's or the project's visibility's (`private`, `org_view`, `org_work`). `Facts` and `Store` add, change and remove people, set the visibility, and accept an invitation into the organization and the project in one step. `project/projecttest` has an in-memory store and the contract suite.
+- `org`: `Converter` turns a person's account into an ordinary organization where it stands, and gives them a new, empty account (README, "Turning an account into an organization"). `ConvertStore` is the product's storage for it, checked by `orgtest.RunConvert`. New refusal code `not_personal_org`.
+- Not breaking: additions only, no new dependency.
+
 ## v0.73.0 — 2026-12-27
 
 - Comments, examples and test data name no product. No code changed.

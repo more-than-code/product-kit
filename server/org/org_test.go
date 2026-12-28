@@ -165,6 +165,7 @@ func TestStatus(t *testing.T) {
 		{org.ErrInvalidRole, http.StatusBadRequest, "invalid_input"},
 		{org.ErrLastOwner, http.StatusConflict, "last_owner"},
 		{org.ErrPersonal, http.StatusConflict, "personal_org"},
+		{org.ErrNotAccount, http.StatusConflict, "not_personal_org"},
 		{handle.ErrUnavailable, http.StatusConflict, "name_unavailable"},
 	} {
 		status, code, ok := org.Status(fmt.Errorf("wrapped: %w", c.err))

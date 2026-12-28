@@ -1,8 +1,8 @@
 // Package role names the organization roles every product uses (owner,
 // admin, member) and ranks them. Which role may do what stays in each
-// product, and so do product-only roles such as project roles or
-// "project" (an org reached only through a project), which
-// rank as no org role.
+// product, and so do product-only roles such as "project" (an org reached
+// only through a project), which rank as no org role. The roles on one
+// project are server/project's.
 package role
 
 // The organization roles, from most to least privileged.

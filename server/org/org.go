@@ -3,7 +3,7 @@
 // There is one kind of owner, the organization. An account is the
 // organization a person gets at sign-up, marked personal; pages call it "Your
 // account". It keeps its person as its owner and never gets another. In every
-// other way it is an ordinary organization. A person makes further
+// other way it is an ordinary organization, and a Converter turns it into one. A person makes further
 // organizations and owns them, MaxOwned in all. An organization always keeps
 // an owner.
 //
@@ -69,6 +69,8 @@ func Status(err error) (status int, code string, ok bool) {
 		return http.StatusConflict, CodeLastOwner, true
 	case errors.Is(err, ErrPersonal):
 		return http.StatusConflict, CodePersonal, true
+	case errors.Is(err, ErrNotAccount):
+		return http.StatusConflict, CodeNotAccount, true
 	case errors.Is(err, ErrSameOrg):
 		return http.StatusBadRequest, CodeSameOrg, true
 	case errors.Is(err, ErrProjectChanged):

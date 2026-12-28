@@ -79,7 +79,8 @@ its own.
 | `server/agentchat` | The contract of the MCP tools with which a connected app talks to a product's own in-app agent (`send_agent_message`, `get_agent_chat`, `list_agent_chats`, `update_agent_chat`): their names, shared error codes and `Check(toolList, Options{MaxMessage, Fields})`, which holds a product's own tools to it in a test. The product writes the tools | `server/v0.52.0` |
 | `server/feedback` | A signed-in person's report (a problem or an idea) filed in the product's Defect Drainer project through its intake push v1: `ReadReport` and `ReadDraft` (fields, limits, error codes), `New(Config)` and `Sender.Send` over the product's own table (a daily limit per user, a daily cap for the product, push, store once; sending again files nothing new), `Sender.SendWithPictures` (the same with up to 4 PNG, JPEG or WebP pictures, sent without their metadata), `Sender.Add` and `Sender.Delete` for a report the person sent, `Sender.Check` ("may already be reported") with `Report.MatchID` ("Me too"), `Sender.Summaries` (the approved lines of what others reported), `Status` (error to HTTP status and code), `Key` and `DraftID`. The reporter is one of the product's declared role labels and no user id leaves the product; `Row.Reference` keeps the code Defect Drainer makes for each report, which only the product can match to a person. `ToolPropose` (`propose_report`) with `ProposeTool`, and `ToolSend` (`send_report`), are the names every product uses; `feedbacktest` has `Run`, the Store contract suite, an in-memory store and a stand-in for Defect Drainer | `server/v0.27.0` |
 | `server/handle` | Unique GitHub-style names for accounts and organizations, one set per product: `Clean` (the form of a name), `Reserved` (the shared reserved names and their look-alikes; a product adds its own), and `Service` over the product's own table (`Check` for a new organization, `Rename`, `Hold`). A name never passes to another organization except through a `Verifier`, a GitHub account's name goes only to the person who proved that login, and an organization is renamed once in 30 days. `CheckRule` (10 names an hour per person), `Status` and the refusal codes are the same in every product; `handletest` has an in-memory store and `Run`, the Store contract suite. `Verifier` marks an organization as verified, locks its name, and gives it a name that an unverified one holds after 14 days' notice; `handletest.RunVerified` checks the product's `VerifyStore`, races included | `server/v0.33.0`; `Verifier` `server/v0.48.0` |
-| `server/org` | Accounts, organizations and members. One kind of owner, the organization: `SignUp` gives each person one marked `personal` ("Your account"), `Create` makes more (20 owned at most), `SetRole` and `Remove` change members, and an organization always keeps an owner. Names come from `server/handle`; the rules for a member change are `Facts`, which the product's `Store` asks inside its transaction. Refusal codes (`Status`) and MCP tool names are the same in every product. `Mover` moves a project between two organizations one person owns, over the product's `MoveStore`. `orgtest` has an in-memory store and the contract suites `Run` and `RunMove`, races included | `server/v0.34.0`; `Mover` `server/v0.35.0` |
+| `server/org` | Accounts, organizations and members. One kind of owner, the organization: `SignUp` gives each person one marked `personal` ("Your account"), `Create` makes more (20 owned at most), `SetRole` and `Remove` change members, and an organization always keeps an owner. Names come from `server/handle`; the rules for a member change are `Facts`, which the product's `Store` asks inside its transaction. Refusal codes (`Status`) and MCP tool names are the same in every product. `Converter` turns an account into an ordinary organization where it stands, and gives the person a new one. `Mover` moves a project between two organizations one person owns, over the product's `MoveStore`. `orgtest` has an in-memory store and the contract suites `Run`, `RunConvert` and `RunMove`, races included | `server/v0.34.0`; `Mover` `server/v0.35.0`; `Converter` `server/v0.74.0` |
+| `server/project` | Who may open a project, and as what: the roles `Admin`, `Member`, `Viewer`, the visibilities `Private`, `OrgView`, `OrgWork`, and `Person.Access`, which answers one person's role and where it comes from. `Facts` has the rules for adding, changing and removing people, for the visibility, and for an invitation that joins the organization and the project in one step; the product's `Store` asks them inside its transaction. Refusal codes (`Status`) and MCP tool names are the same in every product. `projecttest` has an in-memory store and the contract suite `Run`, races included | `server/v0.74.0` |
 | `server/signup` | Who may make a new account: `Rule` (`Invited`, `Open` with an optional cap on new accounts a UTC day, `Closed`), kept in the product's database and changed with no restart; `Facts.Check` gives the answer inside the product's sign-in transaction, with `Status` and the refusal codes `signup_invite_only`, `signup_closed` and `signup_full`. People with an account always get in. Not tied to a provider. `signuptest` has `Run`, the contract suite for a product's sign-in, races included, and an in-memory product | `server/v0.44.0` |
 | `server/limits` | How much an account may keep: `New(Config{Limits, Across})`, a named list with the normal and the operator's amount of each; `Room`, the check under the account's lock in the transaction that adds; `Check`, the same for a use already counted; one `*Refusal` with `Status` (409 `limit_reached`, 429 `rate_limited` for a daily limit) and `Fields`; `Summary`, each limit with used, max, percent and level (`fine`, `near` from 80 %, `full`); `Added.Warning`, the sentence for the call that crosses 80 % or reaches the limit; `ToolGetLimits` with its description and schemas, the agents' tool; `Server`, the product's own database size (`Database`), sign-up cap (`SignUps`) or any `Measure`, for operators; `NewMailer`, which mails a person once at 80 % and once at the limit, and operators about the server. The product counts its own tables; `limitstest` has `Run` and `RunMails`, the contract suites for its counting, its additions and its record of mails, races included, and in-memory stores; see [Limits per account](#limits-per-account) | `server/v0.53.0`; warnings, `get_limits` and `Server` `server/v0.54.0`; `NewMailer` `server/v0.55.0` |
 | `server/standing` | Whether a person may act: blocked by an operator, or leaving (they asked to delete the account and can still keep it). `State.Act`, `State.SignIn` and `OrgActs` are the one gate for sessions, agent connections, tokens and sign-in; `Service` over the product's tables has `Block`, `Unblock`, `Plan`, `Delete`, `DeleteFor`, `Keep` and `EraseDue`, the job that erases accounts once their date has passed, files before rows. Refusal codes (`Status`) are the same in every product. `standingtest` has `Run`, the contract suite for a product's Store and its doors, races included, and an in-memory product | `server/v0.45.0` |
@@ -1886,6 +1887,95 @@ follows or blocks. `orgtest.RunMove` checks the store, with one to start from in
 organization beside the project, and rewrite it in `Rewrite`. Take `FromOrgID` from
 the request, as the organization the person saw the project in, and not from the project's row: that is
 how a project that has moved meanwhile gets `project_changed`.
+
+#### Turning an account into an organization
+
+`org.Converter` is how a person shares what is in their account. The whole account becomes an ordinary
+organization: it keeps its id, so its projects, tokens and settings stay where they are. The person
+names it, owns it, and gets a new, empty account:
+
+```go
+conv, err := org.NewConverter(pgOrgs, names) // the product's ConvertStore
+
+// After a slot of handle.CheckRule.
+name, accountID, err := conv.Convert(ctx, handle.Ask{PersonID: user.ID, OrgID: account, Name: in.Name, GitHubLogin: user.GitHubLogin})
+```
+
+- Names keep `server/handle`'s rules. The name the account had stays the organization's, so links go on
+  working, and may be kept as its name. The new account has no name until the person picks one.
+- It counts as making an organization (`org_limit`). Asked again it is `not_personal_org`.
+- `orgtest.RunConvert` checks the product's `ConvertStore`. What the kit cannot check: anything that finds
+  "the person's account" through another column than the personal mark must find the new one.
+
+#### Projects: who can open one
+
+`project` answers which role a person has on a project. A project is in one organization, and so is
+everybody on it. The role is the highest of three:
+
+| From | Role |
+|---|---|
+| What they were given on the project | `admin`, `member` or `viewer` |
+| Being an owner or admin of the organization | `admin` |
+| The project's visibility, for every member of the organization | `private` nothing, `org_view` `viewer`, `org_work` `member` |
+
+```go
+import "github.com/more-than-code/product-kit/server/project"
+
+a := project.Person{OrgRole: o, ProjectRole: p, Outside: out}.Access(visibility)
+if a.Role == "" {                               // 404, so the name does not leak
+	status, code, _ := project.Status(project.ErrNotFound)
+	httpx.WriteError(w, status, code, nil)
+}
+project.AtLeast(a.Role, project.Member)         // may work here
+project.AtLeast(a.Own, project.Admin)           // was made admin of this very project: for revealing a secret
+a.Manages()                                     // may change people and visibility, and see email addresses
+
+err = store.Add(ctx, me.ID, projectID, personID, project.Viewer) // the product's Store
+err = store.SetRole(ctx, me.ID, projectID, personID, project.Member)
+err = store.Remove(ctx, me.ID, projectID, personID)              // yourself: leaving
+err = store.SetVisibility(ctx, me.ID, projectID, project.OrgView)
+projectID, err = store.Join(ctx, me.ID, inviteID)                // into the organization and the project
+if status, code, ok := project.Status(err); ok {                 // org's refusals too
+	httpx.WriteError(w, status, code, nil)
+}
+```
+
+- Project admins, and the organization's owners and admins, add people, change roles and set the
+  visibility. They add only who is in the organization already (`not_in_org`).
+- An invitation or invite link to a project brings people into the organization, so only the
+  organization's owners and admins make one: ask `Facts.Invite`. `Join` asks again when it is accepted, so
+  an invitation dies with its sender's right to send it (`invite_invalid`).
+- An account is its person's alone: adding, inviting and opening are refused there (`personal_org`). Offer
+  to turn it into an organization, above.
+- `Outside` is for one operator's case, such as a public demo account that must not join the organization:
+  a role that counts without membership, written by hand in the database. An outside admin still changes
+  no people and no visibility, and sees no email addresses.
+
+Each `Store` method is one transaction. It locks the organization's row, as `org.Store` does, then the
+project's, reads a `project.Facts` and does what it answers. `projecttest.Run` checks this with the
+product's own reads and `org.Store`; tables and a Store to start from are in
+`server/project/projecttest/projecttest_test.go`.
+
+What binds the product's other code, and is checked by the suite:
+
+- Removing somebody from an organization deletes their roles on its projects in the same transaction.
+- Moving a project to another organization makes it private and deletes the roles of everybody who is not
+  in the new one.
+- The project list shows exactly what `Access` opens. Read the rows and ask `Person.Access` for each, or
+  the rule is written a second time in SQL.
+
+What the kit cannot check, for each product's adoption:
+
+- Every route, tool, search, file and live update of a project asks `Access`. `viewer` only reads, and
+  never a secret.
+- Email addresses: on a project's people list for `Manages` only, on an organization's member list for its
+  owners and admins only (`role.AtLeast(orgRole, role.Admin)`). Leave the field out of the answer; a
+  page that hides it is not enough.
+- Whether an invitation is for the person who accepts it, how often it works, and when it ends.
+- A connection limited to some projects changes no people, visibility or invitations of others.
+- The database role the server runs as cannot write `outside` as true. A migration sets it.
+- Before the first deploy: nobody can open a project they could not open the day before, and nobody
+  loses one. Invitations from people who may no longer invite are revoked.
 
 `feedback` files a signed-in person's report in the product's Defect Drainer project. The in-app
 chat shows an editable card first; a connected AI app files directly. Both share one daily limit:

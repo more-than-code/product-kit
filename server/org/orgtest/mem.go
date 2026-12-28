@@ -9,7 +9,7 @@ import (
 	"github.com/more-than-code/product-kit/server/role"
 )
 
-// MemStore is an in-memory org.Store and org.MoveStore, for tests. The zero value is ready. Names is its handle.Store.
+// MemStore is an in-memory org.Store, org.MoveStore and org.ConvertStore, for tests. The zero value is ready. Names is its handle.Store.
 type MemStore struct {
 	Names handletest.MemStore
 
@@ -63,16 +63,40 @@ func (m *MemStore) Account(ctx context.Context, personID, name string) (string, 
 func (m *MemStore) Create(ctx context.Context, personID, name string) (string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	owned := 0
-	for _, o := range m.orgs {
-		if o.roles[personID] == role.Owner {
-			owned++
-		}
-	}
-	if owned >= org.MaxOwned {
+	if m.owned(personID) >= org.MaxOwned {
 		return "", org.ErrLimit
 	}
 	return m.make(ctx, personID, name, "")
+}
+
+func (m *MemStore) owned(personID string) (n int) {
+	for _, o := range m.orgs {
+		if o.roles[personID] == role.Owner {
+			n++
+		}
+	}
+	return n
+}
+
+// Convert implements org.ConvertStore.
+func (m *MemStore) Convert(ctx context.Context, personID, orgID, name string) (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	o := m.orgs[orgID]
+	if o == nil {
+		return "", org.ErrForbidden
+	}
+	f := org.ConvertFacts{PersonID: personID, Role: o.roles[personID], AccountOf: o.accountOf, Owned: m.owned(personID)}
+	if err := f.Convert(); err != nil {
+		return "", err
+	}
+	if err := m.Names.Rename(ctx, personID, orgID, name); err != nil {
+		return "", err
+	}
+	o.accountOf = ""
+	id, err := m.make(ctx, personID, "", personID)
+	m.accounts[personID] = id
+	return id, err
 }
 
 // change runs f on the organization and the Facts about the two people.
