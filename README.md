@@ -3911,6 +3911,82 @@ the focus to the box; on a phone it stays in the chat, without opening the keybo
 
 What stays in the product: storing and listing conversations, attachments, voice, the tools, their words and cards.
 
+#### A change the agent prepared
+
+An agent that can change something never does it by itself: its tool stores the change and the person decides it on
+a card. `ChatAction` (from `web/v0.79.0`) is that card, the same in every product. `ChatActions` holds the cards of
+one chat; make it where the `ChatSession` is made, so that it lives as long.
+
+```svelte
+<script lang="ts">
+	import { ChatAction, ChatActions, ChatPanel, ChatSession, type ChatCard } from "@more-than-code/product-kit-web/chat";
+
+	const session = new ChatSession({ url: "/api/chat", fetch: send, messages });
+	const actions = new ChatActions({
+		session,
+		record: (output) => toRecord(output), // the stored change, in the reader's language
+		confirm: (action) => api.post(`/actions/${action.id}/confirm`), // answers { state, result, resultText }
+		cancel: (action) => api.post(`/actions/${action.id}/cancel`),
+		passkey: () => stepUp(), // true once the server has accepted the passkey
+		again: (action) => t("prepare_again", { title: action.title }),
+	});
+</script>
+
+{#snippet change(card: ChatCard)}<ChatAction {actions} {card} />{/snippet}
+<ChatPanel {session} cards={{ prepare_deploy: change }} title="Help" />
+```
+
+The card answers in one order: the act (`title`), the level and its reason, what it touches (`impact`, from the
+product's own table, as on "Approve pages"), where, every changed field with its old and new value, a passkey line when
+one is needed, Confirm and Cancel, and last the product's own sentence (`detail`).
+
+**What the server keeps to.** The card only shows; the safety is the server's.
+
+- The record is what the server stored, never the agent's words. Everything in it is shown as text, with hidden
+  characters as their codes.
+- **`changes` names every field that changes.** The card cuts and folds none, and cannot know that one is missing.
+- `record` gives the change **as it stands now**. A server that answers a stored conversation puts the present state
+  into the tool's output; with the state of the day it was prepared, a change that ran would read "This card has
+  ended. Nothing changed."
+- Confirm is a request of the person's own session, checked in full again, and runs an action at most once however often
+  it is asked. A second request answers with the state.
+- Preparing a change withdraws an older one that waits: the page shows it as replaced as soon as a newer card is there.
+
+| `state` | The card |
+|---|---|
+| `waiting` | all of the above, and "Nothing has changed yet. This card ends in 4:12." with `expiresAt` |
+| `running` | where, the changes, and one moving line: `progress`, with the time since `startedAt` |
+| `done`, `failed` | where, `result` (a fixed word of the product's) and `resultText` (free text) |
+| `cancelled`, `expired`, `replaced` | the act struck out, and that nothing changed |
+| any other | that the card has ended, and no button |
+
+**Confirm is hard to press by accident.** It is off for 1.5 seconds each time the buttons appear, once the card is on the screen.
+It never has the focus by itself, and Enter in the box never presses it. A level the kit does not know is High.
+
+**What `confirm` and `cancel` answer.** `{ state, result, resultText }`, or any other part of the record that changed.
+Answer a refusal too, such as a change that no longer fits: `{ state: "failed", result, resultText }` or
+`{ state: "expired" }`. `{ passkey: true }` means that nothing ran and a passkey is needed: the card says so, `passkey` runs,
+and Confirm is asked once more. A promise that rejects means that no answer came: the card then says that the change may
+already have gone through, and lets the person press again. For a change that takes long, answer `running` and call
+`actions.set({ id, state, … })` with later news; a card never goes back to an earlier state.
+
+"Prepare it again" on a failed or ended card sends the sentence of `again` as the person's own message; without
+`again` there is no button.
+
+**The follow-up.** After `done` or `failed` the page asks for one more reply, so that the agent can say what happened
+or prepare the next step. After Cancel it does not. It waits for a running reply to end and does not start while the chat rests.
+
+- The request is `{ turn_id, action_id }` in place of `text` (a `body` of your own gets `followUp`), with `retry: true` for a second try.
+  **It holds no words**: the server checks that the action is the person's own, decided, of this conversation and not yet
+  followed up, and writes the agent's note from its record.
+- Answer 204 when there is nothing to add, such as at your own limit of follow-ups in a row. The page then shows nothing.
+- Store the note as a `user` message with `metadata: { followUp: <action id> }`. The chat does not show it, and Try again works
+  after a reload.
+- `problem.followUp` tells `problemText` that no message of the person's was lost.
+
+What stays in the product: storing, checking and running the change, the table for level and touches, the words in its
+languages, the passkey prompt, and how many follow-ups may follow one another.
+
 ### Comments beside a record
 
 `CommentPanel` and `CommentButton` show what `server/comments` keeps ("Comments on a record" above). Both read one

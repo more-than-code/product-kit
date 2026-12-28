@@ -13,6 +13,11 @@ export type ChatMetadata = {
 	end?: ChatEnd;
 	/** The server refused the question, so it is not part of the conversation. */
 	unsent?: boolean;
+	/**
+	 * On a `user` message only: it is the program's note about this action (`followUp`), not the person's
+	 * words, and is not shown. A product that stores the note stores this mark too.
+	 */
+	followUp?: string;
 	[key: string]: unknown;
 };
 
@@ -25,6 +30,8 @@ export type ChatProblem = {
 	code?: string;
 	/** A `limit` only: when the chat is back, in ms. */
 	until?: number;
+	/** The action whose follow-up this is about: no message of the person's was lost. */
+	followUp?: string;
 };
 
 /** One question on its way to the server. */
@@ -32,6 +39,8 @@ export type ChatTurn = {
 	/** A UUID made here, for the server's `turns.Registry` and the Stop route. */
 	turnId: string;
 	text: string;
+	/** Set for a follow-up, with an empty `text`: the id of the action the reply is about. */
+	followUp?: string;
 	/** The same question again: the server answers the one it saved instead of saving it twice. */
 	retry: boolean;
 	/** The conversation before this question. Anyone can forge it: a server that can store it should. */
@@ -43,13 +52,13 @@ export type ChatSessionOptions = {
 	url: string;
 	/** Such as `csrfFetch("X-Product-Console")`. */
 	fetch?: typeof fetch;
-	/** The request's JSON. Default: `{ turn_id, text }`, with `retry: true` for a second try. */
+	/** The request's JSON. Default: `{ turn_id, text }`, or `{ turn_id, action_id }` for a follow-up, with `retry: true` for a second try. */
 	body?: (turn: ChatTurn) => unknown;
 	/** Stops a turn (POST). Default: `<url>/turns/<turnId>/stop`. */
 	stopUrl?: (turnId: string) => string;
 	/** A stored conversation to go on with. */
 	messages?: ChatMessage[];
-	/** After each question the server took, whether its reply is whole or not: to refresh a count of messages left. */
+	/** After each question or follow-up the server took, whether its reply is whole or not: to refresh a count of messages left. */
 	onend?: (reply: ChatMessage) => void;
 };
 
@@ -78,6 +87,12 @@ function waitUntil(values: Record<string, unknown>, header: string | null): numb
 	const at = typeof said === "string" ? Date.parse(said) : header === null ? NaN : /^\d+$/.test(header) ? Date.now() + Number(header) * 1000 : Date.parse(header);
 	return at > Date.now() ? at : undefined;
 }
+
+/** For a problem: which action's follow-up failed, if it was one. */
+const about = (asked: ChatMessage | undefined) => (asked?.metadata?.followUp === undefined ? {} : { followUp: asked.metadata.followUp });
+
+/** The last thing asked: the person's question, or the note of a follow-up. */
+const lastAsked = (messages: ChatMessage[]): ChatMessage | undefined => messages[messages.map((message) => message.role).lastIndexOf("user")];
 
 async function refusal(response: Response): Promise<ChatProblem> {
 	const { code, values } = readAnswer(await response.json().catch(() => undefined));
@@ -112,11 +127,12 @@ export class ChatSession {
 	#run: Run | undefined;
 	#stoppedAt = -Infinity;
 	#restTimer: ReturnType<typeof setTimeout> | undefined;
+	#idle: (() => void)[] = [];
 
 	constructor(options: ChatSessionOptions) {
 		this.#options = options;
 		this.messages = options.messages ?? [];
-		if (this.messages.at(-1)?.metadata?.end === "error") this.problem = { kind: "failed" };
+		if (this.messages.at(-1)?.metadata?.end === "error") this.problem = { kind: "failed", ...about(lastAsked(this.messages)) };
 	}
 
 	/** Sends a question. False, with nothing sent, while a reply is running or the chat rests, or for blank text. */
@@ -125,19 +141,36 @@ export class ChatSession {
 		if (!question || this.busy || this.restingUntil !== undefined) return false;
 		const before = this.messages;
 		this.messages = [...before, { id: uuid(), role: "user", parts: [{ type: "text", text: question }] }];
-		void this.#ask(before, question, false);
+		void this.#ask(before, false);
 		return true;
 	}
 
-	/** Asks the last question again, in place of the reply that failed. */
+	/**
+	 * Asks for one more reply that the person did not type, about an action they decided. Only its id is
+	 * sent, never words: the server writes the note the agent reads. False, with nothing sent, while a
+	 * reply is running or the chat rests. A server with nothing to add answers 204, and nothing is shown.
+	 */
+	followUp(actionId: string): boolean {
+		if (!actionId || this.busy || this.restingUntil !== undefined) return false;
+		const before = this.messages;
+		this.messages = [...before, { id: uuid(), role: "user", parts: [], metadata: { followUp: actionId } }];
+		void this.#ask(before, false);
+		return true;
+	}
+
+	/** Once no reply is running: at once when none is. */
+	idle(): Promise<void> {
+		return this.busy ? new Promise((done) => this.#idle.push(done)) : Promise.resolve();
+	}
+
+	/** Asks the last question, or the last follow-up, again, in place of the reply that failed. */
 	retry(): boolean {
 		if (this.busy || this.restingUntil !== undefined) return false;
-		const at = this.messages.map((message) => message.role).lastIndexOf("user");
-		const asked = this.messages[at];
+		const asked = lastAsked(this.messages);
 		if (!asked) return false;
-		const before = this.messages.slice(0, at);
+		const before = this.messages.slice(0, this.messages.indexOf(asked));
 		this.messages = [...before, { ...asked, metadata: { ...asked.metadata, unsent: undefined } }];
-		void this.#ask(before, messageText(asked), !asked.metadata?.unsent);
+		void this.#ask(before, !asked.metadata?.unsent);
 		return true;
 	}
 
@@ -155,8 +188,7 @@ export class ChatSession {
 		this.stop();
 		this.#run = undefined;
 		this.messages = [];
-		this.busy = false;
-		this.problem = undefined;
+		this.#settle(undefined);
 	}
 
 	async #tellServer(turnId: string): Promise<void> {
@@ -168,26 +200,35 @@ export class ChatSession {
 		}
 	}
 
-	async #ask(before: ChatMessage[], text: string, retry: boolean): Promise<void> {
+	/** Asks what stands last on the page: the person's question, or a follow-up's note. */
+	async #ask(before: ChatMessage[], retry: boolean): Promise<void> {
 		const run: Run = { turnId: uuid(), abort: new AbortController() };
 		this.#run = run;
 		this.busy = true;
 		this.since = Date.now();
 		this.problem = undefined;
 		const asked = this.messages;
+		const question = asked.at(-1)!;
+		const text = messageText(question);
+		const followUp = question.metadata?.followUp;
 		const show = (reply: ChatMessage) => {
 			if (this.#run === run) this.messages = [...asked, reply];
 		};
 
-		const turn: ChatTurn = { turnId: run.turnId, text, retry, messages: before.filter((message) => !message.metadata?.unsent) };
+		const turn: ChatTurn = { turnId: run.turnId, text, ...about(question), retry, messages: before.filter((message) => !message.metadata?.unsent) };
 		const reached = await this.#post(turn, run.abort.signal).catch(() => undefined);
+		if (reached?.status === 204 && followUp !== undefined) {
+			if (this.#run !== run) return;
+			this.messages = before; // The server has nothing to add.
+			this.#finish(undefined);
+			return;
+		}
 		if (reached && !reached.ok) {
-			const problem = await refusal(reached);
+			const problem = { ...(await refusal(reached)), ...about(question) };
 			if (this.#run !== run) return;
 			// A 4xx was refused before it was saved; after a 5xx nobody knows, so it counts as asked.
 			if (reached.status < 500) {
-				const last = asked[asked.length - 1]!;
-				this.messages = [...asked.slice(0, -1), { ...last, metadata: { ...last.metadata, unsent: true } }];
+				this.messages = [...asked.slice(0, -1), { ...question, metadata: { ...question.metadata, unsent: true } }];
 			}
 			// The box counts by the product's `maxLength`; where the server's is lower, the text comes back to be cut.
 			if (problem.kind === "too_long") this.draft ||= text;
@@ -199,13 +240,13 @@ export class ChatSession {
 		if (this.#run !== run) return;
 		const failed = reply.metadata?.end === "error";
 		if (!failed || reply.parts.length > 0) show(reply);
-		this.#finish(failed ? { kind: "failed" } : undefined);
+		this.#finish(failed ? { kind: "failed", ...about(question) } : undefined);
 		this.#options.onend?.(reply);
 	}
 
 	/** Posts the question; while the turn stopped just before still holds its place, waits and tries again. */
 	async #post(turn: ChatTurn, signal: AbortSignal): Promise<Response> {
-		const { url, body = ({ turnId, text, retry }) => ({ turn_id: turnId, text, ...(retry && { retry }) }), fetch: send = fetch } = this.#options;
+		const { url, body = ({ turnId, text, followUp, retry }) => ({ turn_id: turnId, ...(followUp === undefined ? { text } : { action_id: followUp }), ...(retry && { retry }) }), fetch: send = fetch } = this.#options;
 		for (;;) {
 			const response = await send(url, {
 				method: "POST",
@@ -266,9 +307,14 @@ export class ChatSession {
 
 	#finish(problem: ChatProblem | undefined): void {
 		this.#run = undefined;
+		this.#settle(problem);
+		if (problem?.until !== undefined) this.#rest(problem.until);
+	}
+
+	#settle(problem: ChatProblem | undefined): void {
 		this.busy = false;
 		this.problem = problem;
-		if (problem?.until !== undefined) this.#rest(problem.until);
+		for (const done of this.#idle.splice(0)) done();
 	}
 
 	#rest(until: number): void {

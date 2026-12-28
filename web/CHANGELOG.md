@@ -4,6 +4,14 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## Unreleased
+
+- `chat`: `ChatAction`, a card for a change the agent prepared and the person decides (README, "A change the agent prepared"): what it is, how serious, what it touches, where, one row for every field it changes, then Confirm and Cancel; afterwards how it ended. `ChatActions` holds the cards of one chat beside its `ChatSession`: it posts Confirm and Cancel through the product's own functions, takes the product's passkey step when the server asks for one, and lets only the newest card be decided. The kit holds and runs no change.
+- `chat`: `ChatSession.followUp(actionId)` asks the agent for one more reply that the person did not type, such as what came of a change. The request is `{ turn_id, action_id }`: no words, the server writes the note. A stored note carries `metadata.followUp` and is not shown. `ChatSession.idle()` waits for the end of a running reply.
+- `chat`: a waiting card that is taller than the conversation opens at its top, not at its buttons.
+- The kit's own text has 28 new texts for this (those that start with `chat_action_` and `chat_follow_`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.
+- Not breaking: additions only. A product that starts no follow-up sends and shows what it did.
+
 ## v0.78.0 — 2026-12-27
 
 - Comments and examples name no product. No code changed.
