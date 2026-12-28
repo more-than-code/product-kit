@@ -249,6 +249,7 @@ type Conversation struct {
 
 	mu       sync.Mutex
 	messages []said
+	running  map[string]bool // by turn id
 }
 
 type said struct {
@@ -259,12 +260,29 @@ type said struct {
 // NewConversation starts an empty one. Call End when the visitor is gone.
 func NewConversation() *Conversation {
 	over, end := context.WithCancel(context.Background())
-	return &Conversation{id: rand.Text(), started: time.Now(), over: over, end: end}
+	return &Conversation{id: rand.Text(), started: time.Now(), over: over, end: end, running: map[string]bool{}}
 }
 
 // End stops the answer that is running, if any. A message sent later is stopped
 // before it is answered.
 func (t *Conversation) End() { t.end() }
+
+// claim refuses a turn that is running already, whose place in the registry a
+// second one would take, so that Stop no longer found the first.
+func (t *Conversation) claim(turn string) (release func(), ok bool) {
+	turn = strings.ToLower(turn) // as the registry has it
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.running[turn] {
+		return nil, false
+	}
+	t.running[turn] = true
+	return func() {
+		t.mu.Lock()
+		defer t.mu.Unlock()
+		delete(t.running, turn)
+	}, true
+}
 
 // before is the conversation up to this question. A question that is asked
 // again takes the place of the last one.
@@ -349,6 +367,12 @@ func (c *Chat) turn(w http.ResponseWriter, r *http.Request, conversation func() 
 		return
 	}
 
+	release, ok := t.claim(body.Turn)
+	if !ok {
+		(&guardrail.Refused{Code: guardrail.CodeBusy}).Write(w, time.Now())
+		return
+	}
+	defer release()
 	asked := body.Text
 	if body.Retry {
 		asked = c.guard.Clean(asked) // the form in which the first one was kept
@@ -357,10 +381,17 @@ func (c *Chat) turn(w http.ResponseWriter, r *http.Request, conversation func() 
 	defer restoreDeadline(w, r)
 	parent, end := context.WithCancelCause(context.WithoutCancel(r.Context()))
 	defer end(nil)
-	defer context.AfterFunc(t.over, func() {
+	hurried := make(chan struct{})
+	stop := context.AfterFunc(t.over, func() {
+		defer close(hurried)
 		end(turns.ErrStopped)
 		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(hurry))
-	})()
+	})
+	defer func() {
+		if !stop() { // it has started, and w must not be used after this returns
+			<-hurried
+		}
+	}()
 	ctx, done := c.turns.Start(parent, t.id, body.Turn)
 	defer done()
 	var stream *uistream.Writer

@@ -3162,6 +3162,7 @@ for personal data. A visitor can get a model to repeat its prompt, so put nothin
 `Spent` and `Counts` are stores of the product's. With several copies, or on functions that start and stop, a visitor's
 next message may reach a server that does not know them. Do not use it there. A restart ends every conversation and starts
 the day's budget again, so **give the chat a model key of its own, with a limit at the provider.**
+Set `Salt` when `Counts` is a database, or it holds the visitors' addresses as they are.
 
 **A chat that is not a page of its own**, such as one inside a demo: `New` returns a `Chat` with the same checks and no
 routes. The product keeps a `Conversation` with whatever stands for the visitor, calls `Turn` with it and the tools of

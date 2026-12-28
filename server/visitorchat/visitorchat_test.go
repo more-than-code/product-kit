@@ -751,6 +751,94 @@ func TestAStuckPageGivesItsPlaceBackWhenTheConversationEnds(t *testing.T) {
 	})
 }
 
+// late is a response whose deadline for an ended conversation is slow to set,
+// and which tells when it is used after its handler returned.
+type late struct {
+	http.ResponseWriter
+	t        *testing.T
+	returned atomic.Bool
+}
+
+func (l *late) Flush() { l.ResponseWriter.(http.Flusher).Flush() }
+
+func (l *late) SetWriteDeadline(at time.Time) error {
+	if !at.IsZero() && time.Until(at) <= hurry {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if l.returned.Load() {
+		l.t.Error("the response was used after its handler returned")
+		return nil
+	}
+	return http.NewResponseController(l.ResponseWriter).SetWriteDeadline(at)
+}
+
+func TestNothingUsesTheResponseAfterTheTurn(t *testing.T) {
+	for _, http2 := range []bool{false, true} {
+		t.Run(fmt.Sprintf("http2=%v", http2), func(t *testing.T) {
+			chat, err := New(testConfig(t, &script{hold: make(chan struct{})}).Config)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var talk atomic.Pointer[Conversation]
+			web := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				l := &late{ResponseWriter: w, t: t}
+				chat.Turn(l, r, talk.Load(), nil)
+				l.returned.Store(true)
+			}))
+			web.EnableHTTP2 = http2
+			web.StartTLS()
+			defer web.Close()
+			for range 5 {
+				now := NewConversation()
+				talk.Store(now)
+				r, err := http.NewRequest("POST", web.URL, strings.NewReader(message(nextTurn(), "Hello", false)))
+				if err != nil {
+					t.Fatal(err)
+				}
+				r.Header.Set("Origin", origin)
+				r.Header.Set("Sec-Fetch-Site", "same-origin")
+				r.Header.Set(header, "1")
+				answer, err := web.Client().Do(r) // returns when the answer has begun
+				if err != nil {
+					t.Fatal(err)
+				}
+				if answer.StatusCode != 200 || (answer.ProtoMajor == 2) != http2 {
+					t.Fatal(answer.Status, answer.Proto)
+				}
+				now.End()
+				if _, err := io.Copy(io.Discard, answer.Body); err != nil {
+					t.Error(err)
+				}
+				answer.Body.Close()
+				time.Sleep(30 * time.Millisecond) // for what is still running
+			}
+		})
+	}
+}
+
+func TestTheSameTurnTwiceAtOnceLeavesStopWithTheFirst(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		_, me := newPage(t, testConfig(t, &script{hold: make(chan struct{})}))
+		want(t, me.begin(), 200, "")
+		turn := nextTurn()
+		first := make(chan reply, 1)
+		one, two := *me, *me
+		go func() { first <- one.do("/api/ask", message(turn, "Hello", false), nil) }()
+		synctest.Wait()
+		want(t, two.do("/api/ask", message(strings.ToUpper(turn), "Hello", false), nil), 409, "chat_busy")
+		want(t, two.do("/api/ask/"+turn+"/stop", "", nil), 200, "")
+		synctest.Wait()
+		select {
+		case <-first:
+		default:
+			t.Error("the first answer was not stopped")
+			two.begin() // ends it
+		}
+		// The place is free again: the turn may be asked once more.
+		want(t, two.do("/api/ask", message(turn, "", false), nil), 400, "message_empty")
+	})
+}
+
 type slowCounts struct{ *ratelimit.MemStore }
 
 func (s *slowCounts) Take(ctx context.Context, bucket string, at time.Time, limit int) (bool, error) {
