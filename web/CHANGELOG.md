@@ -11,6 +11,11 @@ a release from its GitHub release tarball (README, "Install").
 - The kit's own text has 73 new texts for this (those that start with `convert_`, `people`, `person_`, `project_error_`, `role_` and `visibility`, and `members` and `org_error_not_account`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.
 - Not breaking: additions only.
 
+## v0.80.0 — 2026-12-28
+
+- `chat`: `Chat` takes `closeTo`, the origin of a landing site that shows the page in the `SiteChat` frame of the kit's `site` package (`site/v0.5.0`). Escape in the chat then tells that site to close its panel; a key pressed inside a frame does not reach the site by itself.
+- Not breaking: an addition.
+
 ## v0.79.0 — 2026-12-28
 
 - `chat`: `ChatAction`, a card for a change the agent prepared and the person decides (README, "A change the agent prepared"): what it is, how serious, what it touches, where, one row for every field it changes, then Confirm and Cancel; afterwards how it ended. `ChatActions` holds the cards of one chat beside its `ChatSession`: it posts Confirm and Cancel through the product's own functions, takes the product's passkey step when the server asks for one, and lets only the newest card be decided. The kit holds and runs no change.

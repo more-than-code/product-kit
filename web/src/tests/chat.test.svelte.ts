@@ -725,6 +725,51 @@ describe("the chat on the page", () => {
 		expect(log.scrollTop).toBe(1500);
 	});
 
+	describe("in a landing site's frame", () => {
+		const parent = { postMessage: vi.fn() };
+		const press = (init: KeyboardEventInit = {}, target: EventTarget = document.body) => {
+			const event = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true, ...init });
+			target.dispatchEvent(event);
+		};
+		let spy: { mockRestore(): void } | undefined;
+		const framed = () => (spy = vi.spyOn(window, "parent", "get").mockReturnValue(parent as unknown as Window));
+		afterEach(() => {
+			spy?.mockRestore();
+			parent.postMessage.mockClear();
+		});
+
+		it("tells only the named site that Escape was pressed, from the box or anywhere on the page", () => {
+			framed();
+			show({ session: session([]).chat, closeTo: "https://example.com" });
+			press({}, box()!);
+			press();
+			expect(parent.postMessage.mock.calls).toEqual(Array(2).fill(["kit-site-chat:close", "https://example.com"]));
+		});
+
+		it("says nothing for another key, a word being composed, or an Escape something else took", () => {
+			framed();
+			show({ session: session([]).chat, closeTo: "https://example.com" });
+			press({ key: "Enter" }, one('[role="log"]')!);
+			press({ isComposing: true }, box()!);
+			box()!.addEventListener("keydown", (event) => event.preventDefault(), { once: true });
+			press({}, box()!);
+			expect(parent.postMessage).not.toHaveBeenCalled();
+		});
+
+		it("says nothing without `closeTo`, or on a page that is in no frame", () => {
+			const own = vi.spyOn(window, "postMessage");
+			show({ session: session([]).chat, closeTo: "https://example.com" });
+			press();
+			expect(own).not.toHaveBeenCalled();
+			own.mockRestore();
+			unmount(app!);
+			framed();
+			show({ session: session([]).chat });
+			press();
+			expect(parent.postMessage).not.toHaveBeenCalled();
+		});
+	});
+
 	describe("ChatPanel", () => {
 		/** The kit keeps one media query for the page, so the tests share this one. */
 		const roomy = Object.assign(new EventTarget(), { matches: false });
