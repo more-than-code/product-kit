@@ -68,7 +68,7 @@ its own.
 | `server/writecheck` | Whether a browser's write came from the product's own page: `Policy{Header, Origins, SameHost, Host, SameOriginOnly, NoOrigin}.Allowed(r)` (the console's own header, exactly one known `Origin`, `Sec-Fetch-Site: same-origin` when sent); `session.CrossSiteWrite` runs on it | `server/v0.9.0` |
 | `server/httpx` | `Headers{Referrer, NoStore, Private}.Wrap(h)` (nosniff, frame DENY, referrer policy, `no-store` on the API paths) and `Recorder`, a response writer that records status and bytes and keeps streaming working (`server/v0.9.0`); `AccessLog(logger, LogOptions)` (one line per request: method, route pattern, status, ms, request id), the opt-in `RequestID` (a new UUID per request as `X-Request-Id` and in the context, `RequestIDFrom`), and `WriteJSON` and `WriteError(w, status, code, fields)`, the answer shape of [docs/api-answers.md](docs/api-answers.md) | `server/v0.12.0` |
 | `server/safefetch` | Fetch a user-given web address without reaching anything but the public internet: `New(Options)`, `Client.Get` (https only, default port, a deadline, a size cap, a content-type list, redirects checked hop by hop, an `*Error` with a stable code), `Client.HTTP()` (the guarded `*http.Client` for a caller's own protocol) and `Blocked(addr)`; a host is refused when any of its addresses is not public, and the check is at connect time | `server/v0.9.0` |
-| `server/guardrail` | One call per message of an in-app agent chat, in place of `agent.Run`, that runs a fixed list of checks: the message's length and count, one reply at a time, the replies running at once, the spend caps before every model call, known secret shapes taken out, a topic check (always for visitors), only the listed tools up to a number of calls, each tool result cut, cleaned and marked as data, and each call's cost recorded. The product fills in `Rules`; `New` refuses incomplete ones. `*Refused` is a limit, with its HTTP answer; `ToolText` marks stored results that go to the model again. `guardrailtest.Run` checks the product's own chat route with a stand-in model; see [Guardrails for a chat](#guardrails-for-a-chat) | `server/v0.69.0` |
+| `server/guardrail` | One call per message of an in-app agent chat, in place of `agent.Run`, that runs a fixed list of checks: the message's length and count, one reply at a time, the replies running at once, the spend caps before every model call, known secret shapes taken out, a topic check (always for visitors), only the listed tools up to a number of calls, each tool result cut, cleaned and marked as data, and each call's cost recorded. The product fills in `Rules`; `New` refuses incomplete ones. `*Refused` is a limit, with its HTTP answer; `ToolText` marks stored results that go to the model again. `Turn.FollowUp` and `Note` tell the agent what became of an action the person decided on (from `server/v0.75.0`). `guardrailtest.Run` checks the product's own chat route with a stand-in model; see [Guardrails for a chat](#guardrails-for-a-chat) | `server/v0.69.0` |
 | `server/usage/price` | What an AI call cost, from dated price rows: `Row` (tokens, characters or minutes; an optional long-prompt tier), `Counts`, `New(lists...)` (a model in a later list replaces the earlier list's rows), `Lookup`, `Cost` (reports: an unknown model is unpriced), `Meter` (allowances: an unknown model is charged at the row that makes the call dearest, from its line such as `claude-haiku`, else its family, else the table), `Normalize` (drops a dated suffix and a `[1m]` marker), and `Claude()`, Anthropic's list prices. Whole micro-USD, rounded up | `server/v0.13.0` |
 | `server/usage` | Metered AI usage over the product's own table: `Row`, the three-method `Store`, `Meter` with `Record` (prices from `usage/price`, never fails the request), `TurnRows` and `RecordTurn` (a chat turn call by call; a cut-off call's output estimated at one token per 3 bytes streamed, marked `Estimated`), `Check` (`Allowed`, `AllowanceUsed`, `Busy` for the plan group's UTC-day budget; no reservation) and `Summary`; windows `Cycle` (30 days from the anchor), `Window` (with a reset) and `Day`; `usagetest` has an in-memory store and `Run`, the Store contract suite | `server/v0.13.0` |
 | `server/jsjson` | JSON as Node's JavaScript holds and writes it, for a Go server that replaces a Node one and must answer byte for byte: `*Object` (keys in JS order: array indexes ascending, then first-set order; `NewObject(kv...)`, `Set`, `Get`, `Value`, `Has`, `Delete`, `Keys`, `Len`, `Clone`), `Parse` (JSON.parse), `ParseBody` (Fastify's parser: BOM dropped, `__proto__` and `constructor.prototype` refused with `ErrForbidden`), `Marshal`, `MustMarshal` and `MarshalIndent(v, indent)` (JSON.stringify, compact or indented), `Raw`, `Number` (Number#toString), `Quote`, deep `Clone`, and `String`, `Truthy`, `Trim`, `ToLower`, `IsSpace`, `Len16`. Lone UTF-16 surrogates are kept as WTF-8 and written as `\uXXXX` | `server/v0.14.0` |
@@ -3165,7 +3165,7 @@ have a project, so that new accounts cannot end the day for everyone.
 
 **Numbers to choose with care.** `MaxReplyTokens` includes the model's thinking, so a very small one can end a reply before its
 first word. `PerCall` is the dearest call you allow, with its longest input: the prompt, `MaxHistoryChars` (`MaxHistory` times
-`MaxMessageChars` when you leave it out, or two questions with the longest replies if that is more), the message, and `MaxToolChars` for each tool call. When it is too low, a cap can be passed by the
+`MaxMessageChars` when you leave it out, or two questions with the longest replies if that is more), the message (or a follow-up's note, at most 3,200 characters), and `MaxToolChars` for each tool call. When it is too low, a cap can be passed by the
 difference, and with several server processes by up to `MaxRunning` calls for each process beyond the first. Costs that could not be stored
 still count until the day ends, in that process. A model call that Stop or the deadline ends before the provider has reported anything
 is recorded with its input estimated; one that fails on the provider's side with no report costs nothing. `PersonDay` counts all the usage of that account, not only this chat's.
@@ -3175,6 +3175,37 @@ shapes, everything under a field named like a secret (`password`, `tokens`, `cli
 name (`{"name": "DB_PASSWORD", "value": …}`). JSON deeper than 64 levels becomes `null` there. A secret under a name that does not say so, and with no known shape, goes through. A tool that is meant to hand a secret to the person does not belong in
 a chat. When stored results go to the model again on a later turn, pass each through `guard.ToolText`, and other text
 of your own through `guard.Clean`.
+
+**A follow-up: the agent says what became of an action** (from `server/v0.75.0`). After the person confirmed a change
+that the agent prepared, the page asks for one more reply and sends only the action's id (`ChatSession.followUp` in the web
+package). The server looks the action up and runs a turn with `FollowUp` in place of `Text`:
+
+```go
+out, err := support.Run(ctx, guardrail.Turn{
+	FollowUp: &guardrail.FollowUp{
+		Result: "Refused by the host.", // the program's own word, from your fixed list
+		Text:   action.Reason,          // free text, whoever wrote it: a name, a host's answer, a container's output
+	},
+	Person: person.ID, Conversation: chat.ID, /* … the rest as for a message */
+})
+saveNote(chat.ID, action.ID, out.Text) // a "user" message, with metadata {"followUp": action.ID}
+```
+
+- The kit writes the note. `Result` stands in it as the program's own and is refused when it is not one plain line of at most 200
+  characters. **Nothing that a person, a host or a container wrote belongs in it, not even a name.** `Text` is cleaned, cut to 2,000 characters
+  (or `MaxToolChars` if that is less) and marked as data, as a tool's result is.
+- **The product checks first** that the action is this person's own, decided, of this conversation and not followed up yet,
+  marks it as followed up in the same step, and counts how many follow-ups came one after another. At its limit it answers 204.
+- The turn passes the same limits and spend caps, and counts as a message. The topic check runs where the chat has one, and reads the
+  history too. `Blocked` does not apply: it is for what people type.
+- On later turns, pass the stored note in `History` with `RoleNote`. It then goes to the model as it stands; as `RoleUser` it is
+  cleaned again and cut to `MaxMessageChars`, and can lose the mark that ends its data. In `Prepared` it has `RoleUser`.
+  **Set `RoleNote` only for what your server stored, never from a role in the request.** What is not a note of the kit's is left out.
+- A note has up to 3,200 characters. Where `MaxMessageChars` is lower, work out `Spend.PerCall` again.
+- After Cancel there is no follow-up. Tell the agent with the person's next message: end `History` with
+  a `RoleNote` message from `guard.Note(guardrail.FollowUp{Result: "Cancelled by the person. Nothing changed."})`.
+- Say in your prompt what the agent does with a note. A person can type something that looks like one, so no tool may trust
+  that a change happened because the conversation says so.
 
 **Check your route.** `guardrailtest` sends messages through the product's own handler with a stand-in model. It costs
 nothing, and fails when the route goes around a rule:
@@ -3188,6 +3219,9 @@ func TestDemoChatRules(t *testing.T) {
 	}})
 }
 ```
+
+A chat with follow-ups also fills in `Harness.FollowUp`: store an ended action whose free text is the `text` it gets, ask for its
+follow-up through the route, and return the answer. The checks fail when that text reaches the model unmarked or as the program's own word.
 
 ### Database connections: one pool with small-host limits
 
@@ -5117,13 +5151,13 @@ Each product moves to a shared piece in its own repository, in its own PR, after
 ## Landing page frame (`site`)
 
 What every landing page site shares around its own content: the header, the footer, the way back, the
-navigation of its docs pages, the head tags, the video and the Updated date. The order, the labels and the behaviour are the kit's; the look and
+navigation of its docs pages, the head tags, the video, the button for a visitors' chat and the Updated date. The order, the labels and the behaviour are the kit's; the look and
 the words are the site's. The components are Svelte 5 with their own scoped CSS, so a site needs no
 Tailwind. Everything works without JavaScript, and no component writes an inline style or script, so a strict
 content security policy holds.
 
 ```bash
-pnpm add -D https://github.com/more-than-code/product-kit/releases/download/site/v0.4.0/more-than-code-product-kit-site-0.4.0.tgz
+pnpm add -D https://github.com/more-than-code/product-kit/releases/download/site/v0.5.0/more-than-code-product-kit-site-0.5.0.tgz
 ```
 
 The look is a few values on `body`, in the site's stylesheet. They usually point at the site's own tokens,
@@ -5150,7 +5184,7 @@ body {
 | `--site-button-weight`, `--site-menu-weight` | `600` |
 | `--site-menu-border`, `--site-menu-divider` | none, `1px solid var(--site-border)` |
 | `--site-accent`: the section being read in `DocsNav`, when the brand colour is too light for text (under 4.5:1 on the page) | `--site-primary` |
-| `--site-video-radius` | `12px` |
+| `--site-video-radius`, `--site-chat-radius` | `12px` |
 | `--site-play-place`, `--site-play-margin`: where the play sign sits on the cover (`place-self`, `margin`) | `center`, `0` |
 
 The header and the footer go in the root layout, once:
@@ -5293,6 +5327,56 @@ the frame loads with the page, and the film waits for a second press.
 
 `site-check` checks all of this on the built pages ([Checking the frame](#checking-the-frame)).
 
+#### Visitors' chat
+
+A button in the bottom corner that opens a chat with the product's agent (since `site/v0.5.0`). The kit has the
+button, the panel, its title and Close; the conversation is a page of the product's own server, shown in a frame.
+Put it once in the root layout, after the footer:
+
+```svelte
+<SiteFooter … />
+<SiteChat page="https://ask.example.com/ask?lang=en" title="Ask about Example" script="/site-chat.js" />
+```
+
+- `page` is on another origin than the site, best on a host under the site's own domain, so that the chat's cookie is
+  no third-party cookie. What the chat's page has to know (the language, a site that is always dark) goes in its query.
+- `labels`: `open` ("Ask a question"), `close` and `wait` ("Opening the chat…"), in the page's language.
+- The browser opens and closes the panel: with Close, Escape, or a press on the page beside it. The conversation and a
+  half-typed question are still there when it opens again. Another page of the site starts a new frame, so a chat that
+  goes on from page to page reads its conversation back from its server.
+- The chat's server is asked for nothing until the button is pressed. In a browser with JavaScript switched off the
+  button is hidden, but the frame loads with the page: loading the chat's page must set no cookie and call no model.
+- The chat's page may run scripts, send forms and open links in a new tab. It can't move the visitor's tab, use the
+  camera, microphone or location, or learn which page the visitor reads.
+- The chat's page sets a background of its own: "Opening the chat…" stays under the frame and shows through a page
+  that has none.
+- When the chat's server is down, the frame shows the browser's own error. The contact email stays in the footer.
+
+**Escape while typing in the chat.** A key pressed inside a frame never reaches the site, so the chat's page has to say
+it: it sends the word `kit-site-chat:close` to the site's origin, and a small script on the site closes the panel. A
+site that runs Svelte in the browser has the script by itself. A site that ships no JavaScript serves it as a file,
+names it in `script` as above, and lists it for the check. It takes that one word from the frame and from nowhere else.
+
+```js
+// src/routes/site-chat.js/+server.js
+import { siteChatScript } from '@more-than-code/product-kit-site/chat';
+
+export const prerender = true;
+export const GET = () => siteChatScript();
+```
+
+```js
+// site-check.config.mjs
+chat: 'https://ask.example.com/ask', // the one address a frame may load from another site (site-check/v0.4.0)
+scripts: [{ tag: '<script src="/site-chat.js" defer=""></script>' }]
+```
+
+Without the script everything works but that one key: Escape then closes only while the focus is on the panel's bar.
+
+**Headers.** A site whose content security policy limits frames adds the chat's address to `frame-src`; `site-check`
+says when it is missing. The chat's page sends `Content-Security-Policy: frame-ancestors https://example.com` with the
+site's origin, on that page only, and no `X-Frame-Options`, so no other site can show it.
+
 ## Landing page check (`site-check`)
 
 One test for the built pages of a landing page site, run in the site's own repository after its build
@@ -5305,8 +5389,8 @@ It fails when:
   `javascript:` link, a listed one is changed, missing or there twice, a built `.svg` carries one, or a
   JavaScript file is built that no page should load.
 - **Addresses**: a page or file names an address outside the site that is not in `urls`, or a page loads
-  anything (picture, style, font, frame, video) from another site. An approved address may be linked
-  to, never loaded from; the only thing from outside a page can load is a listed script. An address in a
+  anything (picture, style, font, frame, video) from another site, but for the frame named in `chat`. An approved address may be linked
+  to, never loaded from; the only things from outside a page can load are a listed script and the visitors' chat. An address in a
   stylesheet's comment does not count.
 - **Unread**: a tag or a style it cannot read for certain, such as an odd quote, a comment with no end or a
   tag inside a `<title>`. Write it the plain way.
@@ -5323,7 +5407,7 @@ Install the release's tarball (its hash lands in the site's lockfile), so the bu
 its own:
 
 ```bash
-pnpm add -D https://github.com/more-than-code/product-kit/releases/download/site-check/v0.3.1/more-than-code-product-kit-site-check-0.3.1.tgz
+pnpm add -D https://github.com/more-than-code/product-kit/releases/download/site-check/v0.4.0/more-than-code-product-kit-site-check-0.4.0.tgz
 ```
 
 The settings are `site-check.config.mjs` at the site's root:
@@ -5399,6 +5483,13 @@ It also fails when:
 
 A `<section>` counts by its `id`, or its `aria-labelledby` when it has none; one with neither is left out.
 `404.html` may go without the frame, but a frame it has must be right.
+
+### Checking the visitors' chat
+
+`chat: 'https://ask.example.com/ask'` allows the frame of [`SiteChat`](#visitors-chat), and nothing else, to load that
+address or one below it from another site (since `site-check/v0.4.0`). It works with or without `frame`. On each page with the button
+the check wants the button, Close, the plain link and the frame together, the frame loaded only when asked for and with
+the limits `SiteChat` writes, and no content security policy (in `_headers` or in the page) that keeps it out.
 
 ### Counting visits
 

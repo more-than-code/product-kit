@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 
-const SETTINGS = ['origin', 'javascript', 'scripts', 'goatcounter', 'urls', 'llms', 'frame'];
+const SETTINGS = ['origin', 'javascript', 'scripts', 'goatcounter', 'urls', 'llms', 'frame', 'chat'];
 const FRAME = ['name', 'links', 'github', 'signIn', 'email', 'source', 'languages', 'sections'];
 const TEXT = /(^|\/)(_redirects|[^/]+\.(html|css|js|mjs|json|webmanifest|svg|xml|txt|vtt|md))$/;
 /** Names in SVG and sitemap files, not addresses anything loads. */
@@ -40,6 +40,7 @@ export function checkSite(dir, settings) {
 		...linkProblems(site),
 		...previewProblems(site),
 		...(settings.frame === undefined ? [] : frameProblems(site)),
+		...site.html.flatMap((page) => chatProblems(page, site)),
 		...crawlerProblems(site)
 	];
 	return { problems: [...new Set(problems)], pages: site.pages.map((page) => page.file) };
@@ -89,7 +90,7 @@ function checkSettings(settings) {
 		throw new Error(`settings: ${message}`);
 	};
 	for (const key of Object.keys(settings)) if (!SETTINGS.includes(key)) fail(`unknown "${key}" (known: ${SETTINGS.join(', ')})`);
-	const { origin, javascript = 'none', scripts = [], goatcounter, urls = [], llms = true, frame } = settings;
+	const { origin, javascript = 'none', scripts = [], goatcounter, urls = [], llms = true, frame, chat } = settings;
 	if (typeof origin !== 'string' || !origin.startsWith('https://') || !URL.canParse(origin) || new URL(origin).origin !== origin) {
 		fail('"origin" must be https with no path, such as https://example.com');
 	}
@@ -100,6 +101,7 @@ function checkSettings(settings) {
 	if (typeof llms !== 'boolean') fail('"llms" must be true or false');
 	if (!Array.isArray(scripts) || !Array.isArray(urls)) fail('"scripts" and "urls" must be lists');
 	if (frame !== undefined) checkFrameSettings(frame, fail);
+	if (chat !== undefined) checkChatSetting(chat, origin, fail);
 	for (const script of scripts) {
 		for (const key of Object.keys(script)) if (!['tag', 'inline', 'pages'].includes(key)) fail(`unknown "${key}" in a script`);
 		if ((script.tag === undefined) === (script.inline === undefined)) fail('a script has either "tag" or "inline"');
@@ -131,6 +133,16 @@ function checkFrameSettings(frame, fail) {
 		if (!isText(own?.home) || !isLinks(own?.links)) fail(`"languages" in "frame" needs "home" and "links" for ${lang}`);
 	}
 	if (sections !== undefined && !(Array.isArray(sections) && sections.length > 0 && sections.every(isText))) fail('"sections" in "frame" must list ids');
+}
+
+function checkChatSetting(chat, origin, fail) {
+	const url = typeof chat === 'string' && URL.canParse(chat) ? new URL(chat) : undefined;
+	// The address as a browser writes it, so that no part of it is read another way later.
+	if (url?.protocol !== 'https:' || url.username || url.password || url.search || url.hash || (url.href !== chat && url.href !== `${chat}/`)) {
+		fail('"chat" must be the chat page\'s whole address with no query, such as https://ask.example.com/ask');
+	}
+	// On the site's own origin the chat's page could take off its frame's limits.
+	if (url.origin === origin) fail('"chat" must be on another origin than the site');
 }
 
 function listFiles(dir) {
@@ -456,17 +468,18 @@ function describe(script) {
 // --- 2. addresses ---
 
 function addressProblems(site) {
-	const { html, texts, origin, urls = [], scripts, goatcounter } = site;
+	const { html, texts, origin, urls = [], scripts, goatcounter, chat } = site;
 	const problems = [];
 	const allowed = (url, extra = []) => {
 		// Read as a browser does, so https://a.com/x/../../y and https://a.com\@evil.com count as where they go.
 		const href = URL.canParse(url) ? new URL(url).href : url;
-		return [origin, ...urls, ...extra].some((entry) => isUnder(href, entry));
+		return [origin, ...urls, ...(chat === undefined ? [] : [chat]), ...extra].some((entry) => isUnder(href, entry));
 	};
 	const listed = scripts.filter((script) => script.tag !== undefined).map((script) => script.tag);
 	const checked = new Map(html.map((page) => [page.file, new Set(addressesOf(page).map((address) => address.value))]));
 
 	for (const page of html) {
+		const chatFrame = chat === undefined ? undefined : readChat(page)?.frame;
 		for (const { tag, name, value, loads } of addressesOf(page)) {
 			if (tag.name === 'script') continue; // scriptProblems allows only the listed ones
 			const url = resolveUrl(value, page.url);
@@ -474,6 +487,7 @@ function addressProblems(site) {
 			if (!url) problems.push(`${where} is not an address`);
 			else if (url.protocol === 'data:' && loads && tag.name !== 'iframe' && tag.name !== 'object' && tag.name !== 'embed') continue;
 			else if (url.protocol === 'mailto:' || url.protocol === 'tel:') continue;
+			else if (tag === chatFrame && name === 'src' && isUnder(url.href, chat)) continue; // chatProblems checks its limits
 			else if (loads && url.origin !== origin) problems.push(`${where} loads from another site`);
 			else if (!allowed(url.href)) problems.push(`${where} is not in "urls"`);
 		}
@@ -599,17 +613,20 @@ function resolveUrl(value, base) {
 // --- 3. links ---
 
 function linkProblems(site) {
-	const { html, texts, origin, redirects } = site;
+	const { html, texts, origin, redirects, chat } = site;
 	const problems = [];
 	for (const page of html) {
 		for (const { tag, name, value } of addressesOf(page)) {
 			const url = resolveUrl(value, page.url);
+			// The setting lets a page link to the chat, not send its other addresses there.
+			if (tag.name === 'base' && (url?.origin === origin || (chat !== undefined && url?.origin === new URL(chat).origin))) {
+				problems.push(`${page.file}: <base> moves every link on the page`);
+			}
 			if (url?.origin !== origin) continue;
 			const where = `${page.file}: ${name}="${value}"`;
 			// Pages answers any missing path with 404.html, where a relative address points somewhere else.
 			if (page.file === '404.html' && !/^(\/|#|https:)/.test(value)) problems.push(`${where} must start with / on the 404 page`);
 			else problems.push(...deadLink(url, site, where));
-			if (tag.name === 'base') problems.push(`${page.file}: <base> moves every link on the page`);
 		}
 	}
 	for (const { from, to } of redirects) {
@@ -812,12 +829,6 @@ function videoProblems(page, site, fail) {
 	const outer = headersOf(new URL(page.url).pathname, site);
 	const inner = headersOf(url.pathname, site);
 	const self = (source) => source === '*' || source === "'self'" || source === 'https:' || isUnder(url.href, source);
-	const refuses = (policies, names, allows) =>
-		policies.some((policy) => {
-			const directives = policy.split(';').map((directive) => directive.trim().split(/\s+/));
-			const [name, ...sources] = names.map((want) => directives.find(([name]) => name.toLowerCase() === want)).find(Boolean) ?? [];
-			return name !== undefined && !sources.some((source) => allows(source, sources));
-		});
 	const where = `_headers: the video on ${page.file} can't play:`;
 	if ((inner.get('x-frame-options') ?? []).some((value) => !/^sameorigin$/i.test(value))) fail(`${where} ${url.pathname} needs X-Frame-Options: SAMEORIGIN`);
 	const innerPolicies = inner.get('content-security-policy') ?? [];
@@ -836,6 +847,15 @@ function videoProblems(page, site, fail) {
 			if (refuses(policies.player, ['style-src-elem', 'style-src', 'default-src'], (source, sources) => source === hash || inline(source, sources))) fail(`${start} ${url.pathname} needs style-src ${hash}`);
 		}
 	}
+}
+
+/** Whether one of the policies has none of the sources that `allows` takes in the first of `names` it sets. */
+function refuses(policies, names, allows) {
+	return policies.some((policy) => {
+		const directives = policy.split(';').map((directive) => directive.trim().split(/\s+/));
+		const [name, ...sources] = names.map((want) => directives.find(([name]) => name.toLowerCase() === want)).find(Boolean) ?? [];
+		return name !== undefined && !sources.some((source) => allows(source, sources));
+	});
 }
 
 /** The headers Cloudflare Pages sends for a path of the live site, from `_headers`: later rules add to earlier ones, `! Name` takes one off. */
@@ -864,7 +884,70 @@ function list(values) {
 	return values.length === 0 ? 'none' : values.join(', ');
 }
 
-// --- 6. crawler files ---
+// --- 6. the visitors' chat (the site package's SiteChat) ---
+
+/** What `SiteChat` lets the page in its frame do. Not here: to move the visitor's tab. */
+const CHAT_SANDBOX = ['allow-scripts', 'allow-same-origin', 'allow-forms', 'allow-popups', 'allow-popups-to-escape-sandbox'];
+
+/** The parts of a page's `SiteChat`, by its mark, or undefined where there is none. */
+function readChat({ tags }) {
+	const start = tags.findIndex((tag) => tag.attrs['data-site-chat'] !== undefined);
+	if (start === -1) return undefined;
+	const after = tags.slice(start);
+	const panel = after.find((tag) => tag.attrs.popover !== undefined);
+	const inside = panel ? after.slice(after.indexOf(panel)) : [];
+	return { panel, before: after.slice(0, after.length - inside.length), inside, frame: inside.find((tag) => tag.name === 'iframe') };
+}
+
+function chatProblems(page, site) {
+	const found = readChat(page);
+	if (!found) return [];
+	const problems = [];
+	const fail = (message) => problems.push(`${page.file}: ${message}`);
+	if (site.chat === undefined) {
+		fail('has the chat button: put the address of the page it opens in "chat"');
+		return problems;
+	}
+	const count = page.tags.filter((tag) => tag.attrs['data-site-chat'] !== undefined).length;
+	if (count !== 1) fail(`needs the chat button once, has it ${count} times`);
+
+	const { panel, before, inside, frame } = found;
+	const src = frame?.attrs.src;
+	const url = resolveUrl(src ?? '', page.url);
+	if (!url || !isUnder(url.href, site.chat)) {
+		fail(`the chat's frame must hold ${site.chat}, has ${src ?? 'none'}`);
+		return problems;
+	}
+	const targets = (tag) => tag.name === 'button' && Boolean(panel.attrs.id) && tag.attrs.popovertarget === panel.attrs.id;
+	if (!before.some((tag) => targets(tag) && tag.attrs.popovertargetaction === undefined)) fail("no button opens the chat's panel");
+	if (!inside.some((tag) => targets(tag) && tag.attrs.popovertargetaction === 'hide')) fail("the chat's panel has no Close button");
+	if (!before.some((tag) => tag.name === 'a' && tag.attrs.href === src)) fail(`the chat needs a plain link to ${src}, for a browser with no popovers`);
+	const { loading, title, sandbox, allow, allowfullscreen, referrerpolicy } = frame.attrs;
+	if (loading !== 'lazy') fail('the chat\'s frame needs loading="lazy", or the chat loads with the page');
+	if (!title?.trim()) fail("the chat's frame needs a title");
+	const extra = (sandbox ?? '').toLowerCase().split(/\s+/).filter((token) => token && !CHAT_SANDBOX.includes(token));
+	if (sandbox === undefined || extra.length > 0) fail(`the chat's frame needs the sandbox that SiteChat writes, has ${extra.join(' ') || 'none'}`);
+	if (allow !== '') fail(`the chat's frame needs an empty allow, has ${allow ?? 'none'}`);
+	if (allowfullscreen !== undefined) fail("the chat's frame may not fill the screen: take off allowfullscreen");
+	if (referrerpolicy !== 'strict-origin') fail('the chat\'s frame needs referrerpolicy="strict-origin", or the chat may learn which page the visitor reads');
+
+	const names = ['frame-src', 'child-src', 'default-src'];
+	const policies = { [`_headers: the chat on ${page.file} can't open`]: headersOf(new URL(page.url).pathname, site).get('content-security-policy') ?? [], "the chat can't open": metaPolicies(page) };
+	for (const [start, list] of Object.entries(policies)) {
+		if (refuses(list, names, (source) => allowsFrame(source, url))) fail(`${start}: the content security policy needs frame-src ${url.origin}${url.pathname}`);
+	}
+	return problems;
+}
+
+/** Whether a policy's source lets a page hold `url`: a path in it counts whole, unless it ends with a slash. */
+function allowsFrame(source, url) {
+	if (source === '*' || source.toLowerCase() === 'https:') return true;
+	const allowed = resolveUrl(source);
+	if (allowed?.origin !== url.origin) return false;
+	return allowed.pathname.endsWith('/') ? url.pathname.startsWith(allowed.pathname) : url.pathname === allowed.pathname;
+}
+
+// --- 7. crawler files ---
 
 function crawlerProblems(site) {
 	const { files, texts, pages, origin, llms = true } = site;
