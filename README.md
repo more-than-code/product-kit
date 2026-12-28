@@ -1841,8 +1841,9 @@ if status, code, ok := org.Status(err); ok {     // handle's refusals too
 ```
 
 Who may do what: owners change roles and remove anyone, admins remove everyone below an admin, and
-anyone leaves. The last owner stays (`last_owner`). An account keeps its person as its one owner
-(`personal_org`), and can have admins and members.
+anyone leaves. The last owner stays (`last_owner`). An account is its person's alone (`personal_org`):
+ask `org.Facts.Join`, with the organization locked, before every way into an organization. To share, the
+person turns their account into an organization (below).
 
 Each `Store` method is one transaction. `SetRole` and `Remove` lock the organization's row, read an
 `org.Facts` and do what it answers; without the lock, two owners who demote each other at once leave
@@ -1852,7 +1853,8 @@ nobody. `orgtest.Run` checks this, with a table and Store to start from in
 What the kit cannot check, for each product's adoption:
 
 - No route deletes an account by itself, or gives it to another person.
-- Being let in is the product's own: invitations must never make a second owner of an account.
+- Being let in is the product's own: every way in asks `Facts.Join`. People who came into an account
+  before `server/v0.75.0` stay until they are removed or the account becomes an organization.
 - A connection limited to some projects gets no person-level action (create, rename, members).
 - What a removed member reached through the organization goes in the same transaction: places in its
   projects, share links, limited tokens.
@@ -1902,7 +1904,8 @@ name, accountID, err := conv.Convert(ctx, handle.Ask{PersonID: user.ID, OrgID: a
 ```
 
 - Names keep `server/handle`'s rules. The name the account had stays the organization's, so links go on
-  working, and may be kept as its name. The new account has no name until the person picks one.
+  working, and may be kept as its name. The new account has no name until the person picks one. A verified
+  name stays verified.
 - It counts as making an organization (`org_limit`). Asked again it is `not_personal_org`.
 - `orgtest.RunConvert` checks the product's `ConvertStore`. What the kit cannot check: anything that finds
   "the person's account" through another column than the personal mark must find the new one.
@@ -1960,7 +1963,7 @@ What binds the product's other code, and is checked by the suite:
 
 - Removing somebody from an organization deletes their roles on its projects in the same transaction.
 - Moving a project to another organization makes it private and deletes the roles of everybody who is not
-  in the new one.
+  in the new one, `Outside` ones too.
 - The project list shows exactly what `Access` opens. Read the rows and ask `Person.Access` for each, or
   the rule is written a second time in SQL.
 

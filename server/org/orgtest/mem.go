@@ -133,11 +133,15 @@ func (m *MemStore) Remove(_ context.Context, actorID, orgID, personID string) er
 	})
 }
 
-// Join makes the person a member, as an accepted invitation does.
+// Join makes the person a member, as an accepted invitation does. An account refuses.
 func (m *MemStore) Join(_ context.Context, orgID, personID, newRole string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.orgs[orgID].roles[personID] = newRole
+	o := m.orgs[orgID]
+	if err := (org.Facts{AccountOf: o.accountOf}).Join(newRole); err != nil {
+		return err
+	}
+	o.roles[personID] = newRole
 	return nil
 }
 

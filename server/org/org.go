@@ -2,8 +2,9 @@
 //
 // There is one kind of owner, the organization. An account is the
 // organization a person gets at sign-up, marked personal; pages call it "Your
-// account". It keeps its person as its owner and never gets another. In every
-// other way it is an ordinary organization, and a Converter turns it into one. A person makes further
+// account". It is its person's alone: nobody else joins it. In every other way it
+// is an ordinary organization, and a Converter turns it into one, which is how a
+// person shares what is in it. A person makes further
 // organizations and owns them, MaxOwned in all. An organization always keeps
 // an owner.
 //
@@ -39,8 +40,8 @@ var (
 	ErrNotMember   = errors.New("org: no such member")
 	ErrInvalidRole = errors.New("org: a role is owner, admin or member")
 	ErrLastOwner   = errors.New("org: the last owner stays")
-	// ErrPersonal: the organization is somebody's account, which keeps that one owner.
-	ErrPersonal = errors.New("org: an account keeps its one owner")
+	// ErrPersonal: the organization is somebody's account, which is that person's alone.
+	ErrPersonal = errors.New("org: an account is its person's alone")
 )
 
 // The refusal codes, the same in every product.
@@ -93,7 +94,20 @@ type Facts struct {
 	Owners    int
 }
 
-// SetRole says whether the actor may give the target newRole: owners only.
+// Join says whether somebody new may come into the organization with newRole: not into an account. Ask
+// it, with the organization locked, before every way in: an invitation accepted, an invite link, a
+// person added by hand. Only AccountOf is read. Whether the invitation holds is the product's to say.
+func (f Facts) Join(newRole string) error {
+	switch {
+	case !role.Valid(newRole):
+		return ErrInvalidRole
+	case f.AccountOf != "":
+		return ErrPersonal
+	}
+	return nil
+}
+
+// SetRole says whether the actor may give the target newRole: owners only, and never in an account.
 func (f Facts) SetRole(newRole string) error {
 	switch {
 	case f.ActorRole != role.Owner:
@@ -104,7 +118,7 @@ func (f Facts) SetRole(newRole string) error {
 		return ErrNotMember
 	case f.TargetRole == newRole:
 		return nil
-	case f.AccountOf != "" && (f.TargetID == f.AccountOf || newRole == role.Owner):
+	case f.AccountOf != "":
 		return ErrPersonal
 	case f.TargetRole == role.Owner && f.Owners <= 1:
 		return ErrLastOwner
@@ -113,7 +127,8 @@ func (f Facts) SetRole(newRole string) error {
 }
 
 // Remove says whether the actor may take the target out: an owner anyone, an admin everyone below
-// an admin, and everyone themselves, which is leaving.
+// an admin, and everyone themselves, which is leaving. That holds in an account too, for people who
+// came in before accounts refused them.
 func (f Facts) Remove() error {
 	switch {
 	case f.ActorRole == "":

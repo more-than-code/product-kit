@@ -24,8 +24,8 @@ type Harness struct {
 	// Person returns a person who exists in the store's database and has no account yet, a different
 	// one on each call.
 	Person func(t *testing.T) string
-	// Join makes the person a member with the role, as an accepted invitation does. For the role owner
-	// it may write the row directly.
+	// Join makes the person a member with the role, as an accepted invitation does: it asks org.Facts.Join
+	// and returns its error. For the role owner it may write the row directly after that.
 	Join func(ctx context.Context, orgID, personID, role string) error
 	// Role reads the person's role in the organization, "" for none.
 	Role func(ctx context.Context, orgID, personID string) (string, error)
@@ -48,7 +48,7 @@ func Run(t *testing.T, h Harness) {
 	}
 	run("one account a person", (*suite).account)
 	run("an account without a name", (*suite).nameless)
-	run("an account keeps its one owner", (*suite).accountOwner)
+	run("an account is its person's alone", (*suite).accountAlone)
 	run("create", (*suite).create)
 	run("the limit on owned organizations", (*suite).limit)
 	run("set a role", (*suite).setRole)
@@ -143,23 +143,15 @@ func (s *suite) nameless() {
 	s.name(id, person, name, handle.Own)
 }
 
-func (s *suite) accountOwner() {
-	person := s.Person(s.t)
+func (s *suite) accountAlone() {
+	person, other := s.Person(s.t), s.Person(s.t)
 	id := s.must(s.Store.Account(s.ctx, person, ""))
-	admin, member := s.join(id, role.Admin), s.join(id, role.Member)
-	s.want("a second owner", s.Store.SetRole(s.ctx, person, id, admin, role.Owner), org.ErrPersonal)
+	for _, r := range []string{role.Owner, role.Admin, role.Member} {
+		s.want("somebody joins as "+r, s.Join(s.ctx, id, other, r), org.ErrPersonal)
+		s.role(id, other, "")
+	}
 	s.want("the person steps down", s.Store.SetRole(s.ctx, person, id, person, role.Admin), org.ErrPersonal)
 	s.want("the person leaves", s.Store.Remove(s.ctx, person, id, person), org.ErrPersonal)
-	s.role(id, person, role.Owner)
-	s.role(id, admin, role.Admin)
-	s.want("a member becomes admin", s.Store.SetRole(s.ctx, person, id, member, role.Admin), nil)
-	s.role(id, member, role.Admin)
-	s.want("an admin is removed", s.Store.Remove(s.ctx, person, id, admin), nil)
-	// A second owner from before the rule can go, and cannot push the person out.
-	second := s.join(id, role.Owner)
-	s.want("a second owner removes the person", s.Store.Remove(s.ctx, second, id, person), org.ErrPersonal)
-	s.want("a second owner demotes the person", s.Store.SetRole(s.ctx, second, id, person, role.Member), org.ErrPersonal)
-	s.want("the second owner is demoted", s.Store.SetRole(s.ctx, person, id, second, role.Member), nil)
 	s.role(id, person, role.Owner)
 }
 

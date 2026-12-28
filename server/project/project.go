@@ -252,7 +252,7 @@ func (f Facts) SetRole(newRole string) error {
 // their own, which is leaving. A project needs no last admin, as the organization's owners are always
 // admin. What the visibility gives stays.
 func (f Facts) Remove() error {
-	if err := f.manage(); err != nil && (err == ErrNotFound || f.ActorID != f.TargetID) {
+	if err := f.manage(); err != nil && (errors.Is(err, ErrNotFound) || f.ActorID != f.TargetID) {
 		return err
 	}
 	if f.Target.ProjectRole == "" {
@@ -320,8 +320,9 @@ func (f Facts) Join(invited string) (orgRole, projectRole string, err error) {
 //
 // Two rules bind the product's other code. org.Store's Remove deletes the person's roles on every
 // project of the organization in its own transaction, also one marked Outside. And moving a project to
-// another organization (org.MoveTx.Rewrite) deletes the roles of everybody who is not in the new one
-// and makes the project Private, so that nobody can open it who could not before.
+// another organization (org.MoveTx.Rewrite) deletes the roles of everybody who is not in the new one,
+// those marked Outside too, and makes the project Private, so that nobody can open it who could not
+// before. An operator who still wants an Outside role sets it again.
 type Store interface {
 	// Add gives a member of the organization a role on the project when Facts.Add allows it, else
 	// returns that error.

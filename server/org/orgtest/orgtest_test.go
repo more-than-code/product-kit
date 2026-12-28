@@ -41,8 +41,17 @@ func TestPostgresStore(t *testing.T) {
 			return id
 		},
 		Join: func(ctx context.Context, orgID, personID, role string) error {
-			_, err := pool.Exec(ctx, `INSERT INTO org_members (org_id, user_id, role) VALUES ($1, $2, $3)`, orgID, personID, role)
-			return err
+			return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+				var f org.Facts
+				if err := tx.QueryRow(ctx, `SELECT coalesce(account_of, '') FROM orgs WHERE id = $1 FOR UPDATE`, orgID).Scan(&f.AccountOf); err != nil {
+					return err
+				}
+				if err := f.Join(role); err != nil {
+					return err
+				}
+				_, err := tx.Exec(ctx, `INSERT INTO org_members (org_id, user_id, role) VALUES ($1, $2, $3)`, orgID, personID, role)
+				return err
+			})
 		},
 		Role: func(ctx context.Context, orgID, personID string) (role string, err error) {
 			err = pool.QueryRow(ctx, `SELECT coalesce((SELECT role FROM org_members WHERE org_id = $1 AND user_id = $2), '')`, orgID, personID).Scan(&role)

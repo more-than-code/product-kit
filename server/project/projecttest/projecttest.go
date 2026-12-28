@@ -460,11 +460,14 @@ func (s *suite) move() {
 	to := s.must(s.Orgs.Create(s.ctx, owner, "t-"+token.HashHex(token.New(""))[:20]))
 	stays, follows, there := s.member(id, owner, p, project.Admin), s.member(id, owner, p, project.Member), s.joinOrg(to, role.Member)
 	s.ok(s.JoinOrg(s.ctx, to, follows, role.Member))
+	demo := s.Person(s.t)
+	s.ok(s.MarkOutside(s.ctx, p, demo, project.Viewer))
 	s.ok(s.Store.SetVisibility(s.ctx, owner, p, s.Offers[len(s.Offers)-1]))
 	s.ok(s.Move(s.ctx, org.Move{PersonID: owner, ProjectID: p, FromOrgID: id, ToOrgID: to}))
 	s.none(to, p, there) // private again
 	s.given(to, p, follows, project.Member)
 	s.none(to, p, stays)
+	s.none(to, p, demo) // the mark was given in the old organization
 	s.ok(s.JoinOrg(s.ctx, to, stays, role.Member))
 	s.none(to, p, stays) // the old role is gone, not asleep
 }

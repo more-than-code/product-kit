@@ -48,6 +48,29 @@ func TestConverter(t *testing.T) {
 	}
 }
 
+// A verified name stays verified, and locked, also against the new account.
+func TestConvertVerified(t *testing.T) {
+	m, ctx := &orgtest.MemStore{}, t.Context()
+	id, err := m.Account(ctx, "ann", "ann")
+	if err != nil {
+		t.Fatal(err)
+	}
+	proof := handle.Proof{Kind: handle.KindGitHub, Evidence: "7"}
+	if err := m.Names.SetProof(ctx, id, "ann", proof); err != nil {
+		t.Fatal(err)
+	}
+	account, err := m.Convert(ctx, "ann", id, "ann")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if name, got, err := m.Names.Current(ctx, id); err != nil || name != "ann" || got != proof {
+		t.Errorf("the organization's name = %q, %+v, %v", name, got, err)
+	}
+	if _, err := m.Names.StartTakeover(ctx, account, "ann", proof); !errors.Is(err, handle.ErrVerified) {
+		t.Errorf("the new account takes the name = %v", err)
+	}
+}
+
 func TestConvertFacts(t *testing.T) {
 	for _, c := range []struct {
 		f    org.ConvertFacts

@@ -153,6 +153,43 @@ func TestProductRole(t *testing.T) {
 	}
 }
 
+// An account is its person's alone. People who came in before that rule can only go.
+func TestAccountFacts(t *testing.T) {
+	f := func(actor, target, actorRole, targetRole string) org.Facts {
+		return org.Facts{ActorID: actor, TargetID: target, ActorRole: actorRole, TargetRole: targetRole, AccountOf: "ann", Owners: 2}
+	}
+	for _, r := range []string{role.Owner, role.Admin, role.Member} {
+		if err := f("", "bob", "", "").Join(r); !errors.Is(err, org.ErrPersonal) {
+			t.Errorf("joins an account as %s = %v", r, err)
+		}
+		if err := (org.Facts{}).Join(r); err != nil {
+			t.Errorf("joins an organization as %s = %v", r, err)
+		}
+	}
+	if err := (org.Facts{}).Join("boss"); !errors.Is(err, org.ErrInvalidRole) {
+		t.Errorf("joins as boss = %v", err)
+	}
+	for what, err := range map[string]error{
+		"a member becomes admin":           f("ann", "bob", role.Owner, role.Member).SetRole(role.Admin),
+		"a second owner is demoted":        f("ann", "bob", role.Owner, role.Owner).SetRole(role.Member),
+		"a second owner demotes ann":       f("bob", "ann", role.Owner, role.Owner).SetRole(role.Member),
+		"a second owner removes ann":       f("bob", "ann", role.Owner, role.Owner).Remove(),
+		"ann leaves beside a second owner": f("ann", "ann", role.Owner, role.Owner).Remove(),
+	} {
+		if !errors.Is(err, org.ErrPersonal) {
+			t.Errorf("%s = %v", what, err)
+		}
+	}
+	for what, err := range map[string]error{
+		"a member goes": f("ann", "bob", role.Owner, role.Member).Remove(), "a second owner goes": f("ann", "bob", role.Owner, role.Owner).Remove(),
+		"a member leaves": f("bob", "bob", role.Member, role.Member).Remove(),
+	} {
+		if err != nil {
+			t.Errorf("%s = %v", what, err)
+		}
+	}
+}
+
 func TestStatus(t *testing.T) {
 	for _, c := range []struct {
 		err    error

@@ -78,7 +78,9 @@ func NewConverter(store ConvertStore, names *handle.Service) (*Converter, error)
 // name as stored and the person's new, empty account. Take a slot of handle.CheckRule first.
 //
 // Names keep the rules of server/handle: the account's names stay the organization's own, so links
-// with them go on working, and the new account has none until the person picks one.
+// with them go on working, and the new account has none until the person picks one. A proof of a
+// handle.Verifier stays with its name: it says that the name is the owner's, who is the same person,
+// and it is checked again as before.
 func (c *Converter) Convert(ctx context.Context, a handle.Ask) (name, accountID string, err error) {
 	if a.OrgID == "" {
 		return "", "", errors.New("org: Convert needs the account's organization id")
