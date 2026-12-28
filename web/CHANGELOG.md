@@ -4,12 +4,20 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
-## Unreleased
+## v0.80.0 — 2026-12-28
 
 - `project-people`: a new entry, the web half of `server/project` (README, "A project's people"). `ProjectPeople` shows who can open a project and as what, and lets those who manage it add people, change roles and remove; everybody else can leave. `ProjectVisibility` opens a project to its organization or makes it private, and asks first. `MemberList` shows an organization's members, with an email only where the answer has one. `AccountToOrg` turns the person's own account into an organization; `ProjectPeople` offers the same when a project is in an account.
 - `handle-field`: `orgErrorText` has a sentence for `not_personal_org`.
 - The kit's own text has 73 new texts for this (those that start with `convert_`, `people`, `person_`, `project_error_`, `role_` and `visibility`, and `members` and `org_error_not_account`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.
 - Not breaking: additions only.
+
+## v0.79.0 — 2026-12-28
+
+- `chat`: `ChatAction`, a card for a change the agent prepared and the person decides (README, "A change the agent prepared"): what it is, how serious, what it touches, where, one row for every field it changes, then Confirm and Cancel; afterwards how it ended. `ChatActions` holds the cards of one chat beside its `ChatSession`: it posts Confirm and Cancel through the product's own functions, takes the product's passkey step when the server asks for one, and lets only the newest card be decided. The kit holds and runs no change.
+- `chat`: `ChatSession.followUp(actionId)` asks the agent for one more reply that the person did not type, such as what came of a change. The request is `{ turn_id, action_id }`: no words, the server writes the note. A stored note carries `metadata.followUp` and is not shown. `ChatSession.idle()` waits for the end of a running reply.
+- `chat`: a waiting card that is taller than the conversation opens at its top, not at its buttons.
+- The kit's own text has 29 new texts for this (those that start with `chat_action_` and `chat_follow_`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.
+- Not breaking: additions only. A product that starts no follow-up sends and shows what it did.
 
 ## v0.78.0 — 2026-12-27
 
