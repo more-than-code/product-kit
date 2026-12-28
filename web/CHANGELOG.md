@@ -4,6 +4,13 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## Unreleased
+
+- `approval`, `consent`: a decision that waits opens compact, so that on a phone most of them fit on one screen with both buttons in view (README, "Compact by default"). A row above the buttons, "Show everything", brings back the full page, and that device keeps opening them in full until the person presses "Show less". The level, who it is for, what it touches, everything that changes, the warnings and the buttons always show. Left out are the whole story, the sentences of the rows where nothing happens, how long it lasts in detail (kept at level High), the agent's own words and the pending `statusText`, which screen readers still get.
+- `approval`: `ApprovalView` does the same for a decision page with a form of its own, and `ApprovalMore` holds what a product adds that the person can do without. A page made of the parts looks as before until it uses `ApprovalView`.
+- The kit's own text has 3 new texts for this (`approval_label`, `approval_show_all`, `approval_show_less`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.
+- Not breaking for code: no prop changed. It is a change of behaviour: `ApprovalCard` and `ConsentCard` look different by default and have one more button. A warning that a product has only in a pending `statusText` moves to `hint`. A product test that reads what is left out presses the row first (`[data-slot=approval-view-toggle]`).
+
 ## v0.81.0 — 2026-12-28
 
 - `project-people`: a new entry, the web half of `server/project` (README, "A project's people"). `ProjectPeople` shows who can open a project and as what, and lets those who manage it add people, change roles and remove; everybody else can leave. `ProjectVisibility` opens a project to its organization or makes it private, and asks first. `MemberList` shows an organization's members, with an email only where the answer has one. `AccountToOrg` turns the person's own account into an organization; `ProjectPeople` offers the same when a project is in an account.

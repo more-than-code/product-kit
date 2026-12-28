@@ -2672,6 +2672,8 @@ wording the outcome stay in the product.
 | `ApprovalWho` (`web/v0.52.0`) | `who`, `class`: the three lines alone, for a decision page with a form of its own. Both cards draw it from their `who` |
 | `ApprovalLevel`, `ApprovalTouches` (`web/v0.66.0`) | `impact`, `class`: the level banner and the strip of touch icons alone, for a decision page with a form of its own. Both cards draw them from their `impact` |
 | `ApprovalEffects` (`web/v0.66.0`) | `effects` of `{ key, label, headline, detail?, mark? }`, `title` ("What approving does"), `class`: what approving does, in rows that are always the same. `headline: null` says "Nothing"; `mark` is a count or `"time"` (a clock) |
+| `ApprovalView` (`web/v0.82.0`) | `impact` (its `severity`), `children`, `class`: the compact view for a decision page with a form of its own, with the row that shows everything. Both cards do it by themselves; see "Compact by default" |
+| `ApprovalMore` (`web/v0.82.0`) | `children`: what the compact view leaves out, such as when the link ends |
 | `ApprovalClaim` (`web/v0.66.0`) | `text`, `by` ("the agent"), `title`, `class`: someone's words set apart from the facts, with who wrote them and that nobody checked. With no `text` it says that no reason was given |
 | `ApprovalStory` (`web/v0.68.0`) | `story`, `status`, `class`: the whole story as a small flow, for a decision page with a form of its own. Both cards draw it from their `story`; see "The whole story" |
 | `ApprovalFields` | `fields` of `{ key, label, before?, after }`, `value` (snippet that draws one field, such as a word diff), `class`. Without `value` it shows `after` only, line breaks kept. A text of more than one line goes in the card's `texts` instead |
@@ -4481,6 +4483,49 @@ each text of more than one line to the card in `texts`, and the one-line fields 
   that shows a text.
 - The buttons stay at the top of the nearest element that scrolls, so nothing between it and the card may have
   `overflow-hidden`, and no `class` on the card may set it.
+
+#### Compact by default
+
+From `web/v0.82.0` a waiting decision opens compact: on a phone most of them fit on one screen with both
+buttons in view. The row right above the buttons says "Show everything", and "Show less" once it is open. The
+choice is kept in the browser's `localStorage` (`product-kit.approval-view`), so every approve page of the
+product opens in full on that device until the person presses "Show less". There is no setting for it.
+
+| | Compact | Full |
+|---|---|---|
+| Level, the three `who` lines, an unverified app's warning | shown, the small print beside the name | shown |
+| Touches | the strip; its heading and "Not touched" are for screen readers | with both |
+| `ApprovalEffects`: what happens | every row, with its sentence | the same |
+| `ApprovalEffects`: how long it lasts (`mark: "time"`) | the row; its sentence only when the level is `high` | with its sentence |
+| `ApprovalEffects`: where nothing happens | one row that names them all | a row each, with its sentence |
+| `ApprovalStory`, `ApprovalClaim`, what is in `ApprovalMore` | left out | shown |
+| `statusText` while pending | for screen readers | shown |
+| The change, `texts`, `note`, `hint`, `error`, the consent card's address and choices | shown | shown |
+
+`ApprovalCard` and `ConsentCard` do this by themselves, also for the parts in their `children`. Once a card is not
+pending it shows everything and has no row. A page with a form of its own puts the parts in `ApprovalView`, and
+the fields, the passkey line and the buttons right after it:
+
+```svelte
+{#if waiting}
+	<ApprovalView {impact}>
+		<ApprovalLevel {impact} />
+		<ApprovalWho {who} />
+		<ApprovalTouches {impact} />
+		<ApprovalStory {story} status="pending" />
+		<ApprovalEffects {effects} />
+		<ApprovalClaim text={request.reason} />
+		<ApprovalMore><p>This link works until {time(request.expiresAt)}.</p></ApprovalMore>
+	</ApprovalView>
+	<form method="POST">…</form>
+{/if}
+```
+
+- **Nothing the person must know may be left out.** A warning, a problem or a value that could not be read never
+  goes in `ApprovalMore`, in the sentence of a row where nothing happens, in the sentence of a `"time"` row or in a
+  pending `statusText`: put it in `hint`, in a `Notice`, or in a row that happens.
+- What the agent wrote is left out because nobody checked it. The facts must be enough to decide without it.
+- A part outside a card and `ApprovalView` shows everything, as before.
 
 #### The choices of a connected app
 

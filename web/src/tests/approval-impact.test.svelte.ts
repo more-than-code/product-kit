@@ -18,6 +18,7 @@ afterEach(() => {
 	if (app) unmount(app);
 	app = undefined;
 	document.body.innerHTML = "";
+	localStorage.clear();
 });
 
 const q = <T extends Element = HTMLElement>(s: string) => document.querySelector<T & HTMLElement>(s);
@@ -161,8 +162,9 @@ describe("ApprovalClaim", () => {
 
 describe("the cards' impact", () => {
 	it("ApprovalCard shows the level first and the touches after who, only while it waits", () => {
+		localStorage.setItem("product-kit.approval-view", "full");
 		const props = show(ApprovalFixture, { impact: permission, status: "pending" });
-		expect(slots()).toEqual(["approval-card", "approval-level", "approval-who", "approval-touches", "approval-untouched", "approval-status", "approval-fields"]);
+		expect(slots()).toEqual(["approval-card", "approval-level", "approval-who", "approval-touches", "approval-untouched", "approval-status", "approval-fields", "approval-view-toggle"]);
 		props.status = "approved";
 		flushSync();
 		expect(q("[data-slot=approval-level]")).toBeNull();
@@ -171,7 +173,7 @@ describe("the cards' impact", () => {
 
 	it("ConsentCard shows both and follows what is picked", () => {
 		const props = show(ConsentFixture, { impact: permission });
-		expect(slots()).toEqual(["approval-level", "approval-who", "approval-touches", "approval-untouched"]);
+		expect(slots()).toEqual(["approval-level", "approval-who", "approval-touches", "approval-untouched", "approval-view-toggle"]);
 		props.impact = { ...permission, severity: "low" };
 		flushSync();
 		expect(q("[data-slot=approval-level]")!.dataset.severity).toBe("low");

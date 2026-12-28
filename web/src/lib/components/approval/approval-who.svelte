@@ -37,34 +37,40 @@
 	import { cn } from "../../utils.js";
 	import { kitText } from "../i18n/kit-text.svelte.js";
 	import { VerifiedBadge } from "../verified-badge/index.js";
+	import { getApprovalView } from "./view.svelte.js";
 
 	/**
 	 * The three lines above the buttons of every decision (README, "Approve pages"): who it is for, who it
 	 * affects, and in what role the person decides. `ApprovalCard` and `ConsentCard` draw it from their
-	 * `who`; use it alone on a decision page with a form of its own.
+	 * `who`; the compact view sets the small print beside the name. Use it alone on a decision page with a form of its own.
 	 */
 	let { who, class: className }: { who: Who; class?: string } = $props();
 
+	const view = getApprovalView();
 	const note = $derived.by(() => {
 		if (who.scope === "product") return who.notFor ? kitText("approval_not_for", { name: who.notFor }) : "";
 		return who.note ?? (who.scope === "account" ? "" : kitText(who.scope === "project" ? "project" : "org_switch"));
 	});
 </script>
 
-{#snippet line(label: string, text: string, strong: boolean, small: string, verified?: Verified | null)}
-	<div class="py-3 @xs:grid @xs:grid-cols-[8rem_minmax(0,1fr)] @xs:gap-x-4">
-		<dt class="text-muted-foreground">{label}</dt>
+{#snippet line(label: string, text: string, strong: boolean, small: string, verified?: Verified | null, before = "")}
+	<div class={cn("@xs:grid @xs:grid-cols-[8rem_minmax(0,1fr)] @xs:gap-x-4", view?.compact ? "py-1.5" : "py-3")}>
+		<dt class={cn("text-muted-foreground", view?.compact && "text-xs leading-5 @xs:text-sm")}>{label}</dt>
 		<dd class="min-w-0 wrap-anywhere">
 			<span class={cn(strong && "font-semibold")}>{text}</span> <VerifiedBadge {verified} />
-			{#if small}<span class="block text-xs text-muted-foreground">{small}</span>{/if}
+			{#if small && view?.compact}
+				<span data-small class="text-muted-foreground"><span aria-hidden="true">{"· "}</span>{#if before}<span class="sr-only">{before}{" "}</span>{/if}{small}</span>
+			{:else if small}
+				<span data-small class="block text-xs text-muted-foreground">{before && `${before} `}{small}</span>
+			{/if}
 		</dd>
 	</div>
 {/snippet}
 
-<div data-slot="approval-who" data-for={who.scope} class={cn("rounded-lg border bg-muted/50 px-4 text-sm", className)}>
+<div data-slot="approval-who" data-for={who.scope} class={cn("rounded-lg border bg-muted/50 text-sm", view?.compact ? "px-3" : "px-4", className)}>
 	<dl class="@container divide-y divide-border">
 		{@render line(kitText("approval_for"), who.owner, true, note, who.scope === "organization" ? who.verified : null)}
 		{@render line(kitText("approval_affects"), who.affects, false, "")}
-		{@render line(kitText("approval_as"), who.role, true, who.account && `${kitText("signed_in_as")} ${who.account}`)}
+		{@render line(kitText("approval_as"), who.role, true, who.account, null, kitText("signed_in_as"))}
 	</dl>
 </div>

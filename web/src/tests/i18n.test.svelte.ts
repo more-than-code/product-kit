@@ -514,6 +514,8 @@ describe("the kit's own text", () => {
 			"approval_claim_agent",
 			// Shows once a long text is open: approval-texts.test.svelte.ts.
 			"approval_text_hide",
+			// Shows in the full view: approval-view.test.svelte.ts.
+			"approval_show_less",
 			// Shows once the list is open: approval-choices.test.svelte.ts.
 			"approval_choices_hide"];
 		// The refusals of a name, and the switch's options, which words() leaves out: orgs.test.svelte.ts.

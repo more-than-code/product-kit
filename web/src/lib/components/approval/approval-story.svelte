@@ -9,17 +9,19 @@
 	import { kitText } from "../i18n/kit-text.svelte.js";
 	import VisibleText from "../text-diff/visible-text.svelte";
 	import type { ApprovalStatus } from "./approval-card.svelte";
+	import { getApprovalView } from "./view.svelte.js";
 	import { storySteps, type Story, type StoryMark } from "./story.js";
 
 	/**
 	 * The whole story as a small flow (README, "Approve pages"): who asked, the decision that everything
 	 * waits for, what it makes possible, and what the agent says comes next, which is dashed and set apart
 	 * because nobody checked it. Downwards on a phone, in one row where there is room. It draws nothing
-	 * when the decision is the whole story. `ApprovalCard` and `ConsentCard` draw it from their `story`.
+	 * when the decision is the whole story, nor in the compact view. `ApprovalCard` and `ConsentCard` draw it from their `story`.
 	 */
 	let { story, status, class: className }: { story: Story; status: ApprovalStatus; class?: string } = $props();
 
 	const uid = $props.id();
+	const view = getApprovalView();
 	const steps = $derived(storySteps(story, status));
 	const claimed = $derived(steps.some((step) => step.key === "claim"));
 	const name = $derived(story.by ?? kitText("approval_claim_agent"));
@@ -35,7 +37,7 @@
 	};
 </script>
 
-{#if steps.length}
+{#if steps.length && !view?.compact}
 	<div data-slot="approval-story" data-status={status} class={cn("@container/story flex flex-col gap-2 text-sm", className)}>
 		<p id="{uid}-title" class="font-medium">{kitText("approval_story")}</p>
 		<ol aria-labelledby="{uid}-title" class="flex flex-col @md/story:flex-row">

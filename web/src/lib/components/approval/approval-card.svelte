@@ -21,11 +21,13 @@
 	import ApprovalLevel from "./approval-level.svelte";
 	import ApprovalStory from "./approval-story.svelte";
 	import ApprovalTouches from "./approval-touches.svelte";
+	import ApprovalViewToggle from "./approval-view-toggle.svelte";
 	import ApprovalWho, { type Who } from "./approval-who.svelte";
 	import { recordHref } from "./href.js";
 	import type { ApprovalImpact } from "./impact.js";
 	import type { Story } from "./story.js";
 	import { textChange, type ApprovalText } from "./texts.js";
+	import { COMPACT_BUTTONS, setApprovalView } from "./view.svelte.js";
 
 	/**
 	 * The card of a page where a person approves one thing, such as a change an assistant asked for
@@ -33,6 +35,9 @@
 	 * whether it is still waiting, the change itself, then Approve and Decline. The page stands alone, with
 	 * nothing of the app around it (README, "Approve pages"). Every string is shown as text, never as HTML
 	 * or Markdown, because an assistant may have written it.
+	 *
+	 * While it waits it opens compact, with a row above the buttons that shows everything (README, "Compact
+	 * by default").
 	 *
 	 * A long text (`texts`) starts closed, as a row above the buttons that says how much changed and that the
 	 * person has not opened it. It opens under the buttons, which then stay at the top while they read.
@@ -76,6 +81,7 @@
 		/** One muted line: when it was asked, how long it waits. */
 		meta?: string;
 		status: ApprovalStatus;
+		/** While the change waits, the compact view reads it to screen readers only: put a warning in `hint`. */
 		statusText: string;
 		/** Who it is for, who it affects and in what role the person approves. Shown while it waits. */
 		who: Who;
@@ -119,6 +125,7 @@
 
 	const uid = $props.id();
 	const pending = $derived(status === "pending");
+	const view = setApprovalView(() => ({ severity: impact.severity, waits: pending }));
 	const choicesHref = $derived(status === "approved" ? recordHref(choices?.href) : undefined);
 	// A text is known by what it says: when the change is read again with another text, that one is unread.
 	const shown = $derived(
@@ -175,12 +182,12 @@
 				bind:this={heading}
 				tabindex="-1"
 				id={headingId ?? `${uid}-title`}
-				class={cn("min-w-0 wrap-anywhere outline-none", level === 2 ? "text-base font-semibold" : "text-2xl font-bold")}>{title}</svelte:element
+				class={cn("min-w-0 wrap-anywhere outline-none", level === 2 ? "text-base font-semibold" : cn("font-bold", view.compact ? "text-[1.375rem] leading-7" : "text-2xl"))}>{title}</svelte:element
 			>
 		</Card.Title>
 		{#if meta}<Card.Description data-slot="approval-meta">{meta}</Card.Description>{/if}
 	</Card.Header>
-	<Card.Content class="flex flex-col gap-4">
+	<Card.Content class={cn("flex flex-col", view.compact ? "gap-3" : "gap-4")}>
 		{#if pending}<ApprovalLevel {impact} />{/if}
 		{#if unverified}
 			<Alert.Root data-slot="approval-unverified" class="border-warning/40">
@@ -194,7 +201,7 @@
 			<ApprovalTouches {impact} />
 		{/if}
 		{#if story}<ApprovalStory {story} {status} />{/if}
-		<p data-slot="approval-status" role="status" class="text-sm wrap-anywhere">{statusText}</p>
+		<p data-slot="approval-status" role="status" class={view.compact ? "sr-only" : "text-sm wrap-anywhere"}>{statusText}</p>
 		{#if pending}
 			{@render children?.()}
 			{#each shown as text, i (text.key)}
@@ -230,6 +237,7 @@
 					</div>
 				{/if}
 			{/each}
+			<ApprovalViewToggle {view} />
 		{:else}
 			{@render after?.()}
 			{#if choices && choicesHref}
@@ -258,7 +266,7 @@
 			>
 				<!-- With the buttons while a text is open: above them it would be out of sight. -->
 				{#if error && reading}<Notice tone="error" text={error} />{/if}
-				<div class={cn("flex gap-2", long ? "flex-wrap max-sm:*:flex-1" : "max-sm:flex-col max-sm:*:w-full")}>
+				<div class={cn("flex gap-2", view.compact ? COMPACT_BUTTONS : long ? "flex-wrap max-sm:*:flex-1" : "max-sm:flex-col max-sm:*:w-full")}>
 					<Button
 						data-approval="approve"
 						disabled={busy}

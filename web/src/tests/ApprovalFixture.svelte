@@ -1,6 +1,6 @@
 <script lang="ts">
 	import type { ComponentProps } from "svelte";
-	import { ApprovalCard, ApprovalFields, type ApprovalField, type Who } from "../lib/components/approval/index.js";
+	import { ApprovalCard, ApprovalEffects, ApprovalFields, type ApprovalEffect, type ApprovalField, type Who } from "../lib/components/approval/index.js";
 
 	type CardProps = Omit<ComponentProps<typeof ApprovalCard>, "children" | "after" | "title" | "status" | "statusText" | "unverified" | "who" | "impact">;
 	let {
@@ -13,10 +13,12 @@
 		note = $bindable(),
 		fields = [{ key: "content", label: "Text", before: "old", after: "new" }],
 		diff = false,
+		effects,
 		...rest
 	}: CardProps & Partial<Pick<ComponentProps<typeof ApprovalCard>, "title" | "status" | "statusText" | "unverified" | "who" | "impact">> & {
 		fields?: ApprovalField[];
 		diff?: boolean;
+		effects?: ApprovalEffect[];
 	} = $props();
 </script>
 
@@ -25,6 +27,7 @@
 <input id="elsewhere" />
 <ApprovalCard {title} {status} {statusText} {unverified} {who} {impact} bind:note {...rest}>
 	<ApprovalFields {fields} value={diff ? change : undefined} />
+	{#if effects}<ApprovalEffects {effects} />{/if}
 	{#snippet after()}<a id="after" href="/library/templates/3">Open it</a>{/snippet}
 </ApprovalCard>
 <p id="typed">{note}</p>
