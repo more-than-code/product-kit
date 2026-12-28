@@ -57,7 +57,7 @@
 	<div class={cn("@xs:grid @xs:grid-cols-[8rem_minmax(0,1fr)] @xs:gap-x-4", view?.compact ? "py-1.5" : "py-3")}>
 		<dt class={cn("text-muted-foreground", view?.compact && "text-xs leading-5 @xs:text-sm")}>{label}</dt>
 		<dd class="min-w-0 wrap-anywhere">
-			<span class={cn(strong && "font-semibold")}>{text}</span> <VerifiedBadge {verified} />
+			<span class={cn(strong && "font-semibold")}><bdi>{text}</bdi></span> <VerifiedBadge {verified} />
 			{#if small && view?.compact}
 				<span data-small class="text-muted-foreground"><span aria-hidden="true">{"· "}</span>{#if before}<span class="sr-only">{before}{" "}</span>{/if}{small}</span>
 			{:else if small}

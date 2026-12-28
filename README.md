@@ -4449,7 +4449,8 @@ export function accessStory(request: Request, status: ApprovalStatus): Story {
 - The kit picks the word and the shape from `status`; the product's texts must fit it, so work them out again
   when it changes. `act` follows what is ticked on the page.
 - **Only what the product knows goes in `next`.** It says what becomes possible, not that it will happen. What
-  the product does itself on approval is part of `act`.
+  the product does itself on approval is part of `act`. The compact view leaves the story out, so `act` and `next`
+  never say something that stands nowhere else ("Compact by default").
 - **What the agent will do is a claim.** It goes in `claim`, which is always last, dashed and in quotation marks,
   and never gets a tick. It is cut at 80 characters, so show the whole note in `ApprovalClaim` too.
 - **Only where it helps.** With neither `next` nor `claim` nothing is drawn: the decision is the whole story.
@@ -4524,6 +4525,8 @@ the fields, the passkey line and the buttons right after it:
 - **Nothing the person must know may be left out.** A warning, a problem or a value that could not be read never
   goes in `ApprovalMore`, in the sentence of a row where nothing happens, in the sentence of a `"time"` row or in a
   pending `statusText`: put it in `hint`, in a `Notice`, or in a row that happens.
+- **What approving does stands outside the story too.** A `story`'s `act` and `next` are left out with it, so a card
+  with a `story` also says what they say in `ApprovalEffects`, in its fields or in `hint`.
 - What the agent wrote is left out because nobody checked it. The facts must be enough to decide without it.
 - A part outside a card and `ApprovalView` shows everything, as before.
 

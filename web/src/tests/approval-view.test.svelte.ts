@@ -122,6 +122,15 @@ describe("ApprovalView", () => {
 		expect(all("dl[aria-labelledby] > div").map(clean)).toEqual(["–Nothing: Writes on the host"]);
 	});
 
+	it("keeps a name's text direction to itself, away from the small print beside it", () => {
+		const name = `North${String.fromCharCode(0x202e)}wind`;
+		show(ApprovalViewFixture, { impact: impact("medium"), effects, owner: name });
+		const line = q("[data-slot=approval-who] dd")!;
+		expect(line.querySelector("bdi")!.textContent).toBe(name);
+		expect(line.querySelector("bdi [data-small]")).toBeNull();
+		expect(line.querySelector("[data-small]")!.textContent).toContain("Organization");
+	});
+
 	it("changes no part that stands outside it", () => {
 		show(ApprovalViewFixture, { impact: impact("medium"), effects, wrapped: false });
 		expect(q("[data-slot=approval-story]")).not.toBeNull();
