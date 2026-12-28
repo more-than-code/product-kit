@@ -11,6 +11,7 @@ afterEach(() => {
 	if (app) unmount(app);
 	app = undefined;
 	document.body.innerHTML = "";
+	localStorage.clear();
 });
 
 const q = (s: string) => document.querySelector<HTMLElement>(s);
@@ -113,9 +114,10 @@ describe("ApprovalStory", () => {
 
 describe("the cards' story", () => {
 	it("ApprovalCard shows it after the touches, and keeps it in its new state after the decision", () => {
+		localStorage.setItem("product-kit.approval-view", "full");
 		const props = show(ApprovalFixture, { story, status: "pending", impact: { severity: "medium", reason: "Why", touches: { access: true } } });
 		const slots = () => all("[data-slot^=approval-]").map((e) => e.dataset.slot);
-		expect(slots()).toEqual(["approval-card", "approval-level", "approval-who", "approval-touches", "approval-story", "approval-story-hint", "approval-status", "approval-fields"]);
+		expect(slots()).toEqual(["approval-card", "approval-level", "approval-who", "approval-touches", "approval-story", "approval-story-hint", "approval-status", "approval-fields", "approval-view-toggle"]);
 		props.status = "declined";
 		flushSync();
 		expect(slots()).toEqual(["approval-card", "approval-story", "approval-status"]);
@@ -123,6 +125,7 @@ describe("the cards' story", () => {
 	});
 
 	it("ConsentCard shows it while the person decides, and follows what is picked", () => {
+		localStorage.setItem("product-kit.approval-view", "full");
 		const props = show(ConsentFixture, { story });
 		expect(steps().map((step) => step[1])).toEqual(["done", "waiting", "locked", "locked"]);
 		props.story = { ...story, act: "2 permissions" };

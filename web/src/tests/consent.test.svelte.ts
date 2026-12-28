@@ -103,7 +103,7 @@ describe("ConsentCard", () => {
 		props.who = { ...props.who, scope: "project", owner: "Web in Acme", role: "Admin of Acme" };
 		flushSync();
 		const lines = [...document.querySelectorAll("[data-slot=approval-who] dd")].map((d) => d.textContent?.replace(/\s+/g, " ").trim());
-		expect(lines).toEqual(["Web in Acme Project", "Its members.", "Admin of Acme Signed in as ann"]);
+		expect(lines).toEqual(["Web in Acme · Project", "Its members.", "Admin of Acme · Signed in as ann"]);
 	});
 
 	it("shows the warning only for an unverified app", () => {

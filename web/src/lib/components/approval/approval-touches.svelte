@@ -10,11 +10,12 @@
 	import { cn } from "../../utils.js";
 	import { kitText } from "../i18n/kit-text.svelte.js";
 	import { SEVERITY_TONE, TONE_BOX, TONE_TEXT, shownSeverity, shownTouches, type ApprovalImpact, type ApprovalTouch } from "./impact.js";
+	import { getApprovalView } from "./view.svelte.js";
 
 	/**
 	 * What a decision touches: the product's whole strip in one fixed order, the touched ones lit in the
 	 * level's colour and the others struck out, then the names of the ones not touched (README, "Approve
-	 * pages"). `ApprovalCard` and `ConsentCard` draw it from their `impact`.
+	 * pages"). In the compact view the heading and the names are for screen readers only. `ApprovalCard` and `ConsentCard` draw it from their `impact`.
 	 */
 	let { impact, class: className }: { impact: Pick<ApprovalImpact, "severity" | "touches">; class?: string } = $props();
 
@@ -29,6 +30,7 @@
 	};
 
 	const uid = $props.id();
+	const view = getApprovalView();
 	const tone = $derived(SEVERITY_TONE[shownSeverity(impact.severity)]);
 	const strip = $derived(shownTouches(impact.touches));
 	const untouched = $derived(strip.filter((item) => !item.touched).map((item) => kitText(`approval_touch_${item.touch}`)));
@@ -36,7 +38,7 @@
 
 {#if strip.length}
 	<div data-slot="approval-touches" class={cn("flex flex-col gap-2 text-sm", className)}>
-		<p id="{uid}-label" class="font-medium">{kitText("approval_touches")}</p>
+		<p id="{uid}-label" class={view?.compact ? "sr-only" : "font-medium"}>{kitText("approval_touches")}</p>
 		<ul aria-labelledby="{uid}-label" class="grid grid-cols-[repeat(auto-fit,minmax(3.5rem,1fr))] gap-1.5">
 			{#each strip as { touch, touched } (touch)}
 				{@const Icon = ICONS[touch]}
@@ -46,7 +48,8 @@
 					data-touched={touched}
 					aria-hidden={touched ? undefined : "true"}
 					class={cn(
-						"flex min-w-0 flex-col items-center gap-1 rounded-md border py-2 text-center text-[0.6875rem] leading-4",
+						"flex min-w-0 flex-col items-center gap-1 rounded-md border text-center text-[0.6875rem] leading-4",
+						view?.compact ? "py-1.5" : "py-2",
 						touched ? cn("font-semibold", TONE_BOX, tone) : "text-muted-foreground",
 					)}
 				>
@@ -61,7 +64,7 @@
 			{/each}
 		</ul>
 		{#if untouched.length}
-			<p data-slot="approval-untouched" class="text-xs text-muted-foreground">
+			<p data-slot="approval-untouched" class={view?.compact ? "sr-only" : "text-xs text-muted-foreground"}>
 				{kitText("approval_untouched", { names: untouched.join(kitText("methods_comma")) })}
 			</p>
 		{/if}

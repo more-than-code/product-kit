@@ -35,7 +35,7 @@ describe("ApprovalCard", () => {
 		expect(statusLine().textContent).toBe("Waiting for you to approve it.");
 		expect(q("[data-slot=approval-fields]")).not.toBeNull();
 		expect(q("#after")).toBeNull();
-		expect([...document.querySelectorAll("button")].map((b) => b.textContent)).toEqual(["Approve", "Decline"]);
+		expect([...document.querySelectorAll("button")].map((b) => b.textContent!.trim())).toEqual(["Show everything", "Approve", "Decline"]);
 		expect(document.getElementById(approve()!.getAttribute("aria-describedby")!)!.textContent).toBe("Approving runs it once.");
 		expect(document.activeElement).toBe(document.body);
 	});

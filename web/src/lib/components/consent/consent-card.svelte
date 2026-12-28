@@ -8,9 +8,11 @@
 	import ApprovalLevel from "../approval/approval-level.svelte";
 	import ApprovalStory from "../approval/approval-story.svelte";
 	import ApprovalTouches from "../approval/approval-touches.svelte";
+	import ApprovalViewToggle from "../approval/approval-view-toggle.svelte";
 	import ApprovalWho, { type Who } from "../approval/approval-who.svelte";
 	import type { ApprovalImpact } from "../approval/impact.js";
 	import type { Story } from "../approval/story.js";
+	import { COMPACT_BUTTONS, setApprovalView } from "../approval/view.svelte.js";
 	import { Notice } from "../notice/index.js";
 	import { cn } from "../../utils.js";
 	import { kitText } from "../i18n/kit-text.svelte.js";
@@ -19,6 +21,8 @@
 	 * The card an agent's OAuth consent page shows: who is asking,
 	 * the warning for an app that named itself, who the answer is for and in what role, where the
 	 * browser goes next, the product's grant choices, why Allow is off, an error, then Allow and Deny.
+	 *
+	 * It opens compact, with a row above the buttons that shows everything (README, "Compact by default").
 	 *
 	 * The card is always a form around the choices and the buttons. In callback mode (`onallow`,
 	 * `ondeny`) submit is prevented and the callbacks run. In form mode (`allowAction`,
@@ -86,6 +90,7 @@
 	} = $props();
 
 	const uid = $props.id();
+	const view = setApprovalView(() => ({ severity: impact.severity, waits: true }));
 	const titleId = $derived(headingId ?? `${uid}-title`);
 	const problemId = `${uid}-problem`;
 	const formMode = $derived(allowAction !== undefined || denyAction !== undefined);
@@ -112,10 +117,10 @@
 <Card.Root data-slot="consent-card" class={cn("w-full", className)}>
 	<form method="POST" class="contents" onsubmit={submit} {@attach attach ?? noop}>
 		<Card.Header>
-			<Card.Title><h1 id={titleId} class="text-2xl font-bold break-words">{title}</h1></Card.Title>
+			<Card.Title><h1 id={titleId} class={cn("font-bold break-words", view.compact ? "text-[1.375rem] leading-7" : "text-2xl")}>{title}</h1></Card.Title>
 			{#if lead}<Card.Description>{@render lead()}</Card.Description>{/if}
 		</Card.Header>
-		<Card.Content class="flex flex-col gap-5">
+		<Card.Content class={cn("flex flex-col", view.compact ? "gap-3" : "gap-5")}>
 			<ApprovalLevel {impact} />
 			{#if unverified}
 				<Alert.Root data-slot="consent-unverified" class="border-warning/40">
@@ -134,17 +139,17 @@
 				</div>
 			</dl>
 			{@render children?.()}
+			<ApprovalViewToggle {view} />
 			{#if error}<Notice tone="error" text={error} />{/if}
-			<div class="flex flex-col gap-2 sm:flex-row">
+			<div class={cn("flex gap-2", view.compact ? COMPACT_BUTTONS : "max-sm:flex-col max-sm:*:w-full")}>
 				<Button
 					type="submit"
 					data-consent="allow"
-					class="w-full sm:w-auto"
 					formaction={allowAction}
 					disabled={busy || !!problem}
 					aria-describedby={problem ? problemId : undefined}>{allowLabel ?? kitText("allow")}</Button
 				>
-				<Button type="submit" data-consent="deny" variant="outline" class="w-full sm:w-auto" formaction={denyAction} formnovalidate disabled={busy}
+				<Button type="submit" data-consent="deny" variant="outline" formaction={denyAction} formnovalidate disabled={busy}
 					>{denyLabel ?? kitText("deny")}</Button
 				>
 			</div>
