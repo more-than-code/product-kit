@@ -98,6 +98,15 @@
 		font-size: 0.875rem;
 		line-height: 1.5;
 	}
+	/* Room for SiteChat's button under the last line. */
+	:global(body:has([data-site-chat])) .kit-site-footer {
+		padding-bottom: calc(48px + max(16px, env(safe-area-inset-bottom)));
+	}
+	@media (scripting: none) {
+		:global(body:has([data-site-chat])) .kit-site-footer {
+			padding-bottom: 0;
+		}
+	}
 	.inner {
 		box-sizing: border-box;
 		max-width: var(--site-width, 1080px);

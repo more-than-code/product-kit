@@ -614,6 +614,83 @@ describe('the shared frame', () => {
 	}
 });
 
+// --- the visitors' chat ---
+
+const CHAT = 'https://ask.example.com/ask';
+const chatButton = (src = `${CHAT}?lang=en`) => `<div data-site-chat><button type="button" popovertarget="chat">Ask</button><a href="${src}">Ask</a>
+<div id="chat" popover="auto"><button type="button" popovertarget="chat" popovertargetaction="hide">Close</button>
+<iframe src="${src}" title="Ask about Example" loading="lazy" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox" allow=""></iframe></div></div>`;
+const chatProblems = (body, files = {}, chat = CHAT) => problems({ ...home(body), ...files }, { chat });
+
+describe("the visitors' chat", () => {
+	test('a page with the button passes, and one without it needs none', () => {
+		assert.deepEqual(chatProblems(chatButton()), []);
+		assert.deepEqual(chatProblems(chatButton(CHAT)), []);
+		assert.deepEqual(chatProblems(chatButton('https://ask.example.com/en'), {}, 'https://ask.example.com'), []);
+		assert.deepEqual(chatProblems(''), []);
+	});
+
+	test('without the setting the button fails, and says what to set', () => {
+		const list = problems(home(chatButton(CHAT)));
+		assert.ok(list.some((line) => /^index\.html: has the chat button: put the address of the page it opens in "chat"$/.test(line)), list.join('\n'));
+		assert.ok(list.some((line) => /<iframe src="https:\/\/ask\.example\.com\/ask"> loads from another site/.test(line)), list.join('\n'));
+	});
+
+	test('no other frame, picture or script may load from there', () => {
+		assertOnly(chatProblems(`<iframe src="${CHAT}"></iframe>`), /loads from another site/);
+		assertOnly(chatProblems(`<iframe src="${CHAT}"></iframe>${chatButton()}`), /loads from another site/);
+		assertOnly(chatProblems(`${chatButton()}<iframe src="${CHAT}"></iframe>`), /loads from another site/);
+		assertOnly(chatProblems(`${chatButton()}<img src="${CHAT}/a.png" alt="">`), /<img src=.* loads from another site/);
+	});
+
+	test('the frame may hold no other address', () => {
+		for (const other of ['https://ask.example.com.evil.net/ask', 'https://ask.example.com/asking', 'http://ask.example.com/ask']) {
+			const list = chatProblems(chatButton(other));
+			assert.ok(list.some((line) => line.includes(`the chat's frame must hold ${CHAT}, has ${other}`)), list.join('\n'));
+			assert.ok(list.some((line) => line.includes('loads from another site')), list.join('\n'));
+		}
+	});
+
+	for (const [what, from, to, pattern] of [
+		['a button for another panel', 'popovertarget="chat">Ask', 'popovertarget="other">Ask', /no button opens the chat's panel/],
+		['no Close', 'popovertargetaction="hide"', '', /panel has no Close button/],
+		['a link that leads elsewhere', `<a href="${CHAT}?lang=en"`, '<a href="/docs"', /needs a plain link to https:\/\/ask\.example\.com\/ask\?lang=en/],
+		['a frame that loads with the page', 'loading="lazy"', '', /needs loading="lazy"/],
+		['a frame with no title', 'title="Ask about Example"', 'title=" "', /needs a title/],
+		['no sandbox', /sandbox="[^"]*"/, '', /needs the sandbox that SiteChat writes, has none/],
+		['a sandbox that lets the chat move the tab', 'allow-forms', 'allow-top-navigation', /needs the sandbox that SiteChat writes, has allow-top-navigation/],
+		['a frame that may use the camera', 'allow=""', 'allow="camera"', /needs an empty allow, has camera/]
+	]) {
+		test(`it names ${what}`, () => {
+			const body = chatButton().replace(from, to);
+			assert.notEqual(body, chatButton());
+			assertOnly(chatProblems(body), pattern);
+		});
+	}
+
+	test('two buttons on one page fail', () => {
+		const list = chatProblems(chatButton() + chatButton());
+		assert.ok(list.some((line) => /needs the chat button once, has it 2 times/.test(line)), list.join('\n'));
+	});
+
+	test('a content security policy must let the frame in, and the message has what to add', () => {
+		const check = (policy) => chatProblems(chatButton(), { _headers: `/*\n  Content-Security-Policy: ${policy}\n` });
+		const refused = /^index\.html: _headers: .*needs frame-src https:\/\/ask\.example\.com\/ask$/;
+		for (const policy of ["default-src 'none'", "frame-src 'self'", "default-src *; child-src 'self'", `frame-src ${CHAT}/`, 'frame-src https://ask.example.com.evil.net']) assertOnly(check(policy), refused);
+		for (const policy of [`default-src 'none'; frame-src ${CHAT}`, 'frame-src https://ask.example.com', 'child-src https:', "frame-ancestors 'none'"]) assert.deepEqual(check(policy), []);
+		const inPage = (policy) => chatProblems(`<meta http-equiv="Content-Security-Policy" content="${policy}">${chatButton()}`);
+		assertOnly(inPage("frame-src 'none'"), /^index\.html: the chat can't open: .*needs frame-src/);
+		assert.deepEqual(inPage(`frame-src ${CHAT}`), []);
+	});
+
+	for (const chat of ['http://ask.example.com/ask', 'ask.example.com', `${CHAT}?lang=en`, `${CHAT}#top`, 'https://me@ask.example.com/ask', 'https://ask.example.com/a/../ask', null]) {
+		test(`the setting ${chat} is refused`, () => assert.throws(() => problems({}, { chat }), /"chat" must be the chat page's whole address/));
+	}
+	test("the setting may not be the site's own origin", () => {
+		assert.throws(() => problems({}, { chat: `${ORIGIN}/ask` }), /"chat" must be on another origin than the site/);
+	});
+});
+
 // Installed as a site installs it: packed, unpacked into node_modules, started through its bin.
 describe('the packed command', () => {
 	const site = join(tmp, 'installed');
