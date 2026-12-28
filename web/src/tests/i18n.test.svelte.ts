@@ -534,8 +534,8 @@ describe("the kit's own text", () => {
 		const comments = /^comment_(closed|closed_by|delete_message|delete_title|error\w*|reopen|your_answer)$|^comments_closed(_hide|_more|_none)?$/;
 		// The check on a busy day: human-check.test.svelte.ts.
 		const humans = /^human_check/;
-		// A running reply and the refusals: chat.test.svelte.ts.
-		const chats = /^chat_(answer_ready|back|busy|ended|limit|responding|rested|stop|too_long)$/;
+		// A running reply and the refusals: chat.test.svelte.ts; a decision that failed and the follow-ups: chat-action.test.svelte.ts.
+		const chats = /^chat_(action_cancel_lost|action_no_answer|action_passkey_failed|follow_\w+|answer_ready|back|busy|ended|limit|responding|rested|stop|too_long)$/;
 		// The dialogs of the own picture, what comes after a press, and the refusals: profile.test.svelte.ts.
 		const profile = /^profile_(error_\w+|name_saved|picture_(removed|save|saved)|place_\w+|remove_\w+|zoom)$/;
 		const matches = (text: string) => {

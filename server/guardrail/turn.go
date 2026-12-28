@@ -30,12 +30,12 @@ func (r turnRun) do(ctx context.Context, p Prepared) agent.Outcome {
 	defer cancel()
 
 	for _, re := range r.g.rules.Blocked {
-		if re.MatchString(p.Text) {
+		if r.t.FollowUp == nil && re.MatchString(p.Text) {
 			return r.refuse(start)
 		}
 	}
 	if r.g.rules.CheckTopics {
-		ok, err := r.g.onTopic(ctx, p, r.payer)
+		ok, err := r.g.onTopic(ctx, p, r.t.FollowUp != nil, r.payer)
 		if err != nil {
 			return r.fail(ctx, start, err)
 		}

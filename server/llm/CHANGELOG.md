@@ -3,7 +3,7 @@
 Newest first, in the kit's one changelog format (`server/release`). Every release before 1.0 says
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 
-## Unreleased
+## v0.7.0 — 2026-12-28
 
 - `anthropic`: what a chat under `server/guardrail` needs from Claude. `TurnModel` makes the model of each turn from what passed the checks and nothing else, `TopicCheck` makes the topic check's call, and `ErrorStatus` reads the HTTP status from a failed call's error, for a log that must not hold the error's text.
 - Requires `server` v0.73.0 (before: v0.20.0).

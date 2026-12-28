@@ -68,7 +68,7 @@ its own.
 | `server/writecheck` | Whether a browser's write came from the product's own page: `Policy{Header, Origins, SameHost, Host, SameOriginOnly, NoOrigin}.Allowed(r)` (the console's own header, exactly one known `Origin`, `Sec-Fetch-Site: same-origin` when sent); `session.CrossSiteWrite` runs on it | `server/v0.9.0` |
 | `server/httpx` | `Headers{Referrer, NoStore, Private}.Wrap(h)` (nosniff, frame DENY, referrer policy, `no-store` on the API paths) and `Recorder`, a response writer that records status and bytes and keeps streaming working (`server/v0.9.0`); `AccessLog(logger, LogOptions)` (one line per request: method, route pattern, status, ms, request id), the opt-in `RequestID` (a new UUID per request as `X-Request-Id` and in the context, `RequestIDFrom`), and `WriteJSON` and `WriteError(w, status, code, fields)`, the answer shape of [docs/api-answers.md](docs/api-answers.md) | `server/v0.12.0` |
 | `server/safefetch` | Fetch a user-given web address without reaching anything but the public internet: `New(Options)`, `Client.Get` (https only, default port, a deadline, a size cap, a content-type list, redirects checked hop by hop, an `*Error` with a stable code), `Client.HTTP()` (the guarded `*http.Client` for a caller's own protocol) and `Blocked(addr)`; a host is refused when any of its addresses is not public, and the check is at connect time | `server/v0.9.0` |
-| `server/guardrail` | One call per message of an in-app agent chat, in place of `agent.Run`, that runs a fixed list of checks: the message's length and count, one reply at a time, the replies running at once, the spend caps before every model call, known secret shapes taken out, a topic check (always for visitors), only the listed tools up to a number of calls, each tool result cut, cleaned and marked as data, and each call's cost recorded. The product fills in `Rules`; `New` refuses incomplete ones. `*Refused` is a limit, with its HTTP answer; `ToolText` marks stored results that go to the model again. `guardrailtest.Run` checks the product's own chat route with a stand-in model; see [Guardrails for a chat](#guardrails-for-a-chat) | `server/v0.69.0` |
+| `server/guardrail` | One call per message of an in-app agent chat, in place of `agent.Run`, that runs a fixed list of checks: the message's length and count, one reply at a time, the replies running at once, the spend caps before every model call, known secret shapes taken out, a topic check (always for visitors), only the listed tools up to a number of calls, each tool result cut, cleaned and marked as data, and each call's cost recorded. The product fills in `Rules`; `New` refuses incomplete ones. `*Refused` is a limit, with its HTTP answer; `ToolText` marks stored results that go to the model again. `Turn.FollowUp` and `Note` tell the agent what became of an action the person decided on (from `server/v0.75.0`). `guardrailtest.Run` checks the product's own chat route with a stand-in model; see [Guardrails for a chat](#guardrails-for-a-chat) | `server/v0.69.0` |
 | `server/visitorchat` | An agent chat for people who are not signed in, on top of `server/guardrail`: `NewPage(PageConfig)` with `Mount` (the routes that start a conversation after a human check, answer a message and stop an answer) and `Framed` (only one website may show the page in a frame); `New(Config)` for a chat whose `Conversation` the product keeps itself, with tools; `CallPrice` for the budget. Conversations are in one server's memory. See [A chat for visitors of a website](#a-chat-for-visitors-of-a-website) | `server/v0.76.0` |
 | `server/usage/price` | What an AI call cost, from dated price rows: `Row` (tokens, characters or minutes; an optional long-prompt tier), `Counts`, `New(lists...)` (a model in a later list replaces the earlier list's rows), `Lookup`, `Cost` (reports: an unknown model is unpriced), `Meter` (allowances: an unknown model is charged at the row that makes the call dearest, from its line such as `claude-haiku`, else its family, else the table), `Normalize` (drops a dated suffix and a `[1m]` marker), and `Claude()`, Anthropic's list prices. Whole micro-USD, rounded up | `server/v0.13.0` |
 | `server/usage` | Metered AI usage over the product's own table: `Row`, the three-method `Store`, `Meter` with `Record` (prices from `usage/price`, never fails the request), `TurnRows` and `RecordTurn` (a chat turn call by call; a cut-off call's output estimated at one token per 3 bytes streamed, marked `Estimated`), `Check` (`Allowed`, `AllowanceUsed`, `Busy` for the plan group's UTC-day budget; no reservation) and `Summary`; windows `Cycle` (30 days from the anchor), `Window` (with a reset) and `Day`; `usagetest` has an in-memory store and `Run`, the Store contract suite | `server/v0.13.0` |
@@ -80,7 +80,8 @@ its own.
 | `server/agentchat` | The contract of the MCP tools with which a connected app talks to a product's own in-app agent (`send_agent_message`, `get_agent_chat`, `list_agent_chats`, `update_agent_chat`): their names, shared error codes and `Check(toolList, Options{MaxMessage, Fields})`, which holds a product's own tools to it in a test. The product writes the tools | `server/v0.52.0` |
 | `server/feedback` | A signed-in person's report (a problem or an idea) filed in the product's Defect Drainer project through its intake push v1: `ReadReport` and `ReadDraft` (fields, limits, error codes), `New(Config)` and `Sender.Send` over the product's own table (a daily limit per user, a daily cap for the product, push, store once; sending again files nothing new), `Sender.SendWithPictures` (the same with up to 4 PNG, JPEG or WebP pictures, sent without their metadata), `Sender.Add` and `Sender.Delete` for a report the person sent, `Sender.Check` ("may already be reported") with `Report.MatchID` ("Me too"), `Sender.Summaries` (the approved lines of what others reported), `Status` (error to HTTP status and code), `Key` and `DraftID`. The reporter is one of the product's declared role labels and no user id leaves the product; `Row.Reference` keeps the code Defect Drainer makes for each report, which only the product can match to a person. `ToolPropose` (`propose_report`) with `ProposeTool`, and `ToolSend` (`send_report`), are the names every product uses; `feedbacktest` has `Run`, the Store contract suite, an in-memory store and a stand-in for Defect Drainer | `server/v0.27.0` |
 | `server/handle` | Unique GitHub-style names for accounts and organizations, one set per product: `Clean` (the form of a name), `Reserved` (the shared reserved names and their look-alikes; a product adds its own), and `Service` over the product's own table (`Check` for a new organization, `Rename`, `Hold`). A name never passes to another organization except through a `Verifier`, a GitHub account's name goes only to the person who proved that login, and an organization is renamed once in 30 days. `CheckRule` (10 names an hour per person), `Status` and the refusal codes are the same in every product; `handletest` has an in-memory store and `Run`, the Store contract suite. `Verifier` marks an organization as verified, locks its name, and gives it a name that an unverified one holds after 14 days' notice; `handletest.RunVerified` checks the product's `VerifyStore`, races included | `server/v0.33.0`; `Verifier` `server/v0.48.0` |
-| `server/org` | Accounts, organizations and members. One kind of owner, the organization: `SignUp` gives each person one marked `personal` ("Your account"), `Create` makes more (20 owned at most), `SetRole` and `Remove` change members, and an organization always keeps an owner. Names come from `server/handle`; the rules for a member change are `Facts`, which the product's `Store` asks inside its transaction. Refusal codes (`Status`) and MCP tool names are the same in every product. `Mover` moves a project between two organizations one person owns, over the product's `MoveStore`. `orgtest` has an in-memory store and the contract suites `Run` and `RunMove`, races included | `server/v0.34.0`; `Mover` `server/v0.35.0` |
+| `server/org` | Accounts, organizations and members. One kind of owner, the organization: `SignUp` gives each person one marked `personal` ("Your account"), `Create` makes more (20 owned at most), `SetRole` and `Remove` change members, and an organization always keeps an owner. Names come from `server/handle`; the rules for a member change are `Facts`, which the product's `Store` asks inside its transaction. Refusal codes (`Status`) and MCP tool names are the same in every product. `Converter` turns an account into an ordinary organization where it stands, and gives the person a new one. `Mover` moves a project between two organizations one person owns, over the product's `MoveStore`. `orgtest` has an in-memory store and the contract suites `Run`, `RunConvert` and `RunMove`, races included | `server/v0.34.0`; `Mover` `server/v0.35.0`; `Converter` `server/v0.74.0` |
+| `server/project` | Who may open a project, and as what: the roles `Admin`, `Member`, `Viewer`, the visibilities `Private`, `OrgView`, `OrgWork`, and `Person.Access`, which answers one person's role and where it comes from. `Facts` has the rules for adding, changing and removing people, for the visibility, and for an invitation that joins the organization and the project in one step; the product's `Store` asks them inside its transaction. Refusal codes (`Status`) and MCP tool names are the same in every product. `projecttest` has an in-memory store and the contract suite `Run`, races included | `server/v0.74.0` |
 | `server/signup` | Who may make a new account: `Rule` (`Invited`, `Open` with an optional cap on new accounts a UTC day, `Closed`), kept in the product's database and changed with no restart; `Facts.Check` gives the answer inside the product's sign-in transaction, with `Status` and the refusal codes `signup_invite_only`, `signup_closed` and `signup_full`. People with an account always get in. Not tied to a provider. `signuptest` has `Run`, the contract suite for a product's sign-in, races included, and an in-memory product | `server/v0.44.0` |
 | `server/limits` | How much an account may keep: `New(Config{Limits, Across})`, a named list with the normal and the operator's amount of each; `Room`, the check under the account's lock in the transaction that adds; `Check`, the same for a use already counted; one `*Refusal` with `Status` (409 `limit_reached`, 429 `rate_limited` for a daily limit) and `Fields`; `Summary`, each limit with used, max, percent and level (`fine`, `near` from 80 %, `full`); `Added.Warning`, the sentence for the call that crosses 80 % or reaches the limit; `ToolGetLimits` with its description and schemas, the agents' tool; `Server`, the product's own database size (`Database`), sign-up cap (`SignUps`) or any `Measure`, for operators; `NewMailer`, which mails a person once at 80 % and once at the limit, and operators about the server. The product counts its own tables; `limitstest` has `Run` and `RunMails`, the contract suites for its counting, its additions and its record of mails, races included, and in-memory stores; see [Limits per account](#limits-per-account) | `server/v0.53.0`; warnings, `get_limits` and `Server` `server/v0.54.0`; `NewMailer` `server/v0.55.0` |
 | `server/standing` | Whether a person may act: blocked by an operator, or leaving (they asked to delete the account and can still keep it). `State.Act`, `State.SignIn` and `OrgActs` are the one gate for sessions, agent connections, tokens and sign-in; `Service` over the product's tables has `Block`, `Unblock`, `Plan`, `Delete`, `DeleteFor`, `Keep` and `EraseDue`, the job that erases accounts once their date has passed, files before rows. Refusal codes (`Status`) are the same in every product. `standingtest` has `Run`, the contract suite for a product's Store and its doors, races included, and an in-memory product | `server/v0.45.0` |
@@ -1841,8 +1842,9 @@ if status, code, ok := org.Status(err); ok {     // handle's refusals too
 ```
 
 Who may do what: owners change roles and remove anyone, admins remove everyone below an admin, and
-anyone leaves. The last owner stays (`last_owner`). An account keeps its person as its one owner
-(`personal_org`), and can have admins and members.
+anyone leaves. The last owner stays (`last_owner`). An account is its person's alone (`personal_org`):
+ask `org.Facts.Join`, with the organization locked, before every way into an organization. To share, the
+person turns their account into an organization (below).
 
 Each `Store` method is one transaction. `SetRole` and `Remove` lock the organization's row, read an
 `org.Facts` and do what it answers; without the lock, two owners who demote each other at once leave
@@ -1852,7 +1854,8 @@ nobody. `orgtest.Run` checks this, with a table and Store to start from in
 What the kit cannot check, for each product's adoption:
 
 - No route deletes an account by itself, or gives it to another person.
-- Being let in is the product's own: invitations must never make a second owner of an account.
+- Being let in is the product's own: every way in asks `Facts.Join`. People who came into an account
+  before `server/v0.74.0` stay until they are removed or the account becomes an organization.
 - A connection limited to some projects gets no person-level action (create, rename, members).
 - What a removed member reached through the organization goes in the same transaction: places in its
   projects, share links, limited tokens.
@@ -1887,6 +1890,99 @@ follows or blocks. `orgtest.RunMove` checks the store, with one to start from in
 organization beside the project, and rewrite it in `Rewrite`. Take `FromOrgID` from
 the request, as the organization the person saw the project in, and not from the project's row: that is
 how a project that has moved meanwhile gets `project_changed`.
+
+#### Turning an account into an organization
+
+`org.Converter` is how a person shares what is in their account. The whole account becomes an ordinary
+organization: it keeps its id, so its projects, tokens and settings stay where they are. The person
+names it, owns it, and gets a new, empty account:
+
+```go
+conv, err := org.NewConverter(pgOrgs, names) // the product's ConvertStore
+
+// After a slot of handle.CheckRule.
+name, accountID, err := conv.Convert(ctx, handle.Ask{PersonID: user.ID, OrgID: account, Name: in.Name, GitHubLogin: user.GitHubLogin})
+```
+
+- Names keep `server/handle`'s rules. The name the account had stays the organization's, so links go on
+  working, and may be kept as its name. The new account has no name until the person picks one. A verified
+  name stays verified.
+- It counts as making an organization (`org_limit`). Asked again it is `not_personal_org`.
+- `orgtest.RunConvert` checks the product's `ConvertStore`. What the kit cannot check: anything that finds
+  "the person's account" through another column than the personal mark must find the new one.
+
+#### Projects: who can open one
+
+`project` answers which role a person has on a project. A project is in one organization, and so is
+everybody on it. The role is the highest of three:
+
+| From | Role |
+|---|---|
+| What they were given on the project | `admin`, `member` or `viewer` |
+| Being an owner or admin of the organization | `admin` |
+| The project's visibility, for every member of the organization | `private` nothing, `org_view` `viewer`, `org_work` `member` |
+
+```go
+import "github.com/more-than-code/product-kit/server/project"
+
+a := project.Person{OrgRole: o, ProjectRole: p, Outside: out}.Access(visibility)
+if a.Role == "" {                               // 404, so the name does not leak
+	status, code, _ := project.Status(project.ErrNotFound)
+	httpx.WriteError(w, status, code, nil)
+}
+project.AtLeast(a.Role, project.Member)         // may work here
+project.AtLeast(a.Own, project.Admin)           // was made admin of this very project: for revealing a secret
+a.Manages()                                     // may change people and visibility, and see email addresses
+
+err = store.Add(ctx, me.ID, projectID, personID, project.Viewer) // the product's Store
+err = store.SetRole(ctx, me.ID, projectID, personID, project.Member)
+err = store.Remove(ctx, me.ID, projectID, personID)              // yourself: leaving
+err = store.SetVisibility(ctx, me.ID, projectID, project.OrgView)
+projectID, err = store.Join(ctx, me.ID, inviteID)                // into the organization and the project
+if status, code, ok := project.Status(err); ok {                 // org's refusals too
+	httpx.WriteError(w, status, code, nil)
+}
+```
+
+- Project admins, and the organization's owners and admins, add people, change roles and set the
+  visibility. They add only who is in the organization already (`not_in_org`).
+- An invitation or invite link to a project brings people into the organization, so only the
+  organization's owners and admins make one: ask `Facts.Invite`. `Join` asks again when it is accepted, so
+  an invitation dies with its sender's right to send it (`invite_invalid`).
+- An account is its person's alone: adding, inviting and opening are refused there (`personal_org`). Offer
+  to turn it into an organization, above.
+- `Outside` is for one operator's case, such as a public demo account that must not join the organization:
+  a role that counts without membership, written by hand in the database. An outside admin still changes
+  no people and no visibility, and sees no email addresses. If the person joins the organization, the marked
+  role counts for nothing until somebody adds them to the project.
+
+Each `Store` method is one transaction. It locks the organization's row, as `org.Store` does, then the
+project's, reads a `project.Facts` and does what it answers. `projecttest.Run` checks this with the
+product's own reads and `org.Store`; tables and a Store to start from are in
+`server/project/projecttest/projecttest_test.go`.
+
+What binds the product's other code, and is checked by the suite:
+
+- Removing somebody from an organization deletes their roles on its projects in the same transaction.
+- Moving a project to another organization makes it private, deletes the roles of everybody who is not
+  in the new one, `Outside` ones too, and ends its open invitations and invite links: accepted after the
+  move, one would bring a stranger into the new organization.
+- The project list shows exactly what `Access` opens. Read the rows and ask `Person.Access` for each, or
+  the rule is written a second time in SQL.
+
+What the kit cannot check, for each product's adoption:
+
+- Every route, tool, search, file and live update of a project asks `Access`. `viewer` only reads, and
+  never a secret.
+- Email addresses: on a project's people list for `Manages` only, on an organization's member list for its
+  owners and admins only (`role.AtLeast(orgRole, role.Admin)`). Leave the field out of the answer; a
+  page that hides it is not enough.
+- Whether an invitation is for the person who accepts it, how often it works, and when it ends.
+- A connection limited to some projects changes no people, visibility or invitations of others.
+- The database role the server runs as cannot write `outside` as true. A migration sets it.
+- Before the first deploy: nobody can open a project they could not open the day before, and nobody
+  loses one. Invitations from people who may no longer invite are revoked, and so is every invitation into
+  an account: refused while it is an account, it would count again once that becomes an organization.
 
 `feedback` files a signed-in person's report in the product's Defect Drainer project. The in-app
 chat shows an editable card first; a connected AI app files directly. Both share one daily limit:
@@ -3064,7 +3160,7 @@ have a project, so that new accounts cannot end the day for everyone.
 
 **Numbers to choose with care.** `MaxReplyTokens` includes the model's thinking, so a very small one can end a reply before its
 first word. `PerCall` is the dearest call you allow, with its longest input: the prompt, `MaxHistoryChars` (`MaxHistory` times
-`MaxMessageChars` when you leave it out, or two questions with the longest replies if that is more), the message, and `MaxToolChars` for each tool call. When it is too low, a cap can be passed by the
+`MaxMessageChars` when you leave it out, or two questions with the longest replies if that is more), the message (or a follow-up's note, at most 3,200 characters), and `MaxToolChars` for each tool call. When it is too low, a cap can be passed by the
 difference, and with several server processes by up to `MaxRunning` calls for each process beyond the first. Costs that could not be stored
 still count until the day ends, in that process. A model call that Stop or the deadline ends before the provider has reported anything
 is recorded with its input estimated; one that fails on the provider's side with no report costs nothing. `PersonDay` counts all the usage of that account, not only this chat's.
@@ -3074,6 +3170,37 @@ shapes, everything under a field named like a secret (`password`, `tokens`, `cli
 name (`{"name": "DB_PASSWORD", "value": …}`). JSON deeper than 64 levels becomes `null` there. A secret under a name that does not say so, and with no known shape, goes through. A tool that is meant to hand a secret to the person does not belong in
 a chat. When stored results go to the model again on a later turn, pass each through `guard.ToolText`, and other text
 of your own through `guard.Clean`.
+
+**A follow-up: the agent says what became of an action** (from `server/v0.75.0`). After the person confirmed a change
+that the agent prepared, the page asks for one more reply and sends only the action's id (`ChatSession.followUp` in the web
+package). The server looks the action up and runs a turn with `FollowUp` in place of `Text`:
+
+```go
+out, err := support.Run(ctx, guardrail.Turn{
+	FollowUp: &guardrail.FollowUp{
+		Result: "Refused by the host.", // the program's own word, from your fixed list
+		Text:   action.Reason,          // free text, whoever wrote it: a name, a host's answer, a container's output
+	},
+	Person: person.ID, Conversation: chat.ID, /* … the rest as for a message */
+})
+saveNote(chat.ID, action.ID, out.Text) // a "user" message, with metadata {"followUp": action.ID}
+```
+
+- The kit writes the note. `Result` stands in it as the program's own and is refused when it is not one plain line of at most 200
+  characters. **Nothing that a person, a host or a container wrote belongs in it, not even a name.** `Text` is cleaned, cut to 2,000 characters
+  (or `MaxToolChars` if that is less) and marked as data, as a tool's result is.
+- **The product checks first** that the action is this person's own, decided, of this conversation and not followed up yet,
+  marks it as followed up in the same step, and counts how many follow-ups came one after another. At its limit it answers 204.
+- The turn passes the same limits and spend caps, and counts as a message. The topic check runs where the chat has one, and reads the
+  history too. `Blocked` does not apply: it is for what people type.
+- On later turns, pass the stored note in `History` with `RoleNote`. It then goes to the model as it stands; as `RoleUser` it is
+  cleaned again and cut to `MaxMessageChars`, and can lose the mark that ends its data. In `Prepared` it has `RoleUser`.
+  **Set `RoleNote` only for what your server stored, never from a role in the request.** What is not a note of the kit's is left out.
+- A note has up to 3,200 characters. Where `MaxMessageChars` is lower, work out `Spend.PerCall` again.
+- After Cancel there is no follow-up. Tell the agent with the person's next message: end `History` with
+  a `RoleNote` message from `guard.Note(guardrail.FollowUp{Result: "Cancelled by the person. Nothing changed."})`.
+- Say in your prompt what the agent does with a note. A person can type something that looks like one, so no tool may trust
+  that a change happened because the conversation says so.
 
 **Check your route.** `guardrailtest` sends messages through the product's own handler with a stand-in model. It costs
 nothing, and fails when the route goes around a rule:
@@ -3087,6 +3214,9 @@ func TestDemoChatRules(t *testing.T) {
 	}})
 }
 ```
+
+A chat with follow-ups also fills in `Harness.FollowUp`: store an ended action whose free text is the `text` it gets, ask for its
+follow-up through the route, and return the answer. The checks fail when that text reaches the model unmarked or as the program's own word.
 
 ### A chat for visitors of a website
 
@@ -4000,6 +4130,88 @@ the focus to the box; on a phone it stays in the chat, without opening the keybo
 (`{#key user?.id}` around the component that makes it), or the next person on the device finds the last one's chat.
 
 What stays in the product: storing and listing conversations, attachments, voice, the tools, their words and cards.
+
+#### A change the agent prepared
+
+An agent that can change something never does it by itself: its tool stores the change and the person decides it on
+a card. `ChatAction` (from `web/v0.79.0`) is that card, the same in every product. `ChatActions` holds the cards of
+one chat; make it where the `ChatSession` is made, so that it lives as long.
+
+```svelte
+<script lang="ts">
+	import { ChatAction, ChatActions, ChatPanel, ChatSession, type ChatCard } from "@more-than-code/product-kit-web/chat";
+
+	const session = new ChatSession({ url: "/api/chat", fetch: send, messages });
+	const actions = new ChatActions({
+		session,
+		record: (output) => toRecord(output), // the stored change, in the reader's language
+		confirm: (action) => api.post(`/actions/${action.id}/confirm`), // answers { state, result, resultText }
+		cancel: (action) => api.post(`/actions/${action.id}/cancel`),
+		passkey: () => stepUp(), // true once the server has accepted the passkey
+		again: (action) => t("prepare_again", { title: action.title }),
+	});
+</script>
+
+{#snippet change(card: ChatCard)}<ChatAction {actions} {card} />{/snippet}
+<ChatPanel {session} cards={{ prepare_deploy: change }} title="Help" />
+```
+
+The card answers in one order: the act (`title`), the level and its reason, what it touches (`impact`, from the
+product's own table, as on "Approve pages"), where, every changed field with its old and new value, a passkey line when
+one is needed, Confirm and Cancel, and last the product's own sentence (`detail`).
+
+**What the server keeps to.** The card only shows; the safety is the server's.
+
+- The record is what the server stored, never the agent's words. Everything in it is shown as text, with hidden
+  characters as their codes.
+- **`changes` names every field that changes.** The card cuts and folds none, and cannot know that one is missing.
+- `record` gives the change **as it stands now**. A server that answers a stored conversation puts the present state
+  into the tool's output; with the state of the day it was prepared, a change that ran would read "This card has
+  ended. Nothing changed."
+- Confirm is a request of the person's own session, checked in full again, and runs an action at most once however often
+  it is asked. A second request answers with the state.
+- Preparing a change withdraws an older one that waits: the page shows it as replaced as soon as a newer card is there.
+
+| `state` | The card |
+|---|---|
+| `waiting` | all of the above, and "Nothing has changed yet. This card ends in 4:12." with `expiresAt` |
+| `running` | where, the changes, and one moving line: `progress`, with the time since `startedAt` |
+| `done`, `failed` | where, `result` (a fixed word of the product's) and `resultText` (free text) |
+| `cancelled`, `expired`, `replaced` | the act struck out, and that nothing changed |
+| any other | that the card has ended, and no button |
+
+**Confirm is hard to press by accident.** It is off for 1.5 seconds each time the buttons appear, once the card is on the screen.
+It never has the focus by itself, and Enter in the box never presses it. A level the kit does not know is High.
+
+**What `confirm` and `cancel` answer.** `{ state, result, resultText }`, or any other part of the record that changed.
+Answer a refusal too, such as a change that no longer fits: `{ state: "failed", result, resultText }` or
+`{ state: "expired" }`. `{ passkey: true }` means that nothing ran and a passkey is needed: the card says so, `passkey` runs,
+and Confirm is asked once more. A promise that rejects means that no answer came: the card then says that the change may
+already have gone through, and lets the person press again. A lost `cancel` asks for Cancel again. For a change that takes long, answer `running` and call
+`actions.set({ id, state, … })` with later news. A card never goes back to an earlier state and keeps its end; of the stored
+record and the last answer, it shows the one that is further along. The follow-up starts from an answer or from `set`, not
+from a conversation that is read again.
+
+**The clock is the reader's.** `expiresAt` is compared with the time on their device, so one that runs ahead ends every card
+early, at worst at once. Give several minutes, or work the end out from the server's clock when the page loads.
+
+"Prepare it again" on a failed or ended card sends the sentence of `again` as the person's own message; without
+`again` there is no button.
+
+**The follow-up.** After `done` or `failed` the page asks for one more reply, so that the agent can say what happened
+or prepare the next step. After Cancel it does not. It waits for a running reply to end, and does not start while the chat rests or under
+the notice of a question that failed, whose Try again it would take away.
+
+- The request is `{ turn_id, action_id }` in place of `text` (a `body` of your own gets `followUp`), with `retry: true` for a second try.
+  **It holds no words**: the server checks that the action is the person's own, decided, of this conversation and not yet
+  followed up, and writes the agent's note from its record.
+- Answer 204 when there is nothing to add, such as at your own limit of follow-ups in a row. The page then shows nothing.
+- Store the note as a `user` message with `metadata: { followUp: <action id> }`. The chat does not show it, and Try again works
+  after a reload.
+- `problem.followUp` tells `problemText` that no message of the person's was lost.
+
+What stays in the product: storing, checking and running the change, the table for level and touches, the words in its
+languages, the passkey prompt, and how many follow-ups may follow one another.
 
 ### Comments beside a record
 
@@ -4972,13 +5184,13 @@ Each product moves to a shared piece in its own repository, in its own PR, after
 ## Landing page frame (`site`)
 
 What every landing page site shares around its own content: the header, the footer, the way back, the
-navigation of its docs pages, the head tags, the video and the Updated date. The order, the labels and the behaviour are the kit's; the look and
+navigation of its docs pages, the head tags, the video, the button for a visitors' chat and the Updated date. The order, the labels and the behaviour are the kit's; the look and
 the words are the site's. The components are Svelte 5 with their own scoped CSS, so a site needs no
 Tailwind. Everything works without JavaScript, and no component writes an inline style or script, so a strict
 content security policy holds.
 
 ```bash
-pnpm add -D https://github.com/more-than-code/product-kit/releases/download/site/v0.4.0/more-than-code-product-kit-site-0.4.0.tgz
+pnpm add -D https://github.com/more-than-code/product-kit/releases/download/site/v0.5.0/more-than-code-product-kit-site-0.5.0.tgz
 ```
 
 The look is a few values on `body`, in the site's stylesheet. They usually point at the site's own tokens,
@@ -5005,7 +5217,7 @@ body {
 | `--site-button-weight`, `--site-menu-weight` | `600` |
 | `--site-menu-border`, `--site-menu-divider` | none, `1px solid var(--site-border)` |
 | `--site-accent`: the section being read in `DocsNav`, when the brand colour is too light for text (under 4.5:1 on the page) | `--site-primary` |
-| `--site-video-radius` | `12px` |
+| `--site-video-radius`, `--site-chat-radius` | `12px` |
 | `--site-play-place`, `--site-play-margin`: where the play sign sits on the cover (`place-self`, `margin`) | `center`, `0` |
 
 The header and the footer go in the root layout, once:
@@ -5148,6 +5360,56 @@ the frame loads with the page, and the film waits for a second press.
 
 `site-check` checks all of this on the built pages ([Checking the frame](#checking-the-frame)).
 
+#### Visitors' chat
+
+A button in the bottom corner that opens a chat with the product's agent (since `site/v0.5.0`). The kit has the
+button, the panel, its title and Close; the conversation is a page of the product's own server, shown in a frame.
+Put it once in the root layout, after the footer:
+
+```svelte
+<SiteFooter … />
+<SiteChat page="https://ask.example.com/ask?lang=en" title="Ask about Example" script="/site-chat.js" />
+```
+
+- `page` is on another origin than the site, best on a host under the site's own domain, so that the chat's cookie is
+  no third-party cookie. What the chat's page has to know (the language, a site that is always dark) goes in its query.
+- `labels`: `open` ("Ask a question"), `close` and `wait` ("Opening the chat…"), in the page's language.
+- The browser opens and closes the panel: with Close, Escape, or a press on the page beside it. The conversation and a
+  half-typed question are still there when it opens again. Another page of the site starts a new frame, so a chat that
+  goes on from page to page reads its conversation back from its server.
+- The chat's server is asked for nothing until the button is pressed. In a browser with JavaScript switched off the
+  button is hidden, but the frame loads with the page: loading the chat's page must set no cookie and call no model.
+- The chat's page may run scripts, send forms and open links in a new tab. It can't move the visitor's tab, use the
+  camera, microphone or location, or learn which page the visitor reads.
+- The chat's page sets a background of its own: "Opening the chat…" stays under the frame and shows through a page
+  that has none.
+- When the chat's server is down, the frame shows the browser's own error. The contact email stays in the footer.
+
+**Escape while typing in the chat.** A key pressed inside a frame never reaches the site, so the chat's page has to say
+it: it sends the word `kit-site-chat:close` to the site's origin, and a small script on the site closes the panel. A
+site that runs Svelte in the browser has the script by itself. A site that ships no JavaScript serves it as a file,
+names it in `script` as above, and lists it for the check. It takes that one word from the frame and from nowhere else.
+
+```js
+// src/routes/site-chat.js/+server.js
+import { siteChatScript } from '@more-than-code/product-kit-site/chat';
+
+export const prerender = true;
+export const GET = () => siteChatScript();
+```
+
+```js
+// site-check.config.mjs
+chat: 'https://ask.example.com/ask', // the one address a frame may load from another site (site-check/v0.4.0)
+scripts: [{ tag: '<script src="/site-chat.js" defer=""></script>' }]
+```
+
+Without the script everything works but that one key: Escape then closes only while the focus is on the panel's bar.
+
+**Headers.** A site whose content security policy limits frames adds the chat's address to `frame-src`; `site-check`
+says when it is missing. The chat's page sends `Content-Security-Policy: frame-ancestors https://example.com` with the
+site's origin, on that page only, and no `X-Frame-Options`, so no other site can show it.
+
 ## Landing page check (`site-check`)
 
 One test for the built pages of a landing page site, run in the site's own repository after its build
@@ -5160,8 +5422,8 @@ It fails when:
   `javascript:` link, a listed one is changed, missing or there twice, a built `.svg` carries one, or a
   JavaScript file is built that no page should load.
 - **Addresses**: a page or file names an address outside the site that is not in `urls`, or a page loads
-  anything (picture, style, font, frame, video) from another site. An approved address may be linked
-  to, never loaded from; the only thing from outside a page can load is a listed script. An address in a
+  anything (picture, style, font, frame, video) from another site, but for the frame named in `chat`. An approved address may be linked
+  to, never loaded from; the only things from outside a page can load are a listed script and the visitors' chat. An address in a
   stylesheet's comment does not count.
 - **Unread**: a tag or a style it cannot read for certain, such as an odd quote, a comment with no end or a
   tag inside a `<title>`. Write it the plain way.
@@ -5178,7 +5440,7 @@ Install the release's tarball (its hash lands in the site's lockfile), so the bu
 its own:
 
 ```bash
-pnpm add -D https://github.com/more-than-code/product-kit/releases/download/site-check/v0.3.1/more-than-code-product-kit-site-check-0.3.1.tgz
+pnpm add -D https://github.com/more-than-code/product-kit/releases/download/site-check/v0.4.0/more-than-code-product-kit-site-check-0.4.0.tgz
 ```
 
 The settings are `site-check.config.mjs` at the site's root:
@@ -5254,6 +5516,13 @@ It also fails when:
 
 A `<section>` counts by its `id`, or its `aria-labelledby` when it has none; one with neither is left out.
 `404.html` may go without the frame, but a frame it has must be right.
+
+### Checking the visitors' chat
+
+`chat: 'https://ask.example.com/ask'` allows the frame of [`SiteChat`](#visitors-chat), and nothing else, to load that
+address or one below it from another site (since `site-check/v0.4.0`). It works with or without `frame`. On each page with the button
+the check wants the button, Close, the plain link and the frame together, the frame loaded only when asked for and with
+the limits `SiteChat` writes, and no content security policy (in `_headers` or in the page) that keeps it out.
 
 ### Counting visits
 

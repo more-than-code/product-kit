@@ -7,7 +7,8 @@ import { afterAll, describe, expect, test } from "vitest";
 // @ts-expect-error Plain JavaScript; its types stand beside it.
 import { checkSite } from "../../../site-check/index.mjs";
 import type { Settings } from "../../../site-check/index.js";
-import { DocsNav, PitchVideo, SiteFooter, SiteHead, SiteHeader, WayBack, type SiteHeaderLink } from "../lib/index.js";
+import { DocsNav, PitchVideo, SiteChat, SiteFooter, SiteHead, SiteHeader, WayBack, type SiteHeaderLink } from "../lib/index.js";
+import { siteChatScript } from "../lib/chat.js";
 import { docsNavScript } from "../lib/docs-nav.js";
 import { icons } from "../lib/icons.js";
 import { PLAYER_STYLE_HASH, playerPage } from "../lib/player.js";
@@ -157,6 +158,29 @@ test("PitchVideo loads the film's page only when opened, and lets it play", () =
 	expect(body.indexOf("<iframe")).toBeLessThan(body.indexOf("</details>"));
 });
 
+describe("SiteChat", () => {
+	const chat = { page: "https://ask.example.com/ask?lang=en&theme=dark", title: "Ask about Example" };
+
+	test("has the button, the plain link and the panel with the frame, and no script of its own", () => {
+		const body = plain(html(SiteChat, chat));
+		const address = "https://ask.example.com/ask?lang=en&amp;theme=dark";
+		expect(body).toMatch(/<button type="button" class="open" popovertarget="kit-site-chat">.*Ask a question.*<\/button>/s);
+		expect(body).toContain(`href="${address}" target="_blank" rel="noopener"`);
+		expect(body).toMatch(/id="kit-site-chat" popover="auto" role="dialog" aria-labelledby="kit-site-chat-title"/);
+		expect(body).toMatch(/popovertarget="kit-site-chat" popovertargetaction="hide" aria-label="Close"/);
+		const frame = body.match(/<iframe[^>]*>/)?.[0];
+		for (const part of [`src="${address}"`, 'title="Ask about Example"', 'loading="lazy"', 'allow=""', 'referrerpolicy="strict-origin"']) expect(frame).toContain(part);
+		expect(frame).not.toContain("allow-top-navigation");
+		expect(body).not.toMatch(/<script|\sstyle=|\son\w+=/);
+	});
+
+	test("speaks the page's language, and names the script when the site serves one", () => {
+		const body = plain(html(SiteChat, { ...chat, title: "关于 Example", labels: { open: "提问", close: "关闭", wait: "正在打开…" }, script: "/site-chat.js" }));
+		for (const words of [">提问<", 'aria-label="关闭"', ">正在打开…<", ">关于 Example<"]) expect(body).toContain(words);
+		expect(body).toContain('<script src="/site-chat.js" defer=""></script>');
+	});
+});
+
 test("SiteHead links the page in every language", () => {
 	const { head } = render(SiteHead, { props: { site: { origin: "https://example.com", name: "Example", image: "/og.png", imageAlt: "The logo" }, title: "Hi", description: "Hello", path: "/", alternates: [{ lang: "en", path: "/" }, { lang: "zh-CN", path: "/zh-cn" }] } });
 	expect(head).toContain('<link rel="alternate" hreflang="en" href="https://example.com/"');
@@ -184,7 +208,8 @@ describe("with site-check", () => {
 	const settings: Settings = {
 		origin,
 		urls: [signIn, github, source],
-		scripts: [{ tag: '<script src="/docs-nav.js" defer=""></script>', pages: ["docs.html", "docs/security.html"] }],
+		scripts: [{ tag: '<script src="/docs-nav.js" defer=""></script>', pages: ["docs.html", "docs/security.html"] }, { tag: '<script src="/site-chat.js" defer=""></script>', pages: ["index.html"] }],
+		chat: "https://ask.example.com/ask",
 		frame: { name: "Example", links, github, signIn, email: "hi@example.com", source, sections: ["how-it-works"], languages: { "zh-CN": { home: "/zh-cn", links: [{ href: "/docs", label: "文档" }] } } },
 	};
 	const alternates = [
@@ -208,10 +233,11 @@ describe("with site-check", () => {
 		png.writeUInt32BE(1200, 16);
 		png.writeUInt32BE(630, 20);
 		const video = html(PitchVideo, { player: "/video/player", cover: "/cover.webp", title: "Example in a minute", length: "1:00", words: ["Hello."], note: "Made up." });
+		const chat = html(SiteChat, { page: "https://ask.example.com/ask?lang=en", title: "Ask about Example", script: "/site-chat.js" });
 		const docs = (path: string, title: string) =>
 			html(DocsNav, { sections: [{ id: "start", label: "Start" }], pages: [{ href: "/docs", label: "Overview" }, { href: "/docs/security", label: "Security" }], path, script: "/docs-nav.js", children: createRawSnippet(() => ({ render: () => `<div><h1>${title}</h1><h2 id="start">Start</h2></div>` })) });
 		const files = {
-			"index.html": page("/", "Example", `<h1>Hi</h1>${video}<section id="how-it-works"></section>`),
+			"index.html": page("/", "Example", `<h1>Hi</h1>${video}<section id="how-it-works"></section>`).replace("</body>", `${chat}</body>`),
 			"docs.html": page("/docs", "Docs", docs("/docs", "Docs")),
 			"docs/security.html": page("/docs/security", "Security", docs("/docs/security", "Security")),
 			"news/launch.html": page("/news/launch", "Launch", `${html(WayBack, { href: "/", label: "Example" })}<h1>Launch</h1>`),
@@ -219,6 +245,7 @@ describe("with site-check", () => {
 			"404.html": "<!doctype html><title>Not found</title>",
 			"video/player.html": await playerPage({ film: "/film.mp4", cover: "/cover.webp", title: "Example in a minute", tracks: [{ src: "/film.vtt", lang: "en", label: "English" }] }).text(),
 			"docs-nav.js": await docsNavScript().text(),
+			"site-chat.js": await siteChatScript().text(),
 			"film.mp4": "x",
 			"film.vtt": "WEBVTT\n",
 			"cover.webp": "x",
@@ -229,7 +256,7 @@ describe("with site-check", () => {
 			"sitemap.xml": `<urlset>${["/", "/docs", "/docs/security", "/news/launch", "/zh-cn"].map((path) => `<url><loc>${origin}${path}</loc></url>`).join("")}</urlset>`,
 			_headers: `/*
   X-Frame-Options: DENY
-  Content-Security-Policy: default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; frame-src 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; frame-src 'self' https://ask.example.com/ask; frame-ancestors 'none'
 
 /video/player
   ! X-Frame-Options
@@ -246,6 +273,9 @@ describe("with site-check", () => {
 		// The check finds the video by its mark: without the player's own headers it must complain.
 		writeFileSync(join(dir, "_headers"), files._headers.split("\n\n")[0]);
 		expect(checkSite(dir, settings).problems.join("\n")).toContain("/video/player needs X-Frame-Options: SAMEORIGIN");
+		// And the chat: its frame needs its address in the policy.
+		writeFileSync(join(dir, "_headers"), files._headers.replace(" https://ask.example.com/ask", ""));
+		expect(checkSite(dir, settings).problems).toEqual([expect.stringContaining("needs frame-src https://ask.example.com/ask")]);
 		// Strict headers hold only while no component writes an inline style.
 		expect(files["index.html"] + files["docs.html"]).not.toMatch(/\sstyle=/);
 	});

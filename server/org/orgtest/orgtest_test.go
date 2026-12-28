@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -17,8 +18,10 @@ import (
 
 func TestMemStore(t *testing.T) {
 	m := &orgtest.MemStore{}
-	orgtest.Run(t, orgtest.Harness{Store: m, Names: &m.Names, Join: m.Join, Role: m.Role,
-		Person: func(*testing.T) string { return token.New("usr_") }})
+	h := orgtest.Harness{Store: m, Names: &m.Names, Join: m.Join, Before: m.Before, Role: m.Role,
+		Person: func(*testing.T) string { return token.New("usr_") }}
+	orgtest.Run(t, h)
+	orgtest.RunConvert(t, h, m)
 }
 
 // TestPostgresStore runs the suite against the reference store below, so the races meet real locks.
@@ -27,8 +30,9 @@ func TestPostgresStore(t *testing.T) {
 	if _, err := pool.Exec(t.Context(), schema); err != nil {
 		t.Fatal(err)
 	}
-	orgtest.Run(t, orgtest.Harness{
-		Store: &pgStore{pool}, Names: pgNames{pool},
+	store := &pgStore{pool}
+	h := orgtest.Harness{
+		Store: store, Names: pgNames{pool},
 		Person: func(t *testing.T) string {
 			id := token.New("usr_")
 			if _, err := pool.Exec(t.Context(), `INSERT INTO users (id) VALUES ($1)`, id); err != nil {
@@ -37,6 +41,19 @@ func TestPostgresStore(t *testing.T) {
 			return id
 		},
 		Join: func(ctx context.Context, orgID, personID, role string) error {
+			return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+				var f org.Facts
+				if err := tx.QueryRow(ctx, `SELECT coalesce(account_of, '') FROM orgs WHERE id = $1 FOR UPDATE`, orgID).Scan(&f.AccountOf); err != nil {
+					return err
+				}
+				if err := f.Join(role); err != nil {
+					return err
+				}
+				_, err := tx.Exec(ctx, `INSERT INTO org_members (org_id, user_id, role) VALUES ($1, $2, $3)`, orgID, personID, role)
+				return err
+			})
+		},
+		Before: func(ctx context.Context, orgID, personID, role string) error {
 			_, err := pool.Exec(ctx, `INSERT INTO org_members (org_id, user_id, role) VALUES ($1, $2, $3)`, orgID, personID, role)
 			return err
 		},
@@ -44,7 +61,9 @@ func TestPostgresStore(t *testing.T) {
 			err = pool.QueryRow(ctx, `SELECT coalesce((SELECT role FROM org_members WHERE org_id = $1 AND user_id = $2), '')`, orgID, personID).Scan(&role)
 			return role, err
 		},
-	})
+	}
+	orgtest.Run(t, h)
+	orgtest.RunConvert(t, h, store)
 }
 
 const schema = `
@@ -53,7 +72,8 @@ CREATE TABLE orgs (
   id          text PRIMARY KEY,
   -- The person whose account this is; NULL for any other organization. "personal" is account_of IS NOT
   -- NULL. Deleting the person fails until the product has deleted their account.
-  account_of  text UNIQUE REFERENCES users (id)
+  account_of  text UNIQUE REFERENCES users (id),
+  renamed_at  timestamptz -- NULL until a rename; the first name is none
 );
 CREATE TABLE org_members (
   org_id  text NOT NULL REFERENCES orgs (id) ON DELETE CASCADE,
@@ -62,7 +82,7 @@ CREATE TABLE org_members (
   PRIMARY KEY (org_id, user_id)
 );
 CREATE INDEX org_members_user ON org_members (user_id);
--- The names, as in handletest's reference store, without its rename dates.
+-- The names; handletest's reference store has the whole of their rules.
 CREATE TABLE handles (
   name    text    PRIMARY KEY,
   org_id  text    REFERENCES orgs (id) ON DELETE SET NULL,
@@ -108,6 +128,38 @@ func (s *pgStore) Account(ctx context.Context, personID, name string) (id string
 		return err
 	})
 	return id, err
+}
+
+// Convert locks the person, which also settles two at once, and then the organization.
+func (s *pgStore) Convert(ctx context.Context, personID, orgID, name string) (accountID string, err error) {
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if err := lockPerson(ctx, tx, personID); err != nil {
+			return err
+		}
+		f := org.ConvertFacts{PersonID: personID}
+		err := tx.QueryRow(ctx, `SELECT coalesce(account_of, '') FROM orgs WHERE id = $1 FOR UPDATE`, orgID).Scan(&f.AccountOf)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return org.ErrForbidden
+		} else if err != nil {
+			return err
+		}
+		if err := tx.QueryRow(ctx, `SELECT coalesce(max(role) FILTER (WHERE org_id = $1), ''), count(*) FILTER (WHERE role = 'owner')
+			FROM org_members WHERE user_id = $2`, orgID, personID).Scan(&f.Role, &f.Owned); err != nil {
+			return err
+		}
+		if err := f.Convert(); err != nil {
+			return err
+		}
+		if err := rename(ctx, tx, orgID, name); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE orgs SET account_of = NULL WHERE id = $1`, orgID); err != nil {
+			return err
+		}
+		accountID, err = makeOrg(ctx, tx, personID, "", &personID)
+		return err
+	})
+	return accountID, err
 }
 
 func (s *pgStore) Create(ctx context.Context, personID, name string) (id string, err error) {
@@ -178,7 +230,36 @@ func (s pgNames) Look(ctx context.Context, _, orgID, name string) (handle.State,
 }
 
 func (s pgNames) Rename(ctx context.Context, _, orgID, name string) error {
-	_, err := s.pool.Exec(ctx, `INSERT INTO handles (name, org_id, current) VALUES ($1, $2, true)`, name, orgID)
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error { return rename(ctx, tx, orgID, name) })
+}
+
+// rename gives the organization a name in tx, which has checked its owner.
+func rename(ctx context.Context, tx pgx.Tx, orgID, name string) error {
+	var current string
+	var renamed *time.Time
+	if err := tx.QueryRow(ctx, `SELECT coalesce((SELECT name FROM handles WHERE org_id = $1 AND current), ''), renamed_at
+		FROM orgs WHERE id = $1 FOR UPDATE`, orgID).Scan(&current, &renamed); err != nil {
+		return err
+	}
+	if current == name {
+		return nil
+	}
+	if renamed != nil && time.Since(*renamed) < handle.RenameInterval {
+		return &handle.TooSoon{After: renamed.Add(handle.RenameInterval)}
+	}
+	if _, err := tx.Exec(ctx, `UPDATE handles SET current = false WHERE org_id = $1`, orgID); err != nil {
+		return err
+	}
+	tag, err := tx.Exec(ctx, `INSERT INTO handles (name, org_id, current) VALUES ($1, $2, true)
+		ON CONFLICT (name) DO UPDATE SET current = true WHERE handles.org_id = excluded.org_id`, name, orgID)
+	if err != nil {
+		return err
+	} else if tag.RowsAffected() == 0 {
+		return handle.ErrUnavailable
+	}
+	if current != "" {
+		_, err = tx.Exec(ctx, `UPDATE orgs SET renamed_at = now() WHERE id = $1`, orgID)
+	}
 	return err
 }
 

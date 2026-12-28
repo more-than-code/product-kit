@@ -60,6 +60,8 @@
 
 	/** Nearer to the end than this counts as reading the newest line. */
 	const NEAR_END_PX = 80;
+	/** Left above a card that is taller than the view. */
+	const CARD_GAP_PX = 16;
 
 	const options = $derived<MarkdownOptions>({ images: "omit", link: linkRule(links, location.href), ...markdown });
 	const last = $derived(session.messages.at(-1));
@@ -81,14 +83,27 @@
 	}
 
 	/** The line under a reply that is not whole; a failure of the last one is the problem's box instead. */
-	function endNote(message: ChatMessage, empty: boolean): string | undefined {
+	function endNote(message: ChatMessage, empty: boolean, before: ChatMessage | undefined): string | undefined {
 		if (message === last && (session.busy || session.problem)) return undefined;
 		const end: ChatEnd | undefined = message.metadata?.end;
 		if (end && end !== "refused") return kitText(END_TEXT[end]);
-		return empty ? kitText("chat_empty") : undefined;
+		// The person asked nothing in a follow-up, so they are not told to ask again.
+		return empty && before?.metadata?.followUp === undefined ? kitText("chat_empty") : undefined;
 	}
 
 	const PROBLEM_TEXT = { failed: "chat_failed", limit: "chat_limit", busy: "chat_busy", too_long: "chat_too_long", signed_out: "chat_ended" } as const;
+	const FOLLOW_UP_TEXT = {
+		failed: "chat_follow_failed",
+		limit: "chat_follow_limit",
+		busy: "chat_follow_busy",
+		too_long: "chat_follow_failed",
+		signed_out: "chat_follow_ended",
+	} as const;
+	const problemWords = (problem: ChatProblem) => {
+		const followUp = problem.followUp !== undefined;
+		if (rested(problem)) return kitText(followUp ? "chat_follow_rested" : "chat_rested");
+		return problemText?.(problem) ?? kitText((followUp ? FOLLOW_UP_TEXT : PROBLEM_TEXT)[problem.kind]);
+	};
 	/** A limit that has passed: the question it refused can be sent now. */
 	const rested = (problem: ChatProblem) => problem.until !== undefined && session.restingUntil === undefined;
 	const canRetry = (problem: ChatProblem) => (problem.kind === "failed" || problem.kind === "busy" || problem.kind === "limit") && session.restingUntil === undefined;
@@ -98,8 +113,19 @@
 	let following = true;
 	let lastTop = 0;
 
+	/** Where a change that waits in the last reply begins: the person reads it from its top, not from its buttons. */
+	function cardTop(box: HTMLElement): number {
+		if (last?.role !== "assistant") return Infinity;
+		const card = [...box.querySelectorAll('[data-slot="chat-reply"]')].at(-1)?.querySelector('[data-slot="chat-action"][data-state="waiting"]');
+		return card ? box.scrollTop + card.getBoundingClientRect().top - box.getBoundingClientRect().top - CARD_GAP_PX : Infinity;
+	}
+
 	function toEnd() {
-		if (scroller && following) scroller.scrollTop = scroller.scrollHeight;
+		if (!scroller || !following) return;
+		const top = cardTop(scroller);
+		// Never back up: the person may have read on to the buttons.
+		if (top < scroller.scrollHeight - scroller.clientHeight) scroller.scrollTop = Math.max(scroller.scrollTop, top);
+		else scroller.scrollTop = scroller.scrollHeight;
 	}
 
 	function onscroll() {
@@ -130,9 +156,12 @@
 	/** Told once to a screen reader, instead of every word as it is written. */
 	let ready = $state("");
 	let wasBusy = false;
+	/** The last reply when the question went out: a follow-up with nothing to add leaves it the last one. */
+	let old: ChatMessage | undefined;
 	$effect(() => {
 		const { busy } = session;
-		if (busy !== wasBusy) ready = !busy && !session.problem && reply && !reply.metadata?.end ? kitText("chat_answer_ready") : "";
+		if (busy && !wasBusy) old = session.messages.filter((message) => message.role === "assistant").at(-1);
+		if (busy !== wasBusy) ready = !busy && !session.problem && reply && reply !== old && !reply.metadata?.end ? kitText("chat_answer_ready") : "";
 		wasBusy = busy;
 	});
 </script>
@@ -167,15 +196,17 @@
 			{/if}
 
 			<!-- By place: the list only grows at its end, and a server's repeated id must not break the page. -->
-			{#each session.messages as message}
-				{#if message.role === "user"}
+			{#each session.messages as message, i}
+				{#if message.role === "user" && message.metadata?.followUp !== undefined}
+					<!-- The program's note, not the person's words: the card it is about shows what happened. -->
+				{:else if message.role === "user"}
 					<div data-slot="chat-question" class="flex flex-col items-end gap-1 self-end @md:max-w-[85%]">
 						<p class="bg-muted max-w-full rounded-2xl rounded-br-sm px-3.5 py-2 text-sm wrap-anywhere whitespace-pre-wrap">{messageText(message)}</p>
 						{#if message.metadata?.unsent}<p class="text-muted-foreground text-xs">{kitText("chat_unsent")}</p>{/if}
 					</div>
 				{:else}
 					{@const parts = shown(message)}
-					{@const note = endNote(message, parts.length === 0)}
+					{@const note = endNote(message, parts.length === 0, session.messages[i - 1])}
 					{#if parts.length > 0 || note}
 						<div
 							data-slot="chat-reply"
@@ -201,7 +232,7 @@
 				{@const problem = session.problem}
 				<Notice tone="warning">
 					<div class="whitespace-normal">
-						<p>{rested(problem) ? kitText("chat_rested") : (problemText?.(problem) ?? kitText(PROBLEM_TEXT[problem.kind]))}</p>
+						<p>{problemWords(problem)}</p>
 						{#if canRetry(problem) || problemActions}
 							<div class="mt-2 flex flex-wrap gap-2">
 								{#if canRetry(problem)}<Button variant="outline" size="sm" onclick={() => session.retry()}>{kitText("try_again")}</Button>{/if}

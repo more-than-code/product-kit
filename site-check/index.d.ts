@@ -26,6 +26,12 @@ export interface Settings {
 	 * `SiteHead`, `WayBack`, `PitchVideo`). With it the check also reads the frame on every page.
 	 */
 	frame?: Frame;
+	/**
+	 * The address of the visitors' chat page that the kit's `SiteChat` opens, such as
+	 * `https://ask.example.com/ask`: https, no query, on another origin than the site. It is the only thing
+	 * from another site that a frame may load, in `SiteChat` alone, with that address or one below it.
+	 */
+	chat?: string;
 }
 
 export interface Frame {
