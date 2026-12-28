@@ -4435,7 +4435,7 @@ Every card also takes `title`, `lead` (not `SetPasswordCard`), `footer` (a snipp
 - **When the day's sign-ups are used up** (`RateLimited.Everyone` from a sign-up), answer with the code `sign_ups_full`:
   the form says "Too many sign-ups right now. Try again later." `rate_limited` says "too many tries" and when to
   come back, in hours when that is more than 90 minutes away.
-- **An address that already has an account** (`web/v0.74.0`). When `server/account` answers `ErrSignInFirst` to an outside
+- **An address that already has an account** (`web/v0.75.0`). When `server/account` answers `ErrSignInFirst` to an outside
   sign-in, the callback sends the person back here with the code and the provider, and the notice says what to do next:
 
   ```svelte
@@ -4563,7 +4563,7 @@ Entry `/sign-in-methods`, the web half of `server/account`'s `Methods`, `AddIden
 
 #### The help text
 
-`SignInMethodsHelp` (`web/v0.74.0`) is the explanation for the product's help or documentation page, the same in every product: one
+`SignInMethodsHelp` (`web/v0.75.0`) is the explanation for the product's help or documentation page, the same in every product: one
 account can have several ways in, each with an email address of its own, and the same button opens the same account on the sign-up page too; how to add one; that the main email, the one
 the person signed up with, is the one shown; and that two accounts are never merged. It has four `h2` sections, in the
 page's language. Give the page's address to `SignInMethodsCard` as `helpHref`: a link stands under its list.
@@ -4580,7 +4580,7 @@ other ways in stand only on the Sign-in methods page, where the person needs the
 
 #### A second email with a password
 
-From `web/v0.74.0`, with `server/v0.67.0`: the page's half of `server/account`'s `AddEmailSignIn`, `InspectEmailSignIn` and `ConfirmEmailSignIn`. With `onaddemail`,
+From `web/v0.75.0`, with `server/v0.67.0`: the page's half of `server/account`'s `AddEmailSignIn`, `InspectEmailSignIn` and `ConfirmEmailSignIn`. With `onaddemail`,
 a person who signs in with Google, GitHub or Apple and has no password gets **Add** beside "Email and password". They
 type an address, their account's own is filled in, and choose the password on the page the mailed link opens.
 The account's main email stays what it was.
