@@ -151,6 +151,7 @@ describe("package layout", () => {
 				"notifications-bell",
 				"popover",
 				"profile",
+				"project-people",
 				"section-nav",
 				"select",
 				"separator",

@@ -52,6 +52,8 @@ export function orgErrorText(error: unknown): string {
 			return kitText("org_error_last_owner");
 		case "personal_org":
 			return kitText("org_error_personal");
+		case "not_personal_org":
+			return kitText("org_error_not_account");
 		case "forbidden":
 			return kitText("org_error_forbidden");
 		case "project_same_org":
