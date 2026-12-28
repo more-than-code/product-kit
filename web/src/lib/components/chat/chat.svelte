@@ -16,8 +16,24 @@
 	 * A whole chat: the conversation over the box. It fills its container, which must have a height,
 	 * and lays itself out by the container's width, so it fits a page, a side panel or a phone.
 	 */
-	let { class: className, ...props }: ChatProps & { class?: string } = $props();
+	let {
+		closeTo,
+		class: className,
+		...props
+	}: ChatProps & {
+		/**
+		 * Only for a page that a landing site shows in its `SiteChat` frame: the site's origin, such as
+		 * `https://example.com`. Escape then tells that site to close the panel; the key itself stays in the frame.
+		 */
+		closeTo?: string;
+		class?: string;
+	} = $props();
 	let chat = $state<HTMLElement | null>(null);
+
+	function onkeydown(event: KeyboardEvent) {
+		if (!closeTo || event.key !== "Escape" || event.defaultPrevented || event.isComposing || window.parent === window) return;
+		window.parent.postMessage("kit-site-chat:close", closeTo);
+	}
 
 	/**
 	 * A pressed starter, Send, Stop or Try again goes away or is locked, and the focus would fall out of
@@ -36,6 +52,8 @@
 		});
 	});
 </script>
+
+<svelte:window {onkeydown} />
 
 <div bind:this={chat} data-slot="chat" class={cn("flex h-full min-h-0 min-w-0 flex-col", className)}>
 	<ChatMessages {...props} />

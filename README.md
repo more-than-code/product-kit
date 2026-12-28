@@ -3950,6 +3950,21 @@ height, and goes by the container's width; on a page of its own, `PageBody` sets
 gives it room (a right padding on `body`) and both can be used; below that it is a drawer, and on a phone
 the whole screen. For the on-screen keyboard, call `watchKeyboard()` once in the layout.
 
+**On a landing page.** A visitors' chat is a page of its own that holds only `Chat`, shown by the landing site in a
+frame ([Visitors' chat](#visitors-chat)). The page has no title bar and no Close: the site's panel has them.
+
+```svelte
+<main class="h-dvh">
+	<h1 class="sr-only">Ask about Example</h1>
+	<Chat {session} closeTo="https://example.com" links={["https://example.com", "https://docs.example.com"]} notice="An AI answers and can be wrong. Your messages are sent to Anthropic." />
+</main>
+```
+
+- `closeTo` is the site's origin: Escape in the chat then closes the site's panel. Leave it out anywhere else.
+- `links` names whole origins, not `"self"`: those open in a new tab, while the product's own pages would open inside the
+  small frame.
+- `notice` can be a snippet, with a `HumanCheck` above the line while the first question waits for it.
+
 **What the server does.** `ChatSession` posts `{ "turn_id", "text" }` to `url` and reads the event stream.
 
 - `turn_id` is a UUID for `turns.Registry`. Stop posts to `<url>/turns/<turn_id>/stop` (`stopUrl` changes it) and
@@ -5262,7 +5277,8 @@ Put it once in the root layout, after the footer:
 - When the chat's server is down, the frame shows the browser's own error. The contact email stays in the footer.
 
 **Escape while typing in the chat.** A key pressed inside a frame never reaches the site, so the chat's page has to say
-it: it sends the word `kit-site-chat:close` to the site's origin, and a small script on the site closes the panel. A
+it: it sends the word `kit-site-chat:close` to the site's origin, and a small script on the site closes the panel. The
+kit's `Chat` sends it when `closeTo` names the site (since `web/v0.80.0`). A
 site that runs Svelte in the browser has the script by itself. A site that ships no JavaScript serves it as a file,
 names it in `script` as above, and lists it for the check. It takes that one word from the frame and from nowhere else.
 

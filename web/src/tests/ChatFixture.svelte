@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Chat, ChatPanel, type ChatCard, type ChatProblem, type ChatProps } from "../lib/components/chat/index.js";
 
-	let { panel = false, open: opened = false, ...chat }: ChatProps & { panel?: boolean; open?: boolean } = $props();
+	let { panel = false, open: opened = false, closeTo, ...chat }: ChatProps & { panel?: boolean; open?: boolean; closeTo?: string } = $props();
 	// Its own state, as a product keeps it: a teardown reads the old value of it.
 	// svelte-ignore state_referenced_locally
 	let open = $state(opened);
@@ -14,5 +14,5 @@
 	<button type="button" id="opener" onclick={() => (open = true)}>Help</button>
 	<ChatPanel bind:open title="Help" {...chat} />
 {:else}
-	<Chat cards={{ getHost: host }} problemActions={instead} {...chat} />
+	<Chat cards={{ getHost: host }} problemActions={instead} {closeTo} {...chat} />
 {/if}
