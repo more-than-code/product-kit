@@ -3,7 +3,7 @@
 	export const PARTS = [
 		"account", "activity", "shell", "approval", "bell", "bell-empty", "bell-loading", "breadcrumbs", "command", "confirm", "consent", "consent-unavailable",
 		"copy", "dialog", "filters", "form-dialog", "limits", "load-more", "markdown", "notice", "pager", "orgs", "pager-empty", "profile", "refresh", "release-list",
-		"release-list-empty", "resize", "secret", "section-nav", "set-password", "sheet", "bottom-sheet", "sidebar", "sign-in", "sign-in-methods", "sign-in-methods-one", "sign-in-methods-email", "sign-up", "forgot-password", "delete-account", "deletion-wait", "states", "table", "text-diff", "toaster", "users", "users-empty", "versions", "version-compare", "comments", "comments-failed", "comments-line", "chat", "chat-panel",
+		"release-list-empty", "resize", "secret", "section-nav", "set-password", "sheet", "bottom-sheet", "sidebar", "sign-in", "sign-in-methods", "sign-in-methods-one", "sign-in-methods-email", "sign-up", "forgot-password", "delete-account", "deletion-wait", "states", "table", "text-diff", "toaster", "users", "users-empty", "project-people", "project-visibility", "versions", "version-compare", "comments", "comments-failed", "comments-line", "chat", "chat-panel",
 	] as const;
 	export type Part = (typeof PARTS)[number];
 </script>
@@ -50,6 +50,7 @@
 	import { RefreshButton } from "../lib/components/refresh-button/index.js";
 	import { ErrorState, LoadingState } from "../lib/components/state/index.js";
 	import { SignInMethodsCard } from "../lib/components/sign-in-methods/index.js";
+	import { MemberList, ProjectPeople, ProjectVisibility } from "../lib/components/project-people/index.js";
 	import { UserList } from "../lib/components/users/index.js";
 	import { TextDiff } from "../lib/components/text-diff/index.js";
 	import { VersionCompare, VersionList } from "../lib/components/version-history/index.js";
@@ -219,6 +220,27 @@
 	/>
 {:else if part === "users-empty"}
 	<UserList users={[]} />
+{:else if part === "project-people"}
+	<ProjectPeople
+		project="文"
+		org="行"
+		visibility="org_view"
+		manages
+		people={[
+			{ id: 1, name: "甲", role: "admin", source: "org", own: "admin", you: true },
+			{ id: 2, name: "乙", role: "member", source: "visibility", own: "viewer" },
+			{ id: 3, name: "丙", role: "viewer", source: "outside" },
+			{ id: 4, role: "viewer", source: "project", own: "viewer" },
+		]}
+		onadd={later}
+		onrole={later}
+		onremove={later}
+	/>
+	<ProjectPeople project="文" org="行" visibility="org_work" manages={false} people={[]} onadd={later} onrole={later} onremove={later} />
+	<MemberList members={[{ id: 1, name: "甲", role: "owner" }, { id: 2, name: "乙", role: "member" }]} actions={() => [{ label: "字" }]} />
+{:else if part === "project-visibility"}
+	<ProjectVisibility project="文" org="行" value="private" manages onchange={later} />
+	<ProjectVisibility project="文" org="行" value="private" manages account onchange={later} />
 {:else if part === "versions"}
 	<VersionList versions={saved} more onmore={later} oncompare={nothing} onrestore={later} formatDate={() => "31"} />
 	<VersionList versions={[]} />

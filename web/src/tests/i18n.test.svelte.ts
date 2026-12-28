@@ -520,6 +520,8 @@ describe("the kit's own text", () => {
 		const orgs = /^org_(error_|account|unnamed)/;
 		// The move's dialog and refusals: move-project.test.svelte.ts.
 		const moves = /^move_(?!to$|project$)/;
+		// The dialogs and refusals of a project's people and visibility: project-people.test.svelte.ts.
+		const projects = /^convert_|^project_error_|^person_unnamed$|^people_(add_|all_added|ask|choose|email|end_|invite|joins|leave_|new|person|remove_(confirm|title)|role$)|^role_\w+_note$|^visibility_(confirm|\w+_(message|title))$/;
 		// The account cards' refusals and later views: sign-in.test.svelte.ts walks through them.
 		const afterSending = /^signin_(add|agreement|error|first|mail|link_dead|reset_done|unverified)_|^signin_(forgot_sent|get_link|new_password|password_for|password_hint|link_checking|reset_submit|reset_title|signup_sent(_owner)?|verify_sent|verify_submit|verify_title)$/;
 		// What stands in the way of a deletion, and what comes after it: account-deletion.test.svelte.ts.
@@ -542,6 +544,6 @@ describe("the kit's own text", () => {
 			const pattern = new RegExp(`^${text.replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace(/\{\w+\}/g, ".*")}`);
 			return [...seen].some((s) => pattern.test(s));
 		};
-		expect(Object.entries(kitEnglish).filter(([key, text]) => !pressed.includes(key) && !afterSending.test(key) && !orgs.test(key) && !moves.test(key) && !deletion.test(key) && !badges.test(key) && !methods.test(key) && !versions.test(key) && !comments.test(key) && !humans.test(key) && !chats.test(key) && !profile.test(key) && !matches(text)).map(([key]) => key)).toEqual([]);
+		expect(Object.entries(kitEnglish).filter(([key, text]) => !pressed.includes(key) && !afterSending.test(key) && !orgs.test(key) && !moves.test(key) && !projects.test(key) && !deletion.test(key) && !badges.test(key) && !methods.test(key) && !versions.test(key) && !comments.test(key) && !humans.test(key) && !chats.test(key) && !profile.test(key) && !matches(text)).map(([key]) => key)).toEqual([]);
 	});
 });

@@ -2469,6 +2469,7 @@ Page pieces (`web/v0.13.0`), each its own entry; every word is a prop with an En
 | `/org-switch` (`web/v0.37.0`) | `OrgSwitch` (`orgs` of `{ id, name, personal, verified }`, `value`, `onswitch(id)`, `label`, `showLabel`, `disabled`, `class`): the current organization and the switch to another, a real select. The person's account comes first, as "Your account". It moves when `value` does, so the product may ask first. Nothing shows for fewer than two. See "Organizations" below |
 | `/handle-field` (`web/v0.37.0`) | `HandleField` (`bind:value`, `name`, `label`, `current`, `gitHub`, `verified`, `error`, `disabled`, `bind:ref`): the name box of an account or organization, with the rule and the server's refusal in words. `orgErrorText(error)` is the sentence for every refusal of `server/handle` and `server/org`; `HANDLE_MAX` and `HANDLE_PATTERN` are the rule for the browser |
 | `/move-project` (`web/v0.39.0`) | `MoveProject` (`name`, `orgs`, `preview(orgId)`, `move(orgId)`, `onmoved(orgId, result)`, `blockerText(kind, count)`, `note`, `disabled`, `class`): the choice of an organization and the dialog that moves a project there. See "Organizations" below |
+| `/project-people` (`web/v0.80.0`) | `ProjectPeople`: who can open a project and as what, with adding, roles, removal and leaving. `ProjectVisibility`: who in the organization can open it. `MemberList`: an organization's members. `AccountToOrg`: the button and dialog that turn the person's account into an organization. `projectErrorText(error)` is the sentence for every refusal of `server/project`. See "A project's people" below |
 | `/agent-progress` | `AgentProgress` (`action`, `idle`, `since`, `class`): what an agent is doing while its turn runs, on one line whose words change in place: three moving dots in `primary`, the action, and the time so far ("11s", "1m 05s"). Put it last in the reply that is streaming, right under what the agent has written and shown so far, so it moves down as more arrives and is the first line when there is nothing yet. Mount it for the whole turn and remove it when the turn ends. `idle` (required) shows when there is no action to name; the dots say it is running, so the words need no "…". `since` is when the turn began, in ms; without it the count starts when the line appears. `currentAction(parts, label)` gives `action` from the reply's AI SDK parts: the newest tool call still running, else the last one until the answer's text starts. `label(tool, input)` returns the product's words, or `undefined` to leave the line on `idle`. It announces each action politely, never the time, so drop any other "responding" status |
 | `/chat` (`web/v0.76.0`) | `Chat` (`session`, `placeholder`, `notice`, `hint`, `maxLength`, `intro`, `starters`, `toolLabel`, `cards`, `links`, `problemText`, `problemActions` and more): a chat with a product's agent: the conversation, the box, Send and Stop, and every way a reply can end. `ChatPanel` (`open`, `title`, `newLabel`, `onnew`, and all of `Chat`'s): the same beside the page, or over the whole screen on a phone. `ChatSession`: the conversation itself, over the product's own route. `ChatMessages` and `ChatComposer` are the two halves. Needs `ai`, `marked` and `dompurify`. See "A chat with the product's agent" below |
 | `/verified-badge` (`web/v0.56.0`) | `VerifiedBadge` (`verified`: `{ kind: 'github', name }`, `{ kind: 'operator', by }` or `null`; `class`): the check mark after the name of a verified organization, with a tip that says what was proved. Its colour is `--color-info`. See "Organizations" below |
@@ -4785,6 +4786,62 @@ Moving a project, in the settings of a project whose organization the person own
   and can be confirmed only once they show. What holds the project shows there instead.
 - `blockerText` is one line for each of the product's own kinds. `note` is what the product has to add,
   such as what follows the project. Show the warnings on the page the person lands on.
+
+#### A project's people
+
+The web half of `server/project` (`server/v0.74.0`), entry `/project-people` (`web/v0.80.0`). For a
+project's page:
+
+```svelte
+<script>
+	import { ProjectPeople, ProjectVisibility } from '@more-than-code/product-kit-web/project-people';
+	import { orgText } from '@more-than-code/product-kit-web/org-switch';
+	const at = `/projects/${project.id}`;
+	const account = org.personal
+		? { name: org.name, note: t('convert_note'), onconvert: (name) => api.post(`/orgs/${org.id}/convert`, { name }).then(reload) }
+		: null;
+</script>
+
+<ProjectVisibility
+	value={project.visibility}
+	project={project.name} org={orgText(org)} manages={access.manages} account={org.personal}
+	onchange={(visibility) => api.put(`${at}/visibility`, { visibility }).then(reload)}
+/>
+<ProjectPeople
+	project={project.name} org={orgText(org)} visibility={project.visibility} manages={access.manages}
+	{people} {candidates} {account}
+	onadd={(person, role) => api.post(`${at}/members`, { person_id: person.id, role }).then(reload)}
+	oninvite={canInvite ? (email, role) => api.post(`${at}/invites`, { email, role }) : undefined}
+	onrole={(person, role) => api.put(`${at}/members/${person.id}`, { role }).then(reload)}
+	onremove={(person) => api.delete(`${at}/members/${person.id}`).then(person.you ? home : reload)}
+/>
+```
+
+- `manages` is the server's `Access.Manages()`. Without it both are for reading, and a person can leave
+  (`onremove` with `person.you`). The server decides every call again.
+- Every callback throws on a refusal: the API's answer, or an error with its fields. The sentence shows
+  where it was asked, and nothing changes on the page until the product's data does.
+- `people` holds `project.Access` for each: `{ id, name, email, avatarUrl, you, role, source, own }`. Send
+  everybody with a role of their own, the organization's owners and admins, and who is marked `Outside`.
+  Whom only the visibility lets in is one line at the top, from `visibility`.
+- **Emails show where the answer has one.** Leave them out on the server for everybody who may not see
+  them; the page hides nothing.
+- `candidates` are the members of the organization without a role of their own on the project. Pass
+  `oninvite` only to the organization's owners and admins; for the others the dialog says whom to ask. It
+  takes an email address, or what `inviteLabel` names ("GitHub login").
+- `roles` and `values` are what the product offers, all by default. One without a role between viewer and
+  admin passes `roles={['admin', 'viewer']}` and `values={['private', 'org_view']}`. `roleNotes` says what a role may do
+  in the product, and `ProjectVisibility`'s `notes` adds a sentence to its question ("They see its logs too.").
+- A role with rules of the product's own, such as one owner a project, goes in the person's `fixedRole`
+  ("Owner"): the row shows it and offers no change, removal or leaving. `actions(person)` adds the
+  product's own items to a row's ⋯ menu, such as handing it over.
+- **In the person's own account** pass `account`. "Add people" then asks to turn the account into an
+  organization (`org.Converter`), and goes on to add the first person in the same dialog once the product
+  no longer passes it. `AccountToOrg` takes the same props, for the account's settings.
+
+`MemberList` is the organization's own list, `{ id, name, email, avatarUrl, you, role }` with a role of
+`server/role`, for everyone in it; `actions(member)` is the row's ⋯ menu. The page has its heading and the
+button that invites.
 
 ### Translation
 
