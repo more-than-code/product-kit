@@ -4580,7 +4580,7 @@ other ways in stand only on the Sign-in methods page, where the person needs the
 
 #### A second email with a password
 
-From `web/v0.75.0`, with `server/v0.67.0`: the page's half of `server/account`'s `AddEmailSignIn`, `InspectEmailSignIn` and `ConfirmEmailSignIn`. With `onaddemail`,
+From `web/v0.74.0`, with `server/v0.67.0`: the page's half of `server/account`'s `AddEmailSignIn`, `InspectEmailSignIn` and `ConfirmEmailSignIn`. With `onaddemail`,
 a person who signs in with Google, GitHub or Apple and has no password gets **Add** beside "Email and password". They
 type an address, their account's own is filled in, and choose the password on the page the mailed link opens.
 The account's main email stays what it was.
