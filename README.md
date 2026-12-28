@@ -69,6 +69,7 @@ its own.
 | `server/httpx` | `Headers{Referrer, NoStore, Private}.Wrap(h)` (nosniff, frame DENY, referrer policy, `no-store` on the API paths) and `Recorder`, a response writer that records status and bytes and keeps streaming working (`server/v0.9.0`); `AccessLog(logger, LogOptions)` (one line per request: method, route pattern, status, ms, request id), the opt-in `RequestID` (a new UUID per request as `X-Request-Id` and in the context, `RequestIDFrom`), and `WriteJSON` and `WriteError(w, status, code, fields)`, the answer shape of [docs/api-answers.md](docs/api-answers.md) | `server/v0.12.0` |
 | `server/safefetch` | Fetch a user-given web address without reaching anything but the public internet: `New(Options)`, `Client.Get` (https only, default port, a deadline, a size cap, a content-type list, redirects checked hop by hop, an `*Error` with a stable code), `Client.HTTP()` (the guarded `*http.Client` for a caller's own protocol) and `Blocked(addr)`; a host is refused when any of its addresses is not public, and the check is at connect time | `server/v0.9.0` |
 | `server/guardrail` | One call per message of an in-app agent chat, in place of `agent.Run`, that runs a fixed list of checks: the message's length and count, one reply at a time, the replies running at once, the spend caps before every model call, known secret shapes taken out, a topic check (always for visitors), only the listed tools up to a number of calls, each tool result cut, cleaned and marked as data, and each call's cost recorded. The product fills in `Rules`; `New` refuses incomplete ones. `*Refused` is a limit, with its HTTP answer; `ToolText` marks stored results that go to the model again. `Turn.FollowUp` and `Note` tell the agent what became of an action the person decided on (from `server/v0.75.0`). `guardrailtest.Run` checks the product's own chat route with a stand-in model; see [Guardrails for a chat](#guardrails-for-a-chat) | `server/v0.69.0` |
+| `server/visitorchat` | An agent chat for people who are not signed in, on top of `server/guardrail`: `NewPage(PageConfig)` with `Mount` (the routes that start a conversation after a human check, answer a message and stop an answer) and `Framed` (only one website may show the page in a frame); `New(Config)` for a chat whose `Conversation` the product keeps itself, with tools; `CallPrice` for the budget. Conversations are in one server's memory. See [A chat for visitors of a website](#a-chat-for-visitors-of-a-website) | `server/v0.76.0` |
 | `server/usage/price` | What an AI call cost, from dated price rows: `Row` (tokens, characters or minutes; an optional long-prompt tier), `Counts`, `New(lists...)` (a model in a later list replaces the earlier list's rows), `Lookup`, `Cost` (reports: an unknown model is unpriced), `Meter` (allowances: an unknown model is charged at the row that makes the call dearest, from its line such as `claude-haiku`, else its family, else the table), `Normalize` (drops a dated suffix and a `[1m]` marker), and `Claude()`, Anthropic's list prices. Whole micro-USD, rounded up | `server/v0.13.0` |
 | `server/usage` | Metered AI usage over the product's own table: `Row`, the three-method `Store`, `Meter` with `Record` (prices from `usage/price`, never fails the request), `TurnRows` and `RecordTurn` (a chat turn call by call; a cut-off call's output estimated at one token per 3 bytes streamed, marked `Estimated`), `Check` (`Allowed`, `AllowanceUsed`, `Busy` for the plan group's UTC-day budget; no reservation) and `Summary`; windows `Cycle` (30 days from the anchor), `Window` (with a reset) and `Day`; `usagetest` has an in-memory store and `Run`, the Store contract suite | `server/v0.13.0` |
 | `server/jsjson` | JSON as Node's JavaScript holds and writes it, for a Go server that replaces a Node one and must answer byte for byte: `*Object` (keys in JS order: array indexes ascending, then first-set order; `NewObject(kv...)`, `Set`, `Get`, `Value`, `Has`, `Delete`, `Keys`, `Len`, `Clone`), `Parse` (JSON.parse), `ParseBody` (Fastify's parser: BOM dropped, `__proto__` and `constructor.prototype` refused with `ErrForbidden`), `Marshal`, `MustMarshal` and `MarshalIndent(v, indent)` (JSON.stringify, compact or indented), `Raw`, `Number` (Number#toString), `Quote`, deep `Clone`, and `String`, `Truthy`, `Trim`, `ToLower`, `IsSpace`, `Len16`. Lone UTF-16 surrogates are kept as WTF-8 and written as `\uXXXX` | `server/v0.14.0` |
@@ -92,7 +93,7 @@ its own.
 | `server/live` | Tells an open page that something it shows has changed; the page then reads it through the product's own API. A signal carries a topic and a stamp, never data. `Publisher`, with two implementations: `Hub` (streams held in this process, for a product on a long-running server; checks each listener) and `Supabase` (one request per change through Supabase Realtime, for a product on short-lived functions). `Topics` makes unguessable topic names for the second. The web half is `/live` | `server/v0.36.0` |
 | `server/storage` | A product's files in one Supabase Storage bucket: `New(Config)`, then `Put` (streamed, with a size and a content type; a taken key is `ErrExists` unless `Overwrite`), `Get`, `List`, `Delete` and `SignDownload` (a download link that expires). It uses a token of the product's own Postgres role and refuses any other, so a pasted service key stops the server. An expired token is an error and never `ErrNotFound`. Errors name no key, bucket or credential | `server/v0.41.0` |
 | `server/uploadlink` | A temporary link through which an agent sends files to a product, when they are too big for a tool call: `New(Config)`, then `Make(Request)` for the product's tool, and the handler for `PUT <path>/{name}`. The link is sealed (no table), ends in an hour at most and can only add files; its secret is a header, never the address. The product supplies `Allowed` (asked for every file) and `Take` (checks and stores it). `uploadlinktest` has a pretend sender. See "Upload links for agents" below | `server/v0.72.0` |
-| `server/llm/anthropic` (module `server/llm`) | The `agent.Model` for Claude on the Messages API (official Go SDK): adaptive thinking with summarized reasoning, effort, cached system prompt and conversation, eager tool input, web search 20260318 with its code execution step, `tool_choice` none on the final step; the app shapes provider tool output with `ServerToolOutput`; since `server/llm/v0.2.0` each step reports the answering model and the 1-hour cache writes (for `server/usage`); `Call` runs one call with no tools (text, optional text-delta callback, answering model, usage; no cache mark for the conversation or `System` since `server/llm/v0.3.1`), `Fallbacks` sends the server-side refusal fallback, `RefusalText` ends a refused step with a text and `content-filter`, `SystemBlocks` sends the system prompt as blocks with or without a cache mark; `CheckKey` checks a key and a model without sending a message | `server/llm/v0.1.0` |
+| `server/llm/anthropic` (module `server/llm`) | The `agent.Model` for Claude on the Messages API (official Go SDK): adaptive thinking with summarized reasoning, effort, cached system prompt and conversation, eager tool input, web search 20260318 with its code execution step, `tool_choice` none on the final step; the app shapes provider tool output with `ServerToolOutput`; since `server/llm/v0.2.0` each step reports the answering model and the 1-hour cache writes (for `server/usage`); `Call` runs one call with no tools (text, optional text-delta callback, answering model, usage; no cache mark for the conversation or `System` since `server/llm/v0.3.1`), `Fallbacks` sends the server-side refusal fallback, `RefusalText` ends a refused step with a text and `content-filter`, `SystemBlocks` sends the system prompt as blocks with or without a cache mark; `CheckKey` checks a key and a model without sending a message; `TurnModel`, `TopicCheck` and `ErrorStatus` are what a chat under `server/guardrail` needs from Claude (`server/llm/v0.7.0`) | `server/llm/v0.1.0` |
 
 ## Versions and tags
 
@@ -3089,12 +3090,7 @@ demo, err := guardrail.New(guardrail.Config{
 	},
 	Counts: counts, // a ratelimit.Store
 	Meter:  meter,  // a usage.Meter
-	Ask: func(ctx context.Context, q guardrail.Question) (guardrail.Answer, error) {
-		m := &anthropic.Model{Client: client, ModelID: "claude-haiku-5-5", System: q.System, MaxTokens: q.MaxTokens,
-			Effort: sdk.OutputConfigEffortLow, Messages: []sdk.MessageParam{sdk.NewUserMessage(sdk.NewTextBlock(q.Text))}}
-		r, err := m.Call(ctx, nil)
-		return guardrail.Answer{Text: r.Text, Model: cmp.Or(r.Model, m.ModelID), Usage: r.Usage, Refused: r.Refused, CutOff: r.CutOff, Bytes: r.Bytes}, err
-	},
+	Ask:    anthropic.TopicCheck(client, "claude-haiku-5-5"), // server/llm/v0.7.0
 })
 
 // POST /api/chat
@@ -3221,6 +3217,100 @@ func TestDemoChatRules(t *testing.T) {
 
 A chat with follow-ups also fills in `Harness.FollowUp`: store an ended action whose free text is the `text` it gets, ask for its
 follow-up through the route, and return the answer. The checks fail when that text reaches the model unmarked or as the program's own word.
+
+### A chat for visitors of a website
+
+`server/visitorchat` (from `server/v0.76.0`) is the server around [the guardrails](#guardrails-for-a-chat) for people who
+are not signed in, such as a questions chat that a website shows in a frame. It has the routes, the conversations, the
+limits by address and the day's budget. The product supplies its topics, limits, facts, model and keys. `NewPage` returns
+an error for settings that would leave the chat open to anybody: make it when the server starts, and do not start on an error.
+
+```go
+rules := guardrail.Rules{
+	Name: "ask", Visitors: true,
+	Topics:  []string{"what Example does", "what Example costs", "how to start with Example"},
+	Refusal: "I can only help with questions about Example.",
+	MaxMessageChars: 500, MessagesPerConversation: 20, MaxReplyTokens: 1000, MaxRunning: 5,
+	Spend: guardrail.Spend{Day: 2_000_000}, // micro-USD: $2 a day
+}
+// The dearest call: more input tokens than the prompt, the history and the message can have.
+rules.Spend.PerCall, err = visitorchat.CallPrice(nil, "claude-haiku-5-5", 30_000, int64(rules.MaxReplyTokens))
+
+ask, err := visitorchat.NewPage(visitorchat.PageConfig{
+	Config: visitorchat.Config{
+		Off:   cfg.AskKey == "", // answers chat_off until the key is set
+		Rules: rules, System: askPrompt, // the prompt with the facts, the same for every visitor
+		Failed: "The chat can't answer right now. You can write to support@example.com.",
+		Model:  anthropic.TurnModel(client, "claude-haiku-5-5", rules.Refusal), // server/llm/v0.7.0
+		Ask:    anthropic.TopicCheck(client, "claude-haiku-5-5"), ErrorStatus: anthropic.ErrorStatus,
+		Origin: "https://app.example.com", Header: "X-Example-Chat",
+		Client: clientip.Resolver{Trusted: proxies}, PerAddress: 60,
+	},
+	Site: "https://www.example.com", Cookie: "__Host-example_ask",
+	HumanCheck: turnstile, Action: "ask", StartsPerAddress: 10, // turnstile from humancheck.NewTurnstile
+})
+
+ask.Mount(mux, "/api/ask")
+mux.Handle("GET /ask", ask.Framed(page)) // the chat's own page, and no other
+```
+
+| Route | Body | Answer |
+|---|---|---|
+| `POST /api/ask/start` | `{"turnstile"}`, the human check's token | `{}` and the conversation's cookie |
+| `POST /api/ask` | `{"turn_id", "text", "retry"}` | the event stream that `/chat` in the web package reads |
+| `POST /api/ask/{turn}/stop` | none | ends that answer |
+
+| Refused with | When |
+|---|---|
+| 503 `chat_off` | `Off` is set |
+| 403 `forbidden` | the request did not come from the chat's own page: `Origin` or the header is missing or wrong |
+| 403 `check_failed` | the human check did not pass |
+| 401 `no_session` | no conversation, or it ended: start a new one |
+| 429 `rate_limited`, with `Retry-After` | this address has used up its starts or messages for the day |
+| 503 `unavailable`, `chat_failed` | the check or the counts could not be read, or the server's own fault |
+| the guardrail's own | see [its table](#guardrails-for-a-chat) |
+
+**The page.** The product builds it from the web package: the human check first, then the chat.
+
+```ts
+const send = csrfFetch("X-Example-Chat");
+await send("/api/ask/start", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ turnstile: token }) });
+const session = new ChatSession({ url: "/api/ask", stopUrl: (id) => `/api/ask/${id}/stop`, fetch: send });
+```
+
+- The page and the website must be on one site for a browser (`www.example.com` and `app.example.com`), because the cookie
+  is `SameSite=Strict`. In a frame on another site it is not sent.
+- Send the page with `Referrer-Policy: same-origin`, not `no-referrer`: with that a browser says `Origin: null`, and the chat refuses it.
+- `Framed` lets the one website show the page in a frame, whatever `httpx.Headers` around it says. Wrap only the chat's page with it.
+- Say on the page that an AI answers and who gets the messages, and name both providers in the privacy policy.
+
+**The prompt.** Say who the assistant is and what it answers, give the facts, and say what to do when they do not hold the
+answer (say so, and name the support address). Tell it not to promise, quote a price that is not in the facts, or ask
+for personal data. A visitor can get a model to repeat its prompt, so put nothing secret in it.
+
+**One server only.** Conversations are in the memory of one process, and so are the day's budget and the counts unless
+`Spent` and `Counts` are stores of the product's. With several copies, or on functions that start and stop, a visitor's
+next message may reach a server that does not know them. Do not use it there. A restart ends every conversation and starts
+the day's budget again, so **give the chat a model key of its own, with a limit at the provider.**
+Set `Salt` when `Counts` is a database, or it holds the visitors' addresses as they are.
+
+**A chat that is not a page of its own**, such as one inside a demo: `New` returns a `Chat` with the same checks and no
+routes. The product keeps a `Conversation` with whatever stands for the visitor, calls `Turn` with it and the tools of
+that turn, and `End` when the visitor is gone.
+
+**Check your settings** with `guardrailtest`, through the product's own handler:
+
+```go
+guardrailtest.Run(t, guardrailtest.Harness{Rules: askRules, Chat: func(t testing.TB, p guardrailtest.Parts) guardrailtest.Send {
+	c := askConfig() // the product's PageConfig, with humanchecktest.Passes()
+	c.Counts, c.Spent, c.Prices, c.Ask, c.Model = p.Counts, p.Meter.Store, p.Meter.Prices, p.Ask, p.Model
+	visitor := newTestVisitor(t, c) // mounts the page and starts a conversation
+	return func(text string) (int, string) { return visitor.post("/api/ask", text) }
+}})
+```
+
+The kit's tests use a stand-in model, a stand-in human check and no browser. Before the chat opens, try it with the real
+key, the real check and the page in its frame on the website.
 
 ### Database connections: one pool with small-host limits
 

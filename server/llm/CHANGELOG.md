@@ -3,6 +3,12 @@
 Newest first, in the kit's one changelog format (`server/release`). Every release before 1.0 says
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 
+## v0.7.0 — 2026-12-28
+
+- `anthropic`: what a chat under `server/guardrail` needs from Claude. `TurnModel` makes the model of each turn from what passed the checks and nothing else, `TopicCheck` makes the topic check's call, and `ErrorStatus` reads the HTTP status from a failed call's error, for a log that must not hold the error's text.
+- Requires `server` v0.73.0 (before: v0.20.0).
+- Not breaking: additions only, no new dependency.
+
 ## v0.6.0 — 2026-12-27
 
 - `anthropic`: `CheckKey` asks whether a Claude key works with a model, without sending a message (README, "Check a key before it is saved"). It reads the model's entry, once and for five seconds at most, and answers `ErrKeyRefused`, `ErrModelUnavailable` or `ErrUnavailable`, never with the key or Anthropic's own words.
