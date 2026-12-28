@@ -145,7 +145,7 @@ func (m *MemStore) List(ctx context.Context, personID, orgID string) (ids []stri
 	return ids, nil
 }
 
-// Move moves the project when the person owns both organizations.
+// Move moves the project when the person owns both organizations. Its invitations end.
 func (m *MemStore) Move(ctx context.Context, v org.Move) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -162,6 +162,11 @@ func (m *MemStore) Move(ctx context.Context, v org.Move) error {
 	for id := range p.people {
 		if r, _ := m.orgs.Role(ctx, v.ToOrgID, id); r == "" {
 			delete(p.people, id)
+		}
+	}
+	for id, i := range m.invites {
+		if i.project == v.ProjectID {
+			delete(m.invites, id)
 		}
 	}
 	return nil

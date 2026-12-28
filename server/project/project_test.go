@@ -52,7 +52,10 @@ func TestAccess(t *testing.T) {
 		{"member", "viewer", false, view, project.Access{Role: "viewer", Source: "project", Own: "viewer"}, false},
 		{"member", "viewer", false, work, project.Access{Role: "member", Source: "visibility", Own: "viewer"}, false},
 		{"member", "admin", false, view, project.Access{Role: "admin", Source: "project", Own: "admin"}, true},
-		{"member", "admin", true, priv, project.Access{Role: "admin", Source: "project", Own: "admin"}, true}, // in the organization, so not outside
+		// In the organization a marked role counts for nothing.
+		{"member", "admin", true, priv, project.Access{}, false},
+		{"member", "admin", true, work, project.Access{Role: "member", Source: "visibility"}, false},
+		{"admin", "admin", true, priv, project.Access{Role: "admin", Source: "org"}, true},
 		{"admin", "", false, priv, project.Access{Role: "admin", Source: "org"}, true},
 		{"owner", "member", false, work, project.Access{Role: "admin", Source: "org", Own: "member"}, true},
 		{"owner", "admin", false, priv, project.Access{Role: "admin", Source: "project", Own: "admin"}, true},
@@ -76,6 +79,7 @@ var (
 	plain    = project.Person{OrgRole: role.Member}
 	stranger = project.Person{}
 	outsider = project.Person{ProjectRole: project.Admin, Outside: true}
+	joined   = project.Person{OrgRole: role.Member, ProjectRole: project.Admin, Outside: true} // an outsider now in the organization
 	left     = project.Person{ProjectRole: project.Admin}
 )
 
@@ -90,6 +94,8 @@ func TestFacts(t *testing.T) {
 		{"project admin, project admin", lead, lead, project.ErrAlready, nil, nil},
 		{"project admin, stranger", lead, stranger, project.ErrNotInOrg, project.ErrNotMember, project.ErrNotMember},
 		{"owner, outsider", owner, outsider, project.ErrNotInOrg, project.ErrNotInOrg, nil},
+		{"owner, outsider who joined", owner, joined, nil, project.ErrNotMember, nil},
+		{"outsider who joined", joined, worker, project.ErrNotFound, project.ErrNotFound, project.ErrNotFound},
 		{"owner, row left behind", owner, left, project.ErrNotInOrg, project.ErrNotInOrg, nil},
 		{"project member", worker, plain, project.ErrForbidden, project.ErrForbidden, project.ErrForbidden},
 		{"outsider", outsider, worker, project.ErrForbidden, project.ErrForbidden, project.ErrForbidden},
@@ -158,7 +164,7 @@ func TestAccount(t *testing.T) {
 	f := facts(owner, stranger)
 	f.AccountOf = f.ActorID
 	for what, err := range map[string]error{
-		"add": f.Add(project.Viewer), "invite": f.Invite(project.Viewer), "open": f.SetVisibility(project.OrgView, project.Visibilities),
+		"add": f.Add(project.Viewer), "set a role": f.SetRole(project.Viewer), "invite": f.Invite(project.Viewer), "open": f.SetVisibility(project.OrgView, project.Visibilities),
 	} {
 		if !errors.Is(err, org.ErrPersonal) {
 			t.Errorf("%s = %v", what, err)
@@ -200,6 +206,7 @@ func TestInviteAndJoin(t *testing.T) {
 		{stranger, project.Viewer, role.Member, project.Viewer},
 		{left, project.Viewer, role.Member, project.Viewer},
 		{outsider, project.Viewer, role.Member, project.Viewer},
+		{joined, project.Viewer, role.Member, project.Viewer},
 		{plain, project.Member, role.Member, project.Member},
 		{worker, project.Viewer, role.Member, project.Member},
 		{worker, project.Admin, role.Member, project.Admin},

@@ -69,6 +69,7 @@ func Run(t *testing.T, h Harness) {
 	run("remove", (*suite).remove)
 	run("visibility", (*suite).visibility)
 	run("an outside person", (*suite).outside)
+	run("an outside person who joins the organization", (*suite).outsideJoins)
 	run("accept an invitation", (*suite).join)
 	run("an invitation that no longer holds", (*suite).invite)
 	run("a project in somebody's account", (*suite).account)
@@ -317,6 +318,33 @@ func (s *suite) outside() {
 	s.none(id, p, demo)
 }
 
+// outsideJoins: in the organization, a marked role is no role of their own.
+func (s *suite) outsideJoins() {
+	id, owner, p := s.setup()
+	worker := s.member(id, owner, p, project.Member)
+	marked := func() string {
+		s.t.Helper()
+		person := s.Person(s.t)
+		s.ok(s.MarkOutside(s.ctx, p, person, project.Admin))
+		s.ok(s.JoinOrg(s.ctx, id, person, role.Member))
+		s.none(id, p, person)
+		return person
+	}
+	first, second, third := marked(), marked(), marked()
+	s.want("they remove somebody", s.Store.Remove(s.ctx, first, p, worker), project.ErrNotFound)
+	s.want("they open the project", s.Store.SetVisibility(s.ctx, first, p, project.Private), project.ErrNotFound)
+	s.want("another role for them", s.Store.SetRole(s.ctx, owner, p, first, project.Viewer), project.ErrNotMember)
+	s.none(id, p, first)
+	s.want("they are added", s.Store.Add(s.ctx, owner, p, first, project.Viewer), nil)
+	s.given(id, p, first, project.Viewer)
+	s.want("then their role changes", s.Store.SetRole(s.ctx, owner, p, first, project.Member), nil)
+	s.given(id, p, first, project.Member)
+	s.accept(second, s.must(s.Invite(s.ctx, owner, p, project.Viewer)), p)
+	s.given(id, p, second, project.Viewer)
+	s.want("the marked role is removed", s.Store.Remove(s.ctx, owner, p, third), nil)
+	s.want("and is gone", s.Store.Remove(s.ctx, owner, p, third), project.ErrNotMember)
+}
+
 func (s *suite) accept(person, inviteID, projectID string) {
 	s.t.Helper()
 	if got, err := s.Store.Join(s.ctx, person, inviteID); err != nil || got != projectID {
@@ -378,6 +406,7 @@ func (s *suite) account() {
 	p := s.must(s.NewProject(s.ctx, id, person))
 	stranger := s.Person(s.t)
 	s.want("somebody else is added", s.Store.Add(s.ctx, person, p, stranger, project.Viewer), org.ErrPersonal)
+	s.want("a role changes", s.Store.SetRole(s.ctx, person, p, person, project.Viewer), org.ErrPersonal)
 	for _, v := range s.Offers {
 		if v != project.Private {
 			s.want("the project is opened", s.Store.SetVisibility(s.ctx, person, p, v), org.ErrPersonal)
@@ -463,6 +492,9 @@ func (s *suite) move() {
 	demo := s.Person(s.t)
 	s.ok(s.MarkOutside(s.ctx, p, demo, project.Viewer))
 	s.ok(s.Store.SetVisibility(s.ctx, owner, p, s.Offers[len(s.Offers)-1]))
+	invited := s.must(s.Invite(s.ctx, owner, p, project.Viewer))
+	other := s.must(s.NewProject(s.ctx, id, owner))
+	kept := s.must(s.Invite(s.ctx, owner, other, project.Viewer))
 	s.ok(s.Move(s.ctx, org.Move{PersonID: owner, ProjectID: p, FromOrgID: id, ToOrgID: to}))
 	s.none(to, p, there) // private again
 	s.given(to, p, follows, project.Member)
@@ -470,4 +502,14 @@ func (s *suite) move() {
 	s.none(to, p, demo) // the mark was given in the old organization
 	s.ok(s.JoinOrg(s.ctx, to, stays, role.Member))
 	s.none(to, p, stays) // the old role is gone, not asleep
+	// An invitation was into the old organization, though the same person owns the new one. It must not
+	// bring anybody into the new one, whose open projects they would see.
+	guest, open := s.Person(s.t), s.must(s.NewProject(s.ctx, to, owner))
+	s.ok(s.Store.SetVisibility(s.ctx, owner, open, s.Offers[len(s.Offers)-1]))
+	_, err := s.Store.Join(s.ctx, guest, invited)
+	s.want("an invitation from before the move", err, project.ErrInvite)
+	s.none(to, p, guest)
+	s.none(to, open, guest)
+	s.accept(guest, kept, other) // another project's invitation is not touched
+	s.given(id, other, guest, project.Viewer)
 }

@@ -152,7 +152,8 @@ func (s *pgStore) change(ctx context.Context, actorID, projectID, personID strin
 
 func (s *pgStore) Add(ctx context.Context, actorID, projectID, personID, role string) error {
 	return s.change(ctx, actorID, projectID, personID, func(f project.Facts) error { return f.Add(role) },
-		`INSERT INTO project_members (project_id, user_id, role) VALUES ($1, $2, $3)`, projectID, personID, role)
+		`INSERT INTO project_members (project_id, user_id, role) VALUES ($1, $2, $3)
+			ON CONFLICT (project_id, user_id) DO UPDATE SET role = excluded.role, outside = false`, projectID, personID, role)
 }
 
 func (s *pgStore) SetRole(ctx context.Context, actorID, projectID, personID, role string) error {

@@ -18,7 +18,7 @@ import (
 
 func TestMemStore(t *testing.T) {
 	m := &orgtest.MemStore{}
-	h := orgtest.Harness{Store: m, Names: &m.Names, Join: m.Join, Role: m.Role,
+	h := orgtest.Harness{Store: m, Names: &m.Names, Join: m.Join, Before: m.Before, Role: m.Role,
 		Person: func(*testing.T) string { return token.New("usr_") }}
 	orgtest.Run(t, h)
 	orgtest.RunConvert(t, h, m)
@@ -52,6 +52,10 @@ func TestPostgresStore(t *testing.T) {
 				_, err := tx.Exec(ctx, `INSERT INTO org_members (org_id, user_id, role) VALUES ($1, $2, $3)`, orgID, personID, role)
 				return err
 			})
+		},
+		Before: func(ctx context.Context, orgID, personID, role string) error {
+			_, err := pool.Exec(ctx, `INSERT INTO org_members (org_id, user_id, role) VALUES ($1, $2, $3)`, orgID, personID, role)
+			return err
 		},
 		Role: func(ctx context.Context, orgID, personID string) (role string, err error) {
 			err = pool.QueryRow(ctx, `SELECT coalesce((SELECT role FROM org_members WHERE org_id = $1 AND user_id = $2), '')`, orgID, personID).Scan(&role)

@@ -145,6 +145,14 @@ func (m *MemStore) Join(_ context.Context, orgID, personID, newRole string) erro
 	return nil
 }
 
+// Before makes the person a member without asking, also of an account.
+func (m *MemStore) Before(_ context.Context, orgID, personID, role string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.orgs[orgID].roles[personID] = role
+	return nil
+}
+
 // Role is the person's role in the organization, "" for none.
 func (m *MemStore) Role(_ context.Context, orgID, personID string) (string, error) {
 	m.mu.Lock()

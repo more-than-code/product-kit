@@ -1952,7 +1952,8 @@ if status, code, ok := project.Status(err); ok {                 // org's refusa
   to turn it into an organization, above.
 - `Outside` is for one operator's case, such as a public demo account that must not join the organization:
   a role that counts without membership, written by hand in the database. An outside admin still changes
-  no people and no visibility, and sees no email addresses.
+  no people and no visibility, and sees no email addresses. If the person joins the organization, the marked
+  role counts for nothing until somebody adds them to the project.
 
 Each `Store` method is one transaction. It locks the organization's row, as `org.Store` does, then the
 project's, reads a `project.Facts` and does what it answers. `projecttest.Run` checks this with the
@@ -1962,8 +1963,9 @@ product's own reads and `org.Store`; tables and a Store to start from are in
 What binds the product's other code, and is checked by the suite:
 
 - Removing somebody from an organization deletes their roles on its projects in the same transaction.
-- Moving a project to another organization makes it private and deletes the roles of everybody who is not
-  in the new one, `Outside` ones too.
+- Moving a project to another organization makes it private, deletes the roles of everybody who is not
+  in the new one, `Outside` ones too, and ends its open invitations and invite links: accepted after the
+  move, one would bring a stranger into the new organization.
 - The project list shows exactly what `Access` opens. Read the rows and ask `Person.Access` for each, or
   the rule is written a second time in SQL.
 
@@ -1978,7 +1980,8 @@ What the kit cannot check, for each product's adoption:
 - A connection limited to some projects changes no people, visibility or invitations of others.
 - The database role the server runs as cannot write `outside` as true. A migration sets it.
 - Before the first deploy: nobody can open a project they could not open the day before, and nobody
-  loses one. Invitations from people who may no longer invite are revoked.
+  loses one. Invitations from people who may no longer invite are revoked, and so is every invitation into
+  an account: refused while it is an account, it would count again once that becomes an organization.
 
 `feedback` files a signed-in person's report in the product's Defect Drainer project. The in-app
 chat shows an editable card first; a connected AI app files directly. Both share one daily limit:

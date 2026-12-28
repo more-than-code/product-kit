@@ -79,8 +79,18 @@ type Person struct {
 	// ProjectRole is the role they were given on the project, "" for none.
 	ProjectRole string
 	// Outside marks a ProjectRole that counts without the organization. Only an operator sets it, by
-	// hand in the database: no page, tool or invitation may. Pages show it as "Outside".
+	// hand in the database: no page, tool or invitation may. Pages show it as "Outside". Once the
+	// person is in the organization a marked role counts for nothing: what an operator gave for one case
+	// does not become a role of their own there.
 	Outside bool
+}
+
+// own is the role the person was given on the project as a member of its organization, "" for none.
+func (p Person) own() string {
+	if !role.Valid(p.OrgRole) || p.Outside || !Valid(p.ProjectRole) {
+		return ""
+	}
+	return p.ProjectRole
 }
 
 // Where a role comes from.
@@ -112,8 +122,8 @@ func (p Person) Access(visibility string) Access {
 		return Access{}
 	}
 	var a Access
-	if Valid(p.ProjectRole) {
-		a = Access{Role: p.ProjectRole, Source: SourceProject, Own: p.ProjectRole}
+	if own := p.own(); own != "" {
+		a = Access{Role: own, Source: SourceProject, Own: own}
 	}
 	if role.AtLeast(p.OrgRole, role.Admin) && a.Role != Admin {
 		a.Role, a.Source = Admin, SourceOrg
@@ -213,7 +223,8 @@ func (f Facts) manage() error {
 	return nil
 }
 
-// Add says whether the actor may give the target, who has none yet, a role.
+// Add says whether the actor may give the target, who has none of their own yet, a role. It takes the
+// place of one marked Outside.
 func (f Facts) Add(newRole string) error {
 	if err := f.manage(); err != nil {
 		return err
@@ -225,14 +236,14 @@ func (f Facts) Add(newRole string) error {
 		return org.ErrPersonal
 	case !role.Valid(f.Target.OrgRole):
 		return ErrNotInOrg
-	case f.Target.ProjectRole != "":
+	case f.Target.own() != "":
 		return ErrAlready
 	}
 	return nil
 }
 
-// SetRole says whether the actor may give the target another role. An Outside role stays as the
-// operator set it.
+// SetRole says whether the actor may give the target another role. One marked Outside is not theirs to
+// change, in the organization or not: Add or Remove takes its place. In an account no role changes.
 func (f Facts) SetRole(newRole string) error {
 	if err := f.manage(); err != nil {
 		return err
@@ -240,10 +251,14 @@ func (f Facts) SetRole(newRole string) error {
 	switch {
 	case !Valid(newRole):
 		return ErrInvalidRole
+	case f.AccountOf != "":
+		return org.ErrPersonal
 	case f.Target.ProjectRole == "":
 		return ErrNotMember
 	case !role.Valid(f.Target.OrgRole):
 		return ErrNotInOrg
+	case f.Target.own() == "":
+		return ErrNotMember
 	}
 	return nil
 }
@@ -296,7 +311,7 @@ func (f Facts) Invite(newRole string) error {
 // Join says whether the target may accept the actor's invitation with this role now, and with which
 // roles they are then in the organization and the project. The actor must still be allowed to invite.
 // Somebody in the organization already keeps the higher of their role and the invitation's; a row left
-// from before they joined counts for nothing.
+// from before they joined, or one marked Outside, counts for nothing.
 func (f Facts) Join(invited string) (orgRole, projectRole string, err error) {
 	if f.Invite(invited) != nil {
 		return "", "", ErrInvite
@@ -304,8 +319,8 @@ func (f Facts) Join(invited string) (orgRole, projectRole string, err error) {
 	if !role.Valid(f.Target.OrgRole) {
 		return role.Member, invited, nil
 	}
-	if Rank(f.Target.ProjectRole) > Rank(invited) {
-		invited = f.Target.ProjectRole
+	if own := f.Target.own(); Rank(own) > Rank(invited) {
+		invited = own
 	}
 	return f.Target.OrgRole, invited, nil
 }
@@ -321,11 +336,12 @@ func (f Facts) Join(invited string) (orgRole, projectRole string, err error) {
 // Two rules bind the product's other code. org.Store's Remove deletes the person's roles on every
 // project of the organization in its own transaction, also one marked Outside. And moving a project to
 // another organization (org.MoveTx.Rewrite) deletes the roles of everybody who is not in the new one,
-// those marked Outside too, and makes the project Private, so that nobody can open it who could not
-// before. An operator who still wants an Outside role sets it again.
+// those marked Outside too, makes the project Private, so that nobody can open it who could not before,
+// and ends its open invitations and invite links: they were made for the organization it was in, and
+// would bring people into the new one. An operator who still wants an Outside role sets it again.
 type Store interface {
 	// Add gives a member of the organization a role on the project when Facts.Add allows it, else
-	// returns that error.
+	// returns that error. It replaces a row marked Outside and clears the mark.
 	Add(ctx context.Context, actorID, projectID, personID, role string) error
 
 	// SetRole gives the person another role when Facts.SetRole allows it.

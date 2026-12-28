@@ -27,6 +27,9 @@ type Harness struct {
 	// Join makes the person a member with the role, as an accepted invitation does: it asks org.Facts.Join
 	// and returns its error. For the role owner it may write the row directly after that.
 	Join func(ctx context.Context, orgID, personID, role string) error
+	// Before writes the membership row directly, also into an account: people who came in before accounts
+	// refused them. nil for a product that never let anybody into an account.
+	Before func(ctx context.Context, orgID, personID, role string) error
 	// Role reads the person's role in the organization, "" for none.
 	Role func(ctx context.Context, orgID, personID string) (string, error)
 }
@@ -49,6 +52,9 @@ func Run(t *testing.T, h Harness) {
 	run("one account a person", (*suite).account)
 	run("an account without a name", (*suite).nameless)
 	run("an account is its person's alone", (*suite).accountAlone)
+	if h.Before != nil {
+		run("people in an account from before", (*suite).accountBefore)
+	}
 	run("create", (*suite).create)
 	run("the limit on owned organizations", (*suite).limit)
 	run("set a role", (*suite).setRole)
@@ -152,6 +158,33 @@ func (s *suite) accountAlone() {
 	}
 	s.want("the person steps down", s.Store.SetRole(s.ctx, person, id, person, role.Admin), org.ErrPersonal)
 	s.want("the person leaves", s.Store.Remove(s.ctx, person, id, person), org.ErrPersonal)
+	s.role(id, person, role.Owner)
+}
+
+// accountBefore: they can go, and can't take the account over.
+func (s *suite) accountBefore() {
+	person := s.Person(s.t)
+	id := s.must(s.Store.Account(s.ctx, person, ""))
+	before := map[string]string{}
+	for _, r := range []string{role.Owner, role.Admin, role.Member} {
+		before[r] = s.Person(s.t)
+		if err := s.Before(s.ctx, id, before[r], r); err != nil {
+			s.t.Fatal(err)
+		}
+	}
+	for _, actor := range []string{person, before[role.Owner]} {
+		s.want("a member goes up", s.Store.SetRole(s.ctx, actor, id, before[role.Member], role.Admin), org.ErrPersonal)
+	}
+	s.want("a second owner lowers the person", s.Store.SetRole(s.ctx, before[role.Owner], id, person, role.Member), org.ErrPersonal)
+	s.want("a second owner removes the person", s.Store.Remove(s.ctx, before[role.Owner], id, person), org.ErrPersonal)
+	s.want("the person leaves", s.Store.Remove(s.ctx, person, id, person), org.ErrPersonal)
+	s.role(id, person, role.Owner)
+	s.role(id, before[role.Member], role.Member)
+	s.want("a member leaves", s.Store.Remove(s.ctx, before[role.Member], id, before[role.Member]), nil)
+	for _, r := range []string{role.Admin, role.Owner} {
+		s.want("the person removes the "+r, s.Store.Remove(s.ctx, person, id, before[r]), nil)
+		s.role(id, before[r], "")
+	}
 	s.role(id, person, role.Owner)
 }
 
