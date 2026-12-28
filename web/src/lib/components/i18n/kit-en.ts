@@ -63,6 +63,7 @@ export const en = {
 	chat_action_after: "Now:",
 	chat_action_again: "Prepare it again",
 	chat_action_before: "Was:",
+	chat_action_cancel_lost: "Your cancel may not have gone through. Press Cancel again.",
 	chat_action_cancelled: "Cancelled",
 	chat_action_cancelled_text: "You cancelled this. Nothing changed.",
 	chat_action_change: "1 change",

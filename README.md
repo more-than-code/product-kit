@@ -3967,14 +3967,20 @@ It never has the focus by itself, and Enter in the box never presses it. A level
 Answer a refusal too, such as a change that no longer fits: `{ state: "failed", result, resultText }` or
 `{ state: "expired" }`. `{ passkey: true }` means that nothing ran and a passkey is needed: the card says so, `passkey` runs,
 and Confirm is asked once more. A promise that rejects means that no answer came: the card then says that the change may
-already have gone through, and lets the person press again. For a change that takes long, answer `running` and call
-`actions.set({ id, state, … })` with later news; a card never goes back to an earlier state.
+already have gone through, and lets the person press again. A lost `cancel` asks for Cancel again. For a change that takes long, answer `running` and call
+`actions.set({ id, state, … })` with later news. A card never goes back to an earlier state and keeps its end; of the stored
+record and the last answer, it shows the one that is further along. The follow-up starts from an answer or from `set`, not
+from a conversation that is read again.
+
+**The clock is the reader's.** `expiresAt` is compared with the time on their device, so one that runs ahead ends every card
+early, at worst at once. Give several minutes, or work the end out from the server's clock when the page loads.
 
 "Prepare it again" on a failed or ended card sends the sentence of `again` as the person's own message; without
 `again` there is no button.
 
 **The follow-up.** After `done` or `failed` the page asks for one more reply, so that the agent can say what happened
-or prepare the next step. After Cancel it does not. It waits for a running reply to end and does not start while the chat rests.
+or prepare the next step. After Cancel it does not. It waits for a running reply to end, and does not start while the chat rests or under
+the notice of a question that failed, whose Try again it would take away.
 
 - The request is `{ turn_id, action_id }` in place of `text` (a `body` of your own gets `followUp`), with `retry: true` for a second try.
   **It holds no words**: the server checks that the action is the person's own, decided, of this conversation and not yet

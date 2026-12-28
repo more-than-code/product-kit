@@ -156,9 +156,12 @@
 	/** Told once to a screen reader, instead of every word as it is written. */
 	let ready = $state("");
 	let wasBusy = false;
+	/** The last reply when the question went out: a follow-up with nothing to add leaves it the last one. */
+	let old: ChatMessage | undefined;
 	$effect(() => {
 		const { busy } = session;
-		if (busy !== wasBusy) ready = !busy && !session.problem && reply && !reply.metadata?.end ? kitText("chat_answer_ready") : "";
+		if (busy && !wasBusy) old = session.messages.filter((message) => message.role === "assistant").at(-1);
+		if (busy !== wasBusy) ready = !busy && !session.problem && reply && reply !== old && !reply.metadata?.end ? kitText("chat_answer_ready") : "";
 		wasBusy = busy;
 	});
 </script>

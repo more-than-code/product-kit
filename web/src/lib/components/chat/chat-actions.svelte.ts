@@ -71,14 +71,17 @@ export type ChatActionsOptions = {
 /** What the page is doing with an action: asking the server first, running it, or cancelling it. */
 type Step = "asking" | "confirm" | "cancel";
 
+/** Why the last press did not end it: no answer to Confirm, none to Cancel, or no passkey. */
+type DecisionError = "no_answer" | "cancel_lost" | "passkey";
+
 /** An action as the card draws it. */
 export type ShownAction = {
 	record: ChatActionRecord;
 	/** `unknown`: a state this release does not know. It has ended as far as the page can tell. */
 	state: ChatActionState | "unknown";
 	step?: Step;
-	error?: "no_answer" | "passkey";
-	/** No answer came to a decision, so the card must not say that nothing changed. */
+	error?: DecisionError;
+	/** No answer came to Confirm, so the card must not say that nothing changed. */
 	unsure: boolean;
 	/** The last action of the chat. */
 	newest: boolean;
@@ -86,11 +89,11 @@ export type ShownAction = {
 	since?: number;
 };
 
-type Note = { step?: Step; error?: "no_answer" | "passkey"; unsure?: boolean; since?: number };
+type Note = { step?: Step; error?: DecisionError; unsure?: boolean; since?: number };
 
 const STATES: readonly string[] = ["waiting", "running", "done", "failed", "cancelled", "expired", "replaced"] satisfies ChatActionState[];
 /** An action only moves on: a late answer never brings the buttons back. */
-const place = (state: string | undefined) => (state === "waiting" ? 0 : state === "running" ? 1 : 2);
+const place = (state: string) => (state === "waiting" ? 0 : state === "running" ? 1 : 2);
 
 /** A moment as ms; `undefined` when none is given, NaN when it can't be read. */
 export function momentOf(value: number | string | undefined | null): number | undefined {
@@ -140,7 +143,7 @@ export class ChatActions {
 
 	#at(at: number, now: number): ShownAction {
 		const { stored } = this.#all[at]!;
-		const record = { ...stored, ...this.#answers.get(stored.id) };
+		const record = this.#latest(stored);
 		const note = this.#notes.get(stored.id) ?? {};
 		const newest = at === this.#all.length - 1;
 		let state: ShownAction["state"] = STATES.includes(record.state) ? record.state : "unknown";
@@ -150,6 +153,12 @@ export class ChatActions {
 			else if (note.step === undefined && over(record, now)) state = "expired";
 		}
 		return { record, state, step: note.step, error: note.error, unsure: note.unsure ?? false, newest, since: note.since };
+	}
+
+	/** The stored record with what the server said since, unless the page has read a record that is further along. */
+	#latest(stored: ChatActionRecord): ChatActionRecord {
+		const said = this.#answers.get(stored.id);
+		return place(stored.state) > place(said?.state ?? "waiting") ? stored : { ...stored, ...said };
 	}
 
 	/** The last action, while it waits and the page is not already deciding it. */
@@ -176,15 +185,17 @@ export class ChatActions {
 			answer = await this.#ask(() => this.#options.confirm(action));
 			if (needsPasskey(answer)) return void this.#notes.set(id, { error: "passkey" });
 		}
-		this.#settle(id, answer);
+		this.#settle(id, answer, { error: "no_answer", unsure: true });
 	}
 
 	/** The person's Cancel. The agent hears of it with the person's next message, so no reply follows. */
 	async cancel(id: string): Promise<void> {
 		const action = this.#waiting(id);
 		if (!action) return;
-		this.#notes.set(id, { step: "cancel" });
-		this.#settle(id, await this.#ask(async () => (await this.#options.cancel(action)) ?? { state: "cancelled" as const }));
+		const unsure = this.#notes.get(id)?.unsure;
+		this.#notes.set(id, { step: "cancel", unsure });
+		const answer = await this.#ask(async () => (await this.#options.cancel(action)) ?? { state: "cancelled" as const });
+		this.#settle(id, answer, { error: "cancel_lost", unsure });
 	}
 
 	/** Sends the product's fixed sentence that asks for the change again. False when it can't be sent now. */
@@ -200,12 +211,13 @@ export class ChatActions {
 
 	/**
 	 * Later news of an action, such as the end of one that was still running. When it ends here, the
-	 * follow-up starts. An action never goes back: one that has ended stays so.
+	 * follow-up starts. An action never goes back, and one that has ended keeps its end.
 	 */
 	set(news: ChatActionAnswer & { id: string }): void {
 		const { id, ...said } = news;
-		const before = this.#answers.get(id)?.state ?? this.#stored(id)?.state;
-		if (said.state !== undefined && place(said.state) < place(before ?? "waiting")) return;
+		const stored = this.#stored(id);
+		const before = (stored ? this.#latest(stored) : this.#answers.get(id))?.state ?? "waiting";
+		if (said.state !== undefined && (place(said.state) < place(before) || (place(before) === 2 && said.state !== before))) return;
 		this.#answers.set(id, { ...this.#answers.get(id), ...said });
 		const step = this.#notes.get(id)?.step;
 		const ran = before === "running" || (before === "waiting" && (step === "confirm" || step === "asking"));
@@ -216,8 +228,8 @@ export class ChatActions {
 		return this.#all.filter(({ stored }) => stored.id === id).at(-1)?.stored;
 	}
 
-	#settle(id: string, answer: ChatActionAnswer | undefined): void {
-		if (answer?.state === undefined) return void this.#notes.set(id, { error: "no_answer", unsure: true });
+	#settle(id: string, answer: ChatActionAnswer | undefined, lost: Note): void {
+		if (answer?.state === undefined) return void this.#notes.set(id, lost);
 		this.set({ ...answer, id });
 		this.#notes.set(id, { since: this.#notes.get(id)?.since });
 	}

@@ -148,13 +148,15 @@ export class ChatSession {
 	/**
 	 * Asks for one more reply that the person did not type, about an action they decided. Only its id is
 	 * sent, never words: the server writes the note the agent reads. False, with nothing sent, while a
-	 * reply is running or the chat rests. A server with nothing to add answers 204, and nothing is shown.
+	 * reply is running, the chat rests, or a question of the person's has failed: its Try again stays.
+	 * A server with nothing to add answers 204, and nothing is shown.
 	 */
 	followUp(actionId: string): boolean {
-		if (!actionId || this.busy || this.restingUntil !== undefined) return false;
+		const earlier = this.problem;
+		if (!actionId || this.busy || this.restingUntil !== undefined || (earlier && earlier.followUp === undefined)) return false;
 		const before = this.messages;
 		this.messages = [...before, { id: uuid(), role: "user", parts: [], metadata: { followUp: actionId } }];
-		void this.#ask(before, false);
+		void this.#ask(before, false, earlier);
 		return true;
 	}
 
@@ -200,8 +202,8 @@ export class ChatSession {
 		}
 	}
 
-	/** Asks what stands last on the page: the person's question, or a follow-up's note. */
-	async #ask(before: ChatMessage[], retry: boolean): Promise<void> {
+	/** Asks what stands last on the page: the person's question, or a follow-up's note, with the problem that stood before it. */
+	async #ask(before: ChatMessage[], retry: boolean, earlier?: ChatProblem): Promise<void> {
 		const run: Run = { turnId: uuid(), abort: new AbortController() };
 		this.#run = run;
 		this.busy = true;
@@ -220,7 +222,7 @@ export class ChatSession {
 		if (reached?.status === 204 && followUp !== undefined) {
 			if (this.#run !== run) return;
 			this.messages = before; // The server has nothing to add.
-			this.#finish(undefined);
+			this.#finish(earlier);
 			return;
 		}
 		if (reached && !reached.ok) {

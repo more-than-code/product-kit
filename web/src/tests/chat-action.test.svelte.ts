@@ -121,7 +121,8 @@ describe("the states, each as a reload finds it", () => {
 		["replaced", { state: "replaced" }, ["Replaced", "A newer card took its place. Nothing changed."], ["Northwind"]],
 		["unknown", { state: "paused" as never }, ["Ended", "This card has ended."], ["Nothing changed"]],
 	])("%s", (state, over, has, hasNot) => {
-		show(setup([prepares(record(over))], { again: () => "Again" }).actions);
+		show(setup([prepares(record({ ...over, id: "a0" })), prepares(record(over))], { again: () => "Again" }).actions);
+		expect(cards()[0]!.querySelector("button")).toBeNull(); // The same change on an older card offers nothing.
 		expect(card().dataset.state).toBe(state);
 		for (const part of has) expect(words()).toContain(part);
 		for (const part of hasNot) expect(words()).not.toContain(part);
@@ -379,12 +380,14 @@ describe("the decision", () => {
 		["the step breaks", async () => Promise.reject(new Error("NotAllowedError"))],
 		["the product has none", undefined],
 		["the server still refuses", async () => true],
-	])("stays when %s, with Confirm off for a moment again", async (_, passkey) => {
-		const { actions, asked } = setup([prepares(record())], { confirm: async () => ({ passkey: true }), passkey });
+	])("stays when %s, with Confirm off for a moment again", async (why, passkey) => {
+		const confirm = vi.fn<ChatActionsOptions["confirm"]>(async () => ({ passkey: true }));
+		const { actions, asked } = setup([prepares(record())], { confirm, passkey });
 		show(actions);
 		await settle(1500);
 		press("confirm")!.click();
 		await settle();
+		expect(confirm).toHaveBeenCalledTimes(why === "the server still refuses" ? 2 : 1);
 		expect(words()).toContain("Your passkey was not confirmed. Nothing has changed.");
 		expect(press("confirm")!.disabled).toBe(true);
 		await settle(1500);
@@ -415,6 +418,79 @@ describe("the decision", () => {
 		await settle(6 * MINUTE);
 		expect(card().dataset.state).toBe("expired");
 		expect(words()).not.toContain("Nothing changed");
+	});
+
+	it("asks for Cancel again when its answer is lost, and does not speak of a change that may have run", async () => {
+		const cancel = vi.fn<ChatActionsOptions["cancel"]>().mockRejectedValueOnce(new Error("offline"));
+		const { actions } = setup([prepares(record())], { cancel });
+		show(actions);
+		press("cancel")!.click();
+		await settle();
+		expect(words()).toContain("Your cancel may not have gone through. Press Cancel again.");
+		expect(words()).toContain("Nothing has changed yet.");
+		expect(words()).not.toContain("may already have gone through");
+		press("cancel")!.click();
+		await settle();
+		expect(card().dataset.state).toBe("cancelled");
+	});
+
+	it("remembers a lost Confirm when the Cancel after it is lost too", async () => {
+		const lost = () => Promise.reject(new Error("offline"));
+		const { actions } = setup([prepares(record())], { confirm: lost, cancel: lost });
+		show(actions);
+		await actions.confirm("a1");
+		await actions.cancel("a1");
+		await settle();
+		expect(words()).toContain("Press Cancel again.");
+		expect(words()).not.toContain("Nothing has changed");
+	});
+
+	it("shows the stored state once it is further along than the last answer", async () => {
+		const { actions, session } = setup([prepares(record())], { confirm: async () => ({ state: "running", progress: "Deploying" }) });
+		show(actions);
+		await actions.confirm("a1");
+		await settle();
+		expect(card().dataset.state).toBe("running");
+		session.messages = [prepares(record({ state: "done", result: "Deployed. Healthy." }))];
+		await settle();
+		expect(card().dataset.state).toBe("done");
+		expect(words()).toContain("Deployed. Healthy.");
+		actions.set({ id: "a1", state: "running" });
+		await settle();
+		expect(card().dataset.state).toBe("done");
+	});
+
+	it("keeps the answer over a stored state that is behind it", async () => {
+		const { actions, session } = setup([prepares(record())]);
+		show(actions);
+		await actions.confirm("a1");
+		session.messages = [prepares(record())];
+		await settle();
+		expect(card().dataset.state).toBe("done");
+	});
+
+	it("keeps how an action ended, and takes more about that end", async () => {
+		const { actions } = setup([prepares(record({ state: "running" }))]);
+		show(actions);
+		actions.set({ id: "a1", state: "done", result: "Deployed." });
+		actions.set({ id: "a1", state: "cancelled", result: "Cancelled." });
+		actions.set({ id: "a1", state: "done", resultText: "After 12 seconds." });
+		await settle();
+		expect(card().dataset.state).toBe("done");
+		expect(words()).toContain("Deployed. After 12 seconds.");
+	});
+
+	it("goes on when a newer card arrives while Confirm is on its way", async () => {
+		const answer = deferred<ChatActionAnswer>();
+		const { actions, session } = setup([prepares(record())], { confirm: () => answer.promise });
+		show(actions);
+		void actions.confirm("a1");
+		session.messages = [...session.messages, prepares(record({ id: "a2" }))];
+		await settle();
+		expect(cards().map((one) => one.dataset.state)).toEqual(["running", "waiting"]);
+		answer.resolve({ state: "done" });
+		await settle();
+		expect(cards()[0]!.dataset.state).toBe("done");
 	});
 
 	it("takes later news, but never goes back", async () => {
@@ -457,6 +533,65 @@ describe("the follow-up", () => {
 		expect(ended).toHaveBeenCalledOnce();
 	});
 
+	it("starts after a change that failed too", async () => {
+		const { actions, asked } = setup([prepares(record())], { confirm: async () => ({ state: "failed", result: "Refused" }) });
+		await actions.confirm("a1");
+		await settle(100);
+		expect(asked).toEqual([{ turn_id: expect.any(String), action_id: "a1" }]);
+	});
+
+	it("does not take the place of a question that failed", async () => {
+		const { actions, session, asked } = setup([prepares(record())], {}, [new Response("{}", { status: 500 }), says("Here.")]);
+		show(actions);
+		session.send("And the logs?");
+		await settle(100);
+		await actions.confirm("a1");
+		await settle(100);
+		expect(session.followUp("a1")).toBe(false);
+		expect(asked).toHaveLength(1);
+		expect(session.problem).toEqual({ kind: "failed", code: undefined });
+		session.retry();
+		await settle(100);
+		expect(asked[1]).toMatchObject({ text: "And the logs?" });
+	});
+
+	it("brings back the notice of an earlier follow-up when there is nothing to add", async () => {
+		const { session } = setup([prepares(record())], {}, [new Response("{}", { status: 500 })]);
+		session.followUp("a0");
+		await settle(100);
+		const { messages } = session;
+		expect(session.followUp("a1")).toBe(true);
+		await settle(100);
+		expect(session.problem).toMatchObject({ kind: "failed", followUp: "a0" });
+		expect(session.messages).toEqual(messages);
+		// The same one asked again, and answered with nothing, is settled.
+		session.retry();
+		await settle(100);
+		expect(session.problem).toBeUndefined();
+	});
+
+	it("does not tell the person to ask again when its reply is empty", async () => {
+		const empty = () => stream({ type: "start", messageId: "e" }, { type: "finish", finishReason: "stop" });
+		const { actions, session } = setup([prepares(record())], {}, [empty(), empty()]);
+		show(actions);
+		await actions.confirm("a1");
+		await settle(100);
+		const page = () => document.querySelector('[role="log"]')!.textContent;
+		expect(session.messages).toHaveLength(3);
+		expect(page()).not.toContain(en.chat_empty);
+		session.send("Hello?");
+		await settle(100);
+		expect(page()).toContain(en.chat_empty);
+	});
+
+	it("takes 204 to a question for a failure, not for nothing to add", async () => {
+		const { session } = setup([], {}, [new Response(null, { status: 204 })]);
+		session.send("Hello?");
+		await settle(100);
+		expect(session.problem).toEqual({ kind: "failed" });
+		expect(session.messages).toMatchObject([{ role: "user", parts: [{ text: "Hello?" }] }]);
+	});
+
 	it("waits for a running reply, and is dropped with the conversation", async () => {
 		const reply = deferred<Response>();
 		const { actions, session, asked } = setup([prepares(record())], {}, [reply.promise]);
@@ -493,6 +628,15 @@ describe("the follow-up", () => {
 		expect(session.busy).toBe(false);
 		expect(session.problem).toBeUndefined();
 		expect(session.messages).toHaveLength(1);
+		expect([...document.querySelectorAll('[data-slot="chat-messages"] > [role="status"]')].map(words)).toEqual([""]);
+	});
+
+	it("tells a screen reader that a reply is ready", async () => {
+		const { actions } = setup([prepares(record())], {}, [says("It is live.")]);
+		show(actions);
+		await actions.confirm("a1");
+		await settle(100);
+		expect(document.querySelector('[data-slot="chat-messages"] > [role="status"]')!.textContent).toBe("The answer is ready.");
 	});
 
 	it.each([

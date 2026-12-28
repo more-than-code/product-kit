@@ -55,6 +55,8 @@
 	} as const;
 	const NOTHING = { cancelled: "chat_action_cancelled_text", expired: "chat_action_ended_text", replaced: "chat_action_replaced_text" } as const;
 
+	const ERROR = { no_answer: "chat_action_no_answer", cancel_lost: "chat_action_cancel_lost", passkey: "chat_action_passkey_failed" } as const;
+
 	const status = $derived(stage && stage !== "waiting" && stage !== "running" ? STATUS[stage] : undefined);
 	/** That nothing changed is said only where the page knows it. */
 	const ending = $derived.by(() => {
@@ -172,7 +174,7 @@
 					<KeyRound class="text-warning mt-0.5 size-4 shrink-0" aria-hidden="true" />{kitText("chat_action_passkey")}
 				</p>
 			{/if}
-			{#if shown.error}<Notice tone="error" text={kitText(shown.error === "passkey" ? "chat_action_passkey_failed" : "chat_action_no_answer")} />{/if}
+			{#if shown.error}<Notice tone="error" text={kitText(ERROR[shown.error])} />{/if}
 			<div class="flex gap-2 max-sm:flex-col max-sm:*:w-full">
 				<Button data-action="confirm" disabled={!undecided || !ready} onclick={() => decide(actions.confirm)}>
 					{kitText(record.passkey ? "chat_action_confirm_passkey" : "chat_action_confirm")}

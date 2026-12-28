@@ -65,6 +65,7 @@ export const zhCN: KitTable = {
 	chat_action_after: "新值：",
 	chat_action_again: "重新准备",
 	chat_action_before: "原值：",
+	chat_action_cancel_lost: "你的取消可能没有送达。请再按一次“取消”。",
 	chat_action_cancelled: "已取消",
 	chat_action_cancelled_text: "你取消了此操作。没有任何更改。",
 	chat_action_change: "1 项更改",
