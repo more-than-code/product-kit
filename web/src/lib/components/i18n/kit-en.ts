@@ -322,7 +322,7 @@ export const en = {
 	people_end_open: "The role ends. {project} stays open to everyone in {org}.",
 	people_end_org: "The role ends. Owners and admins of {org} can always open its projects.",
 	people_end_outside: "Access to {project} ends.",
-	people_end_private: "Access to {project} ends. Membership of {org} stays.",
+	people_end_private: "The role ends. Without a role, only owners and admins of {org} can open {project}.",
 	people_everyone_view: "Everyone in {org} can view",
 	people_everyone_work: "Everyone in {org} can work here",
 	people_from_org: "Owner or admin of {org}",

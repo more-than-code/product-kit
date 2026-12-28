@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { tick } from "svelte";
 	import { Button } from "../button/index.js";
 	import { kitText } from "../i18n/kit-text.svelte.js";
 	import * as NativeSelect from "../native-select/index.js";
@@ -42,6 +43,7 @@
 
 	async function choose(role: string) {
 		if (role === person.own) return;
+		const held = document.activeElement === select;
 		busy = true;
 		error = null;
 		try {
@@ -52,6 +54,9 @@
 			busy = false;
 			// What holds is what the product answers, not what was picked.
 			if (select) select.value = person.own ?? "";
+			// The browser took the focus when the select was disabled.
+			await tick();
+			if (held && document.activeElement === document.body) select?.focus();
 		}
 	}
 </script>

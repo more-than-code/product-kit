@@ -64,13 +64,37 @@ describe("ProjectPeople", () => {
 		expect(rows().map((r) => r.querySelector("button")?.getAttribute("aria-label") ?? null)).toEqual([null, "Remove Ben", "Remove Demo"]);
 	});
 
+	it("never says that the access of an owner of the organization ends with their role", async () => {
+		// `Access` answers "project" for them when their own role is admin too: they look like anybody else.
+		show(Fixture, { start: [ann, cy] });
+		await press("Remove Cy");
+		expect(dialog()?.textContent).toContain("The role ends. Without a role, only owners and admins of acme can open web.");
+		expect(dialog()?.textContent).not.toMatch(/access/i);
+	});
+
+	it("gives the focus back to the role after a change, unless the person went on", async () => {
+		// A browser takes the focus from a control that is disabled; jsdom does not.
+		const onrole = vi.fn(async () => (document.activeElement as HTMLElement).blur());
+		show(Fixture, { start: [ann, ben, cy], onrole });
+		const select = row("Ben").querySelector("select")!;
+		select.focus();
+		await pick(select, "admin");
+		expect(onrole).toHaveBeenCalledOnce();
+		expect(document.activeElement).toBe(select);
+
+		onrole.mockImplementation(async () => button("Remove Cy").focus());
+		await pick(select, "admin");
+		expect(onrole).toHaveBeenCalledTimes(2);
+		expect(document.activeElement).toBe(button("Remove Cy"));
+	});
+
 	it("gives somebody who does not manage it the list, and only their own way out", async () => {
 		const onremove = vi.fn(async () => {});
 		show(Fixture, { start: [cy, { ...ben, you: true }], manages: false, onremove });
 		expect(document.querySelector("select")).toBeNull();
 		expect([...document.querySelectorAll("button")].map((b) => b.textContent?.trim())).toEqual(["Leave"]);
 		await press("Leave");
-		expect(dialog()?.textContent).toMatch(/Leave web\?.*Membership of acme stays/s);
+		expect(dialog()?.textContent).toMatch(/Leave web\?.*The role ends\. Without a role, only owners and admins of acme can open web\./s);
 		expect(onremove).not.toHaveBeenCalled();
 		await press("Yes, leave");
 		expect(onremove).toHaveBeenCalledOnce();

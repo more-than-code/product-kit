@@ -324,7 +324,7 @@ export const zhCN: KitTable = {
 	people_end_open: "该角色将被移除。{org} 的所有人仍可打开 {project}。",
 	people_end_org: "该角色将被移除。{org} 的所有者和管理员始终可以打开其项目。",
 	people_end_outside: "对 {project} 的访问权限将被移除。",
-	people_end_private: "对 {project} 的访问权限将被移除，但仍是 {org} 的成员。",
+	people_end_private: "该角色将被移除。没有角色时，只有 {org} 的所有者和管理员可以打开 {project}。",
 	people_everyone_view: "{org} 的所有人都可以查看",
 	people_everyone_work: "{org} 的所有人都可以在此工作",
 	people_from_org: "{org} 的所有者或管理员",
