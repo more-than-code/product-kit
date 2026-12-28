@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## Unreleased
+
+- `guardrail`: a turn that the person did not type, in which the agent says what became of an action they decided on (README, "A follow-up"). `Turn.FollowUp` takes the program's fixed result word and any free text; the kit writes the note, with the word as the program's own and the text cleaned, cut and marked as data. The turn passes the same limits, spend caps and topic check as a message. `Guard.Note` makes the same note for the next message, such as after Cancel, and `RoleNote` keeps a stored one whole in the history.
+- `guardrailtest`: `Harness.FollowUp`, optional, checks a product's own follow-up route.
+- Not breaking: additions only, no new dependency. A chat without follow-ups sends its models what it did.
+
 ## v0.73.0 — 2026-12-27
 
 - Comments, examples and test data name no product. No code changed.

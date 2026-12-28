@@ -25,16 +25,28 @@ var rules = guardrail.Rules{
 
 // guarded is a product's chat route on the guardrail.
 func guarded(t testing.TB, p Parts) Send {
+	return on(t, p, func(turn *guardrail.Turn, text string) { turn.Text = text })
+}
+
+func guardedFollowUp(t testing.TB, p Parts, text string) (int, string) {
+	return on(t, p, func(turn *guardrail.Turn, text string) {
+		turn.FollowUp = &guardrail.FollowUp{Result: "Refused by the host.", Text: text}
+	})(text)
+}
+
+func on(t testing.TB, p Parts, fill func(turn *guardrail.Turn, text string)) Send {
 	g, err := guardrail.New(guardrail.Config{Rules: rules, Counts: p.Counts, Meter: p.Meter, Ask: p.Ask, Log: slog.New(slog.DiscardHandler)})
 	if err != nil {
 		t.Fatal(err)
 	}
 	started := time.Now()
 	return route(func(w http.ResponseWriter, r *http.Request) {
-		_, err := g.Run(context.WithoutCancel(r.Context()), guardrail.Turn{
-			Person: "session-1", Conversation: "chat-1", Started: started, Text: r.FormValue("text"),
+		turn := guardrail.Turn{
+			Person: "session-1", Conversation: "chat-1", Started: started,
 			Tools: p.Tools, Model: p.Model, Open: func() *uistream.Writer { return uistream.New(w) },
-		})
+		}
+		fill(&turn, r.FormValue("text"))
+		_, err := g.Run(context.WithoutCancel(r.Context()), turn)
 		var refused *guardrail.Refused
 		if errors.As(err, &refused) {
 			refused.Write(w, time.Now())
@@ -63,17 +75,30 @@ func route(h http.HandlerFunc) Send {
 }
 
 func TestRunPassesOnTheGuardrail(t *testing.T) {
-	Run(t, Harness{Rules: rules, Chat: guarded})
+	Run(t, Harness{Rules: rules, Chat: guarded, FollowUp: guardedFollowUp})
 }
 
 func TestEveryCheckFailsWithoutTheGuardrail(t *testing.T) {
-	all := checks(rules)
-	if len(all) != 7 {
+	h := Harness{Rules: rules, Chat: bare, FollowUp: func(t testing.TB, p Parts, text string) (int, string) { return bare(t, p)(text) }}
+	all := checks(h)
+	if len(all) != 9 {
 		t.Fatalf("%d checks", len(all))
 	}
 	for _, c := range all {
-		if err := c.run(t, Harness{Rules: rules, Chat: bare}); err == nil {
+		if err := c.run(t, h); err == nil {
 			t.Errorf("%q passes on a chat without the guardrail", c.name)
 		}
+	}
+}
+
+// A product that puts what a host said into the program's own word is found.
+func TestAReportAsTheResultIsFound(t *testing.T) {
+	h := Harness{Rules: rules, FollowUp: func(t testing.TB, p Parts, text string) (int, string) {
+		return on(t, p, func(turn *guardrail.Turn, text string) {
+			turn.FollowUp = &guardrail.FollowUp{Result: order, Text: "refused"}
+		})(text)
+	}}
+	if err := followUp(t, h); err == nil || !strings.Contains(err.Error(), "FollowUp.Text") {
+		t.Errorf("err %v", err)
 	}
 }

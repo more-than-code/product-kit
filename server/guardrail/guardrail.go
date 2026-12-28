@@ -19,6 +19,10 @@
 //     size, and marked as data.
 //  7. Each model call's cost is recorded as it ends.
 //
+// A turn with a FollowUp, in which the agent tells what became of an action the
+// person decided on, takes the same way, with a note the kit writes in place
+// of the message.
+//
 // What it cannot do: make a model obey. The topic check and the prompt are
 // models, so a person who tries hard enough sometimes gets an answer off the
 // subject, and an instruction hidden in a tool result is sometimes followed.
@@ -127,8 +131,8 @@ type Spend struct {
 	// Person30Days is what one person may spend in any 30 days. Optional.
 	Person30Days int64
 	// PerCall is what the dearest single model call can cost: its longest
-	// input (the prompt, MaxHistoryChars, MaxMessageChars, and MaxToolChars
-	// for each tool call) and MaxReplyTokens of output. A call starts only
+	// input (the prompt, MaxHistoryChars, MaxMessageChars or a FollowUp's note
+	// of at most 3,200 characters, and MaxToolChars for each tool call) and MaxReplyTokens of output. A call starts only
 	// when that much is left, counting the calls already running in this
 	// process. Set it too
 	// low and a cap can be passed by the difference. With more than one
@@ -268,7 +272,7 @@ func New(c Config) (*Guard, error) {
 
 // Message is one earlier message of the conversation.
 type Message struct {
-	// Role is RoleUser or RoleAssistant.
+	// Role is RoleUser, RoleAssistant or RoleNote.
 	Role string
 	Text string
 }
@@ -277,6 +281,11 @@ type Message struct {
 const (
 	RoleUser      = "user"
 	RoleAssistant = "assistant"
+	// RoleNote is for a note that Guard.Note made (Outcome.Text of a turn with
+	// a FollowUp), from the server's own store. It stays whole, where a
+	// person's message is cut to Rules.MaxMessageChars. In Prepared it has
+	// RoleUser, which is how a model takes it.
+	RoleNote = "note"
 )
 
 // Turn is one message a person sent.
@@ -296,6 +305,14 @@ type Turn struct {
 	// check has seen and answers the chat never gave.
 	Text    string
 	History []Message
+	// FollowUp is set, in place of Text, for a turn that the person did not
+	// type: the agent says what became of an action they decided on. Such a
+	// turn passes the same limits, spend caps and topic check, and counts as a
+	// message. Rules.Blocked is for what people type and does not apply. The
+	// product has checked that the action is this person's, decided, of this
+	// conversation and not followed up before, and limits how many follow-ups
+	// come one after another.
+	FollowUp *FollowUp
 	// System is the product's prompt. The rules are added after it.
 	System string
 	// Tools are the tools on offer. One that Rules.Tools does not list is
@@ -332,7 +349,8 @@ type Outcome struct {
 	// Outcome is agent.Run's. End can also be EndRefused. The model calls'
 	// cost is recorded already: do not record them again.
 	agent.Outcome
-	// Text is the message as the model got it: store this, not the original.
+	// Text is the message, or the FollowUp's note, as the model got it: store
+	// this, not the original.
 	Text string
 	// Redacted is set when a secret was taken out of the message, so the
 	// product can tell the person to change it.
@@ -354,7 +372,7 @@ func (g *Guard) Run(ctx context.Context, t Turn) (Outcome, error) {
 		return Outcome{}, err
 	}
 	for _, m := range t.History {
-		if m.Role != RoleUser && m.Role != RoleAssistant {
+		if m.Role != RoleUser && m.Role != RoleAssistant && m.Role != RoleNote {
 			return Outcome{}, fmt.Errorf("guardrail: a history message has the role %q", m.Role)
 		}
 	}
@@ -367,9 +385,9 @@ func (g *Guard) Run(ctx context.Context, t Turn) (Outcome, error) {
 		return Outcome{}, err
 	}
 	defer release()
-	text, redacted := g.secrets.clean(t.Text)
-	if text == "" {
-		return Outcome{}, &Refused{Code: CodeEmpty}
+	text, redacted, err := g.message(t)
+	if err != nil {
+		return Outcome{}, err
 	}
 	payer := payer{account: t.Person, trusted: t.Trusted, base: usage.Row{CallSite: t.CallSite, Action: t.Action, RunKey: t.RunKey}}
 	if g.rules.Visitors {
@@ -404,15 +422,22 @@ func (g *Guard) history(in []Message) []Message {
 			break
 		}
 		// No longer than such a message can honestly be: a visitor's page can send anything.
-		most := g.rules.MaxMessageChars
-		if m.Role == RoleAssistant {
+		role, most := m.Role, g.rules.MaxMessageChars
+		switch role {
+		case RoleAssistant:
 			most = g.rules.maxReplyChars()
+		case RoleNote:
+			role, most = RoleUser, maxNoteChars
+			if utf8.RuneCountInString(m.Text) > min(most, left) {
+				left = 0 // Cut, it would lose the mark that ends its data.
+				continue
+			}
 		}
 		// Cleaning reads no more than it needs, with room for what it takes out.
 		raw, rest := head(m.Text, 4*most)
 		text, _ := g.secrets.clean(raw)
 		if text = cutRest(text, min(most, left), rest); text != "" {
-			out = append(out, Message{Role: m.Role, Text: text})
+			out = append(out, Message{Role: role, Text: text})
 			left -= utf8.RuneCountInString(text)
 		}
 	}

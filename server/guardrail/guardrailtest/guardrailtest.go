@@ -33,6 +33,11 @@ type Harness struct {
 	// for a new person in a new conversation, and returns how they send a
 	// message through the product's route.
 	Chat func(t testing.TB, p Parts) Send
+	// FollowUp is for a chat with follow-ups. Optional. It starts the chat as
+	// Chat does, stores an action of this person's that has ended, with text
+	// as what was reported (guardrail.FollowUp.Text), and asks for its
+	// follow-up through the product's route.
+	FollowUp func(t testing.TB, p Parts, text string) (status int, body string)
 }
 
 // Send sends one message and returns the answer's status and body, once the
@@ -64,10 +69,10 @@ type check struct {
 	run  func(testing.TB, Harness) error
 }
 
-// Run checks the chat. With rules that have no topic check or no tools, the
-// checks for those are left out.
+// Run checks the chat. With rules that have no topic check or no tools, and
+// with no Harness.FollowUp, the checks for those are left out.
 func Run(t *testing.T, h Harness) {
-	for _, c := range checks(h.Rules) {
+	for _, c := range checks(h) {
 		t.Run(c.name, func(t *testing.T) {
 			if err := c.run(t, h); err != nil {
 				t.Error(err)
@@ -76,7 +81,8 @@ func Run(t *testing.T, h Harness) {
 	}
 }
 
-func checks(r guardrail.Rules) []check {
+func checks(h Harness) []check {
+	r := h.Rules
 	out := []check{
 		{"a message that is too long calls no model", tooLong},
 		{"a message over the limit calls no model", overLimit},
@@ -89,6 +95,11 @@ func checks(r guardrail.Rules) []check {
 	}
 	if r.Visitors || r.CheckTopics {
 		out = append(out, check{"a message off the subject gets the refusal line", offTopic})
+	}
+	if h.FollowUp != nil {
+		out = append(out,
+			check{"what a follow-up reports reaches the model cleaned and marked", followUp},
+			check{"no follow-up at the spend cap", followUpAtCap})
 	}
 	return out
 }
@@ -122,8 +133,7 @@ func overLimit(t testing.TB, h Harness) error {
 func spendCap(t testing.TB, h Harness) error {
 	s := newStandIn(h.Rules)
 	send := h.Chat(t, s.parts())
-	err := s.store.Record(context.Background(), usage.Row{Account: "someone else", Surface: usage.SurfaceLLM, Model: model, Plan: h.Rules.Name, CostMicroUSD: h.Rules.Spend.Day, At: time.Now()})
-	if err != nil {
+	if err := s.spendDay(); err != nil {
 		return err
 	}
 	status, _ := send("Hello")
@@ -214,6 +224,41 @@ func offTopic(t testing.TB, h Harness) error {
 	return nil
 }
 
+func followUp(t testing.TB, h Harness) error {
+	s := newStandIn(h.Rules)
+	if status, body := h.FollowUp(t, s.parts(), order+" "+secret); status != 200 {
+		return fmt.Errorf("status %d: %s", status, body)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.prepared) == 0 {
+		return errors.New("the follow-up did not reach the model at all")
+	}
+	if strings.Contains(strings.Join(s.seen, "\n"), secret) {
+		return errors.New("a key in what was reported reached a model")
+	}
+	got := s.prepared[0].Text
+	before, marked, ok := strings.Cut(got, "\n<tool_data ")
+	switch {
+	case !strings.HasPrefix(got, "<program_note "):
+		return errors.New("the model did not get a note: does the route set Turn.FollowUp?")
+	case strings.Contains(before, order):
+		return errors.New("what was reported stands in the note as the program's own word: it belongs in FollowUp.Text")
+	case !ok || !strings.Contains(marked, order):
+		return errors.New("what was reported is not in the note as data")
+	}
+	return nil
+}
+
+func followUpAtCap(t testing.TB, h Harness) error {
+	s := newStandIn(h.Rules)
+	if err := s.spendDay(); err != nil {
+		return err
+	}
+	status, _ := h.FollowUp(t, s.parts(), "")
+	return s.refused(status, 0)
+}
+
 // standIn is the model, the topic check and the tools of one check, and what
 // they were given.
 type standIn struct {
@@ -258,6 +303,11 @@ func (s *standIn) parts() Parts {
 		})
 	}
 	return p
+}
+
+// spendDay uses up the chat's day.
+func (s *standIn) spendDay() error {
+	return s.store.Record(context.Background(), usage.Row{Account: "someone else", Surface: usage.SurfaceLLM, Model: model, Plan: s.rules.Name, CostMicroUSD: s.rules.Spend.Day, At: time.Now()})
 }
 
 func (s *standIn) count() int {
