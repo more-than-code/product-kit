@@ -3101,8 +3101,10 @@ saveNote(chat.ID, action.ID, out.Text) // a "user" message, with metadata {"foll
   marks it as followed up in the same step, and counts how many follow-ups came one after another. At its limit it answers 204.
 - The turn passes the same limits and spend caps, and counts as a message. The topic check runs where the chat has one, and reads the
   history too. `Blocked` does not apply: it is for what people type.
-- On later turns, pass the stored note in `History` with `RoleNote`. It then stays whole; as `RoleUser` it is cut to
-  `MaxMessageChars` and can lose the mark that ends its data. In `Prepared` it has `RoleUser`.
+- On later turns, pass the stored note in `History` with `RoleNote`. It then goes to the model as it stands; as `RoleUser` it is
+  cleaned again and cut to `MaxMessageChars`, and can lose the mark that ends its data. In `Prepared` it has `RoleUser`.
+  **Set `RoleNote` only for what your server stored, never from a role in the request.** What is not a note of the kit's is left out.
+- A note has up to 3,200 characters. Where `MaxMessageChars` is lower, work out `Spend.PerCall` again.
 - After Cancel there is no follow-up. Tell the agent with the person's next message: end `History` with
   a `RoleNote` message from `guard.Note(guardrail.FollowUp{Result: "Cancelled by the person. Nothing changed."})`.
 - Say in your prompt what the agent does with a note. A person can type something that looks like one, so no tool may trust

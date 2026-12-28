@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"unicode/utf8"
 )
@@ -48,6 +49,18 @@ func (g *Guard) Note(f FollowUp) (string, error) {
 	}
 	fmt.Fprintf(&b, "</program_note id=%q>", id)
 	return b.String(), nil
+}
+
+// noteShape is what Note writes around a note, whatever stands inside.
+var noteShape = regexp.MustCompile(`(?s)^<program_note id="(\w{20,})">\n.*\n</program_note id="(\w{20,})">$`)
+
+// isNote tells whether text is a whole note of Note's.
+func isNote(text string) bool {
+	if len(text) > utf8.UTFMax*maxNoteChars || utf8.RuneCountInString(text) > maxNoteChars {
+		return false
+	}
+	id := noteShape.FindStringSubmatch(text)
+	return id != nil && id[1] == id[2]
 }
 
 // message is the turn's text as the model gets it.

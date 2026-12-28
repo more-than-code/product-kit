@@ -282,9 +282,10 @@ const (
 	RoleUser      = "user"
 	RoleAssistant = "assistant"
 	// RoleNote is for a note that Guard.Note made (Outcome.Text of a turn with
-	// a FollowUp), from the server's own store. It stays whole, where a
-	// person's message is cut to Rules.MaxMessageChars. In Prepared it has
-	// RoleUser, which is how a model takes it.
+	// a FollowUp). Only from the server's own store, never from a request: it
+	// goes to the model as it stands, neither cleaned again nor cut to
+	// Rules.MaxMessageChars. What is not such a note is left out. In Prepared
+	// it has RoleUser, which is how a model takes it.
 	RoleNote = "note"
 )
 
@@ -422,22 +423,24 @@ func (g *Guard) history(in []Message) []Message {
 			break
 		}
 		// No longer than such a message can honestly be: a visitor's page can send anything.
-		role, most := m.Role, g.rules.MaxMessageChars
-		switch role {
+		most := g.rules.MaxMessageChars
+		switch m.Role {
 		case RoleAssistant:
 			most = g.rules.maxReplyChars()
 		case RoleNote:
-			role, most = RoleUser, maxNoteChars
-			if utf8.RuneCountInString(m.Text) > min(most, left) {
-				left = 0 // Cut, it would lose the mark that ends its data.
-				continue
+			// Whole or not at all: cut or cleaned again, it could lose the mark that ends its data.
+			if n := utf8.RuneCountInString(m.Text); isNote(m.Text) {
+				if left -= n; left >= 0 {
+					out = append(out, Message{Role: RoleUser, Text: m.Text})
+				}
 			}
+			continue
 		}
 		// Cleaning reads no more than it needs, with room for what it takes out.
 		raw, rest := head(m.Text, 4*most)
 		text, _ := g.secrets.clean(raw)
 		if text = cutRest(text, min(most, left), rest); text != "" {
-			out = append(out, Message{Role: role, Text: text})
+			out = append(out, Message{Role: m.Role, Text: text})
 			left -= utf8.RuneCountInString(text)
 		}
 	}
