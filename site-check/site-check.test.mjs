@@ -619,7 +619,7 @@ describe('the shared frame', () => {
 const CHAT = 'https://ask.example.com/ask';
 const chatButton = (src = `${CHAT}?lang=en`) => `<div data-site-chat><button type="button" popovertarget="chat">Ask</button><a href="${src}">Ask</a>
 <div id="chat" popover="auto"><button type="button" popovertarget="chat" popovertargetaction="hide">Close</button>
-<iframe src="${src}" title="Ask about Example" loading="lazy" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox" allow=""></iframe></div></div>`;
+<iframe src="${src}" title="Ask about Example" loading="lazy" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox" allow="" referrerpolicy="strict-origin"></iframe></div></div>`;
 const chatProblems = (body, files = {}, chat = CHAT) => problems({ ...home(body), ...files }, { chat });
 
 describe("the visitors' chat", () => {
@@ -659,7 +659,12 @@ describe("the visitors' chat", () => {
 		['a frame with no title', 'title="Ask about Example"', 'title=" "', /needs a title/],
 		['no sandbox', /sandbox="[^"]*"/, '', /needs the sandbox that SiteChat writes, has none/],
 		['a sandbox that lets the chat move the tab', 'allow-forms', 'allow-top-navigation', /needs the sandbox that SiteChat writes, has allow-top-navigation/],
-		['a frame that may use the camera', 'allow=""', 'allow="camera"', /needs an empty allow, has camera/]
+		['a button that only closes the panel', 'popovertarget="chat">Ask', 'popovertarget="chat" popovertargetaction="hide">Ask', /no button opens the chat's panel/],
+		['a sandbox that says it in capitals', 'allow-forms', 'ALLOW-TOP-NAVIGATION', /needs the sandbox that SiteChat writes, has allow-top-navigation/],
+		['a frame that may use the camera', 'allow=""', 'allow="camera"', /needs an empty allow, has camera/],
+		['a frame that may fill the screen', 'allow=""', 'allow="" allowfullscreen', /may not fill the screen/],
+		['a frame that says nothing of the referrer', ' referrerpolicy="strict-origin"', '', /needs referrerpolicy="strict-origin"/],
+		['a frame that tells the chat the page', '"strict-origin"', '"unsafe-url"', /needs referrerpolicy="strict-origin"/]
 	]) {
 		test(`it names ${what}`, () => {
 			const body = chatButton().replace(from, to);
@@ -667,6 +672,18 @@ describe("the visitors' chat", () => {
 			assertOnly(chatProblems(body), pattern);
 		});
 	}
+
+	test('a panel with no id fails, since no button can open or close it', () => {
+		const body = chatButton().replace(' id="chat"', '').replaceAll(' popovertarget="chat"', '');
+		assertOnly(chatProblems(body), /no button opens the chat's panel/, /panel has no Close button/);
+	});
+
+	test('<base> may not send the page\'s addresses to the chat', () => {
+		for (const base of [`${CHAT}/`, 'https://ask.example.com/ask/deeper/']) {
+			const list = chatProblems(`<base href="${base}">`);
+			assert.ok(list.some((line) => /<base> moves every link/.test(line)), list.join('\n'));
+		}
+	});
 
 	test('two buttons on one page fail', () => {
 		const list = chatProblems(chatButton() + chatButton());

@@ -613,17 +613,20 @@ function resolveUrl(value, base) {
 // --- 3. links ---
 
 function linkProblems(site) {
-	const { html, texts, origin, redirects } = site;
+	const { html, texts, origin, redirects, chat } = site;
 	const problems = [];
 	for (const page of html) {
 		for (const { tag, name, value } of addressesOf(page)) {
 			const url = resolveUrl(value, page.url);
+			// The setting lets a page link to the chat, not send its other addresses there.
+			if (tag.name === 'base' && (url?.origin === origin || (chat !== undefined && url?.origin === new URL(chat).origin))) {
+				problems.push(`${page.file}: <base> moves every link on the page`);
+			}
 			if (url?.origin !== origin) continue;
 			const where = `${page.file}: ${name}="${value}"`;
 			// Pages answers any missing path with 404.html, where a relative address points somewhere else.
 			if (page.file === '404.html' && !/^(\/|#|https:)/.test(value)) problems.push(`${where} must start with / on the 404 page`);
 			else problems.push(...deadLink(url, site, where));
-			if (tag.name === 'base') problems.push(`${page.file}: <base> moves every link on the page`);
 		}
 	}
 	for (const { from, to } of redirects) {
@@ -919,12 +922,14 @@ function chatProblems(page, site) {
 	if (!before.some((tag) => targets(tag) && tag.attrs.popovertargetaction === undefined)) fail("no button opens the chat's panel");
 	if (!inside.some((tag) => targets(tag) && tag.attrs.popovertargetaction === 'hide')) fail("the chat's panel has no Close button");
 	if (!before.some((tag) => tag.name === 'a' && tag.attrs.href === src)) fail(`the chat needs a plain link to ${src}, for a browser with no popovers`);
-	const { loading, title, sandbox, allow } = frame.attrs;
+	const { loading, title, sandbox, allow, allowfullscreen, referrerpolicy } = frame.attrs;
 	if (loading !== 'lazy') fail('the chat\'s frame needs loading="lazy", or the chat loads with the page');
 	if (!title?.trim()) fail("the chat's frame needs a title");
 	const extra = (sandbox ?? '').toLowerCase().split(/\s+/).filter((token) => token && !CHAT_SANDBOX.includes(token));
 	if (sandbox === undefined || extra.length > 0) fail(`the chat's frame needs the sandbox that SiteChat writes, has ${extra.join(' ') || 'none'}`);
 	if (allow !== '') fail(`the chat's frame needs an empty allow, has ${allow ?? 'none'}`);
+	if (allowfullscreen !== undefined) fail("the chat's frame may not fill the screen: take off allowfullscreen");
+	if (referrerpolicy !== 'strict-origin') fail('the chat\'s frame needs referrerpolicy="strict-origin", or the chat may learn which page the visitor reads');
 
 	const names = ['frame-src', 'child-src', 'default-src'];
 	const policies = { [`_headers: the chat on ${page.file} can't open`]: headersOf(new URL(page.url).pathname, site).get('content-security-policy') ?? [], "the chat can't open": metaPolicies(page) };

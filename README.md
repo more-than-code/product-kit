@@ -5079,6 +5079,8 @@ Put it once in the root layout, after the footer:
   button is hidden, but the frame loads with the page: loading the chat's page must set no cookie and call no model.
 - The chat's page may run scripts, send forms and open links in a new tab. It can't move the visitor's tab, use the
   camera, microphone or location, or learn which page the visitor reads.
+- The chat's page sets a background of its own: "Opening the chat…" stays under the frame and shows through a page
+  that has none.
 - When the chat's server is down, the frame shows the browser's own error. The contact email stays in the footer.
 
 **Escape while typing in the chat.** A key pressed inside a frame never reaches the site, so the chat's page has to say
