@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## Unreleased
+
+- `visitorchat`: a new package that runs an agent chat for people who are not signed in, on top of `guardrail` (README, "A chat for visitors of a website"). `NewPage` has the routes that start a conversation after a human check, answer a message as a stream and stop an answer, keeps the conversations behind a `__Host-` cookie, counts starts and messages by address, and keeps a budget for the day. `Page.Framed` lets one website, and no other, show the chat's page in a frame. `New` is the same chat for a conversation that the product keeps itself, with tools. Settings that would leave the chat open are refused at the start.
+- Conversations are in one server's memory, and so is the day's budget unless the product gives a store: for a product that runs one copy of its server.
+- Not breaking: a new package, no new dependency.
+
 ## v0.73.0 — 2026-12-27
 
 - Comments, examples and test data name no product. No code changed.
