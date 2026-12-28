@@ -3,6 +3,13 @@
 Newest first, in the kit's one changelog format (`server/release`). Every release before 1.0 says
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 
+## v0.5.0 — 2026-12-28
+
+- `SiteChat`: a chat for visitors. A button in the bottom corner opens a panel with the product's own chat page in a frame: 384 by 560 px on a computer, the whole screen on a phone. The browser opens and closes it, so the site needs no JavaScript, and the chat's server is asked for nothing before the press (with JavaScript switched off the button is hidden, but the browser loads the frame with the page). A closed panel keeps the conversation. A browser with no popovers gets a plain link. A new optional value `--site-chat-radius` rounds the panel.
+- `siteChatScript()` (new, from `@more-than-code/product-kit-site/chat`): an optional small file that lets Escape close the panel while the visitor types in the chat. A site that runs Svelte in the browser has it by itself. The chat's page must send the word `kit-site-chat:close` to the site.
+- `SiteFooter` leaves room for the button under its last line, on a page that has `SiteChat`.
+- Not breaking: nothing changes until a page uses `SiteChat`. The site also needs `site-check/v0.4.0`, whose `chat` setting allows the frame.
+
 ## v0.4.0 — 2026-12-27
 
 - `SiteHeader`: a page link can have an `icon`, named by what the link leads to (`docs`, `steps`, `compare`, `skills`, `install`, `region`), so the same link looks the same on every site. It stands before the words in the row and in Menu; from 641 to 799 px the row shows words only, so longer languages still fit. Sign in and Menu have no icon. New types `SiteHeaderLink` and `SiteIcon`.
