@@ -801,15 +801,20 @@ describe("the chat on the page", () => {
 	it("shows the notice about keeping with its button, and says what came of it", async () => {
 		sessionStorage.clear();
 		const { chat } = keeper({ read: kept("on", earlier), forget: [new Error("offline"), gone()] });
-		show({ session: chat, keepLate: "Write to support@example.com to have it deleted." });
+		show({ session: chat, notice: "An AI assistant.", keepLate: "Write to support@example.com to have it deleted." });
 		expect(one('[data-slot="chat-keep"]')).toBeNull();
+		// The notice's own links and buttons are lifted only while there is a touch area to lift them over.
+		const lifted = () => one('[data-slot="chat-composer"] > div')!.className.includes("relative");
+		expect(lifted()).toBe(false);
 		await chat.load();
 		flushSync();
 		const status = one('[data-slot="chat-keep"] [role="status"]')!;
-		expect(status.textContent).toContain("We keep this chat for 30 days and");
+		expect(status.textContent).toContain("Kept 30 days, may");
 		chat.keepDays = 1;
 		flushSync();
-		expect(status.textContent).toContain("We keep this chat for 1 day and");
+		expect(status.textContent).toContain("Kept 1 day, may");
+		expect(button("Don't keep this chat")!.textContent).toBe("Don't keep");
+		expect(lifted()).toBe(true);
 		button("Don't keep this chat")!.click();
 		await vi.waitFor(() => expect(status.textContent).toContain("did not go through"));
 		button("Don't keep this chat")!.focus();
@@ -817,6 +822,7 @@ describe("the chat on the page", () => {
 		await vi.waitFor(() => expect(status.textContent).toContain("Write to support@example.com"));
 		expect(status.isConnected).toBe(true);
 		expect(button("Don't keep this chat")).toBeUndefined();
+		expect(lifted()).toBe(false);
 		await tick();
 		expect(document.activeElement).toBe(box());
 	});

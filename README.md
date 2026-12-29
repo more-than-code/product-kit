@@ -3641,13 +3641,14 @@ defer keeper.Close(ctx) // hands over what waits, once, when the server stops
 - **What.** `Kept` has a new id that leads back to nobody, the chat's name, the page's language, and each question and
   answer without private details, with how it ended (`answered`, `refused`, `stopped`, `failed`). No address, no cookie, no time.
 - **Not everything is found.** `privatetext` knows shapes, not people: a name in a sentence stays, and so can part of an
-  email address that mixes Chinese with other letters. So the page asks
+  email address that mixes Chinese with other letters. So the product's page asks
   visitors to leave private details out, and the product shows kept conversations to as few people as it can.
 - **The visitor decides.** `GET /api/ask/conversation` says what the page has to show: `keep` is `off`, `on` with
   `keep_days`, or `no` for this conversation. The page sends `"keep": true` with the start and with every message once it shows the notice, and its `"language"`.
   When one is missing or says `false`, or after `POST /api/ask/forget`, the whole conversation is not kept, for good. So a page that does
   not show the notice keeps nothing. After the conversation ended it is too late: `forget` answers 401 `no_session`.
-- **The product's part:** store what `Save` gets, delete it after `Days`, limit who reads it, and say all of it in the
+- **The product's part:** ask visitors to leave private details out, in the chat's `placeholder` or `notice` (the kit's line about
+  keeping does not); store what `Save` gets, delete it after `Days`, limit who reads it, and say all of it in the
   privacy policy. Kept text was written by strangers: show it as plain text, and never give it to an agent that has tools.
 
 **A summary of what visitors ask**, such as once a week, with one model call and no tools:
@@ -4605,7 +4606,9 @@ body: JSON.stringify({ turnstile: token, ...session.keepFields })
 ```
 
 `load()` reads `GET <url>/conversation`: the earlier messages, and whether the server keeps conversations. When it does, `Chat`
-shows above the box for how many days, and the button **Don't keep this chat**. Nothing else to build: each
+shows above the box for how many days, and the small button **Don't keep** ("Don't keep this chat" to a screen reader). The
+line does not ask people to leave out private details: say that in `placeholder`, such as "Ask a question, no private
+details" (from `web/v0.96.0`; before, the line said it). Nothing else to build: each
 question says that the notice is shown, and in which language. A `body` of your own spreads `session.keepFields` too. A
 page that draws its own box shows the notice itself, or does not call `load()`: calling it says that the visitor can read it.
 

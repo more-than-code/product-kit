@@ -4,6 +4,13 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## v0.96.0 — 2026-12-29
+
+- `chat`: the line about keeping a visitor's conversation is short now, with a small button at its end: "Kept 30 days, may be read to improve. [Don't keep]". It stands right under `notice`, so both read as one block. On a phone the button's touch area is still 44 px high, and a screen reader still hears "Don't keep this chat". What is kept, and when, does not change.
+- The line no longer says "Please leave out private details". A product that keeps visitors' chats says it itself, for example in `placeholder`: "Ask a question, no private details".
+- The kit's own text has 1 new text for this (`chat_keep_button`) and a shorter `chat_keep`, in English and Simplified Chinese. A product with another language adds the first and shortens its own `chat_keep`; until then the button shows in English there, and the guard's `i18n` rule lists it if the product passes `kit`.
+- Not breaking: no prop changed.
+
 ## v0.95.0 — 2026-12-29
 
 - `approval`: a new touch, `rules`, with an icon of its own (a scroll) and the name "Rules" ("规则"), for a decision about a standing instruction that AI agents follow. Until now such a page could only light up `skills`, which is for a skill. It stands last in the strip, after `skills`, and only in a product that puts it in its `touches`.
