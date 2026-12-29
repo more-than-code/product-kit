@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## v0.79.0 — 2026-12-29
+
+- `storage`: a product can give `Config.Email` and `Config.Password`, an account of the Supabase project whose role is `Config.Role`, instead of a long-lived `Token` (README, "Files in Supabase Storage"). The package signs in at the first call and renews the token before it ends; calls that come at once share one sign-in, and a failed one is not tried again for 30 seconds, or 5 when there was no answer. `ErrSignIn` is a refused account, and `ErrRole` one whose token is for another role.
+- `storage`: `Bucket.Check` asks for the bucket itself, for a settings form or right after the setup.
+- Not breaking: additions only, no new dependency. A fixed `Token` works as before.
+
 ## v0.78.0 — 2026-12-29
 
 - `feedback`: `CheckCopy` checks the small JPEG copy of a report's picture that a product keeps to show the person what they sent (README, "server/feedback"). It takes any shape up to the bytes and pixels given, reads type and size from the bytes, takes the metadata out and decodes nothing. The web package's `copyPicture` makes such a copy.
