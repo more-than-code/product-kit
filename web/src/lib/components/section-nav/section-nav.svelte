@@ -11,6 +11,7 @@
 		idFromHash,
 		scrollerOf,
 		SECTION_NAV_MIN,
+		SECTION_NAV_MIN_IN_TAB,
 		toGroups,
 		type SectionNavGroup,
 		type SectionNavItem,
@@ -21,12 +22,13 @@
 	 * (README, "Long pages"). Where the column is 880 px or wider it is a sidebar that stays in view;
 	 * below that, one "Jump to" menu that sticks to the top. It marks the section in view, keeps the
 	 * address on it without adding steps to Back, and lands on the section a link names, also when
-	 * the sections are drawn after data loads. With fewer than five items it draws nothing.
+	 * the sections are drawn after data loads. With fewer than five items, or three in a tab, it draws nothing.
 	 */
 	let {
 		sections,
 		label,
 		stickyTop,
+		inTab = false,
 		class: className,
 		children,
 	}: {
@@ -36,6 +38,8 @@
 		label?: string;
 		/** The height of a header of the product's own that sticks to the top, such as `3rem`. `AppShell`'s is known. */
 		stickyTop?: string;
+		/** Around the sections of one tab that is longer than a screen: it lists them from three on. */
+		inTab?: boolean;
 		/** For the content's own layout: `flex flex-col gap-6`. */
 		class?: string;
 		children: Snippet;
@@ -46,7 +50,7 @@
 	const groups = $derived(toGroups(sections));
 	const items = $derived(groups.flatMap((group) => group.items));
 	const ids = $derived(items.flatMap((item) => (item.id === undefined ? [] : [item.id])));
-	const shown = $derived(items.length >= SECTION_NAV_MIN);
+	const shown = $derived(items.length >= (inTab ? SECTION_NAV_MIN_IN_TAB : SECTION_NAV_MIN));
 	const name = $derived(label ?? kitText("on_this_page"));
 
 	/** The last section jumped to or scrolled into. It may be one that is not in the list yet. */
@@ -111,7 +115,8 @@
 	}
 
 	function follow() {
-		if (held || !shown) return;
+		// In a tab that is hidden but still in the page, every section seems to be at the top.
+		if (held || !shown || content.getClientRects().length === 0) return;
 		const next = inView();
 		if (next && next !== current) {
 			picked = next;

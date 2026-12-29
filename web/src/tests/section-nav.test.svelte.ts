@@ -34,6 +34,9 @@ beforeEach(() => {
 			disconnect() {}
 		}
 	);
+	Element.prototype.getClientRects = function () {
+		return { length: this.closest("[hidden]") ? 0 : 1 } as DOMRectList;
+	};
 	Element.prototype.scrollIntoView = function (opts) {
 		scrolled.push({ id: this.id, behavior: (opts as ScrollIntoViewOptions).behavior });
 	};
@@ -338,6 +341,27 @@ describe("SectionNav", () => {
 			scrollBy(10);
 			expect(sidebar.scrollTop).toBe(60);
 		});
+	});
+
+	it("lists a tab's sections from three on, and a page's from five", () => {
+		show(five.slice(0, 3), { inTab: true });
+		expect(links()).toHaveLength(3);
+		expect(menu().options).toHaveLength(3);
+		scrollBy(700);
+		expect(current()).toEqual(["Skills"]);
+		void unmount(app!);
+		show(five.slice(0, 2), { inTab: true });
+		expect(document.querySelector("nav")).toBeNull();
+	});
+
+	it("leaves the address to the tab that shows, while its own tab is hidden", () => {
+		document.body.hidden = true;
+		show();
+		scrollBy(700);
+		expect(replaced).toEqual([]);
+		document.body.hidden = false;
+		scrollBy(10);
+		expect(replaced.map((r) => r.href)).toEqual(["#skills"]);
 	});
 
 	it("marks a link as current on its own page", () => {
