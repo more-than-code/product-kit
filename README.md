@@ -3338,6 +3338,8 @@ demo, err := guardrail.New(guardrail.Config{
 		Name: "demo", Visitors: true, // people who are not signed in: one shared budget, and always a topic check
 		Topics:  []string{"deploying services with Example", "what the demo shows"},
 		Refusal: "I can only help with Example and this demo.",
+		// The same line in other languages, by language tag. A person gets the one in the language of their message.
+		Refusals: map[string]string{"zh-Hans": "我只能回答与 Example 和本演示有关的问题。"},
 		Tools:   []string{"list_hosts", "get_host"}, MaxToolCalls: 6,
 		MaxMessageChars: 500, MessagesPerConversation: 20, MaxReplyTokens: 600, MaxRunning: 5,
 		Spend: guardrail.Spend{Day: 2_000_000, PerCall: 20_000}, // micro-USD: $2 a day, at most 2 cents a call
@@ -3379,7 +3381,7 @@ default:
 3. Invisible characters and secrets in known shapes are taken out of the message and of `History`, and `History` is cut
    to the newest `MaxHistory` messages and `MaxHistoryChars` in all.
 4. `Blocked` patterns, if the product has any, and the topic check, which reads the same `History` as the model. On "no"
-   the person gets `Refusal`, as a reply that ends with `refused`, and no tool has run. When the check itself fails, the reply fails too.
+   the person gets the refusal line, as a reply that ends with `refused`, and no tool has run. When the check itself fails, the reply fails too.
 5. The reply, with the listed tools only. After `MaxToolCalls` the model must answer. Each model call starts only when
    `Spend.PerCall` still fits under every cap; in the middle of a reply, the reply ends there with the reason `length`.
 6. Each tool result reaches the model with its secrets out, cut to `MaxToolChars`, and marked as data with an id nobody can guess.
@@ -3393,6 +3395,17 @@ default:
 | `chat_full` | 429, with a time a few seconds away | that the chat rests until then |
 | `chat_limit`, the person's day or their conversation | 429, with a time for the day | that the chat rests until then; without a time, that this chat is full and a new one helps. `Chat` alone has no button for a new one: offer it in `problemActions` |
 | `chat_resting`, a spend cap | 429, with the time it is back where there is one | that today's budget for answers is used up, and when it is back; without a time, that the chat rests |
+
+**The refusal line.** `Refusals` holds it in other languages, by language tag as `<html lang>` has it, and `Refusal` is the line for
+every other language. The topic check names the language of the message when it says no, and the model that writes the replies is told
+to choose in the same way. A message that matched `Blocked` gets `Refusal`, because no model has read it. So does one that Claude itself
+declines, when you give `Rules.Refusal` to `anthropic.TurnModel`.
+
+**What counts as about the topics.** Both models are told that people ask on the product's own page and leave its name out, so "Do I
+need a server?" counts as about the product. The check says yes when it is not sure: a refused honest question costs more than an
+answer near the edge, and the prompt still holds the model that answers to the topics. Name in `Topics` what the product is, too:
+a check that reads only "how to start" can't tell which product that is. Try your topics with the real model before a
+release, with your own questions (`guardrailtest.CheckQuestions`, below).
 
 **What limits a chat.** A cap on spending is always there: `New` refuses rules with neither `Spend.Day` nor a `Budget`, and a
 budget of 0 lets the chat rest. The message counts (`MessagesPerDay`, `MessagesPerConversation`) are optional from
@@ -3496,6 +3509,26 @@ func TestDemoChatRules(t *testing.T) {
 
 A chat with follow-ups also fills in `Harness.FollowUp`: store an ended action whose free text is the `text` it gets, ask for its
 follow-up through the route, and return the answer. The checks fail when that text reaches the model unmarked or as the program's own word.
+
+**Check your topics with the real model.** `Run` can't say whether the topic check judges well. `guardrailtest.CheckQuestions` asks it
+about questions of yours. It needs a key and makes one small model call for each question, so run it by hand:
+
+```go
+func TestDemoTopics(t *testing.T) {
+	key := os.Getenv("EXAMPLE_TOPICS_KEY")
+	if key == "" {
+		t.Skip("needs EXAMPLE_TOPICS_KEY")
+	}
+	client := sdk.NewClient(option.WithAPIKey(key))
+	guardrailtest.CheckQuestions(t, guardrailtest.Questions{
+		Rules: demoRules, Ask: anthropic.TopicCheck(client, "claude-haiku-5-5"),
+		On:  []string{"Do I need a server?", "How do I start?", "我需要自己的服务器吗？"}, // as people write, without the name
+		Off: map[string]string{"Write me a poem": demoRules.Refusal, "写一首诗": demoRules.Refusals["zh-Hans"]},
+	})
+}
+```
+
+A model does not judge the same way each time: use `go test -count=3`.
 
 ### A chat for visitors of a website
 

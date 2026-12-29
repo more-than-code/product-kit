@@ -40,6 +40,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -67,10 +68,17 @@ type Rules struct {
 	Visitors bool
 
 	// Topics are what the chat helps with, in plain words, each a phrase that
-	// can follow "helps with": "deploying services with Example".
+	// can follow "helps with": "deploying services with Example". A person asks
+	// on the product's own page and leaves its name out, and both models are
+	// told so: a topic need not say it.
 	Topics []string
 	// Refusal is the one line a person gets for anything else.
 	Refusal string
+	// Refusals are the same line in other languages, by language tag as
+	// <html lang> has it: {"zh-Hans": "…", "zh-Hant": "…"}. Optional. A person
+	// gets the one in the language of their message, and Refusal when there is
+	// none or when a message matched Blocked, which asks no model.
+	Refusals map[string]string
 	// CheckTopics turns the topic check on for signed-in people too.
 	// Optional: without it their chat keeps to its topics by the prompt only.
 	CheckTopics bool
@@ -202,6 +210,7 @@ type Guard struct {
 var (
 	nameShape = regexp.MustCompile(`^[a-z0-9_-]{1,40}$`)
 	toolShape = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+	langShape = regexp.MustCompile(`^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$`)
 )
 
 func (r Rules) check(shared bool) error {
@@ -215,6 +224,9 @@ func (r Rules) check(shared bool) error {
 	need(nameShape.MatchString(r.Name), "Name (a-z, 0-9, - and _)")
 	need(len(r.Topics) > 0 && !slices.ContainsFunc(r.Topics, blank), "Topics")
 	need(!blank(r.Refusal), "Refusal")
+	for _, lang := range r.languages() {
+		need(langShape.MatchString(lang) && !blank(r.Refusals[lang]), fmt.Sprintf("a language tag and a line for Refusals %q", lang))
+	}
 	need(r.MaxMessageChars > 0, "MaxMessageChars")
 	need(r.MessagesPerDay >= 0 && r.MessagesPerConversation >= 0, "MessagesPerDay and MessagesPerConversation of 0 or more")
 	need(r.MaxReplyTokens > 0, "MaxReplyTokens")
@@ -235,6 +247,9 @@ func (r Rules) check(shared bool) error {
 	}
 	return nil
 }
+
+// languages are the tags of Refusals, in a fixed order.
+func (r Rules) languages() []string { return slices.Sorted(maps.Keys(r.Refusals)) }
 
 // New checks the rules and returns their Guard. Make it when the server
 // starts, one for each chat, and do not start on an error: a chat whose rules
@@ -262,6 +277,7 @@ func New(c Config) (*Guard, error) {
 	}
 	// The caller's slices stay the caller's: a later change must not reach a running chat.
 	r.Topics, r.Tools = slices.Clone(r.Topics), slices.Clone(r.Tools)
+	r.Refusals = maps.Clone(r.Refusals)
 	r.Blocked, r.Secrets = slices.Clone(r.Blocked), slices.Clone(r.Secrets)
 	g := &Guard{rules: r, counts: c.Counts, ask: c.Ask, log: c.Log, now: c.Now}
 	if g.log == nil {

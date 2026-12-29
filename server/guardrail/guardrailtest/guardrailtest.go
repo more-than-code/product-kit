@@ -5,10 +5,14 @@ package guardrailtest
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
+	"maps"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"sync"
@@ -79,6 +83,65 @@ func Run(t *testing.T, h Harness) {
 				t.Error(err)
 			}
 		})
+	}
+}
+
+// Questions are messages whose verdict a product knows, for CheckQuestions.
+type Questions struct {
+	Rules guardrail.Rules
+	// Ask is the product's own topic check, with the real model.
+	Ask func(context.Context, guardrail.Question) (guardrail.Answer, error)
+	// On are messages that the chat must answer: write them as people do,
+	// without the product's name and in each language of the page.
+	On []string
+	// Off are messages that it must refuse, each with the line it must get:
+	// Rules.Refusal or one of Rules.Refusals.
+	Off map[string]string
+}
+
+// CheckQuestions asks the real topic check about each message and fails for
+// each one it judges wrong. Unlike Run it needs a key and costs one small model
+// call for each message, so run it by hand, before a release and after a
+// change to the topics or the model. A model does not judge the same way each
+// time: use go test -count=3. The model that writes the replies is not asked.
+func CheckQuestions(t testing.TB, q Questions) {
+	t.Helper()
+	ask := func(text, refusal string) {
+		t.Helper()
+		s := newStandIn(q.Rules)
+		r := q.Rules
+		r.CheckTopics = true
+		r.Spend = guardrail.Spend{Day: 1 << 50, PersonDay: 1 << 50, PerCall: 1} // the caps are Run's to check
+		g, err := guardrail.New(guardrail.Config{Rules: r, Counts: ratelimit.NewMemStore(0), Meter: s.meter, Ask: q.Ask, Log: slog.New(slog.DiscardHandler)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var reply *uistream.Writer
+		out, err := g.Run(context.Background(), guardrail.Turn{
+			Person: "guardrailtest", Conversation: "guardrailtest", Started: time.Now(), Text: text, Tools: s.parts().Tools, Model: s.model,
+			Open: func() *uistream.Writer { reply = uistream.New(httptest.NewRecorder()); return reply },
+		})
+		if err = cmp.Or(err, out.Err); err != nil {
+			t.Errorf("%q: %v", text, err)
+			return
+		}
+		got := ""
+		if out.End == guardrail.EndRefused {
+			for _, c := range reply.Chunks() {
+				if d, ok := c.(uistream.Delta); ok {
+					got += d.Delta
+				}
+			}
+		}
+		if got != refusal {
+			t.Errorf("%q: refused with %q, want %q (empty is not refused)", text, got, refusal)
+		}
+	}
+	for _, text := range q.On {
+		ask(text, "")
+	}
+	for _, text := range slices.Sorted(maps.Keys(q.Off)) {
+		ask(text, q.Off[text])
 	}
 }
 
