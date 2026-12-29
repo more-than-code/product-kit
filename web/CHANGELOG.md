@@ -9,6 +9,13 @@ a release from its GitHub release tarball (README, "Install").
 - Breaking: `help-page`: `HelpPage` shows a button to the person's reports beside the one to their chats, in place of the list under the form, where it was hard to reach. `reports` is now a link (`{ href, label }`) and `reportsTitle` is gone. To move: put the `ReportList` on a page of its own (README, "Help and feedback, My reports and My chats") and pass its address.
 - `report-card`: `ReportAdditionCard` on a closed report keeps "send as a new report" as its button when that failed or reached the limit, and gives the focus back. Until now the next try went out as an addition to the closed report.
 
+## v0.88.0 — 2026-12-29
+
+- `chat`: for a visitors' chat over `server/visitorchat`, `ChatSession.load()` shows the conversation again after a reload or on the site's next page (README, "A visitor's conversation after a reload").
+- `chat`: when the server keeps conversations, `Chat` says so above the box, with the days and the button "Don't keep this chat", and says what came of it: not kept once the server confirmed it, too late, or not gone through. `session.keep`, `keepDays`, `forget()` and `keepFields` are the same for a page of your own, and `keepLate` is the product's words on how to have a chat deleted. Without `load()` nothing shows and the requests are as before.
+- The kit's own text has 6 new texts for this (those that start with `chat_keep`), in English and Simplified Chinese. A product with another language that keeps visitors' chats adds them to its `kit` file; until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.
+- Not breaking: additions only.
+
 ## v0.87.0 — 2026-12-29
 
 - `report-panel`: `ReportList` shows what a person added to a report later, under its text, each with its date and how many pictures went with it. Until now a sent addition was shown nowhere, so it looked lost. A product returns them as `additions` of a `SentReport`, oldest first, gives the list the words (`additions`), and calls the `reload` of its `actions` after one was sent.

@@ -1011,3 +1011,14 @@ func FuzzRedactJSON(f *testing.F) {
 		}
 	})
 }
+
+func TestRedactCleansAsAGuardDoes(t *testing.T) {
+	own := regexp.MustCompile(`EX-\d{4}`)
+	got := Redact(" ticket EX-1234,\u200b password: sunshine9 \x00", own)
+	if strings.Contains(got, "1234") || strings.Contains(got, "sunshine") || strings.ContainsAny(got, "\u200b\x00") || !strings.HasPrefix(got, "ticket [REDACTED]") {
+		t.Errorf("%q", got)
+	}
+	if got := Redact("What does it cost?"); got != "What does it cost?" {
+		t.Errorf("%q", got)
+	}
+}
