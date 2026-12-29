@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
-## Unreleased
+## v0.98.0 — 2026-12-29
 
 - `section-nav`: a long tab lists its sections too (README, "Long pages"). `<SectionNav inTab>` around the sections of one tab draws the list from three sections on; around a page it stays five. New export `SECTION_NAV_MIN_IN_TAB`.
 - `section-nav`: in a tab that is hidden but still in the page, as the kit's `Tabs` keep it, it leaves the address alone. Until now it could put a section of the hidden tab there.
