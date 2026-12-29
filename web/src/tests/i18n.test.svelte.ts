@@ -539,7 +539,7 @@ describe("the kit's own text", () => {
 		// The check on a busy day: human-check.test.svelte.ts.
 		const humans = /^human_check/;
 		// A running reply and the refusals: chat.test.svelte.ts; a decision that failed and the follow-ups: chat-action.test.svelte.ts.
-		const chats = /^chat_(action_cancel_lost|action_no_answer|action_passkey_failed|follow_\w+|answer_ready|back|busy|ended|limit|responding|rested|stop|too_long)$/;
+		const chats = /^chat_(action_cancel_lost|action_no_answer|action_passkey_failed|follow_\w+|answer_ready|keep\w*|back|busy|ended|limit|responding|rested|stop|too_long)$/;
 		// The question before a chat is deleted, and the refusals: help-page.test.svelte.ts.
 		const past = /^chats_(delete_\w+|open_failed)$/;
 		// The dialogs of the own picture, what comes after a press, and the refusals: profile.test.svelte.ts.
