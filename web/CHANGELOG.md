@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
-## Unreleased
+## v0.89.0 — 2026-12-29
 
 - Breaking: `help-page`: `HelpPage` shows a button to the person's reports beside the one to their chats, in place of the list under the form, where it was hard to reach. `reports` is now a link (`{ href, label }`) and `reportsTitle` is gone. To move: put the `ReportList` on a page of its own (README, "Help and feedback, My reports and My chats") and pass its address.
 - `report-card`: `ReportAdditionCard` on a closed report keeps "send as a new report" as its button when that failed or reached the limit, and gives the focus back. Until now the next try went out as an addition to the closed report.
