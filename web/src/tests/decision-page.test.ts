@@ -19,7 +19,8 @@ const run = (files: Record<string, string>, options: Omit<GuardOptions, "root"> 
 			mkdirSync(dirname(join(root, path)), { recursive: true });
 			writeFileSync(join(root, path), text);
 		}
-		return checkKitGuard({ root, ...options });
+		// Every page is a top page here: breadcrumbs have a test file of their own.
+		return checkKitGuard({ root, topPages: Object.keys(files).flatMap((file) => routePath(file) ?? []), ...options });
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}

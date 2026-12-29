@@ -2498,7 +2498,7 @@ Page pieces (`web/v0.13.0`), each its own entry; every word is a prop with an En
 | `/badge` tone (`web/v0.17.0`) | `Badge` takes `tone`: `neutral`, `info`, `success`, `warning` or `error` (the `Notice` names and theme colours). With `variant="outline"` it tints the border and text, with any other variant it is a soft fill; without `tone` nothing changes. `badgeToneClass` holds the classes; from `web/v0.17.1` a toned link badge hovers in its tone. The product keeps its own map from status word to tone |
 | `/dropdown-menu` highlight (`web/v0.19.0`) | Menu items (and so `RowMenu` from 640 px up) highlight with `--menu-highlight` and `--menu-highlight-foreground`, which fall back to `--accent` and `--accent-foreground`. A product whose `--accent` is a brand colour sets the two in its `app.css` (such as `--menu-highlight: var(--muted); --menu-highlight-foreground: var(--foreground);`); without them nothing changes |
 | `/button` destructive label (`web/v0.24.1`) | The `destructive` variant's label uses `--destructive-tint-foreground`, which falls back to `color-mix(in oklch, var(--destructive), var(--foreground) 30%)`, so it reaches 4.5:1 on its own tint in every product theme checked, light and dark. A product that wants another colour sets the token in its `app.css`; without it the fallback applies. From `web/v0.24.2` the `destructive` badge, the `tone="error"` fill badge and a focused `destructive` menu item use it too |
-| `/breadcrumb` (`web/v0.17.0`) | shadcn-svelte's breadcrumb (`Root`, `List`, `Item`, `Link`, `Page`, `Separator`, `Ellipsis`) and `Breadcrumbs` (`items` of `{ label, href? }`, `label` for the nav, default "Breadcrumb"), for `PageHeader`'s `before`: an item with `href` is a link, the last one without is the current page (`aria-current="page"`), an earlier one without is plain text |
+| `/breadcrumb` (`web/v0.17.0`) | shadcn-svelte's breadcrumb (`Root`, `List`, `Item`, `Link`, `Page`, `Separator`, `Ellipsis`) and `Breadcrumbs` (`items` of `{ label, href? }`, `label` for the nav, default "Breadcrumb"), for `PageHeader`'s `before`: an item with `href` is a link, the last one without is the current page (`aria-current="page"`), an earlier one without is plain text. Below 640 px it is one 44 px link to the page above. See "Breadcrumbs" below |
 | `/pager` (`web/v0.17.0`) | `Pager` (`count`, bindable `page` from 1 and `pageSize`, `pageSizes` for "Rows per page", `href(page)`, `rowsPerPageLabel`, `previousLabel`, `nextLabel`, `rangeText(range)`, `class`): `DataTable`'s pager for lists that are not a table; the table uses it. The page shown is `page` clamped into range; a new page size goes back to page 1. With `href`, previous and next are links to server-rendered pages and `page` is only read. From `web/v0.23.0` also `LoadMore` (`count`, `shown`, `onmore`, `label`, `text(shown, count)`, `class`): "25 of 57" and a full-width 44 px Load more button; the product adds a page on `onmore`; once every item shows the button goes and focus moves to the line |
 
 The theme contract gains three colour names beside shadcn's `destructive`: `info`, `warning` and
@@ -3849,14 +3849,54 @@ are for review.
 A page with a layout of its own, such as a public landing page, is an `allow` entry,
 `page-width:<file>`, with the reason.
 
+### Breadcrumbs: every page shows where it is
+
+The rule for every product: **a page below a main page shows its place above its title**, as a line of links:
+Projects › Shop › Members. It is the page's fixed place, the same however the person got there, so the page can be
+found again. It is not a list of the pages they came through; the browser's Back does that.
+
+| The page | Its line |
+|---|---|
+| Below a main page | Every page above it, each a link, then the page itself, no link |
+| Opened from the account menu, or another menu | Starts with that menu's name as plain text: Account menu › Profile |
+| In an organization or a project that the header's switch shows | Without the switch's part: the header already says it |
+| A main page of the navigation, sign-in, a page that stands alone (["Approve pages"](#approve-pages-one-decision-and-who-it-is-for)) | None |
+
+- **`Breadcrumbs`** (`/breadcrumb`) goes in `before` of `PageHeader` or `RecordHeader`, or right above the title of a
+  page with a header of its own.
+- **On a phone** (below 640 px) it is one link, 44 px high, to the page above: ‹ Shop. A back button of the product's
+  own beside it is one too many. When nothing above the page is a link, it is the text, "Account menu".
+- **A view with a title of its own has an address of its own**, `/projects/shop/history` and not `?view=history`, so
+  that it has a place to show.
+- **Use the words of the navigation** and of the titles of the pages above; a record shows its name, not its id.
+
+```svelte
+<PageHeader title="Members">
+	{#snippet before()}
+		<Breadcrumbs items={[{ label: 'Projects', href: '/projects' }, { label: project.name, href: `/projects/${project.id}` }, { label: 'Members' }]} />
+	{/snippet}
+</PageHeader>
+```
+
+The guard's `page-trail` rule reports every route page that shows no `Breadcrumbs`, in itself, in a component it
+shows or in a layout around it. `/`, the addresses in the guard's `topPages`, the pages that `bareRoutes` knows and
+a page that draws nothing are left alone. `topPages` holds the main navigation's pages, and those outside the app that
+are not bare, such as sign-in and the terms. The rule follows `.svelte` files imported by a relative path or `$lib`, not an
+index file. **It cannot tell whether the place shown is the right one, whether a page shows it in every state, or
+whether a view hides behind `?view=`: those are for review.** Another page that needs none is an `allow` entry,
+`page-trail:<file>`, with the reason.
+
 ### Long pages: a list of the sections
 
 The rule for every product: **a page with five or more sections lists them.** The
 `/section-nav` entry (`web/v0.46.0`) does it: where the page's column is 880 px or wider, a sidebar at the
 left that stays in view; below that, and so on every `page`-wide page, one "Jump to" menu that sticks to
 the top. A shorter page gets neither: there the action above the list is enough. The sidebar holds
-links only, so a section keeps its action in its own header ("Page layout" above). A Settings page
-stays short enough not to need one ("Settings pages" below).
+links only, so a section keeps its action in its own header ("Page layout" above).
+
+- **An app whose pages are `page` wide** gives such a page `<PageBody width="wide">`, or a computer shows the menu too.
+- **A page with tabs** keeps its tabs and gets no list: two ways through one page are one too many.
+- **A Settings page** stays short enough not to need one ("Settings pages" below).
 
 | Export | What it is |
 |---|---|
@@ -3892,6 +3932,13 @@ stays short enough not to need one ("Settings pages" below).
 - Its content sits in a size container. Some browsers place an element with `position: fixed` in there by
   the container, not the screen: put it outside, or in a dialog, as the kit's are.
 - It needs a SvelteKit product (`$app/navigation`, `$app/state`), as `/url-filters` does.
+
+The guard's `long-page` rule reports a route page with five or more section titles and no `SectionNav`: an `<h2>`, a
+card's title and a `PageHeader` with `level={2}`, in the page and in the components it shows. Of `{#if}` and `{:else}`
+the longer one counts; an `{#if}` alone counts, because somebody sees it. It leaves out hidden titles, dialogs, pages
+with tabs, and the Settings pages that `settings-page` checks. **It cannot count sections that an `{#each}` draws or that are
+titled another way**: those are for review. The tiles of a dashboard, side by side, are one section to a person and
+several to the check: that page is an `allow` entry, `long-page:<file>`, with the reason.
 
 ### The contact email in the footer
 
@@ -5275,7 +5322,8 @@ a form, or a button that starts something, under the list it acts on ("Page layo
 Settings page that is not a short, ordered list of named groups ("Settings pages" above), and a page
 that sets its own width ("Page width" above), and an approval or a consent card on a page that does not
 stand alone ("Approve pages" above), and an `ApprovalWho` without the level and the touches ("The level
-and the touches" above). For a product that passes its translations it also reports a
+and the touches" above), and a page that does not show its place ("Breadcrumbs" above), and a long page with no
+list of its sections ("Long pages" above). For a product that passes its translations it also reports a
 missing one ("Translation" above).
 Comments, `href`, `id` and `for` values, Svelte blocks and HTML entities are not colours. The list
 of kit components comes from the installed package, so taking a new kit tag needs no test edit.
@@ -5293,6 +5341,7 @@ test('no local copies of kit components, no colour literals, page and Settings l
 	const violations = checkKitGuard({
 		root: new URL('..', import.meta.url), // the folder that holds src/
 		bareRoutes: isBareRoute, // the function the layout asks; needed once a page shows an approval or consent card
+		topPages: ['/projects', '/people', '/signin'], // nothing is above these, so they show no breadcrumbs; `/` always is one
 		allow: {
 			'ui/command': 'not in the kit yet',
 			'src/lib/components/GoogleLogo.svelte': "Google's brand colours",
@@ -5300,6 +5349,8 @@ test('no local copies of kit components, no colour literals, page and Settings l
 			'action-below-list:src/routes/members/+page.svelte': 'moves to the header (#12)',
 			'settings-page:src/routes/settings/+page.svelte': 'groups come with #34',
 			'page-width:src/lib/components/Landing.svelte': 'the public landing page has its own layout',
+			'page-trail:src/routes/projects/[id]/+page.svelte': 'comes with #56',
+			'long-page:src/routes/numbers/+page.svelte': 'the tiles of a dashboard',
 		},
 	});
 	assert.deepEqual(violations, [], formatViolations(violations));

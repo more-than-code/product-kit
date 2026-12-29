@@ -85,6 +85,18 @@ describe("Breadcrumbs", () => {
 		expect(document.querySelector("nav")?.getAttribute("aria-label")).toBe("Brotkrumen");
 		expect(document.querySelector("[aria-current]")).toBeNull();
 	});
+
+	it.each([
+		["the nearest link above the page", [{ label: "Projects", href: "/projects" }, { label: "shop", href: "/projects/shop" }, { label: "Members" }], "shop"],
+		["the last item when that is a link", [{ label: "Projects", href: "/projects" }, { label: "shop", href: "/projects/shop" }], "shop"],
+		["a link further up, past plain text", [{ label: "Projects", href: "/projects" }, { label: "In no project" }, { label: "api" }], "Projects"],
+		["the text above the page when nothing is a link", [{ label: "Account menu" }, { label: "Profile" }], "Account menu"],
+		["the page itself when it stands alone", [{ label: "Profile" }], "Profile"],
+	])("shows one item on a phone: %s", (_, items, expected) => {
+		app = mount(Breadcrumbs, { target: document.body, props: { items } });
+		const shown = [...document.querySelectorAll("li")].filter((li) => !li.className.split(" ").includes("max-sm:hidden"));
+		expect(shown.map((li) => li.textContent?.trim())).toEqual([expected]);
+	});
 });
 
 describe("Pager", () => {
