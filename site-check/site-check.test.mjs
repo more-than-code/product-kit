@@ -637,6 +637,7 @@ describe("the visitors' chat", () => {
 		assert.deepEqual(chatProblems(chatButton()), []);
 		assert.deepEqual(chatProblems(chatButton(CHAT)), []);
 		assert.deepEqual(chatProblems(chatButton('https://ask.example.com/en'), {}, 'https://ask.example.com'), []);
+		assert.deepEqual(chatProblems(chatButton().replace('allow=""', 'allow="microphone"')), []);
 		assert.deepEqual(chatProblems(''), []);
 	});
 
@@ -671,7 +672,9 @@ describe("the visitors' chat", () => {
 		['a sandbox that lets the chat move the tab', 'allow-forms', 'allow-top-navigation', /needs the sandbox that SiteChat writes, has allow-top-navigation/],
 		['a button that only closes the panel', 'popovertarget="chat">Ask', 'popovertarget="chat" popovertargetaction="hide">Ask', /no button opens the chat's panel/],
 		['a sandbox that says it in capitals', 'allow-forms', 'ALLOW-TOP-NAVIGATION', /needs the sandbox that SiteChat writes, has allow-top-navigation/],
-		['a frame that may use the camera', 'allow=""', 'allow="camera"', /needs an empty allow, has camera/],
+		['a frame that may use the camera', 'allow=""', 'allow="camera"', /needs an empty allow, or "microphone" alone, has camera/],
+		['a frame that may use the microphone and more', 'allow=""', 'allow="microphone; camera"', /needs an empty allow, or "microphone" alone, has microphone; camera/],
+		['a frame that lets any page use the microphone', 'allow=""', 'allow="microphone *"', /needs an empty allow, or "microphone" alone/],
 		['a frame that may fill the screen', 'allow=""', 'allow="" allowfullscreen', /may not fill the screen/],
 		['a frame that says nothing of the referrer', ' referrerpolicy="strict-origin"', '', /needs referrerpolicy="strict-origin"/],
 		['a frame that tells the chat the page', '"strict-origin"', '"unsafe-url"', /needs referrerpolicy="strict-origin"/]

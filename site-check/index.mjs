@@ -934,7 +934,7 @@ function chatProblems(page, site) {
 	if (!title?.trim()) fail("the chat's frame needs a title");
 	const extra = (sandbox ?? '').toLowerCase().split(/\s+/).filter((token) => token && !CHAT_SANDBOX.includes(token));
 	if (sandbox === undefined || extra.length > 0) fail(`the chat's frame needs the sandbox that SiteChat writes, has ${extra.join(' ') || 'none'}`);
-	if (allow !== '') fail(`the chat's frame needs an empty allow, has ${allow ?? 'none'}`);
+	if (allow !== '' && allow !== 'microphone') fail(`the chat's frame needs an empty allow, or "microphone" alone, has ${allow ?? 'none'}`);
 	if (allowfullscreen !== undefined) fail("the chat's frame may not fill the screen: take off allowfullscreen");
 	if (referrerpolicy !== 'strict-origin') fail('the chat\'s frame needs referrerpolicy="strict-origin", or the chat may learn which page the visitor reads');
 

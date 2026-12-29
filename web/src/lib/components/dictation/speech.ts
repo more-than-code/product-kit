@@ -106,6 +106,12 @@ export const listening = (): boolean => current !== undefined;
 /** The last take, let go before the browser ended it. */
 let settling: { ended: Promise<void>; abort: () => void } | undefined;
 
+/** Lets go of the microphone at once, whichever field on the page has it. What was said stays. */
+export function releaseMicrophone(): void {
+	current?.drop(true);
+	settling?.abort();
+}
+
 /** Lets the browser end a take whose words no longer count. */
 function settle(rec: Recognition, abortNow: boolean) {
 	let resolve!: () => void;
