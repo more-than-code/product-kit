@@ -25,8 +25,10 @@ type ledger struct {
 	name  string
 	caps  Spend
 	each  bool // each person has caps of their own
-	now   func() time.Time
-	log   *slog.Logger
+	// shared is the budget over several chats, or nil.
+	shared *Budget
+	now    func() time.Time
+	log    *slog.Logger
 
 	mu   sync.Mutex
 	held map[string]int64 // by account, for calls that run now
@@ -59,22 +61,33 @@ func (l *ledger) hold(ctx context.Context, p payer) (release func(), err error) 
 	// Read what is held before what is spent: a call that ends in between is counted twice, never missed.
 	mine, all := l.take(p.account, day.From)
 	release = func() { l.give(p.account) }
+	if l.shared != nil {
+		release = func() { l.give(p.account); l.shared.give(l.caps.PerCall) }
+	}
+	undo := release
 	defer func() {
 		if err != nil { // release is nil here: the return has set it.
-			l.give(p.account)
+			undo()
 		}
 	}()
 
-	limit := l.caps.Day
-	if !p.trusted {
-		limit -= l.caps.KeepForTrusted
+	if l.shared != nil {
+		if err := l.shared.take(ctx, l.caps.PerCall, day); err != nil {
+			return nil, err
+		}
 	}
-	spent, err := l.meter.Store.GroupSpentSince(ctx, l.name, day.From)
-	if err != nil {
-		return nil, err
-	}
-	if spent+all > limit {
-		return nil, &Refused{Code: CodeSpend, ResetsAt: day.ResetsAt}
+	var spent int64
+	if l.caps.Day > 0 { // New lets it be missing only beside a shared budget.
+		limit := l.caps.Day
+		if !p.trusted {
+			limit -= l.caps.KeepForTrusted
+		}
+		if spent, err = l.meter.Store.GroupSpentSince(ctx, l.name, day.From); err != nil {
+			return nil, err
+		}
+		if spent+all > limit {
+			return nil, &Refused{Code: CodeSpend, ResetsAt: day.ResetsAt}
+		}
 	}
 	if !l.each {
 		return release, nil
@@ -155,6 +168,9 @@ func (l *ledger) record(ctx context.Context, p payer, call agent.ModelCall) {
 		l.mu.Lock()
 		l.lost[p.account] += cost
 		l.mu.Unlock()
+		if l.shared != nil {
+			l.shared.lose(cost, usage.Day(l.now()).From)
+		}
 	}
 }
 

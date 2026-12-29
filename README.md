@@ -68,7 +68,7 @@ its own.
 | `server/writecheck` | Whether a browser's write came from the product's own page: `Policy{Header, Origins, SameHost, Host, SameOriginOnly, NoOrigin}.Allowed(r)` (the console's own header, exactly one known `Origin`, `Sec-Fetch-Site: same-origin` when sent); `session.CrossSiteWrite` runs on it | `server/v0.9.0` |
 | `server/httpx` | `Headers{Referrer, NoStore, Private}.Wrap(h)` (nosniff, frame DENY, referrer policy, `no-store` on the API paths) and `Recorder`, a response writer that records status and bytes and keeps streaming working (`server/v0.9.0`); `AccessLog(logger, LogOptions)` (one line per request: method, route pattern, status, ms, request id), the opt-in `RequestID` (a new UUID per request as `X-Request-Id` and in the context, `RequestIDFrom`), and `WriteJSON` and `WriteError(w, status, code, fields)`, the answer shape of [docs/api-answers.md](docs/api-answers.md) | `server/v0.12.0` |
 | `server/safefetch` | Fetch a user-given web address without reaching anything but the public internet: `New(Options)`, `Client.Get` (https only, default port, a deadline, a size cap, a content-type list, redirects checked hop by hop, an `*Error` with a stable code), `Client.HTTP()` (the guarded `*http.Client` for a caller's own protocol) and `Blocked(addr)`; a host is refused when any of its addresses is not public, and the check is at connect time | `server/v0.9.0` |
-| `server/guardrail` | One call per message of an in-app agent chat, in place of `agent.Run`, that runs a fixed list of checks: the message's length and count, one reply at a time, the replies running at once, the spend caps before every model call, known secret shapes taken out, a topic check (always for visitors), only the listed tools up to a number of calls, each tool result cut, cleaned and marked as data, and each call's cost recorded. The product fills in `Rules`; `New` refuses incomplete ones. `*Refused` is a limit, with its HTTP answer; `ToolText` marks stored results that go to the model again. `Turn.FollowUp` and `Note` tell the agent what became of an action the person decided on (from `server/v0.75.0`). `guardrailtest.Run` checks the product's own chat route with a stand-in model; see [Guardrails for a chat](#guardrails-for-a-chat) | `server/v0.69.0` |
+| `server/guardrail` | One call per message of an in-app agent chat, in place of `agent.Run`, that runs a fixed list of checks: the message's length and count, one reply at a time, the replies running at once, the spend caps before every model call, known secret shapes taken out, a topic check (always for visitors), only the listed tools up to a number of calls, each tool result cut, cleaned and marked as data, and each call's cost recorded. The product fills in `Rules`; `New` refuses incomplete ones. `*Refused` is a limit, with its HTTP answer; `ToolText` marks stored results that go to the model again. `Turn.FollowUp` and `Note` tell the agent what became of an action the person decided on (from `server/v0.75.0`). A `Budget` is one day's amount for several chats, which can change while the server runs (from `server/v0.80.0`). `guardrailtest.Run` checks the product's own chat route with a stand-in model; see [Guardrails for a chat](#guardrails-for-a-chat) | `server/v0.69.0` |
 | `server/visitorchat` | An agent chat for people who are not signed in, on top of `server/guardrail`: `NewPage(PageConfig)` with `Mount` (the routes that start a conversation after a human check, answer a message and stop an answer) and `Framed` (only one website may show the page in a frame); `New(Config)` for a chat whose `Conversation` the product keeps itself, with tools; `CallPrice` for the budget; `Keeper`, which hands ended conversations without private details to the product, unless the visitor said no (from `server/v0.77.0`). Conversations are in one server's memory. See [A chat for visitors of a website](#a-chat-for-visitors-of-a-website) | `server/v0.76.0` |
 | `server/visitorchat/chatsummary` | What visitors asked, from the conversations a product kept: `Make(ctx, Input)` makes one model call without tools and returns the questions asked most, what was refused or not answered, and suggested facts and page changes, each checked by the program. See [Keeping conversations](#keeping-conversations) | `server/v0.77.0` |
 | `server/privatetext` | Takes private details out of text that strangers wrote, before it is stored: `New(Options{Sites, Hosts, Own})` and `Cleaner.Clean`, which replaces keys and passwords, email addresses, web addresses and hosts that the product does not list, IP addresses, long numbers and the user's name in a home folder with a mark such as `[email]`. It does not find a person's name in a sentence | `server/v0.77.0` |
@@ -3389,7 +3389,32 @@ default:
 | `message_too_long` | 413 | that it is too long, with the text back in the box |
 | `chat_busy` | 409 | that a reply is still being written |
 | `chat_full` | 429, with a time a few seconds away | that the chat rests until then |
-| `chat_limit`, `chat_resting` | 429, with the time it is back where there is one | the same |
+| `chat_limit`, the person's day or their conversation | 429, with a time for the day | that the chat rests until then; without a time, that this chat is full and a new one helps. `Chat` alone has no button for a new one: offer it in `problemActions` |
+| `chat_resting`, a spend cap | 429, with the time it is back where there is one | that today's budget for answers is used up, and when it is back; without a time, that the chat rests |
+
+**What limits a chat.** A cap on spending is always there: `New` refuses rules with neither `Spend.Day` nor a `Budget`, and a
+budget of 0 lets the chat rest. The message counts (`MessagesPerDay`, `MessagesPerConversation`) are optional from
+`server/v0.80.0`: 0 is no count. When what was spent can't be read, no model is called and `Run` returns the error.
+
+**One amount for several chats, as a setting** (from `server/v0.80.0`). Chats that get the same `Budget` share its amount: a call
+in any of them counts against it, also while it runs.
+
+```go
+amount, err := price.ParseUSD(settings.ChatBudgetUSD) // "5" or "2.50"; anything unclear is an error
+budget, err := guardrail.NewBudget(amount)
+// guardrail.Config{Budget: budget, …} or visitorchat.Config{Budget: budget, …}, for each chat
+
+err = budget.Set(amount)          // a settings page changed it: from the next model call on
+today, err := budget.Today(ctx)   // Amount, Spent, Least and ResetsAt, in micro-USD, for that page
+```
+
+- The product stores the setting and lets only its operators change it. The kit keeps the amount in memory.
+- `Set` refuses an amount that is too small for one call of the dearest chat (`ErrBudgetTooSmall`; `Today` says the `Least`). 0 stops
+  the chats. An amount under what is spent today ends the day at once.
+- `Spend.Day` is then optional: the most that this one chat may use of the shared amount.
+- The chats need names of their own, by which their costs are found. The costs come from each chat's `usage.Store`: kept in memory, they
+  start at 0 again after a restart, and so does the day. With a store in the product's database they do not.
+- One `Budget` is one process's: a second copy of the server does not learn of a `Set`.
 
 **Signed-in people.** Leave `Visitors` out and set `Spend.PersonDay`, and `Person30Days` if you want one. Their chat
 keeps to its topics by the prompt; `CheckTopics: true` gives them the check too, for one more small model call before each reply.
@@ -3474,7 +3499,7 @@ follow-up through the route, and return the answer. The checks fail when that te
 
 `server/visitorchat` (from `server/v0.76.0`) is the server around [the guardrails](#guardrails-for-a-chat) for people who
 are not signed in, such as a questions chat that a website shows in a frame. It has the routes, the conversations, the
-limits by address and the day's budget. The product supplies its topics, limits, facts, model and keys. `NewPage` returns
+optional limits by address and the day's budget. The product supplies its topics, limits, facts, model and keys. `NewPage` returns
 an error for settings that would leave the chat open to anybody: make it when the server starts, and do not start on an error.
 
 ```go
@@ -3482,11 +3507,11 @@ rules := guardrail.Rules{
 	Name: "ask", Visitors: true,
 	Topics:  []string{"what Example does", "what Example costs", "how to start with Example"},
 	Refusal: "I can only help with questions about Example.",
-	MaxMessageChars: 500, MessagesPerConversation: 20, MaxReplyTokens: 1000, MaxRunning: 5,
-	Spend: guardrail.Spend{Day: 2_000_000}, // micro-USD: $2 a day
+	MaxMessageChars: 500, MaxReplyTokens: 1000, MaxRunning: 5,
 }
 // The dearest call: more input tokens than the prompt, the history and the message can have.
 rules.Spend.PerCall, err = visitorchat.CallPrice(nil, "claude-haiku-5-5", 30_000, int64(rules.MaxReplyTokens))
+budget, err := guardrail.NewBudget(2_000_000) // micro-USD: $2 a day, for every chat that gets it
 
 ask, err := visitorchat.NewPage(visitorchat.PageConfig{
 	Config: visitorchat.Config{
@@ -3496,10 +3521,10 @@ ask, err := visitorchat.NewPage(visitorchat.PageConfig{
 		Model:  anthropic.TurnModel(client, "claude-haiku-5-5", rules.Refusal), // server/llm/v0.7.0
 		Ask:    anthropic.TopicCheck(client, "claude-haiku-5-5"), ErrorStatus: anthropic.ErrorStatus,
 		Origin: "https://app.example.com", Header: "X-Example-Chat",
-		Client: clientip.Resolver{Trusted: proxies}, PerAddress: 60,
+		Client: clientip.Resolver{Trusted: proxies}, Budget: budget,
 	},
 	Site: "https://www.example.com", Cookie: "__Host-example_ask",
-	HumanCheck: turnstile, Action: "ask", StartsPerAddress: 10, // turnstile from humancheck.NewTurnstile
+	HumanCheck: turnstile, Action: "ask", // turnstile from humancheck.NewTurnstile
 })
 
 ask.Mount(mux, "/api/ask")
@@ -3520,9 +3545,18 @@ mux.Handle("GET /ask", ask.Framed(page)) // the chat's own page, and no other
 | 403 `forbidden` | the request did not come from the chat's own page: `Origin` or the header is missing or wrong |
 | 403 `check_failed` | the human check did not pass |
 | 401 `no_session` | no conversation, or it ended: start a new one |
-| 429 `rate_limited`, with `Retry-After` | this address has used up its starts or messages for the day |
+| 429 `rate_limited`, with `Retry-After` | this address has used up its starts for the day (`StartsPerAddress`) |
+| 429 `chat_network_limit`, with the time it is back | this address has used up its messages for the day (`PerAddress`); before `server/v0.80.0` it was `chat_limit` |
 | 503 `unavailable`, `chat_failed` | the check or the counts could not be read, or the server's own fault |
 | the guardrail's own | see [its table](#guardrails-for-a-chat) |
+
+**What limits it.** The day's amount: `Budget`, which several chats can share and a settings page can change
+([how](#guardrails-for-a-chat)), or `Rules.Spend.Day`. One of them is required. The counts are optional from `server/v0.80.0`, and off
+unless set: `PerAddress`, `StartsPerAddress` and `Rules.MessagesPerConversation`. Without them one visitor who passes the
+human check can use up the day's amount alone, or start so many conversations that others' end (`MaxConversations`). What always
+holds: the human check, the length of a message, one answer at a time for each visitor, `MaxRunning` answers in all, and the size of the history.
+With `MessagesPerConversation`, the page offers a way to start a new conversation in `problemActions` (`chat_limit` without a time):
+`Chat` alone has no button for it.
 
 **The page.** The product builds it from the web package: the human check first, then the chat.
 
@@ -3561,7 +3595,7 @@ for personal data. A visitor can get a model to repeat its prompt, so put nothin
 **One server only.** Conversations are in the memory of one process, and so are the day's budget and the counts unless
 `Spent` and `Counts` are stores of the product's. With several copies, or on functions that start and stop, a visitor's
 next message may reach a server that does not know them. Do not use it there. A restart ends every conversation and starts
-the day's budget again, so **give the chat a model key of its own, with a limit at the provider.**
+the day's budget again, also a shared one, so **give the chat a model key of its own, with a limit at the provider.**
 Set `Salt` when `Counts` is a database, or it holds the visitors' addresses as they are.
 
 **A chat that is not a page of its own**, such as one inside a demo: `New` returns a `Chat` with the same checks and no
@@ -3574,6 +3608,7 @@ that turn, and `End` when the visitor is gone.
 guardrailtest.Run(t, guardrailtest.Harness{Rules: askRules, Chat: func(t testing.TB, p guardrailtest.Parts) guardrailtest.Send {
 	c := askConfig() // the product's PageConfig, with humanchecktest.Passes()
 	c.Counts, c.Spent, c.Prices, c.Ask, c.Model = p.Counts, p.Meter.Store, p.Meter.Prices, p.Ask, p.Model
+	c.Budget, _ = guardrail.NewBudget(2_000_000) // a new one each time: a chat's name can join a budget once
 	visitor := newTestVisitor(t, c) // mounts the page and starts a conversation
 	return func(text string) (int, string) { return visitor.post("/api/ask", text) }
 }})
@@ -4471,7 +4506,7 @@ a chat installs. What it uses of `ai` adds about 50 kB (gzipped) to the page tha
 
 `Chat` takes the same props for a page or a panel of your own. It fills its container, which must have a
 height, and goes by the container's width; on a page of its own, `PageBody` sets that width. `ChatPanel` stands beside the page from 1024 px, where the page
-gives it room (a right padding on the root element, on `body` before `web/v0.92.1`) and both can be used; below that it is a drawer, and on a phone
+gives it room (a right padding on the root element, on `body` before `web/v0.93.1`) and both can be used; below that it is a drawer, and on a phone
 the whole screen. For the on-screen keyboard, call `watchKeyboard()` once in the layout.
 
 **Links in the panel** (from `web/v0.84.0`). A link to a page of the product, in a reply or in `pages` (links under the
@@ -4527,7 +4562,7 @@ A question the server turns down before it answers stays on the page, marked "No
 | 401 | `signed_out` | |
 | 409 `chat_busy` | `busy` | Try again |
 | 413, or the code `message_too_long` | `too_long` | the text goes back into the box |
-| 402, 429 | `limit` | with a time (`resetsAt`, `resets_at` or `retry_at` in the answer, or `Retry-After`) the box rests until then and says when it is back |
+| 402, 429 | `limit` | with a time (`resetsAt`, `resets_at` or `retry_at` in the answer, or `Retry-After`) the box rests until then and says when it is back. From `web/v0.93.0` `chat_resting` (the day's budget), `chat_network_limit` and a `chat_limit` without a time (this chat is full, so no Try again) have sentences of their own |
 | any other 4xx | `failed` | Try again |
 
 The server's own sentence is never shown. `problemText(problem)` gives the product's, by `problem.code` if it needs to,

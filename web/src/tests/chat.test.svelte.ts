@@ -829,6 +829,31 @@ describe("the chat on the page", () => {
 		expect(text()).not.toContain("Not sent");
 	});
 
+	it.each([
+		["chat_resting", true, "Today's budget for answers is used up.", "Back at noon"],
+		["chat_network_limit", true, "Your network has reached its limit of messages for today.", "Back at noon"],
+		["chat_full", true, "The assistant is resting for now.", "Back at noon"],
+		["chat_resting", false, "The assistant is resting for now.", undefined],
+	])("says which limit was reached: %s, with a time: %s", async (error, timed, sentence, placeholder) => {
+		const { chat } = session([refused(429, { error, ...(timed ? { resetsAt: new Date(Date.now() + 60_000).toISOString() } : {}) })]);
+		show({ session: chat, formatTime: () => "at noon" });
+		chat.send("Go");
+		await settled(chat);
+		expect(text()).toContain(`${sentence} Your message was not sent.`);
+		expect(box().disabled).toBe(timed);
+		if (placeholder) expect(box().placeholder).toBe(placeholder);
+		chat.clear();
+	});
+
+	it("sends the person to a new chat when this one is full", async () => {
+		const { chat } = session([refused(429, { error: "chat_limit" })]);
+		show({ session: chat });
+		chat.send("Go");
+		await settled(chat);
+		expect(text()).toContain("This chat has reached its limit. Start a new one to go on.");
+		expect(button("Try again")).toBeUndefined();
+	});
+
 	it("uses the product's own sentence for a problem", async () => {
 		const { chat } = session([refused(402, { error: "visitor_budget" })]);
 		show({ session: chat, problemText: ({ code }) => (code === "visitor_budget" ? "The demo has used its share for today." : undefined) });
