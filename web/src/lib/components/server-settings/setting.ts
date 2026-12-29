@@ -101,7 +101,7 @@ export function check(setting: ServerSetting, typed: string): { value: string; c
 	const least = setting.min ? read(setting.kind, setting.min) : null;
 	const most = setting.max ? read(setting.kind, setting.max) : null;
 	if (most !== null && n > most) return { code: "too_large" };
-	if (least !== null && n < least && !(n === 0 && setting.zero)) return { code: "too_small" };
+	if (n === 0 ? !setting.zero : least !== null && n < least) return { code: "too_small" };
 	return { value: write(setting.kind, n) };
 }
 
@@ -154,6 +154,7 @@ export function errorSentence(setting: ServerSetting, words: ServerSettingWords,
 	if (own) return own;
 	const show = (value?: string) => settingText(setting, words, value ?? "");
 	if (code === "too_small" && setting.min) return kitText(setting.zero ? "server_setting_least_or_zero" : "server_setting_least", { value: show(setting.min) });
+	if (code === "too_small") return kitText("server_setting_above_zero");
 	if (code === "too_large" && setting.max) return kitText("server_setting_most", { value: show(setting.max) });
 	if (code === "needs_some") return kitText("server_setting_needs_some");
 	if (code === "locked") return kitText("server_setting_locked");

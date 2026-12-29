@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/more-than-code/product-kit/server/settings"
@@ -21,6 +22,7 @@ func list() []settings.Setting {
 		{Key: "chat.day", Section: "chats", Kind: settings.USD, Env: "CHAT_DAY_USD", Default: "2", Min: 60_000, Max: 50_000_000, Zero: true},
 		{Key: "chat.one", Section: "chats", Kind: settings.USD, Optional: true, Min: 60_000},
 		{Key: "chat.messages", Section: "chats", Kind: settings.Count, Env: "CHAT_MESSAGES", Default: "40", Optional: true, Min: 1},
+		{Key: "chat.free", Section: "chats", Kind: settings.Count, Env: "CHAT_FREE", Default: "5"},
 		{Key: "chat.keep", Section: "chats", Kind: settings.Switch, Env: "CHAT_KEEP", Order: settings.ServerWins},
 		{Key: "chat.model", Section: "chats", Kind: settings.Text, Env: "CHAT_MODEL", Order: settings.ServerOnly},
 		{Key: "chat.key", Section: "chats", Kind: settings.Secret, Env: "CHAT_KEY", Order: settings.ServerOnly},
@@ -167,6 +169,7 @@ func TestNewRefuses(t *testing.T) {
 		"order":            func(d *settings.Setting) { d.Order = "mine" },
 		"effect":           func(d *settings.Setting) { d.Effect = "soon" },
 		"no default":       func(d *settings.Setting) { d.Default = "" },
+		"0, no Zero":       func(d *settings.Setting) { d.Default = "0" },
 		"bad default":      func(d *settings.Setting) { d.Default = "one" },
 		"default over Max": func(d *settings.Setting) { d.Max, d.Default = 5, "6" },
 		"Max under Min":    func(d *settings.Setting) { d.Min, d.Max = 5, 4 },
@@ -197,7 +200,7 @@ func TestNewRefuses(t *testing.T) {
 // TestBadVariable: a wrong variable stops the start with its name and what it takes, never its value.
 func TestBadVariable(t *testing.T) {
 	for name, value := range map[string]string{
-		"CHAT_DAY_USD": "hunter2", "CHAT_MESSAGES": "0", "CHAT_KEEP": "yes", "CHAT_MODEL": "two\nlines",
+		"CHAT_DAY_USD": "hunter2", "CHAT_MESSAGES": "0", "CHAT_FREE": "0", "CHAT_KEEP": "yes", "CHAT_MODEL": "two\nlines",
 	} {
 		_, err := settings.New(settings.Config{Settings: list(), Store: &settingstest.Mem{}, Getenv: func(k string) string {
 			if k == name {
@@ -229,6 +232,7 @@ func TestSaveRefuses(t *testing.T) {
 		{"chat.day", "", settings.FieldInvalid},
 		{"chat.day", "none", settings.FieldNoLimit},
 		{"chat.one", "0", settings.FieldTooSmall},
+		{"chat.free", "0", settings.FieldTooSmall}, // no Min and no Zero: 0 is still refused
 		{"chat.messages", "1.5", settings.FieldInvalid},
 		{"chat.messages", "-1", settings.FieldInvalid},
 		{"chat.messages", "99999999999999999999", settings.FieldInvalid},
@@ -286,7 +290,7 @@ func TestSaveAndClear(t *testing.T) {
 	if err := s.Load(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if len(calls) != 1 || len(calls[0].keys) != 7 || calls[0].day != 3_000_000 {
+	if len(calls) != 1 || len(calls[0].keys) != 8 || calls[0].day != 3_000_000 {
 		t.Errorf("the first read must name every value but the secret, once: %v", calls)
 	}
 	calls = nil
@@ -296,7 +300,7 @@ func TestSaveAndClear(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v := views[0]; len(views) != 6 || v.Value != "8" || v.Source != settings.FromSaved || *v.Server != "3" || *v.Saved != "8" || v.SavedAt == nil {
+	if v := views[0]; len(views) != 7 || v.Value != "8" || v.Source != settings.FromSaved || *v.Server != "3" || *v.Saved != "8" || v.SavedAt == nil {
 		t.Errorf("after a save: %+v", v)
 	}
 	if n, _ := s.Values().USD("chat.day"); n != 8_000_000 {
@@ -490,6 +494,34 @@ func TestRun(t *testing.T) {
 	if n, _ := s.Values().USD("chat.day"); n != 9_000_000 {
 		t.Error(n)
 	}
+}
+
+// hangs is a store whose reads end only with their context, as on a lost connection.
+type hangs struct{ settingstest.Mem }
+
+func (*hangs) Saved(ctx context.Context) ([]settings.Saved, error) {
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+// TestRunHangs: a read of Run that hangs ends by itself, and lets the page's requests through.
+func TestRunHangs(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s, _ := build(t, nil, func(c *settings.Config) { c.Store = &hangs{} })
+		ctx, stop := context.WithCancel(t.Context())
+		go s.Run(ctx, time.Hour)
+		time.Sleep(time.Hour + time.Second) // Run is reading now, and holds the lock
+		start := time.Now()
+		page, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+		defer cancel()
+		_, err := s.Section(page, "chats")
+		// Its own read hangs too: an error of the read says that it got past the lock.
+		if err == nil || !strings.Contains(err.Error(), "read the saved values") {
+			t.Errorf("after %v: %v", time.Since(start), err)
+		}
+		stop()
+		synctest.Wait()
+	})
 }
 
 func TestAtOnce(t *testing.T) {

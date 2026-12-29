@@ -5205,7 +5205,8 @@ go conf.Run(ctx, time.Minute) // only with more than one process: reads what the
 
 - A value is read where it is used: `conf.Values().Count("chats.messages")`, whose `ok` is false for no limit.
   What holds a copy hears of a change through `OnChange`; the first read that works names every setting.
-- An `Optional` number can be "no limit", the text `none`. It is never 0: whether 0 may be saved is `Zero`.
+- An `Optional` number can be "no limit", the text `none`. It is never 0:
+  0 is refused, in the variable and the default too, unless the setting has `Zero`.
 - `Check` refuses values that do not fit each other, with `settings.Refuse(key, code)`.
 - `Effect` says when a new value counts, if not at once: `Restart`, or `Elsewhere` when another program asks
   for it (the product then fills in `View.InUse`).

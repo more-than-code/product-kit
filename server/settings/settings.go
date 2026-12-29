@@ -69,7 +69,7 @@ type Setting struct {
 	Optional bool
 	// Min and Max are the least and the most: micro-USD, a count or seconds. Max 0 is the kind's own most.
 	Min, Max int64
-	// Zero allows 0 beside a larger Min. The page's words say what it does, such as "stops the chats".
+	// Zero allows 0, which is refused without it. The page's words say what 0 does, such as "stops the chats".
 	Zero bool
 	// Choices are a Choice's values.
 	Choices []string
@@ -267,6 +267,10 @@ func (s *Settings) Load(ctx context.Context) error {
 	return s.load(ctx)
 }
 
+// runWait is how long one read of Run may take. It guards against a lost connection; it is no choice of a
+// product's.
+const runWait = 10 * time.Second
+
 // Run calls Load every so often until ctx ends, so that a process learns what another one saved. A read
 // that fails is logged and tried again next time.
 func (s *Settings) Run(ctx context.Context, every time.Duration) {
@@ -277,7 +281,11 @@ func (s *Settings) Run(ctx context.Context, every time.Duration) {
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			if err := s.Load(ctx); err != nil && ctx.Err() == nil {
+			// Section and Save wait while a read runs, so one that hangs must end.
+			read, cancel := context.WithTimeout(ctx, runWait)
+			err := s.Load(read)
+			cancel()
+			if err != nil && ctx.Err() == nil {
 				s.c.Logger.Warn("settings: not read; the last values stay in use", "error", err)
 			}
 		}

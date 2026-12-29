@@ -150,7 +150,7 @@ func (d *Setting) parse(text string) (string, string) {
 			return "", FieldInvalid
 		case n > most:
 			return "", FieldTooLarge
-		case n < d.Min && !(n == 0 && d.Zero):
+		case n == 0 && !d.Zero, n > 0 && n < d.Min:
 			return "", FieldTooSmall
 		}
 		return d.Kind.write(n), ""
@@ -239,11 +239,13 @@ func (d *Setting) takes() string {
 		return "one line that the product can use"
 	}
 	least, most := d.bounds()
-	if least != "" {
+	switch {
+	case least != "" && d.Zero:
+		what += ", at least " + least + " or 0"
+	case least != "":
 		what += ", at least " + least
-	}
-	if d.Zero && least != "" {
-		what += " or 0"
+	case d.Kind.number() && !d.Zero:
+		what += ", more than 0"
 	}
 	if most != "" {
 		what += ", at most " + most

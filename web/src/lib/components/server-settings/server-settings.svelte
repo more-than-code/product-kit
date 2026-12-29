@@ -63,6 +63,8 @@
 	let failure = $state<{ text: string; changed: boolean } | null>(null);
 	let done = $state("");
 	let form = $state<HTMLFormElement | null>(null);
+	let bar = $state<HTMLElement | null>(null);
+	let doneLine = $state<HTMLElement | null>(null);
 
 	const wordsOf = (key: string): ServerSettingWords => words[key] ?? { label: key };
 	const fieldId = (key: string) => `${uid}-${key}`;
@@ -102,6 +104,18 @@
 		delete refused[key];
 		failure = null;
 		done = "";
+	}
+
+	/** Puts the focus on something that stays, when the button that was pressed goes. */
+	async function focusOn(find: () => HTMLElement | null | undefined) {
+		await tick();
+		(find() ?? form)?.focus({ preventScroll: true });
+	}
+
+	function reset(key: string) {
+		edit(key, null);
+		// A locked setting has no field.
+		void focusOn(() => document.getElementById(fieldId(key)) ?? bar);
 	}
 
 	function discard() {
@@ -148,15 +162,17 @@
 			const answer = await onsave(
 				changed.map(({ setting, draft, value }) => ({ key: setting.key, value: draft === null ? null : value!, was: setting.saved ?? null }))
 			);
-			if (answer === false) return;
+			if (answer === false) return void focusOn(() => bar);
 			discard();
 			done = kitText(now ? "server_setting_saved_now" : "server_setting_saved_done");
+			void focusOn(() => doneLine);
 		} catch (error) {
 			const { fields, changed: elsewhere } = readRefusal(error);
 			const known = fields.filter(({ key }) => rows.has(key));
 			refused = Object.fromEntries(known.map(({ key, code }) => [key, code]));
 			if (elsewhere) failure = { text: kitText("server_setting_changed"), changed: true };
 			else if (known.length === 0) failure = { text: kitText("server_setting_save_failed"), changed: false };
+			if (failure) void focusOn(() => bar);
 			else void toFirstError();
 		} finally {
 			saving = false;
@@ -166,6 +182,7 @@
 	async function reload() {
 		await onreload?.();
 		failure = null;
+		void focusOn(() => bar);
 	}
 </script>
 
@@ -273,7 +290,7 @@
 		<div class="text-muted-foreground mt-1 flex flex-wrap items-center gap-x-3 text-xs">
 			<div id="{id}-source" data-slot="server-setting-source" class="min-w-0 wrap-anywhere">{@render source(row)}</div>
 			{#if setting.saved !== undefined && row.draft !== null}
-				<Button variant="link" size="sm" class="h-auto min-w-0 px-0 text-xs whitespace-normal" disabled={saving} onclick={() => edit(setting.key, null)}>
+				<Button variant="link" size="sm" class="h-auto min-w-0 px-0 text-xs whitespace-normal" disabled={saving} onclick={() => reset(setting.key)}>
 					{setting.problem
 						? kitText("server_setting_remove")
 						: kitText(setting.server === undefined ? "server_setting_use_default" : "server_setting_use_server", { value: show(row, next(setting)) })}
@@ -283,7 +300,7 @@
 	</div>
 {/snippet}
 
-<form bind:this={form} data-slot="server-settings" class={cn("min-w-0 space-y-6", className)} novalidate onsubmit={save}>
+<form bind:this={form} tabindex="-1" data-slot="server-settings" class={cn("min-w-0 space-y-6 outline-none", className)} novalidate onsubmit={save}>
 	{#each sections as section, i (i)}
 		<section aria-labelledby="{uid}-group-{i}">
 			<h2 id="{uid}-group-{i}" class="text-foreground px-1 text-sm font-medium">{section.title}</h2>
@@ -294,14 +311,19 @@
 		</section>
 	{/each}
 	{#if changed.length > 0}
-		<div data-slot="server-settings-save" role="group" aria-label={kitText("server_setting_unsaved")} class="border-border bg-card text-card-foreground sticky bottom-2 z-10 space-y-3 rounded-lg border p-4 shadow-lg">
+		<div bind:this={bar} tabindex="-1" data-slot="server-settings-save" role="group" aria-label={kitText("server_setting_unsaved")} class="outline-none border-border bg-card text-card-foreground sticky bottom-2 z-10 space-y-3 rounded-lg border p-4 shadow-lg">
 			<ul class="max-h-40 space-y-1 overflow-y-auto text-sm">
 				{#each changed as row (row.setting.key)}
 					{#if row.value !== undefined}
 						<li class="wrap-anywhere">
-							{row.words.label}: {show(row, row.setting.value)} <span aria-hidden="true">→</span>
-							<strong class="font-medium">{show(row, row.value)}</strong>
-							{#if row.draft === null}({kitText(row.setting.server === undefined ? "server_setting_from_default" : "server_setting_from_server")}){/if}
+							{#if row.draft === null && row.setting.problem}
+								<!-- It did not count, so what counts stays the same. -->
+								{row.words.label}: {kitText("server_setting_removed", { value: show(row, row.setting.saved ?? "") })}
+							{:else}
+								{row.words.label}: {show(row, row.setting.value)} <span aria-hidden="true">→</span>
+								<strong class="font-medium">{show(row, row.value)}</strong>
+							{/if}
+							{#if row.draft === null && !row.setting.problem}({kitText(row.setting.server === undefined ? "server_setting_from_default" : "server_setting_from_server")}){/if}
 							{#if raises(row.setting, row.words, row.setting.value, row.value)}
 								<Badge variant="outline" tone="warning"><TriangleAlert aria-hidden="true" />{kitText("server_setting_raises")}</Badge>
 							{/if}
@@ -321,12 +343,18 @@
 				<Button type="submit" disabled={saving}>
 					{changed.length === 1 ? kitText("server_setting_save") : kitText("server_setting_save_count", { count: changed.length })}
 				</Button>
-				<Button variant="outline" disabled={saving} onclick={discard}>{kitText("server_setting_discard")}</Button>
+				<Button
+					variant="outline" disabled={saving}
+					onclick={() => {
+						discard();
+						void focusOn(() => form);
+					}}
+				>{kitText("server_setting_discard")}</Button>
 				{#if note}<span class="text-muted-foreground text-xs">{note}</span>{/if}
 			</div>
 		</div>
 	{:else if done}
 		<!-- Where the bar was, so it is in view. -->
-		<Notice tone="success" text={done} class="sticky bottom-2 z-10 shadow-lg" />
+		<div bind:this={doneLine} tabindex="-1" class="sticky bottom-2 z-10 rounded-lg shadow-lg outline-none"><Notice tone="success" text={done} /></div>
 	{/if}
 </form>

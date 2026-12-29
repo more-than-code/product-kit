@@ -71,6 +71,9 @@ describe("where a value comes from", () => {
 		expect(source("day")).toContain("The value saved here (US$5.00) does not count.");
 		button("Remove the saved value")!.click();
 		flushSync();
+		await tick();
+		expect(listed()).toEqual(["All visitors, a day: the value saved here (US$5.00) is removed"]);
+		expect(document.activeElement).toBe(bar());
 		await save();
 		expect(onsave).toHaveBeenCalledWith([{ key: "day", value: null, was: "5" }]);
 	});
@@ -123,16 +126,21 @@ describe("saving", () => {
 		expect(bar()).toBeNull();
 		expect(words(document.querySelector("[role=status]"))).toBe("Saved. In use now, no restart.");
 		expect(source("day")).toContain("Saved here");
+		expect(words(document.activeElement)).toBe("Saved. In use now, no restart.");
 	});
 
 	it("goes back to the server's value, and Discard keeps everything", async () => {
 		const { onsave } = show([saved("5", { server: "9" })]);
 		button("Use the server's value (US$9.00)")!.click();
 		flushSync();
+		await tick();
+		expect(document.activeElement).toBe(field("day"));
 		expect(field("day").value).toBe("9.00");
 		expect(listed()).toEqual(["All visitors, a day: US$5.00 → US$9.00 (the server's value) Raises the limit"]);
 		button("Discard")!.click();
 		flushSync();
+		await tick();
+		expect(document.activeElement).toBe(document.querySelector("form"));
 		expect(field("day").value).toBe("5.00");
 		expect(bar()).toBeNull();
 		button("Use the server's value (US$9.00)")!.click();
@@ -165,6 +173,17 @@ describe("saving", () => {
 		type("day", "0");
 		expect(row("day").querySelector("[role=alert]")).toBeNull();
 		expect(onsave).not.toHaveBeenCalled();
+	});
+
+	it("refuses 0 where the setting does not take it, also without a least", async () => {
+		const { onsave } = show([setting({ key: "day" }), setting({ key: "one", zero: true })]);
+		type("day", "0");
+		await save();
+		expect(words(row("day").querySelector("[role=alert]"))).toBe("Enter more than 0.");
+		type("day", "2");
+		type("one", "0");
+		await save();
+		expect(onsave).toHaveBeenCalledWith([{ key: "one", value: "0", was: null }]);
 	});
 
 	it("shows the server's refusal at its field, in the product's words, and keeps the changes", async () => {
@@ -202,6 +221,7 @@ describe("saving", () => {
 		props.onsave.mockRejectedValueOnce(new TypeError("fetch failed"));
 		await save();
 		expect(words(bar()!.querySelector("[role=alert]"))).toBe("The changes were not saved. Try again.");
+		expect(document.activeElement).toBe(bar());
 		expect(field("day").value).toBe("8");
 	});
 });

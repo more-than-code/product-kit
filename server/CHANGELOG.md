@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
-## Unreleased
+## v0.82.0 — 2026-12-29
 
 - `settings`: a new package for the server's own settings that its owner may change on a page (README, "Server settings"). A value saved on the page wins over the environment variable, and the variable over the default; one setting can let the server win, or be changed on the server only. `Save` checks everything and saves all or nothing, and the new values are in use without a restart. A variable that can't be used stops the start with its name, never its value. `settingstest` has the contract suite for a product's table, and an in-memory one.
 - Not breaking: a new package, no new dependency.
