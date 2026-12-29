@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## Unreleased
+
+- `storage`: a product can give `Config.Email` and `Config.Password`, an account of the Supabase project whose role is `Config.Role`, instead of a long-lived `Token` (README, "Files in Supabase Storage"). The package signs in at the first call and renews the token before it ends; calls that come at once share one sign-in, and a failed one is not tried again for 30 seconds, or 5 when there was no answer. `ErrSignIn` is a refused account, and `ErrRole` one whose token is for another role.
+- `storage`: `Bucket.Check` asks for the bucket itself, for a settings form or right after the setup.
+- Not breaking: additions only, no new dependency. A fixed `Token` works as before.
+
 ## v0.77.0 — 2026-12-29
 
 - `visitorchat`: a page can show its conversation again after a reload or on the site's next page. `GET {path}/conversation` answers the messages so far, only to the browser that holds the conversation's cookie, and only while the conversation lives.

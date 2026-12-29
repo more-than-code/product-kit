@@ -22,12 +22,16 @@ import (
 //	KIT_TEST_STORAGE_ROLE=… KIT_TEST_STORAGE_BUCKET=… \
 //	go test -tags supabase -run TestRealSupabase ./storage
 //
+// KIT_TEST_STORAGE_EMAIL and KIT_TEST_STORAGE_PASSWORD instead of the token test an account whose
+// role is KIT_TEST_STORAGE_ROLE. KIT_TEST_STORAGE_OTHER is then a bucket the role must not reach.
+//
 // The bucket must be private, with a limit of 50 MB, and for tests only: the test writes and
 // deletes under kit-storage-test/.
 func TestRealSupabase(t *testing.T) {
 	c := storage.Config{
 		URL: os.Getenv("KIT_TEST_STORAGE_URL"), Key: os.Getenv("KIT_TEST_STORAGE_KEY"), Token: os.Getenv("KIT_TEST_STORAGE_TOKEN"),
 		Role: os.Getenv("KIT_TEST_STORAGE_ROLE"), Bucket: os.Getenv("KIT_TEST_STORAGE_BUCKET"),
+		Email: os.Getenv("KIT_TEST_STORAGE_EMAIL"), Password: os.Getenv("KIT_TEST_STORAGE_PASSWORD"),
 	}
 	b, err := storage.New(c)
 	if err != nil {
@@ -35,6 +39,9 @@ func TestRealSupabase(t *testing.T) {
 	}
 	const dir = "kit-storage-test"
 	ctx := context.Background()
+	if err := b.Check(ctx); err != nil {
+		t.Fatal(err)
+	}
 	x, deep, big := dir+"/x.txt", dir+"/sub/deep.txt", dir+"/big"
 	clean := func() {
 		if err := b.Delete(ctx, x, deep, big); err != nil {
@@ -119,6 +126,10 @@ func TestRealSupabase(t *testing.T) {
 		t.Errorf("list of nothing: %v %v", got, err)
 	}
 
+	if c.Email != "" {
+		realAccount(t, c)
+		return
+	}
 	// A token whose signature is wrong is an error everywhere, never "no such object".
 	bad := c
 	bad.Token = c.Token[:strings.LastIndex(c.Token, ".")] + ".c2ln"
@@ -133,6 +144,38 @@ func TestRealSupabase(t *testing.T) {
 		"put": nb.Put(ctx, x, strings.NewReader("a"), 1, text)} {
 		if err == nil || errors.Is(err, storage.ErrNotFound) {
 			t.Errorf("bad token, %s: %v", name, err)
+		}
+	}
+}
+
+// realAccount checks what is particular to an account: its token opens no other bucket, and a wrong
+// password or role is told apart.
+func realAccount(t *testing.T, c storage.Config) {
+	ctx := context.Background()
+	other := c
+	other.Bucket = os.Getenv("KIT_TEST_STORAGE_OTHER")
+	b, err := storage.New(other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var e *storage.Error
+	if err := b.Check(ctx); !errors.As(err, &e) || e.Op != "check" || e.Code != "NoSuchBucket" {
+		t.Errorf("another bucket, check: %v", err)
+	}
+	err = b.Put(ctx, "kit-storage-test", strings.NewReader("a"), 1, storage.PutOptions{ContentType: "text/plain"})
+	if !errors.As(err, &e) || e.Op != "put" || e.Code != "AccessDenied" {
+		t.Errorf("another bucket, put: %v", err)
+	}
+	password, role := c, c
+	password.Password += "x"
+	role.Role += "x"
+	for want, c := range map[error]storage.Config{storage.ErrSignIn: password, storage.ErrRole: role} {
+		b, err := storage.New(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := b.Check(ctx); !errors.Is(err, want) {
+			t.Errorf("want %v, got %v", want, err)
 		}
 	}
 }

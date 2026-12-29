@@ -93,7 +93,7 @@ its own.
 | `server/comments` | Threads of comments on a record, or on one line or field of it, with the version and a quote of what the person read. `Service` has `Start`, `Answer`, `Add` (for the tool), `Close`, `Reopen`, `Delete` (one's own, for good; its place stays), `EraseUser` for a deleted account, `List`, `Get` and `OpenCounts`. A `Caller` carries the audiences they may see; a thread outside them is a 404. An agent comments and answers, closes only a thread it started, and never reopens, deletes or approves. `OnEvent` tells the product what started, was answered or closed. Also the contract of the MCP tools `list_comments`, `add_comment` and `close_comment`, and their `toolparity` rows. The product owns the tables and their SQL (`Store`), what an anchor names and who may see the record. `commentstest` has `Run`, the contract suite, and `Mem`. See "Comments on a record" below | `server/v0.61.0` |
 | `server/speech`, `server/speech/openai`, `server/speech/google`, `server/speech/azure` | Text to speech: a `Speaker` reads a text aloud (`Speak`) and lists its `Voices` with the languages they speak. The answer is an MP3, its length, the model and what the service charges for, in the form `server/usage` records, also when the call failed. OpenAI is a chat model that speaks, so its transcript is compared with the text, audio too short for the text is thrown away, and it is asked twice at most. Google has the Chirp 3 HD voices, and Azure (since `server/v0.63.0`) its neural voices. No prices: those rows are the product's. `speechtest` has a pretend service for all three. See "Text to speech" below | `server/v0.62.0` |
 | `server/live` | Tells an open page that something it shows has changed; the page then reads it through the product's own API. A signal carries a topic and a stamp, never data. `Publisher`, with two implementations: `Hub` (streams held in this process, for a product on a long-running server; checks each listener) and `Supabase` (one request per change through Supabase Realtime, for a product on short-lived functions). `Topics` makes unguessable topic names for the second. The web half is `/live` | `server/v0.36.0` |
-| `server/storage` | A product's files in one Supabase Storage bucket: `New(Config)`, then `Put` (streamed, with a size and a content type; a taken key is `ErrExists` unless `Overwrite`), `Get`, `List`, `Delete` and `SignDownload` (a download link that expires). It uses a token of the product's own Postgres role and refuses any other, so a pasted service key stops the server. An expired token is an error and never `ErrNotFound`. Errors name no key, bucket or credential | `server/v0.41.0` |
+| `server/storage` | A product's files in one Supabase Storage bucket: `New(Config)`, then `Put` (streamed, with a size and a content type; a taken key is `ErrExists` unless `Overwrite`), `Get`, `List`, `Delete` `SignDownload` (a download link that expires) and `Check` (are the settings right). It signs in as an account of the product's own Postgres role and renews the token by itself, or takes a long-lived token; it refuses one for any other role, so a pasted service key stops the server. An expired token is an error and never `ErrNotFound`. Errors name no key, bucket or credential | `server/v0.41.0`; the account and `Check` `server/v0.78.0` |
 | `server/uploadlink` | A temporary link through which an agent sends files to a product, when they are too big for a tool call: `New(Config)`, then `Make(Request)` for the product's tool, and the handler for `PUT <path>/{name}`. The link is sealed (no table), ends in an hour at most and can only add files; its secret is a header, never the address. The product supplies `Allowed` (asked for every file) and `Take` (checks and stores it). `uploadlinktest` has a pretend sender. See "Upload links for agents" below | `server/v0.72.0` |
 | `server/llm/anthropic` (module `server/llm`) | The `agent.Model` for Claude on the Messages API (official Go SDK): adaptive thinking with summarized reasoning, effort, cached system prompt and conversation, eager tool input, web search 20260318 with its code execution step, `tool_choice` none on the final step; the app shapes provider tool output with `ServerToolOutput`; since `server/llm/v0.2.0` each step reports the answering model and the 1-hour cache writes (for `server/usage`); `Call` runs one call with no tools (text, optional text-delta callback, answering model, usage; no cache mark for the conversation or `System` since `server/llm/v0.3.1`), `Fallbacks` sends the server-side refusal fallback, `RefusalText` ends a refused step with a text and `content-filter`, `SystemBlocks` sends the system prompt as blocks with or without a cache mark; `CheckKey` checks a key and a model without sending a message; `TurnModel`, `TopicCheck` and `ErrorStatus` are what a chat under `server/guardrail` needs from Claude (`server/llm/v0.7.0`) | `server/llm/v0.1.0` |
 
@@ -3849,7 +3849,8 @@ calls the kit.
 
 ```go
 files, err := storage.New(storage.Config{
-	URL: supabaseURL, Key: publishableKey, Token: storageToken, // the token is a secret
+	URL: supabaseURL, Key: publishableKey,
+	Email: storageEmail, Password: storagePassword, // an account of the project; the password is a secret
 	Role: "example_storage", Bucket: "example-files",
 }) // stops the server on a wrong setting; it sends nothing
 
@@ -3866,8 +3867,8 @@ err = files.Delete(ctx, orgID+"/"+fileID)                         // one that is
 ```
 
 **The role.** The service key of a Supabase project opens every bucket in it, also those of another product
-that shares the project. So each product has a role of its own that reaches one bucket, and a long-lived token (a JWT of the
-project with `"role": "example_storage"`) for it. As `postgres`, once:
+that shares the project. So each product has a role of its own that reaches one bucket. As `postgres`, once
+(the dashboard's SQL editor does):
 
 ```sql
 create role example_storage nologin noinherit;
@@ -3885,6 +3886,36 @@ create policy example_storage_update on storage.objects for update to example_st
 	using (bucket_id = 'example-files') with check (bucket_id = 'example-files');
 ```
 
+**The account.** A user of the project's own Auth, made for the product, whose role is that role. In the
+dashboard, Authentication → Users → Add user: an address nobody else uses, a long random password, and
+"Auto Confirm User". Then, once:
+
+```sql
+update auth.users set role = 'example_storage' where email = 'files@example.com';
+```
+
+This has to say `UPDATE 1`. From then on its tokens have that role's rights only. The first call signs in, calls that come
+at once share one sign-in, and the token is renewed before it ends. `files.Check(ctx)` signs in and asks
+for the bucket, for a settings form or right after the setup:
+
+| Error | Means |
+|---|---|
+| `storage.ErrSignIn` | Supabase Auth refused the account; `Error.Code` says why, such as `invalid_credentials` |
+| `storage.ErrRole` | It signed in, but the `update` above is missing or names another role than `Role` |
+| `Error.Code` is `NoSuchBucket` | A wrong bucket name, or no `example_storage_bucket` policy |
+| `Error.Op` is `sign in`, `Error.Status` is 0 | Supabase Auth gave no answer |
+
+- Email sign-in must be on in the project, and Supabase's own CAPTCHA protection off: it covers this sign-in
+  too, and a server cannot solve one.
+- After a failed sign-in every call gets the same error, and the next try waits 30 seconds (5 when Auth gave
+  no answer or was broken). A token that has not ended stays in use meanwhile.
+- After changing the password, restart the product or make a new `Bucket`. A token already handed out works
+  until it ends, at most an hour with Supabase's default.
+- Each sign-in leaves a row in `auth.sessions`, about 27 a day for each running copy.
+
+**Or a long-lived token**: `Token`, a JWT of the project with `"role": "example_storage"`, instead of `Email` and
+`Password`. It expires: note the date, because from then on every call fails.
+
 What the kit cannot check, for each product's adoption:
 
 - **Two mistakes look like success.** Without the select policy, `Delete` answers done and the file stays.
@@ -3895,12 +3926,11 @@ What the kit cannot check, for each product's adoption:
   `Cache-Control: private, no-store` and `Referrer-Policy: no-referrer`, and never log it.
 - The kit sends the content type it is given. Decide it from the file's first bytes.
 - Set the size limit and the allowed types on the bucket too.
-- The token expires. Note the date: from then on every call fails.
 - `Put` runs for at most `BodyTimeout` (5 minutes by default). Limit how many run at a time.
 - After an error with no answer (`Error.Status` is 0), the file may be there all the same. Delete it.
 - Keys are `A-Z a-z 0-9 . _ -` and single slashes. Keep the name a person gave the file in a table.
 
-`server/storage/supabase_test.go` runs all of it against a real Storage server (build tag `supabase`).
+`server/storage/supabase_test.go` runs all of it against real Auth and Storage servers (build tag `supabase`).
 
 ### Upload links for agents
 

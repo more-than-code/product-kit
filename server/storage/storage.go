@@ -4,6 +4,8 @@
 //
 // The product reaches the bucket with a token of a Postgres role of its own, whose row-level
 // security policies on storage.objects name that one bucket (README, "Files in Supabase Storage").
+// It gives the email and password of an account with that role, and the package signs in and renews
+// the token by itself, or it gives a long-lived token.
 // Two of Supabase's answers cannot be told from success, so check the policies once when they are
 // made: List answers nothing, and Delete answers done, for a bucket or an object that the role
 // cannot see.
@@ -58,25 +60,29 @@ var (
 )
 
 // Error is a request that Storage refused or did not answer. It names no key, bucket, address or
-// credential, so it can be logged. errors.Is finds ErrNotFound, ErrExists and ErrTooLarge in it, and
-// context.Canceled or context.DeadlineExceeded when that is why there is no answer.
+// credential, so it can be logged. errors.Is finds ErrNotFound, ErrExists, ErrTooLarge and ErrSignIn in
+// it, and context.Canceled or context.DeadlineExceeded when that is why there is no answer.
 type Error struct {
-	Op     string // put, get, list, delete or sign
+	Op     string // put, get, list, delete, sign or check; or sign in, the account's own sign-in
 	Status int    // the status in the answer's body, or else the HTTP status; 0 for no answer
 	Code   string // Supabase's code, such as AccessDenied or NoSuchBucket; may be empty
 	cause  error
 }
 
 func (e *Error) Error() string {
+	from := "Supabase Storage"
+	if e.Op == "sign in" {
+		from = "Supabase Auth"
+	}
 	switch {
 	case e.Status == 0 && e.cause != nil:
 		return "storage: " + e.Op + ": " + e.cause.Error()
 	case e.Status == 0:
-		return "storage: " + e.Op + ": Supabase Storage could not be reached"
+		return "storage: " + e.Op + ": " + from + " could not be reached"
 	case e.Code != "":
-		return fmt.Sprintf("storage: %s: Supabase Storage answered %d %s", e.Op, e.Status, e.Code)
+		return fmt.Sprintf("storage: %s: %s answered %d %s", e.Op, from, e.Status, e.Code)
 	}
-	return fmt.Sprintf("storage: %s: Supabase Storage answered %d", e.Op, e.Status)
+	return fmt.Sprintf("storage: %s: %s answered %d", e.Op, from, e.Status)
 }
 
 func (e *Error) Unwrap() error { return e.cause }
@@ -88,10 +94,14 @@ type Config struct {
 	URL string
 	// Key is the project's publishable key (sb_publishable_…, or the older anon key).
 	Key string
-	// Token is a JWT of the project for Role. Secret.
+	// Email and Password are those of a Supabase Auth user of the project whose role is Role. The
+	// first call signs in, and a later one renews the token before it ends. Password is secret.
+	Email, Password string
+	// Token is a JWT of the project for Role, instead of Email and Password: it works until it
+	// expires. Secret.
 	Token string
-	// Role is the Postgres role Token must be for, such as example_storage. New refuses another
-	// one, so a pasted service key, which opens every bucket of the project, stops the server. A
+	// Role is the Postgres role the token must be for, such as example_storage. New refuses another
+	// Token, so a pasted service key, which opens every bucket of the project, stops the server. A
 	// product that still runs on the service key says so with "service_role", and may then give
 	// that key as Key too.
 	Role string
@@ -106,7 +116,9 @@ type Config struct {
 type Bucket struct {
 	base        string // https://<ref>.supabase.co
 	name        string
-	key, token  string
+	key         string
+	token       string   // or account
+	account     *account // nil with a fixed token
 	bodyTimeout time.Duration
 	client      *http.Client
 }
@@ -131,7 +143,17 @@ func New(c Config) (*Bucket, error) {
 	if c.Role == "" {
 		return nil, errors.New("storage: Role is required")
 	}
-	if tokenRole(c.Token) != c.Role {
+	signsIn := c.Email != "" || c.Password != ""
+	switch {
+	case signsIn && c.Token != "":
+		return nil, errors.New("storage: give Token, or Email and Password, not both")
+	case signsIn && (c.Email == "" || c.Password == ""):
+		return nil, errors.New("storage: Email and Password go together")
+	case signsIn && c.Role == "service_role":
+		return nil, errors.New("storage: an account must have a role of its own, not service_role")
+	case signsIn && (notVisible.MatchString(c.Email) || control.MatchString(c.Password)):
+		return nil, errors.New("storage: Email must hold no spaces, and neither it nor Password a line break")
+	case !signsIn && tokenRole(c.Token) != c.Role:
 		return nil, errors.New("storage: Token must be a token for Role")
 	}
 	if c.Key == "" {
@@ -147,10 +169,24 @@ func New(c Config) (*Bucket, error) {
 	if c.BodyTimeout <= 0 {
 		c.BodyTimeout = defaultBodyTimeout
 	}
-	return &Bucket{
+	b := &Bucket{
 		base: u.Scheme + "://" + strings.ToLower(u.Host), name: c.Bucket, key: c.Key, token: c.Token, bodyTimeout: c.BodyTimeout,
 		client: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
-	}, nil
+	}
+	if signsIn {
+		b.account = &account{client: b.client, url: b.base + "/auth/v1/token?grant_type=password",
+			key: c.Key, email: c.Email, password: c.Password, role: c.Role}
+	}
+	return b, nil
+}
+
+// Check asks Storage for the bucket itself, signing in first when the Bucket has an account: for a
+// settings form, or once after the setup. The role needs the read policy on storage.buckets (README).
+// ErrSignIn is a refused account and ErrRole one with another role; Error.Code NoSuchBucket is a wrong
+// bucket name, a missing policy or, with a fixed Token, one that has expired. It does not try the
+// policies on the files.
+func (b *Bucket) Check(ctx context.Context) error {
+	return b.call(ctx, "check", http.MethodGet, "bucket/"+b.name, nil, nil)
 }
 
 var keySegment = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
@@ -356,28 +392,41 @@ func (b *Bucket) SignDownload(ctx context.Context, key string, expires time.Dura
 }
 
 func (b *Bucket) request(ctx context.Context, method, path string, body io.Reader) (*http.Request, error) {
+	token := b.token
+	if b.account != nil {
+		var err error
+		if token, err = b.account.current(ctx); err != nil {
+			return nil, err
+		}
+	}
 	req, err := http.NewRequestWithContext(ctx, method, b.base+"/storage/v1/"+path, body)
 	if err != nil {
 		return nil, errors.New("storage: could not make the request")
 	}
-	req.Header.Set("Authorization", "Bearer "+b.token)
+	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("apikey", b.key)
 	return req, nil
 }
 
-// call sends one JSON request and reads its JSON answer into out, unless out is nil.
+// call sends one JSON request, without a body when in is nil, and reads its JSON answer into out, unless out is nil.
 func (b *Bucket) call(ctx context.Context, op, method, path string, in, out any) error {
 	ctx, cancel := context.WithTimeout(ctx, metaTimeout)
 	defer cancel()
-	body, err := json.Marshal(in)
+	var body io.Reader
+	if in != nil {
+		raw, err := json.Marshal(in)
+		if err != nil {
+			return err
+		}
+		body = bytes.NewReader(raw)
+	}
+	req, err := b.request(ctx, method, path, body)
 	if err != nil {
 		return err
 	}
-	req, err := b.request(ctx, method, path, bytes.NewReader(body))
-	if err != nil {
-		return err
+	if in != nil {
+		req.Header.Set("Content-Type", "application/json")
 	}
-	req.Header.Set("Content-Type", "application/json")
 	res, err := b.client.Do(req)
 	if err != nil {
 		return noAnswer(op, ctx)
