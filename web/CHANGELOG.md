@@ -4,6 +4,13 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## Unreleased
+
+- `section-nav`: a long tab lists its sections too (README, "Long pages"). `<SectionNav inTab>` around the sections of one tab draws the list from three sections on; around a page it stays five. New export `SECTION_NAV_MIN_IN_TAB`.
+- `section-nav`: in a tab that is hidden but still in the page, as the kit's `Tabs` keep it, it leaves the address alone. Until now it could put a section of the hidden tab there.
+- The rule for pages with tabs changes with this: until now such a page got no list. Put `SectionNav` in each tab that has three or more titled sections and does not fit on one computer screen. The guard does not check it.
+- Not breaking: additions and a fix, no page changes by itself.
+
 ## v0.97.1 — 2026-12-29
 
 - `section-nav`: in the sidebar, the entries under a group's heading are indented from it, so the levels are easy to tell apart. A list without headings of its own looks as before, and so does the "Jump to" menu.

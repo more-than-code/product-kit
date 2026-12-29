@@ -4317,13 +4317,16 @@ the top. A shorter page gets neither: there the action above the list is enough.
 links only, so a section keeps its action in its own header ("Page layout" above).
 
 - **An app whose pages are `page` wide** gives such a page `<PageBody width="wide">`, or a computer shows the menu too.
-- **A page with tabs** keeps its tabs and gets no list: two ways through one page are one too many.
+- **A page with tabs** has a list in each long tab, of that tab's sections, never one around the tabs. A tab is long when it has
+  three or more titled sections and does not fit on one computer screen: put `<SectionNav inTab>` around them (`web/v0.98.0`).
+  Three and not five, because the tabs take room above the sections. A shorter tab gets none. On a phone it is
+  the "Jump to" menu, one line above the tab's sections, that stays at the top while the tabs scroll away or stand at the foot.
 - **A Settings page** stays short enough not to need one ("Settings pages" below).
 
 | Export | What it is |
 |---|---|
-| `SectionNav` | Goes around the sections, under the page's title and breadcrumbs. `sections`: `{ id, label }` items in the page's order, only those the signed-in person can see, or groups of them (`{ heading, items }`), whose entries the sidebar indents under their heading; an item with `href` in place of `id` is another page of the product. `class` is for the content's own layout. `label` renames "On this page". `stickyTop` is the height of a header of your own that sticks to the top (`3rem`); leave it out in `AppShell` |
-| `SECTION_NAV_MIN` | 5. With fewer items, links to other pages counted, only the content is drawn, at full width |
+| `SectionNav` | Goes around the sections, under the page's title and breadcrumbs. `sections`: `{ id, label }` items in the page's order, only those the signed-in person can see, or groups of them (`{ heading, items }`), whose entries the sidebar indents under their heading; an item with `href` in place of `id` is another page of the product. `class` is for the content's own layout. `label` renames "On this page". `stickyTop` is the height of a header of your own that sticks to the top (`3rem`); leave it out in `AppShell`. `inTab` is for the sections of one long tab |
+| `SECTION_NAV_MIN`, `SECTION_NAV_MIN_IN_TAB` | 5, and 3 with `inTab`. With fewer items, links to other pages counted, only the content is drawn, at full width |
 
 ```svelte
 <script lang="ts">
@@ -4348,6 +4351,8 @@ links only, so a section keeps its action in its own header ("Page layout" above
 - **Each `id` is on its section's element**, and is its link: `/projects/abc#repositories`. Keep it the
   same when the label changes. The address follows the section in view without adding steps to Back, and
   a link or a reload lands on its section, also when the sections are drawn after data loads.
+- **In a tab, the address names the tab too** (`?tab=access#members`), or a section's link opens the wrong one. Every section's
+  `id` is its own across all the tabs.
 - **Write no scroll code.** The component finds the sections, scrolls the page or the element the page
   scrolls in, and leaves room for what sticks to the top, so a section needs no `scroll-mt-*`.
 - The menu runs to the edges over 16 px of space at the sides, which `AppShell` and `PageBody` have.
@@ -4358,7 +4363,7 @@ links only, so a section keeps its action in its own header ("Page layout" above
 The guard's `long-page` rule (`web/v0.85.0`) reports a route page with five or more section titles and no `SectionNav`: an `<h2>`, a
 card's title and a `PageHeader` with `level={2}`, in the page and in the components it shows. Of `{#if}` and `{:else}`
 the longer one counts; an `{#if}` alone counts, because somebody sees it. It leaves out hidden titles, dialogs, pages
-with tabs, and the Settings pages that `settings-page` checks. **It cannot count sections that an `{#each}` draws or that are
+with tabs (it cannot tell which tab is long: that is for review), and the Settings pages that `settings-page` checks. **It cannot count sections that an `{#each}` draws or that are
 titled another way**: those are for review. The tiles of a dashboard, side by side, are one section to a person and
 several to the check: that page is an `allow` entry, `long-page:<file>`, with the reason.
 

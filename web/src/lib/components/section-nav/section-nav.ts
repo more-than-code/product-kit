@@ -8,6 +8,8 @@ export type SectionNavGroup = { heading?: string; items: readonly SectionNavItem
 
 /** From how many items a page gets the navigation. */
 export const SECTION_NAV_MIN = 5;
+/** From how many a long tab gets it: the tabs above take room, and hide what else is there. */
+export const SECTION_NAV_MIN_IN_TAB = 3;
 
 export function toGroups(sections: readonly SectionNavItem[] | readonly SectionNavGroup[]): SectionNavGroup[] {
 	const groups = sections.filter((entry): entry is SectionNavGroup => "items" in entry);

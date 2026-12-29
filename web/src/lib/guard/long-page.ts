@@ -6,7 +6,7 @@
  * - Of `{#if}` and `{:else}` only one shows, so the longer one counts; an `{#if}` alone counts as shown.
  * - Not counted: what an `{#each}` draws, a hidden title (`sr-only`), a dialog or another overlay, and
  *   what is in a tab, since one tab shows at a time.
- * - A page with tabs of its own (`Tabs`, `Tabs.Root`, `ProjectTabs`) keeps them and gets no list.
+ * - A page with tabs of its own (`Tabs`, `Tabs.Root`, `ProjectTabs`) is left alone: which tab is long, a source check cannot tell.
  *
  * So it cannot see sections drawn in a loop, or titled some other way.
  */
