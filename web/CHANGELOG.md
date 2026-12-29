@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## Unreleased
+
+- `section-nav`: in the sidebar, the entries under a group's heading are indented from it, so the levels are easy to tell apart. A list without headings of its own looks as before, and so does the "Jump to" menu.
+- `section-nav`: a sidebar taller than the window scrolls itself to the entry it marks when that one changes. Until now the mark could be out of view.
+- Not breaking: fixes only, no prop changed.
+
 ## v0.97.0 — 2026-12-29
 
 - `server-settings`: a new entry for the page behind one section of a product's server settings (README, "Server settings"). `ServerSettings` shows where each value comes from and what counts without it, locks what the server holds in place, never shows a secret, and has one Save that lists every change and marks one that raises a limit. `settingText` writes a value for the section's row on the main page. It shows what `server/settings` answers.

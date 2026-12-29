@@ -61,6 +61,7 @@
 	});
 
 	let content: HTMLElement;
+	let sidebar = $state<HTMLElement | null>(null);
 	let select = $state<HTMLSelectElement | null>(null);
 	let jumpWidth = $state(0);
 	/**
@@ -145,6 +146,20 @@
 		void goto(item.href);
 	}
 
+	/** Scrolls a sidebar taller than the window just enough to show the current entry. The page and the focus stay. */
+	$effect(() => {
+		const link = value && sidebar?.querySelector("[aria-current]");
+		if (!sidebar || !link) return;
+		// The heading over a group's first entry comes along.
+		const group = link.closest("[data-group]");
+		const from = group?.querySelector("a") === link ? group : link;
+		const box = sidebar.getBoundingClientRect();
+		const above = from.getBoundingClientRect().top - box.top;
+		const below = link.getBoundingClientRect().bottom - box.bottom;
+		if (above < 0) sidebar.scrollTop += above;
+		else if (below > 0) sidebar.scrollTop += below;
+	});
+
 	/** Goes to the section the address names, once it is drawn. */
 	function land() {
 		path = location.pathname;
@@ -228,13 +243,14 @@
 				</div>
 			</nav>
 			<nav
+				bind:this={sidebar}
 				aria-label={name}
 				data-slot="section-nav-sidebar"
 				class="sticky top-[calc(var(--section-nav-top,0px)+1.5rem)] hidden max-h-[calc(100dvh-var(--section-nav-top,0px)-3rem)] w-52 shrink-0 flex-col gap-5 overflow-y-auto @min-[880px]/section-nav:flex"
 			>
 				{#each groups as group, i (i)}
 					{@const heading = group.heading ?? (groups.length === 1 ? name : undefined)}
-					<div class="flex flex-col gap-1">
+					<div data-group class="flex flex-col gap-1">
 						{#if heading}
 							<p id="{uid}-{i}" class="text-muted-foreground px-2.5 text-xs font-semibold tracking-wide wrap-anywhere uppercase">{heading}</p>
 						{/if}
@@ -248,6 +264,7 @@
 										onclick={item.id === undefined ? undefined : (event) => onLinkClick(event, item.id)}
 										class={cn(
 											"hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring/50 flex min-h-8 items-center rounded-md px-2.5 py-1.5 text-sm wrap-anywhere outline-none focus-visible:ring-2 focus-visible:ring-inset",
+											group.heading && "pl-5",
 											on ? "bg-accent text-accent-foreground font-semibold" : "text-muted-foreground"
 										)}>{item.label}</a
 									>
