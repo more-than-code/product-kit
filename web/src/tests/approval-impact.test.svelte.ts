@@ -96,10 +96,22 @@ describe("ApprovalTouches", () => {
 		expect(all("li:not([aria-hidden])").map((e) => e.textContent!.trim())).toEqual(["Access"]);
 	});
 
+	it("tells a rule from a skill, by the icon and the name", () => {
+		show(ApprovalTouches, { impact: { severity: "medium", touches: { rules: true, skills: false } } });
+		expect(strip()).toEqual([
+			["skills", "false"],
+			["rules", "true"],
+		]);
+		const [skill, rule] = all("li").map((e) => e.querySelector("svg")!.innerHTML);
+		expect(rule).not.toBe(skill);
+		expect(q("li[data-touched=true]")!.textContent!.trim()).toBe("Rules");
+		expect(q("[data-slot=approval-untouched]")!.textContent!.trim()).toBe("Not touched: Skills.");
+	});
+
 	it("strikes out only an explicit false, and has a name for every touch", () => {
 		show(ApprovalTouches, { impact: { severity: "low", touches: Object.fromEntries(APPROVAL_TOUCHES.map((touch) => [touch, undefined])) } });
 		expect(strip()).toEqual(APPROVAL_TOUCHES.map((touch) => [touch, "true"]));
-		expect(all("li").map((e) => e.textContent!.trim())).toEqual(["Access", "Host files", "Programs", "Secrets", "Data", "Sharing", "Skills"]);
+		expect(all("li").map((e) => e.textContent!.trim())).toEqual(["Access", "Host files", "Programs", "Secrets", "Data", "Sharing", "Skills", "Rules"]);
 		expect(q("[data-slot=approval-untouched]")).toBeNull();
 	});
 });

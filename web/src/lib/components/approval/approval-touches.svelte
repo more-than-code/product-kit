@@ -5,6 +5,7 @@
 	import FileText from "@lucide/svelte/icons/file-text";
 	import Key from "@lucide/svelte/icons/key";
 	import Lock from "@lucide/svelte/icons/lock";
+	import ScrollText from "@lucide/svelte/icons/scroll-text";
 	import SquarePlay from "@lucide/svelte/icons/square-play";
 	import Users from "@lucide/svelte/icons/users";
 	import { cn } from "../../utils.js";
@@ -27,6 +28,7 @@
 		data: Database,
 		sharing: Users,
 		skills: BookOpen,
+		rules: ScrollText,
 	};
 
 	const uid = $props.id();

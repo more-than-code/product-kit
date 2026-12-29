@@ -52,6 +52,7 @@ export const en = {
 	approval_touch_data: "Data",
 	approval_touch_host_files: "Host files",
 	approval_touch_programs: "Programs",
+	approval_touch_rules: "Rules",
 	approval_touch_secrets: "Secrets",
 	approval_touch_sharing: "Sharing",
 	approval_touch_skills: "Skills",

@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## Unreleased
+
+- `approval`: a new touch, `rules`, with an icon of its own (a scroll) and the name "Rules" ("规则"), for a decision about a standing instruction that AI agents follow. Until now such a page could only light up `skills`, which is for a skill. It stands last in the strip, after `skills`, and only in a product that puts it in its `touches`.
+- The kit's own text has 1 new text for this (`approval_touch_rules`), in English and Simplified Chinese. A product with another language adds it to its `kit` file; until then it shows in English there, and the guard's `i18n` rule lists it if the product passes `kit`.
+- Not breaking: an addition only. A product with a full table of its own over every `ApprovalTouch` adds `rules` to it, or it does not compile.
+
 ## v0.93.1 — 2026-12-29
 
 - `chat`: the page gets its full width back when `ChatPanel` was open beside it, the window was made narrower than 1024 px and the chat was closed. Until now it stayed squeezed, with an empty strip on the right, until a reload. A chat opened in a narrow window that is then made wider no longer covers the page, and closing it leaves no thin strip. The panel's room is now a right padding on the root element (`html`) instead of `body`.

@@ -54,6 +54,7 @@ export const zhCN: KitTable = {
 	approval_touch_data: "数据",
 	approval_touch_host_files: "主机文件",
 	approval_touch_programs: "程序",
+	approval_touch_rules: "规则",
 	approval_touch_secrets: "密钥",
 	approval_touch_sharing: "共享",
 	approval_touch_skills: "技能",
