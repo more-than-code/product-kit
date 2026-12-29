@@ -79,6 +79,16 @@
 		failed: "chat_keep_failed",
 	} as const;
 
+	/** "30 days", "30 天": with the space the kit's Chinese has between a number and a word. */
+	const keepTime = $derived(
+		formats.formatNumber(session.keepDays, { style: "unit", unit: "day", unitDisplay: "long" }).replace(/(\d)(\p{Script=Han})/u, "$1 $2")
+	);
+
+	const asking = $derived(session.keep === "on" || session.keep === "failed");
+	/** On a phone the notice's links lie over the touch area of "Don't keep". One that the product placed itself stays there. */
+	const NOTICE_LINKS =
+		"max-sm:[&_:is(a,button):not(.absolute,.fixed,.sticky,.sr-only)]:relative max-sm:[&_:is(a,button):not(.absolute,.fixed,.sticky,.sr-only)]:z-1";
+
 	const id = $props.id();
 	const length = $derived([...session.draft.trim()].length);
 	const over = $derived(maxLength !== undefined && length > maxLength);
@@ -109,17 +119,25 @@
 
 <div data-slot="chat-composer" class={cn("shrink-0 px-3 pt-1 pb-3", className)}>
 	{#if notice}
-		<div class="text-muted-foreground px-1 pb-2 text-xs">{#if typeof notice === "string"}{notice}{:else}{@render notice()}{/if}</div>
+		<!-- With the line about keeping it reads as one block. -->
+		<div class={cn("text-muted-foreground px-1 text-xs", session.keep === "off" && "pb-2", asking && NOTICE_LINKS)}>{#if typeof notice === "string"}{notice}{:else}{@render notice()}{/if}</div>
 	{/if}
 	{#if session.keep !== "off"}
 		<!-- One region for the notice and what comes of the choice, so a screen reader hears the change. -->
-		<div data-slot="chat-keep" class="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 px-1 pb-2 text-xs">
-			<p role="status" class="min-w-0">
-				{kitText(keepText[session.keep], { time: formats.formatNumber(session.keepDays, { style: "unit", unit: "day", unitDisplay: "long" }) })}
+		<div data-slot="chat-keep" class="text-muted-foreground px-1 pb-2 text-xs">
+			<p role="status" class="inline">
+				{kitText(keepText[session.keep], { time: keepTime })}
 				{#if session.keep === "late" && keepLate}{#if typeof keepLate === "string"}{keepLate}{:else}{@render keepLate()}{/if}{/if}
 			</p>
-			{#if session.keep === "on" || session.keep === "failed"}
-				<Button variant="outline" size="xs" class="text-foreground max-sm:min-h-11" onclick={() => void session.forget()}>{kitText("chat_keep_stop")}</Button>
+			{#if asking}
+				<!-- Small to look at, 44 px to touch on a phone: down to the box, the rest over the notice. -->
+				<Button
+					variant="outline"
+					size="xs"
+					class="text-foreground relative ms-1 h-5.5 px-1.5 align-middle max-sm:min-h-0 max-sm:min-w-0 max-sm:after:absolute max-sm:after:inset-x-0 max-sm:after:-top-[15px] max-sm:after:-bottom-[9px]"
+					aria-label={kitText("chat_keep_stop")}
+					onclick={() => void session.forget()}>{kitText("chat_keep_button")}</Button
+				>
 			{/if}
 		</div>
 	{/if}
