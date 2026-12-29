@@ -271,7 +271,8 @@ type Conversation struct {
 
 	mu       sync.Mutex
 	messages []said
-	running  map[string]bool // by turn id
+	running  map[string]*asked // by turn id
+	asking   *asked            // the first of them; the guardrail turns the others away
 	kept     record
 }
 
@@ -281,10 +282,17 @@ type said struct {
 	end string // of an answer that is not whole, in the web package's words
 }
 
+// asked is a question whose answer is still being written.
+type asked struct {
+	Turn  string `json:"turn_id"`
+	Text  string `json:"text"`
+	retry bool
+}
+
 // NewConversation starts an empty one. Call End when the visitor is gone.
 func NewConversation() *Conversation {
 	over, end := context.WithCancel(context.Background())
-	return &Conversation{id: rand.Text(), started: time.Now(), over: over, end: end, running: map[string]bool{}}
+	return &Conversation{id: rand.Text(), started: time.Now(), over: over, end: end, running: map[string]*asked{}}
 }
 
 // End stops the answer that is running, if any, and then hands the conversation
@@ -296,17 +304,26 @@ func (t *Conversation) End() {
 
 // claim refuses a turn that is running already, whose place in the registry a
 // second one would take, so that Stop no longer found the first.
-func (t *Conversation) claim(turn string) (release func(), ok bool) {
-	turn = strings.ToLower(turn) // as the registry has it
+func (t *Conversation) claim(question asked) (release func(), ok bool) {
+	turn := strings.ToLower(question.Turn) // as the registry has it
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if t.running[turn] {
+	if t.running[turn] != nil {
 		return nil, false
 	}
-	t.running[turn] = true
+	t.running[turn] = &question
+	if t.asking == nil {
+		t.asking = &question
+	}
 	return func() {
 		t.mu.Lock()
 		delete(t.running, turn)
+		if t.asking == &question {
+			t.asking = nil
+			for _, next := range t.running { // came while this one was on its way out
+				t.asking = next
+			}
+		}
 		t.mu.Unlock()
 		t.leave()
 	}, true
@@ -403,17 +420,17 @@ func (c *Chat) turn(w http.ResponseWriter, r *http.Request, conversation func() 
 		}
 	}
 
-	release, ok := t.claim(body.Turn)
+	text := body.Text
+	if body.Retry {
+		text = c.guard.Clean(text) // the form in which the first one was kept
+	}
+	release, ok := t.claim(asked{Turn: body.Turn, Text: text, retry: body.Retry})
 	if !ok {
 		(&guardrail.Refused{Code: guardrail.CodeBusy}).Write(w, time.Now())
 		return
 	}
 	defer release()
-	asked := body.Text
-	if body.Retry {
-		asked = c.guard.Clean(asked) // the form in which the first one was kept
-	}
-	history := t.before(body.Turn, asked, body.Retry)
+	history := t.before(body.Turn, text, body.Retry)
 	defer restoreDeadline(w, r)
 	parent, end := context.WithCancelCause(context.WithoutCancel(r.Context()))
 	defer end(nil)

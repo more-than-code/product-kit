@@ -34,9 +34,15 @@ export function linkRule(links: ChatLinks, page: string): (url: string) => LinkD
 	};
 }
 
+/** The link of a plain click: not one that asks for a new tab or a file. */
+export function plainPress(event: MouseEvent): HTMLAnchorElement | undefined {
+	if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return undefined;
+	const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null;
+	return link && !link.hasAttribute("download") ? link : undefined;
+}
+
 /** A plain click on a link to a page of the product itself, which opens in this tab. */
 export function opensOwnPage(event: MouseEvent): boolean {
-	if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return false;
-	const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null;
-	return link !== null && link.origin === location.origin && (link.target === "" || link.target === "_self") && !link.hasAttribute("download");
+	const link = plainPress(event);
+	return link !== undefined && link.origin === location.origin && (link.target === "" || link.target === "_self");
 }

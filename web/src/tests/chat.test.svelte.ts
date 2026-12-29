@@ -473,6 +473,78 @@ describe("a conversation that the server reads back and may keep", () => {
 		expect(chat.messages).toHaveLength(2);
 	});
 
+	describe("a reply that was still being written when the page changed", () => {
+		beforeEach(() => vi.useFakeTimers());
+		afterEach(() => vi.useRealTimers());
+		const running = (messages: unknown[] = earlier) => new Response(JSON.stringify({ messages, running: { turn_id: "t2", text: "And then?" }, keep: "off" }));
+		const second = [
+			{ id: "t2:question", role: "user", parts: [{ type: "text", text: "And then?" }] },
+			{ id: "t2", role: "assistant", parts: [{ type: "text", text: "Nothing." }] },
+		];
+		/** The answers of GET conversation, in order; the last one stays. */
+		function resumed(...reads: (Response | Error)[]) {
+			const server: Parameters<typeof keeper>[0] = {
+				get read() {
+					return reads.length > 1 ? reads.shift() : reads[0] instanceof Response ? reads[0].clone() : reads[0];
+				},
+			};
+			return keeper(server);
+		}
+
+		it("shows the question at once and the reply when it is whole", async () => {
+			const { chat, sent } = resumed(running(), running(), new Error("offline"), kept("off", [...earlier, ...second]));
+			await chat.load();
+			expect(chat.busy).toBe(true);
+			expect(chat.messages).toEqual([...earlier, second[0]]);
+			expect(chat.send("More")).toBe(false);
+			await vi.advanceTimersByTimeAsync(2500);
+			expect(chat.busy).toBe(true);
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(chat.busy).toBe(false);
+			expect(chat.problem).toBeUndefined();
+			expect(chat.messages).toEqual([...earlier, ...second]);
+			await vi.advanceTimersByTimeAsync(5000);
+			expect(sent).toHaveLength(4);
+		});
+
+		it("Stop ends it here and on the server", async () => {
+			const { chat, sent } = resumed(running([]));
+			await chat.load();
+			chat.stop();
+			await vi.advanceTimersByTimeAsync(1);
+			expect(chat.busy).toBe(false);
+			expect(chat.messages.at(-1)).toMatchObject({ id: "t2", metadata: { end: "stopped" } });
+			expect(sent.at(-1)!.url).toBe("/api/ask/turns/t2/stop");
+			await vi.advanceTimersByTimeAsync(5000);
+			expect(sent).toHaveLength(2);
+		});
+
+		it("New chat leaves it behind", async () => {
+			const { chat } = resumed(running(), kept("off", [...earlier, ...second]));
+			await chat.load();
+			chat.clear();
+			await vi.advanceTimersByTimeAsync(3000);
+			expect(chat.messages).toEqual([]);
+			expect(chat.busy).toBe(false);
+		});
+
+		it("offers another try when it failed, was turned down, or the server is gone", async () => {
+			const failed = [second[0], { ...second[1], parts: [], metadata: { end: "error" } }];
+			for (const [last, unsent] of [[kept("off", [...earlier, ...failed]), undefined], [kept("off", earlier), true], [new Error("offline"), undefined]] as const) {
+				const { chat, sent } = resumed(running(), last);
+				await chat.load();
+				await vi.advanceTimersByTimeAsync(6000);
+				expect(chat.busy).toBe(false);
+				expect(chat.problem).toEqual({ kind: "failed" });
+				expect(chat.messages.find((message) => message.id === "t2:question")?.metadata?.unsent).toBe(unsent);
+				chat.retry();
+				await vi.advanceTimersByTimeAsync(1);
+				// The server has the question already, unless it turned it down.
+				expect(sent.at(-1)!.body).toMatchObject({ text: "And then?", ...(!unsent && { retry: true }) });
+			}
+		});
+	});
+
 	it.each([
 		["a lost request", new Error("offline")],
 		["a server without the route", refused(404, {})],
@@ -988,6 +1060,7 @@ describe("the chat on the page", () => {
 		it("tells only the named site that Escape was pressed, from the box or anywhere on the page", () => {
 			framed();
 			show({ session: session([]).chat, closeTo: "https://example.com" });
+			parent.postMessage.mockClear(); // its hello
 			press({}, box()!);
 			press();
 			expect(parent.postMessage.mock.calls).toEqual(Array(2).fill(["kit-site-chat:close", "https://example.com"]));
@@ -996,6 +1069,7 @@ describe("the chat on the page", () => {
 		it("says nothing for another key, a word being composed, or an Escape something else took", () => {
 			framed();
 			show({ session: session([]).chat, closeTo: "https://example.com" });
+			parent.postMessage.mockClear();
 			press({ key: "Enter" }, one('[role="log"]')!);
 			press({ isComposing: true }, box()!);
 			box()!.addEventListener("keydown", (event) => event.preventDefault(), { once: true });
@@ -1014,6 +1088,82 @@ describe("the chat on the page", () => {
 			show({ session: session([]).chat });
 			press();
 			expect(parent.postMessage).not.toHaveBeenCalled();
+		});
+
+		describe("with the site's script", () => {
+			const SITE = "https://example.com";
+			const says = (data: unknown, from: MessageEventInit = {}) => {
+				window.dispatchEvent(new MessageEvent("message", { data, origin: SITE, source: parent as unknown as Window, ...from }));
+				flushSync();
+			};
+			const reply = { id: "a", role: "assistant" as const, parts: [{ type: "text" as const, text: `[Docs](${SITE}/docs#hosts) [Other](https://docs.example.com/)` }] };
+			const chat = () => new ChatSession({ url: "/api/ask", messages: [reply] });
+			const links = [SITE, "https://docs.example.com"];
+			/** Whether the click was left to the browser. */
+			const click = (link: Element, init: MouseEventInit = {}) => link.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ...init }));
+			const link = (start: string) => one(`a[href^="${start}"]`)!;
+
+			it("asks the site for a link to one of its pages, once the site has answered", () => {
+				framed();
+				show({ session: chat(), closeTo: SITE, links });
+				expect(parent.postMessage.mock.calls).toEqual([["kit-site-chat:hello", SITE]]);
+				parent.postMessage.mockClear();
+				expect(click(link(`${SITE}/docs`))).toBe(true);
+				says("kit-site-chat:here", { origin: "https://evil.example.net" });
+				says("kit-site-chat:here", { source: window });
+				expect(click(link(`${SITE}/docs`))).toBe(true);
+				expect(parent.postMessage).not.toHaveBeenCalled();
+
+				says("kit-site-chat:here");
+				parent.postMessage.mockClear();
+				expect(click(link(`${SITE}/docs`))).toBe(false);
+				expect(parent.postMessage.mock.calls).toEqual([[{ type: "kit-site-chat:go", href: `${SITE}/docs#hosts` }, SITE]]);
+				parent.postMessage.mockClear();
+				expect(click(link("https://docs."))).toBe(true);
+				expect(click(link(`${SITE}/docs`), { metaKey: true })).toBe(true);
+				expect(parent.postMessage).not.toHaveBeenCalled();
+			});
+
+			it("says hello once more when the site answers: a script that loaded late has missed the first", () => {
+				framed();
+				show({ session: chat(), closeTo: SITE });
+				says("kit-site-chat:here");
+				says("kit-site-chat:here");
+				expect(parent.postMessage.mock.calls).toEqual(Array(2).fill(["kit-site-chat:hello", SITE]));
+			});
+
+			it("shows the microphone at once on a page that is in no frame", () => {
+				vi.stubGlobal("SpeechRecognition", class {});
+				show({ session: chat(), closeTo: SITE, dictation: true });
+				expect(one("[data-slot=dictation-button]")).not.toBeNull();
+				vi.unstubAllGlobals();
+			});
+
+			it("shows the microphone once the site has answered, and lets go of it when the panel closes", async () => {
+				const abort = vi.fn();
+				vi.stubGlobal("SpeechRecognition", function () {
+					return {
+						start(this: { onstart(): void }) {
+							this.onstart();
+						},
+						stop() {},
+						abort,
+					};
+				});
+				framed();
+				show({ session: chat(), closeTo: SITE, dictation: true });
+				const mic = () => one<HTMLElement>("[data-slot=dictation-button]");
+				expect(mic()).toBeNull();
+				says("kit-site-chat:here");
+				mic()!.click();
+				await vi.waitFor(() => expect(box()!.readOnly).toBe(true));
+				says("kit-site-chat:closed", { origin: "https://evil.example.net" });
+				expect(abort).not.toHaveBeenCalled();
+				says("kit-site-chat:closed");
+				expect(abort).toHaveBeenCalledOnce();
+				expect(box()!.readOnly).toBe(false);
+				vi.unstubAllGlobals();
+			});
 		});
 	});
 

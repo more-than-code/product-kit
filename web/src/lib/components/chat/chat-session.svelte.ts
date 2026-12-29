@@ -79,6 +79,10 @@ export type ChatSessionOptions = {
 /** A stopped turn can hold its place on the server a little longer; the next question waits for it. */
 const BUSY_RETRY_MS = 1000;
 const BUSY_WINDOW_MS = 10_000;
+/** How often a page that was loaded again asks for the reply that is still being written. */
+const RESUME_MS = 1000;
+/** After this many lost requests in a row it gives up. */
+const RESUME_TRIES = 5;
 const LONGEST_TIMER_MS = 2 ** 31 - 1;
 
 /** Remembers "Don't keep this chat" while the tab is open. Storage can be blocked: the choice then lasts as long as the page. */
@@ -101,6 +105,9 @@ const choice = (url: string) => {
 		},
 	};
 };
+
+/** What GET `<url>/conversation` answers. `running` is a question whose reply is still being written. */
+type ReadBack = { messages?: ChatMessage[]; running?: { turn_id: string; text: string }; keep?: unknown; keep_days?: unknown };
 
 type Run = { turnId: string; abort: AbortController };
 
@@ -186,21 +193,66 @@ export class ChatSession {
 	 * Reads the conversation back from the server (GET `<url>/conversation`), for a page that was loaded
 	 * again, and whether it is kept. Call it once, before the conversation starts: until then nothing
 	 * says that the page shows the notice, and the server keeps nothing. What is on the page already
-	 * stays. When it fails the chat works as before.
+	 * stays. A reply that was still being written shows once it is whole. When it fails the chat works as before.
 	 */
 	async load(): Promise<void> {
-		const { url, fetch: send = fetch } = this.#options;
-		const response = await send(`${url}/conversation`, { headers: { Accept: "application/json" } }).catch(() => undefined);
-		if (!response?.ok) return;
-		const answer = (await response.json().catch(() => undefined)) as { messages?: ChatMessage[]; keep?: unknown; keep_days?: unknown } | undefined;
-		if (Array.isArray(answer?.messages) && answer.messages.length > 0) {
+		const { url } = this.#options;
+		const answer = await this.#readBack();
+		if (Array.isArray(answer?.messages) && (answer.messages.length > 0 || answer.running)) {
 			this.#asked = true;
-			if (!this.busy && this.messages.length === 0) this.#open(answer.messages);
+			if (!this.busy && this.messages.length === 0) {
+				this.#open(answer.messages);
+				if (answer.running) void this.#resume(answer.running);
+			}
 		}
 		if ((answer?.keep !== "on" && answer?.keep !== "no") || typeof answer.keep_days !== "number") return;
 		this.keepDays = answer.keep_days;
 		this.keep = answer.keep;
 		if (this.keep === "on" && choice(url).made()) await this.forget();
+	}
+
+	async #readBack(signal?: AbortSignal): Promise<ReadBack | undefined> {
+		const { url, fetch: send = fetch } = this.#options;
+		const response = await send(`${url}/conversation`, { headers: { Accept: "application/json" }, signal }).catch(() => undefined);
+		return response?.ok ? response.json().catch(() => undefined) : undefined;
+	}
+
+	/** Waits for the reply to a question that an earlier page asked: the server writes on when that page is gone. */
+	async #resume({ turn_id: turnId, text }: { turn_id: string; text: string }): Promise<void> {
+		const run: Run = { turnId, abort: new AbortController() };
+		const { signal } = run.abort;
+		this.#run = run;
+		this.busy = true;
+		this.since = Date.now();
+		this.problem = undefined;
+		const question: ChatMessage = { id: `${turnId}:question`, role: "user", parts: [{ type: "text", text }] };
+		const before = this.messages;
+		this.messages = [...before, question];
+		for (let lost = 0; ; ) {
+			await wait(RESUME_MS, signal);
+			const answer = signal.aborted ? undefined : await this.#readBack(signal);
+			if (this.#run !== run) return;
+			if (signal.aborted) {
+				this.messages = [...before, question, { id: turnId, role: "assistant", parts: [], metadata: { end: "stopped" } }];
+				return this.#finish(undefined);
+			}
+			if (!Array.isArray(answer?.messages)) {
+				if (++lost < RESUME_TRIES) continue;
+				return this.#finish({ kind: "failed" });
+			}
+			lost = 0;
+			if (answer.running?.turn_id === turnId) continue;
+			const reply = answer.messages.find((message) => message.id === turnId);
+			if (!reply) {
+				// Turned down, or the conversation has ended: asking again says which.
+				this.messages = [...before, { ...question, metadata: { unsent: true } }];
+				return this.#finish({ kind: "failed" });
+			}
+			this.messages = answer.messages;
+			this.#finish(reply.metadata?.end === "error" ? { kind: "failed" } : undefined);
+			this.#options.onend?.(reply);
+			return;
+		}
 	}
 
 	/**
