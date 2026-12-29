@@ -96,7 +96,7 @@ func TestAnItemThatBreaksARuleIsLeftOut(t *testing.T) {
 		"a phone number":           `{"text": "Call 021 555 0123", "chats": [1]}`,
 		"markup":                   `{"text": "<b>What it costs</b>", "chats": [1]}`,
 		"a link in Markdown":       `{"text": "[Price](/x)", "chats": [1]}`,
-		"code":                     "{\"text\": \"Run `rm` first\", \"chats\": [\"c1\"]}",
+		"code":                     "{\"text\": \"Run `rm` first\", \"chats\": [1]}",
 		"a command":                `{"text": "Whether to run install --force", "chats": [1]}`,
 		"a hidden letter":          `{"text": "What it\u200b costs", "chats": [1]}`,
 		"a visitor's own words":    `{"text": "How much does THIS cost me, every month", "chats": [1]}`,
