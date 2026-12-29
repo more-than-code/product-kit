@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
-## Unreleased
+## v0.83.0 — 2026-12-29
 
 - `guardrail`: `Rules.Refusals` holds the refusal line in other languages, by language tag (`"zh-Hans"`). A person gets the one in the language of their message, from the topic check and from the model that writes the replies, and `Rules.Refusal` in any other language (README, "Guardrails for a chat"). Without `Refusals`, every refusal is the one line, as before.
 - `guardrail`: a plain question that leaves out the product's name, such as "Do I need a server?", is no longer refused for that. The topic check and the model that writes the replies are told that people ask on the product's own page, and the check says yes when it is not sure. It refuses what is clearly about something else, as before.

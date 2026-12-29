@@ -605,6 +605,15 @@ func TestTheRefusalIsInTheMessagesLanguage(t *testing.T) {
 			t.Errorf("%q: end %q, want %q in %s", answer, out.End, want, body)
 		}
 	}
+	// "no" is Norwegian's tag too.
+	r.Refusals["no"] = "Jeg kan bare hjelpe med utrulling."
+	for answer, want := range map[string]string{"yes no": r.Refusals["no"], "no no": r.Refusals["no"], "yes": "Hi."} {
+		w := newWorld(t, r)
+		w.verdict = func(context.Context) (Answer, error) { return Answer{Text: answer, Model: "m"}, nil }
+		if w.run(w.turn("Hi")); !strings.Contains(w.out.String(), `"delta":"`+want+`"`) {
+			t.Errorf("%q: %s", answer, w.out)
+		}
+	}
 	// A blocked message is refused without a model, so its language is not known.
 	r.Blocked = []*regexp.Regexp{regexp.MustCompile("诗")}
 	w := newWorld(t, r)
