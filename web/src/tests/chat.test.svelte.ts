@@ -901,6 +901,31 @@ describe("the chat on the page", () => {
 		expect(text()).not.toContain("Not sent");
 	});
 
+	it.each([
+		["chat_resting", true, "Today's budget for answers is used up.", "Back at noon"],
+		["chat_network_limit", true, "Your network has reached its limit of messages for today.", "Back at noon"],
+		["chat_full", true, "The assistant is resting for now.", "Back at noon"],
+		["chat_resting", false, "The assistant is resting for now.", undefined],
+	])("says which limit was reached: %s, with a time: %s", async (error, timed, sentence, placeholder) => {
+		const { chat } = session([refused(429, { error, ...(timed ? { resetsAt: new Date(Date.now() + 60_000).toISOString() } : {}) })]);
+		show({ session: chat, formatTime: () => "at noon" });
+		chat.send("Go");
+		await settled(chat);
+		expect(text()).toContain(`${sentence} Your message was not sent.`);
+		expect(box().disabled).toBe(timed);
+		if (placeholder) expect(box().placeholder).toBe(placeholder);
+		chat.clear();
+	});
+
+	it("sends the person to a new chat when this one is full", async () => {
+		const { chat } = session([refused(429, { error: "chat_limit" })]);
+		show({ session: chat });
+		chat.send("Go");
+		await settled(chat);
+		expect(text()).toContain("This chat has reached its limit. Start a new one to go on.");
+		expect(button("Try again")).toBeUndefined();
+	});
+
 	it("uses the product's own sentence for a problem", async () => {
 		const { chat } = session([refused(402, { error: "visitor_budget" })]);
 		show({ session: chat, problemText: ({ code }) => (code === "visitor_budget" ? "The demo has used its share for today." : undefined) });
@@ -1153,13 +1178,13 @@ describe("the chat on the page", () => {
 			if (!one("aside")) return expect.fail("no side panel");
 			await vi.waitFor(() => expect(document.activeElement).toBe(box()));
 			expect(one('[role="dialog"]')).toBeNull();
-			expect(document.body.style.paddingRight).toBe("26rem");
+			expect(document.documentElement.style.paddingRight).toBe("26rem");
 			expect(document.getElementById(one("aside")!.getAttribute("aria-labelledby")!)!.textContent).toBe("Help");
 			type("half a question");
 			press({ key: "Escape" });
 			await tick();
 			expect(one("aside")).toBeNull();
-			expect(document.body.style.paddingRight).toBe("");
+			expect(document.documentElement.style.paddingRight).toBe("");
 			expect(document.activeElement).toBe(one("#opener"));
 			one("#opener")!.click();
 			flushSync();
@@ -1197,6 +1222,33 @@ describe("the chat on the page", () => {
 			expect(document.activeElement).toBe(one("#opener"));
 		});
 
+		it("leaves the page its full width after the window was made narrower and the drawer closed", async () => {
+			const { chat } = session([]);
+			const room = () => [document.documentElement, document.body].map((el) => el.style.paddingRight);
+			wide(true);
+			show({ session: chat, panel: true });
+			await open();
+			expect(room()).toContain("26rem");
+			wide(false);
+			await vi.waitFor(() => expect(document.body.style.pointerEvents).toBe("none"));
+			button("Close")!.click();
+			flushSync();
+			// The drawer's scroll lock puts back the body's styles a moment after it closed.
+			await vi.waitFor(() => expect(document.body.style.pointerEvents).toBe(""));
+			expect(room()).toEqual(["", ""]);
+		});
+
+		it("makes room when it was opened as a drawer and the window was made wider", async () => {
+			const { chat } = session([]);
+			wide(false);
+			show({ session: chat, panel: true });
+			await open();
+			await vi.waitFor(() => expect(document.body.style.pointerEvents).toBe("none"));
+			wide(true);
+			await vi.waitFor(() => expect(document.body.style.pointerEvents).toBe(""));
+			expect(document.documentElement.style.paddingRight).toBe("26rem");
+		});
+
 		it("is a dialog over the whole screen on a phone, without opening the keyboard", async () => {
 			forcePhone(true);
 			const { chat } = session([]);
@@ -1206,7 +1258,7 @@ describe("the chat on the page", () => {
 			flushSync();
 			await vi.waitFor(() => expect(one('[role="dialog"]')?.contains(document.activeElement)).toBe(true));
 			expect(document.activeElement).not.toBe(box());
-			expect(document.body.style.paddingRight).not.toBe("26rem");
+			expect(document.documentElement.style.paddingRight).toBe("");
 			button("Close")!.click();
 			flushSync();
 			await vi.waitFor(() => expect(document.activeElement).toBe(one("#opener")));

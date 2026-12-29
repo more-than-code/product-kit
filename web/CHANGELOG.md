@@ -4,6 +4,17 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## v0.93.1 — 2026-12-29
+
+- `chat`: the page gets its full width back when `ChatPanel` was open beside it, the window was made narrower than 1024 px and the chat was closed. Until now it stayed squeezed, with an empty strip on the right, until a reload. A chat opened in a narrow window that is then made wider no longer covers the page, and closing it leaves no thin strip. The panel's room is now a right padding on the root element (`html`) instead of `body`.
+- Not breaking: a fix only. A product whose own CSS or test reads the padding on `body` looks at the root element instead.
+
+## v0.93.0 — 2026-12-29
+
+- `chat`: a limit says which one it is. `chat_resting` with a time says that today's budget for answers is used up, `chat_network_limit` that the network has reached its messages for the day, and `chat_limit` without a time that this chat is full and a new one helps, with no Try again. Other limits read as before, and `problemText` still comes first.
+- The kit's own text has 3 new texts for this (`chat_limit_budget`, `chat_limit_conversation`, `chat_limit_network`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.
+- Not breaking: additions only.
+
 ## v0.92.0 — 2026-12-29
 
 - `report-card`: `copyPicture(file, { maxBytes })` makes a small JPEG copy of a picked picture in the browser, for a product that shows people the pictures they sent (README, "Report card"). At most 2,000 pixels on the longer side, the right way up, on white where the picture is transparent, and within the size given. It answers `null` when that is not possible, so the report goes without a copy. `server/feedback`'s `CheckCopy` checks it.

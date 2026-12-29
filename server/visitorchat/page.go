@@ -47,6 +47,8 @@ type PageConfig struct {
 	HumanCheck humancheck.Checker
 	Action     string
 	// StartsPerAddress is how many conversations one address may start in a UTC day.
+	// Optional: 0 is no count. HumanCheck is then all that keeps one visitor from
+	// filling MaxConversations, which ends the conversations of others.
 	StartsPerAddress int
 	// MaxConversations is how many are kept. When there is one more, the one
 	// that was quiet for longest ends. Zero is DefaultMaxConversations.
@@ -92,7 +94,7 @@ func NewPage(c PageConfig) (*Page, error) {
 	need(strings.HasPrefix(c.Cookie, "__Host-") && len(c.Cookie) > len("__Host-") && (&http.Cookie{Name: c.Cookie}).Valid() == nil, "Cookie with the prefix __Host-")
 	need(c.Off || c.HumanCheck != nil, "HumanCheck (or Off)")
 	need(c.Action != "", "Action")
-	need(c.StartsPerAddress > 0, "StartsPerAddress")
+	need(c.StartsPerAddress >= 0, "StartsPerAddress of 0 or more")
 	need(c.MaxConversations > 0, "MaxConversations of 0 or more")
 	need(c.Life > 0 && c.Life <= cookieLife, "Life of 24 hours at most")
 	if c.Counts != nil {
@@ -168,9 +170,11 @@ func (p *Page) begin(w http.ResponseWriter, r *http.Request) {
 	address := p.chat.address(r)
 	// Look at the count before the check and take from it after, so that a check
 	// that fails costs nobody a conversation.
-	if full, wait, err := p.chat.limits.Blocked(r.Context(), p.start, address); err != nil || full {
-		p.tooMany(w, wait, err)
-		return
+	if p.start.Limit > 0 {
+		if full, wait, err := p.chat.limits.Blocked(r.Context(), p.start, address); err != nil || full {
+			p.tooMany(w, wait, err)
+			return
+		}
 	}
 	switch passed, err := p.cfg.HumanCheck.Check(r.Context(), p.cfg.Action, body.Token); {
 	case err != nil:
@@ -181,9 +185,11 @@ func (p *Page) begin(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusForbidden, "check_failed", nil)
 		return
 	}
-	if ok, wait, err := p.chat.limits.Allow(r.Context(), p.start, address); err != nil || !ok {
-		p.tooMany(w, wait, err)
-		return
+	if p.start.Limit > 0 {
+		if ok, wait, err := p.chat.limits.Allow(r.Context(), p.start, address); err != nil || !ok {
+			p.tooMany(w, wait, err)
+			return
+		}
 	}
 	http.SetCookie(w, &http.Cookie{
 		Name: p.cfg.Cookie, Value: p.open(p.cookie(r), body.notice), Path: "/", MaxAge: int(cookieLife.Seconds()),

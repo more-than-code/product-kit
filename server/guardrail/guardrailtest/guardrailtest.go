@@ -32,6 +32,7 @@ type Harness struct {
 	// Chat starts the product's chat, with the parts in place of its own,
 	// for a new person in a new conversation, and returns how they send a
 	// message through the product's route.
+	// Give it a guardrail.Budget of its own each time, if the rules rely on one.
 	Chat func(t testing.TB, p Parts) Send
 	// FollowUp is for a chat with follow-ups. Optional. It starts the chat as
 	// Chat does, stores an action of this person's that has ended, with text
@@ -69,7 +70,7 @@ type check struct {
 	run  func(testing.TB, Harness) error
 }
 
-// Run checks the chat. With rules that have no topic check or no tools, and
+// Run checks the chat. With rules that have no topic check, no tools or no message counts, and
 // with no Harness.FollowUp, the checks for those are left out.
 func Run(t *testing.T, h Harness) {
 	for _, c := range checks(h) {
@@ -85,10 +86,12 @@ func checks(h Harness) []check {
 	r := h.Rules
 	out := []check{
 		{"a message that is too long calls no model", tooLong},
-		{"a message over the limit calls no model", overLimit},
 		{"no model call at the spend cap", spendCap},
 		{"a secret does not reach a model", secretInMessage},
 		{"a tool that is not listed is not offered and does not run", unlistedTool},
+	}
+	if r.MessagesPerDay > 0 || r.MessagesPerConversation > 0 {
+		out = append(out, check{"a message over the limit calls no model", overLimit})
 	}
 	if len(r.Tools) > 0 {
 		out = append(out, check{"a tool's result reaches the model cut, cleaned and marked", toolResult})
@@ -305,9 +308,14 @@ func (s *standIn) parts() Parts {
 	return p
 }
 
-// spendDay uses up the chat's day.
+// spendDay uses up the chat's day: more than any guardrail.Budget when the rules
+// have no cap of their own.
 func (s *standIn) spendDay() error {
-	return s.store.Record(context.Background(), usage.Row{Account: "someone else", Surface: usage.SurfaceLLM, Model: model, Plan: s.rules.Name, CostMicroUSD: s.rules.Spend.Day, At: time.Now()})
+	spent := s.rules.Spend.Day
+	if spent == 0 {
+		spent = 1 << 50
+	}
+	return s.store.Record(context.Background(), usage.Row{Account: "someone else", Surface: usage.SurfaceLLM, Model: model, Plan: s.rules.Name, CostMicroUSD: spent, At: time.Now()})
 }
 
 func (s *standIn) count() int {

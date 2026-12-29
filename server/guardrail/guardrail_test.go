@@ -96,6 +96,12 @@ type world struct {
 
 func newWorld(t *testing.T, r Rules, steps ...script) *world {
 	t.Helper()
+	return newWorldOn(t, r, nil, steps...)
+}
+
+// newWorldOn is newWorld with a budget that its chat shares.
+func newWorldOn(t *testing.T, r Rules, b *Budget, steps ...script) *world {
+	t.Helper()
 	prices, err := price.New([]price.Row{{Model: "m", Unit: price.UnitTokens, Tokens: price.TokenRates{Input: 1, Output: 1}}})
 	if err != nil {
 		t.Fatal(err)
@@ -110,7 +116,7 @@ func newWorld(t *testing.T, r Rules, steps ...script) *world {
 	clock := func() time.Time { return w.now }
 	log := slog.New(slog.NewTextHandler(w.log, nil))
 	w.g, err = New(Config{
-		Rules: r, Counts: ratelimit.NewMemStore(0), Log: log, Now: clock,
+		Rules: r, Counts: ratelimit.NewMemStore(0), Budget: b, Log: log, Now: clock,
 		Meter: &usage.Meter{Store: w.store, Prices: prices, Log: log, Now: clock},
 		Ask: func(ctx context.Context, q Question) (Answer, error) {
 			w.asked = append(w.asked, q)
@@ -175,14 +181,14 @@ func TestNewRefusesOpenRules(t *testing.T) {
 	for name, change := range map[string]func(*Rules){
 		"Name": func(r *Rules) { r.Name = "Support Chat" }, "Topics": func(r *Rules) { r.Topics = nil },
 		"Topics ": func(r *Rules) { r.Topics = []string{" "} }, "Refusal": func(r *Rules) { r.Refusal = " " },
-		"MaxMessageChars": func(r *Rules) { r.MaxMessageChars = 0 }, "MessagesPerDay": func(r *Rules) { r.MessagesPerDay = 0 },
+		"MaxMessageChars": func(r *Rules) { r.MaxMessageChars = 0 }, "MessagesPerDay": func(r *Rules) { r.MessagesPerDay = -1 },
 		"MaxReplyTokens": func(r *Rules) { r.MaxReplyTokens = 0 }, "MaxRunning": func(r *Rules) { r.MaxRunning = 0 },
 		"MaxToolCalls": func(r *Rules) { r.MaxToolCalls = 0 }, "Tools": func(r *Rules) { r.Tools = nil },
 		"tool \"a b\"": func(r *Rules) { r.Tools = []string{"a b"} }, "tool \"logs\"": func(r *Rules) { r.Tools = []string{"logs", "logs"} },
 		"Spend.Day": func(r *Rules) { r.Spend.Day = 0 }, "KeepForTrusted": func(r *Rules) { r.Spend.KeepForTrusted = 950 },
 		"PersonDay": func(r *Rules) { r.Spend.PersonDay = 0 }, "PerCall": func(r *Rules) { r.Spend.PerCall = 0 },
 		"Person30Days": func(r *Rules) { r.Spend.Person30Days = 1 }, "patterns": func(r *Rules) { r.Blocked = []*regexp.Regexp{nil} },
-		"MaxHistory": func(r *Rules) { r.MaxHistory = -1 },
+		"MaxHistory": func(r *Rules) { r.MaxHistory = -1 }, "MessagesPerConversation": func(r *Rules) { r.MessagesPerConversation = -1 },
 	} {
 		r := signedIn()
 		change(&r)
