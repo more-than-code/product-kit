@@ -3909,9 +3909,12 @@ for the bucket, for a settings form or right after the setup:
 - Email sign-in must be on in the project, and Supabase's own CAPTCHA protection off: it covers this sign-in
   too, and a server cannot solve one.
 - After a failed sign-in every call gets the same error, and the next try waits 30 seconds (5 when Auth gave
-  no answer or was broken). A token that has not ended stays in use meanwhile.
+  no answer or was broken). A token that has not ended stays in use meanwhile, and a renewal that takes long
+  holds a call up for 2 seconds at most.
 - After changing the password, restart the product or make a new `Bucket`. A token already handed out works
   until it ends, at most an hour with Supabase's default.
+- After revoking the project's signing key, restart the product too: Storage refuses the token it holds, and
+  it goes on sending that one until its time is up.
 - Each sign-in leaves a row in `auth.sessions`, about 27 a day for each running copy.
 
 **Or a long-lived token**: `Token`, a JWT of the project with `"role": "example_storage"`, instead of `Email` and

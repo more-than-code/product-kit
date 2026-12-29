@@ -177,6 +177,45 @@ func TestAccountRenews(t *testing.T) {
 	check("Auth is back", 3)
 }
 
+// A renewal without an answer must not hold up, or fail, calls whose token is still good.
+func TestAccountRenewalHangs(t *testing.T) {
+	hang := make(chan struct{})
+	s := &supabase{t: t}
+	s.answer = func(w http.ResponseWriter, n int64) {
+		if n > 1 {
+			s.signIns.Add(-1) // so Storage still wants the old token
+			<-hang
+			return
+		}
+		grant(w, "kit_storage", n, 3600)
+	}
+	b := s.open()
+	t.Cleanup(func() { close(hang) }) // before the server closes
+	a := b.account
+	if err := b.Check(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	a.renew = time.Now()
+	for i, most := range []time.Duration{renewalWait + time.Second, time.Second} {
+		ctx, cancel := context.WithTimeout(context.Background(), renewalWait+2*time.Second)
+		start := time.Now()
+		if err := b.Check(ctx); err != nil || time.Since(start) > most {
+			t.Errorf("call %d: %v after %v", i+1, err, time.Since(start))
+		}
+		cancel()
+	}
+	// Once the old token has ended, a call waits for the new one and never sends the old.
+	a.mu.Lock()
+	a.end = time.Now()
+	a.mu.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	stored := s.stored.Load()
+	if err := b.Check(ctx); !errors.Is(err, context.DeadlineExceeded) || s.stored.Load() != stored {
+		t.Errorf("ended: %v", err)
+	}
+}
+
 func TestAccountRefused(t *testing.T) {
 	const wrong = `{"code":400,"error_code":"invalid_credentials","msg":"Invalid login credentials for files@example.com"}`
 	for _, c := range []struct {

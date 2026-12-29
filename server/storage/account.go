@@ -17,6 +17,9 @@ const (
 	waitRefused  = 30 * time.Second
 	waitNoAnswer = 5 * time.Second
 
+	// While the old token is good, a call waits this long for a renewal, counted from its start.
+	renewalWait = 2 * time.Second
+
 	maxTokenLife = 24 * time.Hour
 )
 
@@ -46,17 +49,19 @@ type account struct {
 // signIn is one sign-in that every call waiting for it shares. token and err are set before done
 // closes.
 type signIn struct {
+	began time.Time
 	done  chan struct{}
 	token string
 	err   error
 }
 
 // current is a token that has not ended. It signs in when there is none, or when the one it has ends
-// soon; that one stays in use while a renewal fails.
+// soon; that one stays in use while a renewal fails or takes long.
 func (a *account) current(ctx context.Context) (string, error) {
 	a.mu.Lock()
 	now := wallClock()
-	old, live := a.token, now.Before(a.end)
+	old, end := a.token, a.end
+	live := now.Before(end)
 	if live && (now.Before(a.renew) || now.Before(a.retry)) {
 		a.mu.Unlock()
 		return old, nil
@@ -66,22 +71,34 @@ func (a *account) current(ctx context.Context) (string, error) {
 		return "", a.err
 	}
 	if a.running == nil {
-		a.running = &signIn{done: make(chan struct{})}
+		a.running = &signIn{began: now, done: make(chan struct{})}
 		// Others wait for it too, so it outlives the call that began it.
 		go a.run(context.WithoutCancel(ctx), a.running)
 	}
 	s := a.running
 	a.mu.Unlock()
 
+	if live {
+		// Not at once: a function that is suspended between requests might never finish the renewal.
+		select {
+		case <-s.done:
+			if s.err == nil {
+				return s.token, nil
+			}
+		case <-time.After(s.began.Add(renewalWait).Sub(now)):
+		case <-ctx.Done():
+			return "", noAnswer("sign in", ctx)
+		}
+		if wallClock().Before(end) {
+			return old, nil
+		}
+	}
 	select {
 	case <-s.done:
+		return s.token, s.err
 	case <-ctx.Done():
 		return "", noAnswer("sign in", ctx)
 	}
-	if s.err != nil && live {
-		return old, nil
-	}
-	return s.token, s.err
 }
 
 func (a *account) run(ctx context.Context, s *signIn) {
