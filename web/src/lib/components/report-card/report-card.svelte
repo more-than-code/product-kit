@@ -23,6 +23,7 @@
 	import MessageSquareWarning from "@lucide/svelte/icons/message-square-warning";
 	import { Button } from "../button/index.js";
 	import * as Card from "../card/index.js";
+	import { Dictation, DictationButton, DictationStatus, type DictationOption } from "../dictation/index.js";
 	import { Input } from "../input/index.js";
 	import { Notice } from "../notice/index.js";
 	import * as RadioGroup from "../radio-group/index.js";
@@ -69,6 +70,7 @@
 		onedit,
 		match,
 		addMore,
+		dictation = false,
 		onsend,
 		oncancel,
 		class: className,
@@ -99,6 +101,11 @@
 		match?: ReportMatch;
 		/** A button on the sent card, such as "Add more", that opens a `ReportAdditionCard`. */
 		addMore?: { label: string; onclick: () => void };
+		/**
+		 * A microphone in the title and the details, where the browser has speech recognition. Its texts are the kit's own.
+		 * The browser's maker may process the sound, so the product's privacy page says so first.
+		 */
+		dictation?: DictationOption;
 		onsend: (report: ReportDraft) => void;
 		/** Each edit, cleaned: for a product that keeps the draft while the card is gone. */
 		onedit?: (report: ReportDraft) => void;
@@ -135,12 +142,29 @@
 	let subject = $state(first.title);
 	let details = $state(first.details);
 
+	let subjectField = $state<HTMLElement | null>(null);
+	let detailsField = $state<HTMLElement | null>(null);
+	const subjectMic = new Dictation({
+		option: () => dictation,
+		read: () => subject,
+		write: (text) => (subject = text),
+		element: () => subjectField as HTMLInputElement | null,
+		max: REPORT_TITLE_MAX,
+	});
+	const detailsMic = new Dictation({
+		option: () => dictation,
+		read: () => details,
+		write: (text) => (details = text),
+		element: () => detailsField as HTMLTextAreaElement | null,
+		max: REPORT_DETAILS_MAX,
+	});
+
 	const clean = $derived(cleanReport({ kind, title: subject, details }));
 	const sending = $derived(status === "sending");
 	const sent = $derived(status === "sent");
 	const problem = $derived(status === "failed" ? failedText : status === "limited" ? limitedText : "");
 	const describedBy = $derived([problem && `${uid}-problem`, match && `${uid}-match`, `${uid}-hint`].filter(Boolean).join(" "));
-	const canSend = $derived(!sending && clean.title !== "" && clean.details !== "" && !pictures.some((p) => p.upload));
+	const canSend = $derived(!sending && !subjectMic.active && !detailsMic.active && clean.title !== "" && clean.details !== "" && !pictures.some((p) => p.upload));
 
 	let heading: HTMLElement;
 	let sendButton = $state<HTMLElement | null>(null);
@@ -215,28 +239,40 @@
 			</RadioGroup.Root>
 			<div class="flex flex-col gap-1">
 				<label for="{uid}-title" class="text-xs text-muted-foreground">{titleLabel}</label>
-				<Input
-					id="{uid}-title"
-					name="report-title"
-					class="max-sm:h-11"
-					maxlength={REPORT_TITLE_MAX}
-					aria-required="true"
-					disabled={sending}
-					bind:value={subject}
-				/>
+				<div class="relative">
+					<Input
+						bind:ref={subjectField}
+						id="{uid}-title"
+						name="report-title"
+						class={cn("max-sm:h-11", dictation && "pr-9 max-sm:pr-12", subjectMic.active && "border-destructive ring-destructive/20 focus-visible:border-destructive focus-visible:ring-destructive/20 ring-3")}
+						maxlength={REPORT_TITLE_MAX}
+						aria-required="true"
+						disabled={sending}
+						readonly={subjectMic.active}
+						bind:value={subject}
+					/>
+					{#if dictation}<DictationButton dictation={subjectMic} label={titleLabel} disabled={sending} class="absolute top-1/2 right-0.5 -translate-y-1/2 max-sm:right-0" />{/if}
+				</div>
+				{#if dictation}<DictationStatus dictation={subjectMic} />{/if}
 			</div>
 			<div class="flex flex-col gap-1">
 				<label for="{uid}-details" class="text-xs text-muted-foreground">{detailsLabel}</label>
-				<Textarea
-					id="{uid}-details"
-					name="report-details"
-					class="max-h-80"
-					rows={4}
-					maxlength={REPORT_DETAILS_MAX}
-					aria-required="true"
-					disabled={sending}
-					bind:value={details}
-				/>
+				<div class="relative">
+					<Textarea
+						bind:ref={detailsField}
+						id="{uid}-details"
+						name="report-details"
+						class={cn("max-h-80", dictation && "pr-9 max-sm:pr-12", detailsMic.active && "border-destructive ring-destructive/20 focus-visible:border-destructive focus-visible:ring-destructive/20 ring-3")}
+						rows={4}
+						maxlength={REPORT_DETAILS_MAX}
+						aria-required="true"
+						disabled={sending}
+						readonly={detailsMic.active}
+						bind:value={details}
+					/>
+					{#if dictation}<DictationButton dictation={detailsMic} label={detailsLabel} disabled={sending} class="absolute right-0.5 bottom-0.5" />{/if}
+				</div>
+				{#if dictation}<DictationStatus dictation={detailsMic} />{/if}
 			</div>
 			<ReportPictures
 				{pictures}

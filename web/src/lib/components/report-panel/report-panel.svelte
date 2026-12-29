@@ -27,6 +27,7 @@
 		| "sentText"
 		| "failedText"
 		| "limitedText"
+		| "dictation"
 	> & {
 		/** Posts it and says how that went. A rejection counts as `failed`. */
 		onsend: (report: ReportToSend) => Promise<Extract<ReportStatus, "sent" | "failed" | "limited">>;

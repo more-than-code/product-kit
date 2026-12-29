@@ -2533,6 +2533,7 @@ Page pieces (`web/v0.13.0`), each its own entry; every word is a prop with an En
 | `/project-people` (`web/v0.81.0`) | `ProjectPeople`: who can open a project and as what, with adding, roles, removal and leaving. `ProjectVisibility`: who in the organization can open it. `MemberList`: an organization's members. `AccountToOrg`: the button and dialog that turn the person's account into an organization. `projectErrorText(error)` is the sentence for every refusal of `server/project`. See "A project's people" below |
 | `/agent-progress` | `AgentProgress` (`action`, `idle`, `since`, `class`): what an agent is doing while its turn runs, on one line whose words change in place: three moving dots in `primary`, the action, and the time so far ("11s", "1m 05s"). Put it last in the reply that is streaming, right under what the agent has written and shown so far, so it moves down as more arrives and is the first line when there is nothing yet. Mount it for the whole turn and remove it when the turn ends. `idle` (required) shows when there is no action to name; the dots say it is running, so the words need no "…". `since` is when the turn began, in ms; without it the count starts when the line appears. `currentAction(parts, label)` gives `action` from the reply's AI SDK parts: the newest tool call still running, else the last one until the answer's text starts. `label(tool, input)` returns the product's words, or `undefined` to leave the line on `idle`. It announces each action politely, never the time, so drop any other "responding" status |
 | `/chat` (`web/v0.76.0`) | `Chat` (`session`, `placeholder`, `notice`, `hint`, `maxLength`, `intro`, `starters`, `toolLabel`, `cards`, `links`, `problemText`, `problemActions` and more): a chat with a product's agent: the conversation, the box, Send and Stop, and every way a reply can end. `ChatPanel` (`open`, `title`, `newLabel`, `onnew`, `pages`, and all of `Chat`'s): the same beside the page, or over the whole screen on a phone. `ChatSession`: the conversation itself, over the product's own route. `ChatMessages` and `ChatComposer` are the two halves. Needs `ai`, `marked` and `dompurify`. See "A chat with the product's agent" below |
+| `/dictation` (`web/v0.86.0`) | `Dictation`, `DictationButton`, `DictationStatus`, `dictationSupported`: a microphone for a text field of your own, by the browser's speech recognition. The chat and the report cards have it as their `dictation` prop. See "Dictation" below |
 | `/verified-badge` (`web/v0.56.0`) | `VerifiedBadge` (`verified`: `{ kind: 'github', name }`, `{ kind: 'operator', by }` or `null`; `class`): the check mark after the name of a verified organization, with a tip that says what was proved. Its colour is `--color-info`. See "Organizations" below |
 | `/help-tip` (`web/v0.50.0`) | `HelpTip` (`label`, its accessible name; `text` or children; `icon`, a snippet in place of the question mark; `class`): a help icon beside a title, a field or a table heading. Hover or keyboard focus shows the text; a click, a tap, Enter or Space keeps it open until a second press, Escape or a press outside. Use it where a person has to be able to read the explanation on a phone: `Tooltip` does not open by tap. It stays usable in a disabled fieldset, and one tip is open at a time. The Tab key reaches a link in children last on the page, so prefer plain text. `ColumnTips` (`tips` of `{ label, text }`, `label`, `class`): one button, below 640 px only, that opens a table's heading tips in a bottom sheet (see "Heading tips" above) |
 | `/clamp-text` (`web/v0.51.0`) | `ClampText` (`text`; `class` for its size and colour, `text-sm` by default, and `sm:min-h-0` to drop the room kept for a second line): a text cut to two lines, with the whole of it by hover, tap or keyboard when it is cut (see "Long text in rows" above). One tip is open at a time, together with `HelpTip` |
@@ -2781,8 +2782,8 @@ shown as text. Posting the report, its id and storing the outcome stay in the pr
 
 | Export | What it is |
 |---|---|
-| `ReportCard` | `report` (`{ kind, title, details }`, read once: wrap the card in `{#key id}` when another draft can take its place), `status` (`draft`, `sending`, `sent`, `failed` or `limited`, set as `data-status`), `onsend(report)` (cleaned as below), `oncancel()`, `level` (2 or 3, default 3), `reporter` (one line, a role only: "Sent as: member"; never a name, e-mail or id), `class`, and the words `title`, `kindLabel`, `defectLabel`, `requirementLabel`, `titleLabel`, `detailsLabel`, `hint`, `sendLabel`, `sendingLabel`, `cancelLabel`, `sentText`, `failedText`, `limitedText`. `failed` and `limited` keep what was typed and leave Send on. Focus that Send lost comes back to it, or goes to the heading once sent. With pictures, also `pictures` (`ReportPicture[]`, at most `REPORT_PICTURES_MAX`, 4), `picturesLabel`, `removePictureLabel(picture)` and `onremovepicture(id)`: all four or none. The product keeps the list: take the picture out of it, and send the ones still in it. With them, optional: `addPicturesLabel` and `onaddpictures(files)`, a button that picks files, as on `ReportAdditionCard`. `onedit(report)` reports each edit, for a product that keeps the draft while the card is gone. Two optional props: `addMore` (`{ label, onclick }`), a button on the sent card that opens a `ReportAdditionCard`, and `match` (`ReportMatch`: `text`, `summary`, `joinLabel`, `sendLabel`, `onjoin(report)`), which says that it may already be reported and puts a "Me too" button before Send. The check behind it can be wrong, so Send stays, under `sendLabel` |
-| `ReportAdditionCard` | Adds to a report the person sent: `subject` (that report's title), `note` (a draft, read once), `status` (`draft`, `sending`, `sent`, `failed`, `limited` or `closed`), `onsend(note)` (cleaned; `""` when only pictures go), `onnewreport(note)` (takes Send's place once `closed`), `oncancel()`, `level`, `class`, the pictures as on `ReportCard`, and the words `title`, `noteLabel`, `hint`, `sendLabel`, `sendingLabel`, `cancelLabel`, `sentText`, `failedText`, `limitedText`, `closedText`, `newReportLabel`. Optional, both or none: `addPicturesLabel` and `onaddpictures(files)`, a button that picks PNG, JPEG and WebP files. It passes on no more than there is room for; size and type are the server's to check |
+| `ReportCard` | `report` (`{ kind, title, details }`, read once: wrap the card in `{#key id}` when another draft can take its place), `status` (`draft`, `sending`, `sent`, `failed` or `limited`, set as `data-status`), `onsend(report)` (cleaned as below), `oncancel()`, `level` (2 or 3, default 3), `reporter` (one line, a role only: "Sent as: member"; never a name, e-mail or id), `class`, and the words `title`, `kindLabel`, `defectLabel`, `requirementLabel`, `titleLabel`, `detailsLabel`, `hint`, `sendLabel`, `sendingLabel`, `cancelLabel`, `sentText`, `failedText`, `limitedText`. `failed` and `limited` keep what was typed and leave Send on. Focus that Send lost comes back to it, or goes to the heading once sent. With pictures, also `pictures` (`ReportPicture[]`, at most `REPORT_PICTURES_MAX`, 4), `picturesLabel`, `removePictureLabel(picture)` and `onremovepicture(id)`: all four or none. The product keeps the list: take the picture out of it, and send the ones still in it. With them, optional: `addPicturesLabel` and `onaddpictures(files)`, a button that picks files, as on `ReportAdditionCard`. `onedit(report)` reports each edit, for a product that keeps the draft while the card is gone. `dictation` puts a microphone in the title and the details (see "Dictation" below). Two optional props: `addMore` (`{ label, onclick }`), a button on the sent card that opens a `ReportAdditionCard`, and `match` (`ReportMatch`: `text`, `summary`, `joinLabel`, `sendLabel`, `onjoin(report)`), which says that it may already be reported and puts a "Me too" button before Send. The check behind it can be wrong, so Send stays, under `sendLabel` |
+| `ReportAdditionCard` | Adds to a report the person sent: `subject` (that report's title), `note` (a draft, read once), `status` (`draft`, `sending`, `sent`, `failed`, `limited` or `closed`), `onsend(note)` (cleaned; `""` when only pictures go), `onnewreport(note)` (takes Send's place once `closed`), `oncancel()`, `level`, `class`, the pictures as on `ReportCard`, and the words `title`, `noteLabel`, `hint`, `sendLabel`, `sendingLabel`, `cancelLabel`, `sentText`, `failedText`, `limitedText`, `closedText`, `newReportLabel`. Optional, both or none: `addPicturesLabel` and `onaddpictures(files)`, a button that picks PNG, JPEG and WebP files. It passes on no more than there is room for; size and type are the server's to check. `dictation` puts a microphone in the note |
 | `cleanReport(draft)`, `REPORT_TITLE_MAX` (120), `REPORT_DETAILS_MAX` (4000), `cleanNote(note)`, `REPORT_NOTE_MAX` (4000) | The title on one line, the texts trimmed and cut to the limits of `server/feedback` |
 | `ReportPicture` | `{ id, src, label }`: `src` is the product's own address or a blob address, `label` the alternative text ("Picture 1"). While it is not on the server yet, `upload`: `{ text, percent? }` on its way, or `{ text, retryLabel, onretry }` once it failed. Send waits until no picture has one |
 | `ReportDraft`, `ReportKind`, `ReportStatus`, `ReportAdditionStatus`, `ReportMatch` | `kind` is `defect` (a problem) or `requirement` (an idea), Defect Drainer's words |
@@ -2826,7 +2827,7 @@ About: not an icon in the side menu, a header or a footer. The row's button open
 | Export | What it is |
 |---|---|
 | `ReportButton` | An icon button that opens the panel, not for the side menu (above): use a row in Settings. `label` (its name and tooltip) and `onclick`. It only calls `onclick`, so the product decides what it does for a person who is not signed in. `variant`, `size`, `class` and other attributes go on the button |
-| `ReportPanel` | The drawer on the right, the whole screen below 640 px. `open` (bindable), `title`, `formLabel` and `listLabel` (the two tabs), `form` (the words of `ReportCard`, `onsend(report)`, and `pictures` when it takes them) and `list` (the props of `ReportList`). Mount it once, outside a side menu that closes on a phone. What was typed and its pictures stay while it is closed, until Cancel or a sent report |
+| `ReportPanel` | The drawer on the right, the whole screen below 640 px. `open` (bindable), `title`, `formLabel` and `listLabel` (the two tabs), `form` (the words of `ReportCard`, its `dictation`, `onsend(report)`, and `pictures` when it takes them) and `list` (the props of `ReportList`). Mount it once, outside a side menu that closes on a phone. What was typed and its pictures stay while it is closed, until Cancel or a sent report |
 | `ReportList` | The person's reports, newest first, in the panel or on a page of its own. Each is one row (title, kind and date) that opens in place to its text, pictures and `actions`; several can be open. Props: `load(last?)` (the first page, or the one after the report `last`; answers `{ reports, hasMore }`, and rejects when it failed), `formatDate(iso)`, `level` (2 or 3, default 3), `class`, and the words `defectLabel`, `requirementLabel`, `loadingText`, `emptyText`, `failedText`, `retryLabel`, `olderLabel`. Optional: `pictures` (`listLabel`, `openLabel(picture)`, `goneText`), which shows each report's pictures small and opens them larger, and `actions`, a snippet in each open report with the report and a `reload`. It is made when the report is first opened and stays while it is folded, so an open form keeps what was typed |
 | `SentReport`, `SentPicture`, `SentReportPage`, `ReportToSend`, `ReportPanelForm`, `ReportPanelPictures`, `ReportListProps` | The types |
 
@@ -4344,6 +4345,52 @@ the notice of a question that failed, whose Try again it would take away.
 
 What stays in the product: storing, checking and running the change, the table for level and touches, the words in its
 languages, the passkey prompt, and how many follow-ups may follow one another.
+
+### Dictation: speak instead of typing
+
+A microphone in the chat box and the report cards (from `web/v0.86.0`), off until the product turns it on. The person
+presses it, speaks and presses again; the words show in the field as they are said, where the caret was. Send waits
+until the take has ended, and nothing is sent by itself. The browser does the listening, so there is no service to pay
+for and no server part.
+
+**Before turning it on, say so on the privacy page.** The kit and the product never get the sound, but the browser may
+send it to its maker (such as Apple or Google) to turn it into text.
+
+```svelte
+<ChatPanel … dictation />
+<ReportCard … dictation={{ lang: "zh-CN" }} />
+<ReportPanel … form={{ …, dictation: true }} />
+```
+
+- **Language.** `true` listens in the page's language (`<html lang>`); for a plain `en`, in the person's own English
+  where the browser lists one (`en-GB`, `en-NZ`). `{ lang }` sets another, such as one the person picked in Settings.
+- **Where it works.** A browser without speech recognition shows no microphone. Some offer it and have no service behind
+  it: the line under the field then says so, as it does when the microphone is blocked or nothing was heard. The page
+  has to be on HTTPS, and a `Permissions-Policy` header must not turn `microphone` off.
+- **In a frame** the browser blocks the microphone unless the frame allows it. The landing page's chat frame does not,
+  so leave `dictation` out of a visitors' chat.
+- A take ends by itself after a minute, when the page is hidden, and when the field goes away.
+- On an iPhone or iPad a take ends on silence, and the next one can take a few seconds to start: the kit waits for the
+  last one to end by itself, and plays a silent cue first, because iOS 27 otherwise hears nothing from the second take on.
+
+For a text field of your own:
+
+```svelte
+<script lang="ts">
+	import { Dictation, DictationButton, DictationStatus } from "@more-than-code/product-kit-web/dictation";
+
+	let text = $state("");
+	let field = $state<HTMLTextAreaElement | null>(null);
+	const mic = new Dictation({ option: () => true, read: () => text, write: (next) => (text = next), element: () => field, max: 2000 });
+</script>
+
+<textarea bind:this={field} bind:value={text} readonly={mic.active}></textarea>
+<DictationButton dictation={mic} label="Note" />
+<DictationStatus dictation={mic} />
+<Button disabled={mic.active} onclick={save}>Save</Button>
+```
+
+`max` cuts what was said, never what was typed. `label` names the field when a form has more than one microphone.
 
 ### Comments beside a record
 

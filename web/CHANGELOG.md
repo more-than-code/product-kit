@@ -4,6 +4,13 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## Unreleased
+
+- `dictation`: a new entry. `DictationButton`, `DictationStatus` and `Dictation` put a microphone on a text field: the words show as they are said, by the browser's own speech recognition, with no service and no server part.
+- `chat`, `report-card`, `report-panel`: a new prop `dictation` (`true`, or `{ lang }`) puts the microphone in the chat box, the report's title and details, and the note to a sent report. It is off by default. Before turning it on, say on the privacy page that the browser's maker may process the sound (README, "Dictation").
+- The kit's own text has 10 new texts for this (those that start with `dictation_`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.
+- Not breaking: without the prop nothing changes.
+
 ## v0.85.0 — 2026-12-29
 
 - Breaking: `guard` has two new rules, on for every product, so its guard test fails until its pages follow them. `page-trail`: a page below a main page shows its fixed place with `Breadcrumbs` (README, "Breadcrumbs"). `long-page`: a page with five or more sections lists them with `SectionNav` (README, "Long pages"). To move: list the main navigation's pages and the pages outside the app in the new option `topPages`, add `Breadcrumbs` to the others and `SectionNav` to the long ones. A page that has to wait, or a dashboard's tiles, is an `allow` entry with its reason: `page-trail:<file>`, `long-page:<file>`.
