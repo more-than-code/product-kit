@@ -483,6 +483,29 @@ describe("ReportAdditionCard", () => {
 		expect(props.onsend).not.toHaveBeenCalled();
 	});
 
+	it("tries a new report that failed again as a new report, and gives the focus back", () => {
+		const props = showAddition({ status: "closed", note: "Also on Android." });
+		const button = () => q<HTMLButtonElement>("[data-report=new-report]")!;
+		for (const answer of ["failed", "limited"]) {
+			button().focus();
+			button().click();
+			props.status = "sending";
+			flushSync();
+			// A browser drops the focus of a button that is disabled; jsdom does not.
+			(document.activeElement as HTMLElement).blur();
+			props.status = answer;
+			flushSync();
+			expect(button().textContent).toBe(addition.newReportLabel);
+			expect(document.activeElement).toBe(button());
+			expect(note().value).toBe("Also on Android.");
+		}
+		expect(props.onnewreport).toHaveBeenCalledTimes(2);
+		expect(props.onsend).not.toHaveBeenCalled();
+		props.status = "draft";
+		flushSync();
+		expect(send()!.textContent).toBe(addition.sendLabel);
+	});
+
 	it("once sent, says so and focuses the heading", () => {
 		const props = showAddition({ note: "x" });
 		send()!.click();

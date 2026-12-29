@@ -2430,14 +2430,14 @@ tooltip. A touch screen shows no tooltip, so an icon has to be plain without one
 <ChatPanel bind:open {session} title="Assistant" pages={[{ href: '/help/chats', label: 'My chats' }, { href: '/help', label: 'Send a report' }]} />
 ```
 
-#### Help and feedback, and My chats
+#### Help and feedback, My reports and My chats
 
-`/help-page` (from `web/v0.84.0`) has the two pages' arrangement. The words of the page, the data and the
+`/help-page` (from `web/v0.84.0`) has the arrangement of Help and feedback and of My chats; My reports is made of parts, below. The words of the page, the data and the
 routes are the product's.
 
 | Export | What it is |
 |---|---|
-| `HelpPage` | `title`, `subtitle`, `before` (snippet above the title, for `Breadcrumbs`), `chats` (`{ href, label }`, the button to My chats beside the title; leave it out for a person without an assistant), `form` (snippet: `ReportCard`), `reportsTitle` and `reports` (snippet: `ReportList`). The form is in the first view. The page has no button for the assistant and does not list the chats: that list grows and would push the form down |
+| `HelpPage` | `title`, `subtitle`, `before` (snippet above the title, for `Breadcrumbs`), `reports` and `chats` (`{ href, label }` each, the buttons to My reports and My chats beside the title; leave out `chats` for a person without an assistant, and `reports` where the product takes none), `form` (snippet: `ReportCard`). The form is in the first view. The page has no button for the assistant, and lists neither the reports nor the chats: those lists grow, and what stands under a list is hard to reach |
 | `ChatsPage` | The person's own chats, view only: `title`, `subtitle` (who can read them, how long they are kept), `before`, `chats` (`PastChat[]` of `{ id, title, updatedAt }`, newest first, or `null` while loading), `failed`, `formatDate`, `onretry`, `onopen(chat)` and `ondelete(chat)`. Delete asks first. `onopen` and `ondelete` reject when they fail, and the page says so; after a delete the product takes the chat out of `chats` |
 
 ```svelte
@@ -2465,6 +2465,24 @@ routes are the product's.
 
 Two things stay the product's. The next question has to go to the opened chat: `ChatSession` sends no chat id, so add
 `openedId` in its `body` (and forget it in `onnew`, which then also calls `session.clear()`). And a deleted chat that is open in the panel is cleared there, as above.
+
+**My reports is a page of its own**, one step below Help and feedback, as My chats is. The kit has no component for it:
+it is a `PageHeader` and a `ReportList` with `level={2}`, as wide as the form:
+
+```svelte
+<PageHeader title="My reports" subtitle="What you sent, and what you added to it.">
+	{#snippet before()}<Breadcrumbs items={[{ label: 'Help and feedback', href: '/help' }, { label: 'My reports' }]} />{/snippet}
+</PageHeader>
+<div class="max-w-prose">
+	<ReportList level={2} {load} {formatDate} {actions} … />
+</div>
+```
+
+In `actions`, `ReportAdditionCard` adds to a report. Once the report is closed, its button sends what was written as a
+new report, right there: `onnewreport` posts the note and the pictures with the closed report's title and kind and a new
+id (the same one on every try), and sets `status` as for `onsend`. The note is `""` when only pictures go, and a new
+report needs details: send the title there. When it was sent, give `sentText` the words for a new
+report and call `reload`, so that it shows at the top of the list. Nobody has to find a form and type it again.
 
 Each primitive has its own entry point (`/alert`, `/alert-dialog`, `/badge`, `/breadcrumb`, `/button`, `/card`,
 `/checkbox`, `/collapsible`, `/dialog`, `/dropdown-menu`, `/input`, `/input-group`, `/label`,
@@ -2785,7 +2803,7 @@ shown as text. Posting the report, its id and storing the outcome stay in the pr
 | Export | What it is |
 |---|---|
 | `ReportCard` | `report` (`{ kind, title, details }`, read once: wrap the card in `{#key id}` when another draft can take its place), `status` (`draft`, `sending`, `sent`, `failed` or `limited`, set as `data-status`), `onsend(report)` (cleaned as below), `oncancel()`, `level` (2 or 3, default 3), `reporter` (one line, a role only: "Sent as: member"; never a name, e-mail or id), `class`, and the words `title`, `kindLabel`, `defectLabel`, `requirementLabel`, `titleLabel`, `detailsLabel`, `hint`, `sendLabel`, `sendingLabel`, `cancelLabel`, `sentText`, `failedText`, `limitedText`. `failed` and `limited` keep what was typed and leave Send on. Focus that Send lost comes back to it, or goes to the heading once sent. With pictures, also `pictures` (`ReportPicture[]`, at most `REPORT_PICTURES_MAX`, 4), `picturesLabel`, `removePictureLabel(picture)` and `onremovepicture(id)`: all four or none. The product keeps the list: take the picture out of it, and send the ones still in it. With them, optional: `addPicturesLabel` and `onaddpictures(files)`, a button that picks files, as on `ReportAdditionCard`. `onedit(report)` reports each edit, for a product that keeps the draft while the card is gone. `dictation` puts a microphone in the title and the details (see "Dictation" below). Two optional props: `addMore` (`{ label, onclick }`), a button on the sent card that opens a `ReportAdditionCard`, and `match` (`ReportMatch`: `text`, `summary`, `joinLabel`, `sendLabel`, `onjoin(report)`), which says that it may already be reported and puts a "Me too" button before Send. The check behind it can be wrong, so Send stays, under `sendLabel` |
-| `ReportAdditionCard` | Adds to a report the person sent: `subject` (that report's title), `note` (a draft, read once), `status` (`draft`, `sending`, `sent`, `failed`, `limited` or `closed`), `onsend(note)` (cleaned; `""` when only pictures go), `onnewreport(note)` (takes Send's place once `closed`), `oncancel()`, `level`, `class`, the pictures as on `ReportCard`, and the words `title`, `noteLabel`, `hint`, `sendLabel`, `sendingLabel`, `cancelLabel`, `sentText`, `failedText`, `limitedText`, `closedText`, `newReportLabel`. Optional, both or none: `addPicturesLabel` and `onaddpictures(files)`, a button that picks PNG, JPEG and WebP files. It passes on no more than there is room for; size and type are the server's to check. `dictation` puts a microphone in the note |
+| `ReportAdditionCard` | Adds to a report the person sent: `subject` (that report's title), `note` (a draft, read once), `status` (`draft`, `sending`, `sent`, `failed`, `limited` or `closed`), `onsend(note)` (cleaned; `""` when only pictures go), `onnewreport(note)` (takes Send's place once `closed`, and keeps it while the new report is sent and when that failed; `draft` starts over), `oncancel()`, `level`, `class`, the pictures as on `ReportCard`, and the words `title`, `noteLabel`, `hint`, `sendLabel`, `sendingLabel`, `cancelLabel`, `sentText`, `failedText`, `limitedText`, `closedText`, `newReportLabel`. Optional, both or none: `addPicturesLabel` and `onaddpictures(files)`, a button that picks PNG, JPEG and WebP files. It passes on no more than there is room for; size and type are the server's to check. `dictation` puts a microphone in the note |
 | `cleanReport(draft)`, `REPORT_TITLE_MAX` (120), `REPORT_DETAILS_MAX` (4000), `cleanNote(note)`, `REPORT_NOTE_MAX` (4000) | The title on one line, the texts trimmed and cut to the limits of `server/feedback` |
 | `ReportPicture` | `{ id, src, label }`: `src` is the product's own address or a blob address, `label` the alternative text ("Picture 1"). While it is not on the server yet, `upload`: `{ text, percent? }` on its way, or `{ text, retryLabel, onretry }` once it failed. Send waits until no picture has one |
 | `ReportDraft`, `ReportKind`, `ReportStatus`, `ReportAdditionStatus`, `ReportMatch` | `kind` is `defect` (a problem) or `requirement` (an idea), Defect Drainer's words |
