@@ -1,6 +1,7 @@
 // What a server printed is shown as plain text only, with nothing that steers the page or hides.
 import { describe, expect, it } from "vitest";
 import { plainCommand, plainOutput } from "../lib/components/live-output/index.js";
+import { shownOutput } from "../lib/components/live-output/output-text.js";
 
 const ESC = "\u001B";
 
@@ -44,7 +45,11 @@ describe("plainOutput", () => {
 
 	it("takes a long hostile text in a moment", () => {
 		const start = performance.now();
-		for (const part of [`${ESC}]`, `${ESC}[`, `${ESC}[;`, "\r", `${ESC}P1`, "[1;"]) plainOutput(part.repeat(100_000), { cut: true });
+		for (const part of [`${ESC}]`, `${ESC}[`, `${ESC}[;`, "\r", `${ESC}P1`, "[1;", ";", "1", "\n", "\u009D", "\u009B1"]) {
+			const text = `${part.repeat(100_000)}é`;
+			shownOutput(text);
+			shownOutput({ head: text, tail: text });
+		}
 		expect(performance.now() - start).toBeLessThan(2_000);
 	});
 });

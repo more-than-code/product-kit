@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
-## Unreleased
+## v0.91.0 — 2026-12-29
 
 - `live-output`: a new entry. `LiveOutput` shows what runs on a server while it runs: it reads from the product's own API with an `OutputReader`, follows the newest output until the person scrolls up, and catches up after a lost connection. Its body is `CommandOutput` (commands, how each ended and what it printed) or `LineOutput` (the lines of a log). Output is only ever text: terminal codes are removed and hidden characters are made visible (README, "Live output").
 - The kit's own text has 27 new texts for this (those that start with `output_`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.

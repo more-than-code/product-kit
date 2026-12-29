@@ -56,6 +56,11 @@
 		get following() {
 			return following;
 		},
+		opened() {
+			void tick().then(() => {
+				if (scroller && !nearEnd(scroller)) follow(false);
+			});
+		},
 	});
 
 	const nearEnd = (box: HTMLElement) => box.scrollHeight - box.scrollTop - box.clientHeight <= NEAR_END_PX;
@@ -86,13 +91,8 @@
 	});
 	$effect(() => {
 		if (!scroller || !content || typeof ResizeObserver === "undefined") return;
-		const box = scroller;
-		const watch = new ResizeObserver((entries) => {
-			if (entries.some((entry) => entry.target === box)) toEnd();
-			// The person opened something: they read that now, not the end.
-			else if (following && !nearEnd(box)) follow(false);
-		});
-		watch.observe(box);
+		const watch = new ResizeObserver(toEnd);
+		watch.observe(scroller);
 		watch.observe(content);
 		return () => watch.disconnect();
 	});

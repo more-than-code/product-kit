@@ -190,6 +190,15 @@ describe("OutputReader", () => {
 		expect([read.mock.calls.length, reader.lost]).toEqual([2, false]);
 	});
 
+	it("gives a hanging read up and reads at once when the person tries again", async () => {
+		const read = server("never", { steps: [step(1)] });
+		const reader = run(read);
+		await pass(6_000);
+		reader.refresh();
+		await pass(0);
+		expect([read.mock.calls.length, read.mock.calls[0]![1].aborted, reader.lost, reader.steps.length]).toEqual([2, true, false, 1]);
+	});
+
 	it("stops for good when the output is gone", async () => {
 		const read = server({ steps: [step(1)] }, new OutputGone());
 		const reader = run(read);
@@ -259,6 +268,19 @@ describe("LiveOutput", () => {
 		button("New output below")!.click();
 		flushSync();
 		expect([box.scrollTop, document.activeElement === box, button("New output below")]).toEqual([2_000, true, undefined]);
+	});
+
+	it("stays with a command the person opens at the end, while more comes", async () => {
+		const long = Array.from({ length: 30 }, () => "x").join("\n");
+		show(server({ steps: [step(1, { output: long }), step(2, { state: "running" })] }));
+		await pass(0);
+		const { box, size, scroll } = sized(1_000);
+		scroll(600);
+		size.height = 1_600;
+		button("Show all 30 lines")!.click();
+		await pass(1_000);
+		expect(box.scrollTop).toBe(600);
+		expect(button("New output below")).toBeDefined();
 	});
 
 	it("says when the connection is lost, up to when it shows, and lets the person try again", async () => {
@@ -373,6 +395,13 @@ describe("CommandOutput", () => {
 			app = undefined;
 			document.body.innerHTML = "";
 		}
+	});
+
+	it("takes an output that is null or left out as empty", async () => {
+		const el = await show1({ output: null, errorOutput: null });
+		expect(el.querySelectorAll("pre")).toHaveLength(0);
+		unmount(app!);
+		expect((await show1({ output: undefined })).querySelectorAll("pre")).toHaveLength(0);
 	});
 
 	it("says where a part was left out and how much", async () => {

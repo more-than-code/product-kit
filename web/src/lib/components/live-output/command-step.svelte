@@ -42,6 +42,10 @@
 
 	let open = $state(false);
 	const whole = $derived(open || !long || shown === "running");
+	function toggle() {
+		open = !open;
+		if (open) follow?.opened();
+	}
 	let ran = false;
 	$effect.pre(() => {
 		// A command that ends while the person reads further up must not fold away under them.
@@ -118,7 +122,7 @@
 	{#if copyFailed}<p class="text-muted-foreground text-xs" role="status">{kitText("copy_failed_by_hand")}</p>{/if}
 	{#if long && shown !== "running"}
 		{@const gap = output.gap ?? errors.gap}
-		<Button variant="link" size="sm" class="self-start px-0" aria-expanded={whole} onclick={() => (open = !open)}>
+		<Button variant="link" size="sm" class="self-start px-0" aria-expanded={whole} onclick={toggle}>
 			{whole
 				? kitText("output_show_last", { n: SHORT })
 				: kitText(gap ? "output_show_kept" : "output_show_all", { n: output.lines.length + errors.lines.length })}

@@ -14,8 +14,8 @@ export type OutputStep = {
 	exitCode?: number | null;
 	startedAt?: string;
 	endedAt?: string | null;
-	output: OutputText;
-	errorOutput?: OutputText;
+	output?: OutputText | null;
+	errorOutput?: OutputText | null;
 };
 
 /** One line of a log, numbered upwards. */
@@ -120,6 +120,8 @@ export class OutputReader {
 	/** Reads now instead of at the next turn: for a "Try again" button, or a signal that something changed. */
 	refresh(): void {
 		if (!this.#active()) return;
+		// A lost connection's open request would only be waited for until it is given up.
+		if (this.lost) this.#pause();
 		if (this.#request) this.#again = true;
 		else void this.#read();
 	}

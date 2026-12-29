@@ -9,12 +9,14 @@ export type ShownOutput = {
 };
 
 function toLines(text: string): string[] {
-	const trimmed = text.replace(/\n+$/, "");
-	return trimmed === "" ? [] : trimmed.split("\n");
+	// Counted from the end: a pattern would look at every run of blank lines, again and again.
+	let end = text.length;
+	while (text[end - 1] === "\n") end -= 1;
+	return end === 0 ? [] : text.slice(0, end).split("\n");
 }
 
-export function shownOutput(text: OutputText | undefined): ShownOutput {
-	if (text === undefined) return { lines: [] };
+export function shownOutput(text: OutputText | null | undefined): ShownOutput {
+	if (text === undefined || text === null) return { lines: [] };
 	if (typeof text === "string") return { lines: toLines(plainOutput(text)) };
 	if (text.leftOut === 0) return { lines: toLines(plainOutput(text.head + text.tail)) };
 	const head = toLines(plainOutput(text.head));

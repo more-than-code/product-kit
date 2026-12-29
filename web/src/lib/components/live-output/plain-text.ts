@@ -6,7 +6,7 @@
 const ESCAPES =
 	/(?:\u001B[\]PX^_]|[\u009D\u0090\u0098\u009E\u009F])[^\u0007\u001B\u009C\n]*(?:\u0007|\u001B\\|\u009C)?|(?:\u001B\[|\u009B)[0-?]*[ -/]*[@-~]?|\u001B[ -/]*[0-~]?/g;
 /** What is left of a colour or cursor code when the text begins in the middle of one. */
-const CUT_START = /^\[?[0-9;?]*[;?][0-9;?]*[A-Za-z]|^\[[0-9]*[A-Za-z]/;
+const CUT_START = /^(\[?)([0-9;?]{0,64})[A-Za-z]/;
 const CONTROLS = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F]/g;
 /** Invisible characters. The two joiners and the variation selectors are part of ordinary words and emoji. */
 const HIDDEN = /(?![\u200C\u200D\uFE00-\uFE0F])[\p{Default_Ignorable_Code_Point}\u2028\u2029]/gu;
@@ -27,7 +27,7 @@ function lastWritten(line: string): string {
  * text may begin in the middle of a terminal code.
  */
 export function plainOutput(text: string, { cut = false }: { cut?: boolean } = {}): string {
-	return (cut ? text.replace(CUT_START, "") : text)
+	return (cut ? text.replace(CUT_START, (all, open, codes) => (open || /[;?]/.test(codes) ? "" : all)) : text)
 		.replace(ESCAPES, "")
 		.split("\n")
 		.map(lastWritten)
