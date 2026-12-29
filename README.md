@@ -3389,7 +3389,7 @@ default:
 | `message_too_long` | 413 | that it is too long, with the text back in the box |
 | `chat_busy` | 409 | that a reply is still being written |
 | `chat_full` | 429, with a time a few seconds away | that the chat rests until then |
-| `chat_limit`, the person's day or their conversation | 429, with a time for the day | that the chat rests until then; without a time, that this chat is full and a new one helps |
+| `chat_limit`, the person's day or their conversation | 429, with a time for the day | that the chat rests until then; without a time, that this chat is full and a new one helps. `Chat` alone has no button for a new one: offer it in `problemActions` |
 | `chat_resting`, a spend cap | 429, with the time it is back where there is one | that today's budget for answers is used up, and when it is back; without a time, that the chat rests |
 
 **What limits a chat.** A cap on spending is always there: `New` refuses rules with neither `Spend.Day` nor a `Budget`, and a
@@ -3555,6 +3555,8 @@ mux.Handle("GET /ask", ask.Framed(page)) // the chat's own page, and no other
 unless set: `PerAddress`, `StartsPerAddress` and `Rules.MessagesPerConversation`. Without them one visitor who passes the
 human check can use up the day's amount alone, or start so many conversations that others' end (`MaxConversations`). What always
 holds: the human check, the length of a message, one answer at a time for each visitor, `MaxRunning` answers in all, and the size of the history.
+With `MessagesPerConversation`, the page offers a way to start a new conversation in `problemActions` (`chat_limit` without a time):
+`Chat` alone has no button for it.
 
 **The page.** The product builds it from the web package: the human check first, then the chat.
 
