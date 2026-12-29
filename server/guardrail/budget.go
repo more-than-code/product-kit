@@ -100,7 +100,7 @@ func (b *Budget) join(l *ledger) error {
 	if slices.ContainsFunc(b.chats, func(c *ledger) bool { return c.name == l.name }) {
 		return fmt.Errorf("guardrail: two chats of one Budget have the name %q", l.name)
 	}
-	if b.day < l.caps.PerCall {
+	if b.day < l.perCall {
 		l.log.Error("guardrail: the shared budget is too small for one call, so the chat rests", "chat", l.name)
 	}
 	b.chats = append(b.chats, l)
@@ -150,7 +150,7 @@ func (b *Budget) newDay(day time.Time) {
 
 func (b *Budget) least() (most int64) {
 	for _, c := range b.chats {
-		most = max(most, c.caps.PerCall)
+		most = max(most, c.perCall)
 	}
 	return most
 }

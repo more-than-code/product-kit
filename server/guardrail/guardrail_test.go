@@ -478,7 +478,7 @@ func TestRunningCallsHoldTheirCost(t *testing.T) {
 	r.Spend = Spend{Day: 250, PersonDay: 200, PerCall: 100}
 	w := newWorld(t, r)
 	ctx := context.Background()
-	hold := func(who string) (func(), error) { return w.g.spend.hold(ctx, payer{account: who}) }
+	hold := func(who string) (func(), error) { return w.g.spend.hold(ctx, payer{account: who, caps: w.g.Limits()}) }
 	one, err := hold("a")
 	if err != nil {
 		t.Fatal(err)
@@ -1061,7 +1061,7 @@ func TestCleaningLongHostileTextIsFast(t *testing.T) {
 
 func TestABusyPersonIsRefusedBeforeCleaning(t *testing.T) {
 	w := newWorld(t, signedIn())
-	release, err := w.g.running.take("ann", w.g.now)
+	release, err := w.g.running.take("ann", 3, w.g.now)
 	if err != nil {
 		t.Fatal(err)
 	}
