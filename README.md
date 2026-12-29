@@ -2808,6 +2808,10 @@ shown as text. Posting the report, its id and storing the outcome stay in the pr
 <ReportCard {report} {status} onsend={send} oncancel={remove} title={t('report.title')} hint={t('report.hint')} … />
 ```
 
+A card with the button that picks pictures also takes a pasted one, from a text field in the card or, when it is the
+only such card on the page, with the focus on no field. `pastePicturesHint` ("or paste a screenshot"; `pasteHint` in
+`ReportPanel`'s `pictures`) says so beside the button, where there is a mouse.
+
 With pictures (in `send`, add their ids to the body; the hint says that they go along, because a screenshot
 can show more than the person thinks of):
 
@@ -2828,8 +2832,8 @@ About: not an icon in the side menu, a header or a footer. The row's button open
 |---|---|
 | `ReportButton` | An icon button that opens the panel, not for the side menu (above): use a row in Settings. `label` (its name and tooltip) and `onclick`. It only calls `onclick`, so the product decides what it does for a person who is not signed in. `variant`, `size`, `class` and other attributes go on the button |
 | `ReportPanel` | The drawer on the right, the whole screen below 640 px. `open` (bindable), `title`, `formLabel` and `listLabel` (the two tabs), `form` (the words of `ReportCard`, its `dictation`, `onsend(report)`, and `pictures` when it takes them) and `list` (the props of `ReportList`). Mount it once, outside a side menu that closes on a phone. What was typed and its pictures stay while it is closed, until Cancel or a sent report |
-| `ReportList` | The person's reports, newest first, in the panel or on a page of its own. Each is one row (title, kind and date) that opens in place to its text, pictures and `actions`; several can be open. Props: `load(last?)` (the first page, or the one after the report `last`; answers `{ reports, hasMore }`, and rejects when it failed), `formatDate(iso)`, `level` (2 or 3, default 3), `class`, and the words `defectLabel`, `requirementLabel`, `loadingText`, `emptyText`, `failedText`, `retryLabel`, `olderLabel`. Optional: `pictures` (`listLabel`, `openLabel(picture)`, `goneText`), which shows each report's pictures small and opens them larger, and `actions`, a snippet in each open report with the report and a `reload`. It is made when the report is first opened and stays while it is folded, so an open form keeps what was typed |
-| `SentReport`, `SentPicture`, `SentReportPage`, `ReportToSend`, `ReportPanelForm`, `ReportPanelPictures`, `ReportListProps` | The types |
+| `ReportList` | The person's reports, newest first, in the panel or on a page of its own. Each is one row (title, kind and date) that opens in place to its text, pictures and `actions`; several can be open. Props: `load(last?)` (the first page, or the one after the report `last`; answers `{ reports, hasMore }`, and rejects when it failed), `formatDate(iso)`, `level` (2 or 3, default 3), `class`, and the words `defectLabel`, `requirementLabel`, `loadingText`, `emptyText`, `failedText`, `retryLabel`, `olderLabel`. Optional: `pictures` (`listLabel`, `openLabel(picture)`, `goneText`), which shows each report's pictures small and opens them larger; `additions` (`listLabel`, `addedLabel(date)`, `picturesLabel(count)`), which shows under each report's text what the person added to it later, each with its date and how many pictures went with it; and `actions`, a snippet in each open report with the report and a `reload`. It is made when the report is first opened and stays while it is folded, so an open form keeps what was typed. After an addition was sent, call `reload`, so the person sees it at once |
+| `SentReport`, `SentPicture`, `SentAddition`, `SentReportPage`, `ReportToSend`, `ReportPanelForm`, `ReportPanelPictures`, `ReportListProps` | The types |
 
 `form.onsend` gets the cleaned report with an `id` (a UUID, the same on every try, so a retry files nothing
 twice: `server/feedback`'s `Report.ID`) and the `pictures` ids, and answers `sent`, `failed` or `limited`;

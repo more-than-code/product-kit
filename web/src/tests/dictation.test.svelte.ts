@@ -460,6 +460,20 @@ describe("the report cards", () => {
 		expect(field("note").value).toBe("It is back");
 		expect(document.querySelector<HTMLButtonElement>("[data-report=send]")!.disabled).toBe(false);
 	});
+	it("takes a pasted picture while the person speaks, and the words stay", async () => {
+		const onaddpictures = vi.fn();
+		report(ReportAdditionCard, { addPicturesLabel: "Add pictures", onaddpictures });
+		await press();
+		last().begins();
+		last().hears(["It is back"]);
+		const picture = new File(["x"], "image.png", { type: "image/png" });
+		const clipboardData = { files: [picture], types: ["Files"], getData: () => "" };
+		field("note").dispatchEvent(Object.assign(new Event("paste", { bubbles: true, cancelable: true }), { clipboardData }));
+		expect(onaddpictures).toHaveBeenCalledExactlyOnceWith([picture]);
+		last().hears(["It is back again", true]);
+		last().ends();
+		expect(field("note").value).toBe("It is back again");
+	});
 	it("lets go of the microphone when the card closes", async () => {
 		report(ReportCard, { report: { kind: "defect", title: "", details: "" } });
 		await press(1);

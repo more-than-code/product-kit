@@ -43,6 +43,8 @@
 		upload: (file: File, options: { signal: AbortSignal; onprogress: (percent: number) => void }) => Promise<string>;
 		/** "Add pictures (up to 4)". */
 		addLabel: string;
+		/** Beside that button, where there is a mouse: "or paste a screenshot". */
+		pasteHint?: string;
 		/** Names the row of pictures. */
 		listLabel: string;
 		/** "Picture 1", also its alternative text. */
@@ -212,6 +214,7 @@
 						removePictureLabel={(p) => form.pictures?.removeLabel(p) ?? ""}
 						onremovepicture={remove}
 						addPicturesLabel={form.pictures?.addLabel}
+						pastePicturesHint={form.pictures?.pasteHint}
 						onaddpictures={form.pictures && add}
 						onedit={(report) => (draft = report)}
 						onsend={send}

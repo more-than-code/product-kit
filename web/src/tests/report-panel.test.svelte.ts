@@ -136,6 +136,39 @@ describe("ReportList", () => {
 		expect(toggle(1).getAttribute("aria-expanded")).toBe("true");
 	});
 
+	it("shows what was added later under a report's text, with its date and pictures, and after a reload what was just added", async () => {
+		let again!: () => Promise<void>;
+		const actions = createRawSnippet((_: () => SentReport, reload: () => () => Promise<void>) => ({
+			render: () => `<span></span>`,
+			setup: () => void (again = reload()),
+		}));
+		const added = { note: "Also\n<b>here</b>", createdAt: "2026-12-05T00:00:00Z" };
+		const load = vi
+			.fn()
+			.mockResolvedValueOnce({ reports: [report(1, { additions: [added] })], hasMore: false })
+			.mockResolvedValueOnce({ reports: [report(1, { additions: [added, { note: "", createdAt: "2026-12-06T00:00:00Z", pictures: 2 }] })], hasMore: false });
+		show(load, { actions, additions: { listLabel: "Added later", addedLabel: (d: string) => `Added on ${d}`, picturesLabel: (n: number) => `${n} pictures` } });
+		await settle();
+		expect(document.body.textContent).not.toContain("Added on");
+		press(1);
+		const items = () => all("[data-slot=sent-additions] li");
+		expect(q("[data-slot=sent-additions]")!.getAttribute("aria-label")).toBe("Added later");
+		expect(items().map((li) => [...li.querySelectorAll("p")].map((p) => p.textContent!.trim()))).toEqual([["Added on 2026-12-05", added.note]]);
+		expect(items()[0].querySelector("time")!.dateTime).toBe(added.createdAt);
+		await again();
+		await settle();
+		expect(rows()[0].dataset.state).toBe("open");
+		expect(items().map((li) => [...li.querySelectorAll("p")].map((p) => p.textContent!.trim()))[1]).toEqual(["Added on 2026-12-06 · 2 pictures"]);
+	});
+
+	it("shows no additions without the words for them, or without any", async () => {
+		show(async () => ({ reports: [report(1, { additions: [{ note: "More", createdAt: "2026-12-05T00:00:00Z" }] })], hasMore: false }));
+		await settle();
+		press(1);
+		expect(q("[data-slot=sent-additions]")).toBeNull();
+		expect(document.body.textContent).not.toContain("More");
+	});
+
 	it("makes a report's actions when it is first opened, and keeps what was typed while it is folded and after a reload", async () => {
 		let again!: () => Promise<void>;
 		const made = vi.fn();

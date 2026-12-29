@@ -66,6 +66,7 @@
 		removePictureLabel,
 		onremovepicture,
 		addPicturesLabel,
+		pastePicturesHint,
 		onaddpictures,
 		onedit,
 		match,
@@ -123,6 +124,8 @@
 				onremovepicture: (id: string) => void;
 				/** The button that picks files. Goes with `onaddpictures`. */
 				addPicturesLabel?: string;
+				/** Beside it, where there is a mouse: "or paste a screenshot". Pasting works without it too. */
+				pastePicturesHint?: string;
 				/** Put them in `pictures`. Never more than there is room for; their size and type are the server's to check. */
 				onaddpictures?: (files: File[]) => void;
 		  }
@@ -132,6 +135,7 @@
 				removePictureLabel?: undefined;
 				onremovepicture?: undefined;
 				addPicturesLabel?: undefined;
+				pastePicturesHint?: undefined;
 				onaddpictures?: undefined;
 		  }
 	) = $props();
@@ -282,6 +286,7 @@
 				onremove={onremovepicture}
 				onempty={() => (canSend ? sendButton : heading)?.focus()}
 				addLabel={addPicturesLabel}
+				pasteHint={pastePicturesHint}
 				onadd={onaddpictures}
 			/>
 			<div class="flex flex-col gap-1 text-xs text-muted-foreground">
