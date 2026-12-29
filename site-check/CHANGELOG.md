@@ -4,6 +4,11 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. A new or
 stricter check counts as breaking, because it can fail a site that passed.
 
+## Unreleased
+
+- The chat's frame may have `allow="microphone"`, which `SiteChat` writes for a site that sets `microphone`. Anything else but an empty `allow` still fails.
+- Not breaking: a site that passed still passes.
+
 ## v0.5.0 — 2026-12-29
 
 - With `frame` set, the check fails when a content security policy, in `_headers` or in the page, would stop the site's own script on the video's player page. The film would play, and its plays would not be counted (`videoCountScript()` in `site/v0.6.0`).

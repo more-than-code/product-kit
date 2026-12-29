@@ -3584,7 +3584,9 @@ calls `session.load()` first and spreads `session.keepFields` into the start's J
 ```
 
 Without a conversation, or after it ended, `messages` is empty. An answer that was stopped, cut or failed says so in
-`metadata.end`; a question that was refused is not there. It shows only what the page showed before: no prompt, no tool. Reading does not make the conversation
+`metadata.end`; a question that was refused is not there. An answer goes on when the visitor leaves the page: until it is
+whole, `"running": {"turn_id": "t2", "text": "And then?"}` names its question (from `server/v0.81.0`), and `ChatSession` shows
+that question and asks again each second until the answer is there (from `web/v0.94.0`). It shows only what the page showed before: no prompt, no tool. Reading does not make the conversation
 live longer. On a shared computer the next person can read it until it ends (`Life`, 30 minutes without a message), so
 do not set a long `Life`.
 
@@ -4526,8 +4528,9 @@ frame ([Visitors' chat](#visitors-chat)). The page has no title bar and no Close
 ```
 
 - `closeTo` is the site's origin: Escape in the chat then closes the site's panel. Leave it out anywhere else.
-- `links` names whole origins, not `"self"`: those open in a new tab, while the product's own pages would open inside the
-  small frame.
+- `links` names whole origins, not `"self"`: the product's own pages would open inside the small frame. A link to the
+  site itself changes the site's page and the chat stays open (from `web/v0.94.0` with `site/v0.7.0`); any other opens in a
+  new tab. Call `session.load()` when the page starts, or the chat is empty on the site's next page.
 - `notice` can be a snippet, with a `HumanCheck` above the line while the first question waits for it.
 
 **What the server does.** `ChatSession` posts `{ "turn_id", "text" }` to `url` and reads the event stream.
@@ -4721,8 +4724,10 @@ send it to its maker (such as Apple or Google) to turn it into text.
 - **Where it works.** A browser without speech recognition shows no microphone. Some offer it and have no service behind
   it: the line under the field then says so, as it does when the microphone is blocked or nothing was heard. The page
   has to be on HTTPS, and a `Permissions-Policy` header must not turn `microphone` off.
-- **In a frame** the browser blocks the microphone unless the frame allows it. The landing page's chat frame does not,
-  so leave `dictation` out of a visitors' chat.
+- **In a frame** the browser blocks the microphone unless the frame allows it. The landing page's chat frame does so with
+  [`microphone`](#visitors-chat). There `Chat` shows the microphone only once the site's script has answered, and lets go of
+  it when the panel closes, which a frame can't see by itself (from `web/v0.94.0`). Leave `dictation` out where the site
+  does not set `microphone`: the button would only say that the microphone is blocked.
 - A take ends by itself after a minute, when the page is hidden, and when the field goes away.
 - On an iPhone or iPad a take ends on silence, and the next one can take a few seconds to start: the kit waits for the
   last one to end by itself, and plays a silent cue first, because iOS 27 otherwise hears nothing from the second take on.
@@ -6069,23 +6074,48 @@ Put it once in the root layout, after the footer:
 
 - `page` is on another origin than the site, best on a host under the site's own domain, so that the chat's cookie is
   no third-party cookie. What the chat's page has to know (the language, a site that is always dark) goes in its query.
-- `labels`: `open` ("Ask a question"), `close` and `wait` ("Opening the chat…"), in the page's language.
+- `labels`: `open` ("Ask a question"), `enlarge` ("Enlarge", the size button's name), `close` and `wait` ("Opening the
+  chat…"), in the page's language.
 - The browser opens and closes the panel: with Close, Escape, or a press on the page beside it. The conversation and a
   half-typed question are still there when it opens again. Another page of the site starts a new frame, so a chat that
   goes on from page to page reads its conversation back from its server.
 - The chat's server is asked for nothing until the button is pressed. In a browser with JavaScript switched off the
   button is hidden, but the frame loads with the page: loading the chat's page must set no cookie and call no model.
 - The chat's page may run scripts, send forms and open links in a new tab. It can't move the visitor's tab, use the
-  camera, microphone or location, or learn which page the visitor reads.
+  camera or location, or learn which page the visitor reads. `microphone` lets it, and no page of another origin, ask for
+  the microphone, for [dictation](#dictation) (from `site/v0.7.0`). It is off by default; it needs the script below, and
+  the site's privacy page has to say it first. A `Permissions-Policy` header of the site must then allow it:
+  `microphone=(self "https://ask.example.com")`.
 - The chat's page sets a background of its own: "Opening the chat…" stays under the frame and shows through a page
   that has none.
 - When the chat's server is down, the frame shows the browser's own error. The contact email stays in the footer.
 
-**Escape while typing in the chat.** A key pressed inside a frame never reaches the site, so the chat's page has to say
-it: it sends the word `kit-site-chat:close` to the site's origin, and a small script on the site closes the panel. The
-kit's `Chat` sends it when `closeTo` names the site (since `web/v0.80.0`). A
-site that runs Svelte in the browser has the script by itself. A site that ships no JavaScript serves it as a file,
-names it in `script` as above, and lists it for the check. It takes that one word from the frame and from nowhere else.
+**The script.** The frame and the site are two origins, so what follows needs a small script on the site. A site that runs
+Svelte in the browser has it by itself. A site that ships no JavaScript serves it as a file, names it in `script` as
+above, and lists it for the check. It gives the visitor:
+
+- **Escape** closes the panel while they type in the chat. A key pressed inside a frame never reaches the site.
+- **A larger chat** (from `site/v0.7.0`). A button beside Close, which a screen reader hears as pressed or not, makes the
+  panel a pane of 26rem at the side of the page, from 1200 px. The page makes room with a padding on `body`, both can be
+  used, and a press on the page leaves it open. From 641 to 1199 px it is a larger box over the page. A phone has no such
+  button: the chat fills the screen. The frame is never loaded again, so a reply or a take of dictation goes on.
+- **Links that change the page** (from `site/v0.7.0`, and `web/v0.94.0` in the chat). A link in the chat to a page of this
+  site opens in the same tab, and the chat opens again there at its size; it reads its conversation back from its server.
+  The larger box becomes small, and on a phone the chat closes, so that the visitor sees the page. The tab remembers
+  whether the chat was open, and its size, in `sessionStorage`.
+
+**What the two may say to each other.** The chat's page is not trusted, although it is the product's own. Each side takes a
+word only from the other's window and origin (`page` here, `closeTo` in `Chat`), and sends its own to that origin alone:
+
+| From | Word | Effect |
+|---|---|---|
+| chat | `kit-site-chat:close` | closes the panel |
+| chat | `kit-site-chat:hello` | the site answers `kit-site-chat:here` |
+| chat | `{ type: "kit-site-chat:go", href }` | shows `href` in this tab, only when it is a whole address on the site's own origin and protocol, the panel is open, and the visitor has just pressed something |
+| site | `kit-site-chat:here` | links to the site no longer open a new tab, and the microphone may show |
+| site | `kit-site-chat:closed` | lets go of the microphone |
+
+An older version on either side leaves the other's new words unanswered: links open in a new tab, as before.
 
 ```js
 // src/routes/site-chat.js/+server.js
@@ -6101,7 +6131,8 @@ chat: 'https://ask.example.com/ask', // the one address a frame may load from an
 scripts: [{ tag: '<script src="/site-chat.js" defer=""></script>' }]
 ```
 
-Without the script everything works but that one key: Escape then closes only while the focus is on the panel's bar.
+Without the script the panel stays small, a link opens in a new tab, there is no microphone, and Escape closes only
+while the focus is on the panel's bar.
 
 **Headers.** A site whose content security policy limits frames adds the chat's address to `frame-src`; `site-check`
 says when it is missing. The chat's page sends `Content-Security-Policy: frame-ancestors https://example.com` with the
@@ -6220,7 +6251,7 @@ A `<section>` counts by its `id`, or its `aria-labelledby` when it has none; one
 `chat: 'https://ask.example.com/ask'` allows the frame of [`SiteChat`](#visitors-chat), and nothing else, to load that
 address or one below it from another site (since `site-check/v0.4.0`). It works with or without `frame`. On each page with the button
 the check wants the button, Close, the plain link and the frame together, the frame loaded only when asked for and with
-the limits `SiteChat` writes, and no content security policy (in `_headers` or in the page) that keeps it out.
+the limits `SiteChat` writes, and no content security policy (in `_headers` or in the page) that keeps it out. The frame's `allow` is empty, or `microphone` alone (since `site-check/v0.6.0`).
 
 ### Counting visits
 

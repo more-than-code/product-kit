@@ -4,6 +4,13 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## Unreleased
+
+- `chat`: in a landing site's frame (`closeTo`), a link to a page of that site changes the site's page and the chat stays open, when the site runs the script of `site/v0.7.0`. With an older site it opens a new tab, as before.
+- `chat`: `ChatSession.load()` also shows a reply that was still being written when the page changed: the question at once, and the reply when it is whole. Needs `server/v0.81.0`.
+- `chat`: in a landing site's frame, `dictation` shows its microphone only when the site's script has answered, and stops when the site closes the panel.
+- Not breaking: additions only. `dictation` in such a frame could not work before, because the frame blocked the microphone.
+
 ## v0.93.1 — 2026-12-29
 
 - `chat`: the page gets its full width back when `ChatPanel` was open beside it, the window was made narrower than 1024 px and the chat was closed. Until now it stayed squeezed, with an empty strip on the right, until a reload. A chat opened in a narrow window that is then made wider no longer covers the page, and closing it leaves no thin strip. The panel's room is now a right padding on the root element (`html`) instead of `body`.

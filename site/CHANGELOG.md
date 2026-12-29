@@ -3,6 +3,14 @@
 Newest first, in the kit's one changelog format (`server/release`). Every release before 1.0 says
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 
+## Unreleased
+
+- `SiteChat`: with its script, a new button makes the chat a pane at the side of the page, which makes room for it, from 1200 px; between 641 and 1199 px a larger box. The conversation goes on. `labels` has the button's name, `enlarge`. A phone has no such button.
+- `SiteChat`: a link in the chat to a page of the site changes the page, and the chat opens there again at its size; on a phone it closes, to show the page. The chat's page needs `web/v0.94.0` and `server/v0.81.0` for this. README, "Visitors' chat", says what the frame may ask of the site.
+- `SiteChat`: `microphone` lets the chat's page ask for the microphone. Off by default. It needs `site-check/v0.6.0`.
+- Fix: in Safari's engine, after Escape in the chat, the next keys still went to the closed chat instead of the button.
+- Not breaking: a site that builds with the new version and changes nothing gets the button and the fix. Without the script nothing changes. A site in another language adds `enlarge` to its `labels`.
+
 ## v0.6.0 — 2026-12-29
 
 - `videoCountScript()` (new, from `@more-than-code/product-kit-site/player`) and `playerPage`'s new `script`: a site can count, in its own GoatCounter, how many visitors play its film and how much of it they watch. The events are `video-play`, `video-3s`, `video-10s`, `video-20s`, `video-30s`, `video-45s` and `video-end`. Parts skipped or seen twice and pauses add nothing. There is no cookie and no visitor id, and the film plays the same with JavaScript switched off or GoatCounter blocked.

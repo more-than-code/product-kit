@@ -4,6 +4,11 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## Unreleased
+
+- `visitorchat`: `GET {path}/conversation` has a new field `running`, `{"turn_id", "text"}`, while the answer to that question is still being written, so that the site's next page can wait for it. A question asked again is no longer also among the messages meanwhile.
+- Not breaking: the field is missing when nothing is being written.
+
 ## v0.80.0 — 2026-12-29
 
 - `guardrail`: a `Budget` is one day's amount that several chats share (`Config.Budget`, also in `visitorchat.Config`). A call in any of them counts against it, also while it runs. `Set` changes the amount while the server runs, and `Today` reads the amount and what is spent, for a settings page. `Spend.Day` is optional beside it. A chat with neither is still refused at the start.
