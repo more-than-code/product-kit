@@ -3,6 +3,11 @@
 Newest first, in the kit's one changelog format (`server/release`). Every release before 1.0 says
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 
+## v0.6.0 — 2026-12-29
+
+- `videoCountScript()` (new, from `@more-than-code/product-kit-site/player`) and `playerPage`'s new `script`: a site can count, in its own GoatCounter, how many visitors play its film and how much of it they watch. The events are `video-play`, `video-3s`, `video-10s`, `video-20s`, `video-30s`, `video-45s` and `video-end`. Parts skipped or seen twice and pauses add nothing. There is no cookie and no visitor id, and the film plays the same with JavaScript switched off or GoatCounter blocked.
+- Not breaking: nothing changes until a site names the script. A site that does lists it in `site-check`'s `scripts`, and says it in its privacy policy.
+
 ## v0.5.0 — 2026-12-28
 
 - `SiteChat`: a chat for visitors. A button in the bottom corner opens a panel with the product's own chat page in a frame: 384 by 560 px on a computer, the whole screen on a phone. The browser opens and closes it, so the site needs no JavaScript, and the chat's server is asked for nothing before the press (with JavaScript switched off the button is hidden, but the browser loads the frame with the page). A closed panel keeps the conversation. A browser with no popovers gets a plain link. A new optional value `--site-chat-radius` rounds the panel.

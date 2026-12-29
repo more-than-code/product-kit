@@ -846,6 +846,13 @@ function videoProblems(page, site, fail) {
 		for (const hash of hashes) {
 			if (refuses(policies.player, ['style-src-elem', 'style-src', 'default-src'], (source, sources) => source === hash || inline(source, sources))) fail(`${start} ${url.pathname} needs style-src ${hash}`);
 		}
+		// Without its script the film plays, and nobody sees that it is not counted.
+		for (const { attrs } of player.scripts) {
+			const script = attrs.src === undefined ? undefined : resolveUrl(attrs.src, player.url);
+			if (script?.origin !== site.origin) continue;
+			const loads = (source) => source === '*' || source === "'self'" || source === 'https:' || isUnder(script.href, source);
+			if (refuses(policies.player, ['script-src-elem', 'script-src', 'default-src'], loads)) fail(`${start.replace("can't play", "can't be counted")} ${url.pathname} needs script-src 'self'`);
+		}
 	}
 }
 

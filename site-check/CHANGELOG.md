@@ -4,6 +4,11 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. A new or
 stricter check counts as breaking, because it can fail a site that passed.
 
+## v0.5.0 — 2026-12-29
+
+- With `frame` set, the check fails when a content security policy, in `_headers` or in the page, would stop the site's own script on the video's player page. The film would play, and its plays would not be counted (`videoCountScript()` in `site/v0.6.0`).
+- Not breaking: a player page had no script before.
+
 ## v0.4.0 — 2026-12-28
 
 - New setting `chat`, the address of the visitors' chat page that the kit's `SiteChat` opens. A frame may then load that address, or one below it, in `SiteChat` alone; anything else from another site still fails. On a page with the button the check also fails when a part is missing (the button, Close, the plain link, the frame's title), when the frame loads with the page or may do more than `SiteChat` lets it, or when a content security policy in `_headers` or in the page would keep the frame out; the message has the source to add.

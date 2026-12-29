@@ -11,7 +11,7 @@ import { DocsNav, PitchVideo, SiteChat, SiteFooter, SiteHead, SiteHeader, WayBac
 import { siteChatScript } from "../lib/chat.js";
 import { docsNavScript } from "../lib/docs-nav.js";
 import { icons } from "../lib/icons.js";
-import { PLAYER_STYLE_HASH, playerPage } from "../lib/player.js";
+import { PLAYER_STYLE_HASH, playerPage, videoCountScript } from "../lib/player.js";
 
 const logo = createRawSnippet(() => ({ render: () => '<img src="/mark.svg" alt="">' }));
 const html = <C extends Component<any>>(component: C, props: ComponentProps<C>) => render(component as Component<any>, { props }).body;
@@ -196,6 +196,12 @@ describe("playerPage", () => {
 		expect(page).toContain('poster="/a&quot;.webp"');
 		expect(page).toContain('<track kind="subtitles" src="/a.vtt" srclang="ja" label="字幕" default>');
 	});
+
+	test("has a script only when the site names one", async () => {
+		const film = { film: "/a.mp4", cover: "/a.webp", title: "Example" };
+		expect(await playerPage(film).text()).not.toContain("<script");
+		expect(await playerPage({ ...film, script: "/video-count.js" }).text()).toContain('<script src="/video-count.js" defer=""></script>');
+	});
 });
 
 // The components write the marks that site-check reads: a site made of them must pass, under the strictest headers.
@@ -208,7 +214,7 @@ describe("with site-check", () => {
 	const settings: Settings = {
 		origin,
 		urls: [signIn, github, source],
-		scripts: [{ tag: '<script src="/docs-nav.js" defer=""></script>', pages: ["docs.html", "docs/security.html"] }, { tag: '<script src="/site-chat.js" defer=""></script>', pages: ["index.html"] }],
+		scripts: [{ tag: '<script src="/docs-nav.js" defer=""></script>', pages: ["docs.html", "docs/security.html"] }, { tag: '<script src="/site-chat.js" defer=""></script>', pages: ["index.html"] }, { tag: '<script src="/video-count.js" defer=""></script>', pages: ["video/player.html"] }],
 		chat: "https://ask.example.com/ask",
 		frame: { name: "Example", links, github, signIn, email: "hi@example.com", source, sections: ["how-it-works"], languages: { "zh-CN": { home: "/zh-cn", links: [{ href: "/docs", label: "文档" }] } } },
 	};
@@ -243,9 +249,10 @@ describe("with site-check", () => {
 			"news/launch.html": page("/news/launch", "Launch", `${html(WayBack, { href: "/", label: "Example" })}<h1>Launch</h1>`),
 			"zh-cn.html": page("/zh-cn", "例子", "<h1>你好</h1>", "zh-CN"),
 			"404.html": "<!doctype html><title>Not found</title>",
-			"video/player.html": await playerPage({ film: "/film.mp4", cover: "/cover.webp", title: "Example in a minute", tracks: [{ src: "/film.vtt", lang: "en", label: "English" }] }).text(),
+			"video/player.html": await playerPage({ film: "/film.mp4", cover: "/cover.webp", title: "Example in a minute", script: "/video-count.js", tracks: [{ src: "/film.vtt", lang: "en", label: "English" }] }).text(),
 			"docs-nav.js": await docsNavScript().text(),
 			"site-chat.js": await siteChatScript().text(),
+			"video-count.js": await videoCountScript().text(),
 			"film.mp4": "x",
 			"film.vtt": "WEBVTT\n",
 			"cover.webp": "x",
@@ -262,7 +269,7 @@ describe("with site-check", () => {
   ! X-Frame-Options
   ! Content-Security-Policy
   X-Frame-Options: SAMEORIGIN
-  Content-Security-Policy: default-src 'none'; img-src 'self'; media-src 'self'; style-src '${PLAYER_STYLE_HASH}'; frame-ancestors 'self'
+  Content-Security-Policy: default-src 'none'; img-src 'self'; media-src 'self'; script-src 'self'; style-src '${PLAYER_STYLE_HASH}'; frame-ancestors 'self'
 `,
 		};
 		for (const [file, content] of Object.entries(files)) {
