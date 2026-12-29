@@ -415,6 +415,197 @@ describe("ChatSession", () => {
 	});
 });
 
+/** A server that can read the conversation back and forget it, beside `ask`, which answers a question. */
+function keeper(server: { read?: Response | Error; forget?: (Response | Error)[]; ask?: () => Response | Promise<Response> }) {
+	const sent: { url: string; body?: Record<string, unknown> }[] = [];
+	const chat = new ChatSession({
+		url: "/api/ask",
+		fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
+			const url = String(input);
+			sent.push({ url, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+			const answer = url.endsWith("/conversation") ? server.read : url.endsWith("/forget") ? server.forget?.shift() : (server.ask ?? answered)();
+			if (!answer) throw new Error("no answer left");
+			if (answer instanceof Error) throw answer;
+			return answer;
+		}) as typeof fetch,
+	});
+	return { chat, sent, forgets: () => sent.filter((call) => call.url === "/api/ask/forget").length };
+}
+const answered = () => whole(start(), ...says("Nothing."), finish());
+const kept = (keep: string, messages: unknown[] = []) => new Response(JSON.stringify({ messages, keep, ...(keep !== "off" && { keep_days: 30 }) }));
+const earlier = [
+	{ id: "t1:question", role: "user", parts: [{ type: "text", text: "What does it cost?" }] },
+	{ id: "t1", role: "assistant", parts: [{ type: "text", text: "Not" }], metadata: { end: "stopped" } },
+];
+const gone = () => refused(401, { error: "no_session" });
+const forgot = () => new Response('{"keep":"no"}');
+
+describe("a conversation that the server reads back and may keep", () => {
+	beforeEach(() => {
+		sessionStorage.clear();
+		document.documentElement.lang = "en";
+	});
+
+	it("shows the earlier messages, and changes nothing else where nothing is kept", async () => {
+		const { chat, sent } = keeper({ read: kept("off", earlier) });
+		await chat.load();
+		expect(chat.messages).toEqual(earlier);
+		expect(chat.keep).toBe("off");
+		await chat.forget();
+		chat.send("And then?");
+		await idle(chat);
+		expect(sent.map((call) => call.url)).toEqual(["/api/ask/conversation", "/api/ask"]);
+		expect(Object.keys(sent[1]!.body!)).toEqual(["turn_id", "text"]);
+	});
+
+	it("offers another try when the last answer it reads back had failed", async () => {
+		const { chat } = keeper({ read: kept("off", [earlier[0], { ...earlier[1], metadata: { end: "error" } }]) });
+		await chat.load();
+		expect(chat.problem).toEqual({ kind: "failed" });
+	});
+
+	it("leaves what is on the page alone when the answer comes late", async () => {
+		const { chat } = keeper({ read: kept("on", earlier) });
+		chat.send("Hi");
+		await chat.load();
+		await idle(chat);
+		expect(messageText(chat.messages[0]!)).toBe("Hi");
+		expect(chat.messages).toHaveLength(2);
+	});
+
+	it.each([
+		["a lost request", new Error("offline")],
+		["a server without the route", refused(404, {})],
+		["another answer", new Response("<html>")],
+		["a keep without its days", new Response('{"messages":[],"keep":"on"}')],
+	])("works as before after %s", async (_, read) => {
+		const { chat } = keeper({ read });
+		await chat.load();
+		expect(chat.messages).toEqual([]);
+		expect(chat.keep).toBe("off");
+		expect(chat.keepFields).toEqual({});
+	});
+
+	it("says with each question that the notice is shown, and in which language", async () => {
+		const { chat, sent } = keeper({ read: kept("on") });
+		await chat.load();
+		expect([chat.keep, chat.keepDays]).toEqual(["on", 30]);
+		chat.send("Hi");
+		await idle(chat);
+		expect(sent[1]!.body).toMatchObject({ keep: true, language: "en" });
+		expect(chat.keep).toBe("on");
+	});
+
+	it("says that it is not kept once the server has confirmed it", async () => {
+		const { chat, sent } = keeper({ read: kept("on", earlier), forget: [forgot()] });
+		await chat.load();
+		const done = chat.forget();
+		expect(chat.keep).toBe("chosen");
+		await done;
+		expect(chat.keep).toBe("no");
+		chat.send("Hi");
+		await idle(chat);
+		expect(sent.at(-1)!.body).toMatchObject({ keep: false });
+	});
+
+	it("takes the choice before the first question, and confirms it with that question's answer", async () => {
+		const { chat } = keeper({ read: kept("on"), forget: [gone()] });
+		await chat.load();
+		await chat.forget();
+		expect(chat.keep).toBe("chosen");
+		expect(chat.keepFields).toEqual({ keep: false, language: "en" });
+		chat.send("Hi");
+		await idle(chat);
+		expect(chat.keep).toBe("no");
+	});
+
+	it("does not call it confirmed when a body of the product's leaves the choice out, or the question was refused", async () => {
+		const own = keeper({ read: kept("on"), forget: [gone()], ask: () => refused(429, {}) });
+		await own.chat.load();
+		await own.chat.forget();
+		own.chat.send("Hi");
+		await idle(own.chat);
+		expect(own.chat.keep).toBe("chosen");
+
+		sessionStorage.clear();
+		const answers = [kept("on"), gone(), answered()];
+		const chat = new ChatSession({ url: "/api/ask", body: ({ text }) => ({ text }), fetch: (async () => answers.shift()!) as typeof fetch });
+		await chat.load();
+		await chat.forget();
+		chat.send("Hi");
+		await idle(chat);
+		expect(chat.keep).toBe("chosen");
+	});
+
+	it("tries once more after the first answer, whose conversation was only starting", async () => {
+		const reply = live();
+		const { chat, forgets } = keeper({ read: kept("on"), forget: [gone(), forgot()], ask: () => reply.response });
+		await chat.load();
+		chat.send("Hi");
+		const done = chat.forget();
+		await vi.waitFor(() => expect(forgets()).toBe(1));
+		expect(chat.keep).toBe("chosen");
+		reply.write(start(), ...says("Nothing."), finish());
+		reply.end();
+		await done;
+		expect([chat.keep, forgets()]).toEqual(["no", 2]);
+	});
+
+	it("says so when the conversation had already ended", async () => {
+		const { chat } = keeper({ read: kept("on", earlier), forget: [gone()] });
+		await chat.load();
+		await chat.forget();
+		expect(chat.keep).toBe("late");
+		chat.send("Hi");
+		await idle(chat);
+		expect(chat.keep).toBe("late");
+	});
+
+	it("says so too when a new conversation has taken the ended one's place", async () => {
+		const answers = [gone(), answered()];
+		const { chat } = keeper({ read: kept("on", earlier), forget: [forgot()], ask: () => answers.shift()! });
+		await chat.load();
+		chat.send("Hi");
+		await idle(chat);
+		chat.retry();
+		await idle(chat);
+		await chat.forget();
+		expect(chat.keep).toBe("late");
+	});
+
+	it("can be pressed again when the server did not answer", async () => {
+		const { chat } = keeper({ read: kept("on", earlier), forget: [new Error("offline"), forgot()] });
+		await chat.load();
+		await chat.forget();
+		expect(chat.keep).toBe("failed");
+		expect(chat.keepFields.keep).toBe(false);
+		await chat.forget();
+		expect(chat.keep).toBe("no");
+	});
+
+	it("remembers the choice for the tab, and tells the server again after a reload", async () => {
+		const first = keeper({ read: kept("on"), forget: [gone()] });
+		await first.chat.load();
+		await first.chat.forget();
+		const second = keeper({ read: kept("on", earlier), forget: [forgot()] });
+		await second.chat.load();
+		expect([second.chat.keep, second.forgets()]).toEqual(["no", 1]);
+	});
+
+	it("works without the browser's storage", async () => {
+		const blocked = () => {
+			throw new Error("blocked");
+		};
+		vi.stubGlobal("sessionStorage", { getItem: blocked, setItem: blocked });
+		const { chat } = keeper({ read: kept("on", earlier), forget: [forgot()] });
+		await chat.load();
+		expect(chat.keep).toBe("on");
+		await chat.forget();
+		expect(chat.keep).toBe("no");
+		vi.unstubAllGlobals();
+	});
+});
+
 describe("linkRule", () => {
 	const page = "https://app.example.test/hosts";
 	const rule = linkRule(["self", "https://docs.example.test", "https://other.test/help?a=1", "mailto:help@example.test"], page);
@@ -525,6 +716,26 @@ describe("the chat on the page", () => {
 		expect(text()).toContain("You stopped this reply.");
 		expect(button("Send")).toBeDefined();
 		expect(one('[data-slot="agent-progress"]')).toBeNull();
+	});
+
+	it("shows the notice about keeping with its button, and says what came of it", async () => {
+		sessionStorage.clear();
+		const { chat } = keeper({ read: kept("on", earlier), forget: [new Error("offline"), gone()] });
+		show({ session: chat, keepLate: "Write to support@example.com to have it deleted." });
+		expect(one('[data-slot="chat-keep"]')).toBeNull();
+		await chat.load();
+		flushSync();
+		const status = one('[data-slot="chat-keep"] [role="status"]')!;
+		expect(status.textContent).toContain("We keep this chat for 30 days");
+		button("Don't keep this chat")!.click();
+		await vi.waitFor(() => expect(status.textContent).toContain("did not go through"));
+		button("Don't keep this chat")!.focus();
+		button("Don't keep this chat")!.click();
+		await vi.waitFor(() => expect(status.textContent).toContain("Write to support@example.com"));
+		expect(status.isConnected).toBe(true);
+		expect(button("Don't keep this chat")).toBeUndefined();
+		await tick();
+		expect(document.activeElement).toBe(box());
 	});
 
 	it("shows a finished call's card, and nothing for a tool without one", async () => {

@@ -10,6 +10,8 @@
 		label?: string;
 		/** The line above the box, always there: that it is an AI, and who gets the messages. */
 		notice?: string | Snippet;
+		/** What to add when the person says "Don't keep this chat" too late: how to have it deleted. */
+		keepLate?: string | Snippet;
 		/** The line under the box: "26 of 30 messages left today". */
 		hint?: string;
 		/** The server's own limit, in characters (Unicode code points, as Go counts runes). */
@@ -47,6 +49,7 @@
 		placeholder,
 		label,
 		notice,
+		keepLate,
 		hint,
 		maxLength,
 		before,
@@ -58,6 +61,14 @@
 
 	/** The count shows once this much of the limit is used. */
 	const COUNT_FROM = 0.8;
+
+	const keepText = {
+		on: "chat_keep",
+		chosen: "chat_keep_chosen",
+		no: "chat_keep_no",
+		late: "chat_keep_late",
+		failed: "chat_keep_failed",
+	} as const;
 
 	const id = $props.id();
 	const length = $derived([...session.draft.trim()].length);
@@ -82,6 +93,18 @@
 <div data-slot="chat-composer" class={cn("shrink-0 px-3 pt-1 pb-3", className)}>
 	{#if notice}
 		<div class="text-muted-foreground px-1 pb-2 text-xs">{#if typeof notice === "string"}{notice}{:else}{@render notice()}{/if}</div>
+	{/if}
+	{#if session.keep !== "off"}
+		<!-- One region for the notice and what comes of the choice, so a screen reader hears the change. -->
+		<div data-slot="chat-keep" class="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 px-1 pb-2 text-xs">
+			<p role="status" class="min-w-0">
+				{kitText(keepText[session.keep], { days: formats.formatNumber(session.keepDays) })}
+				{#if session.keep === "late" && keepLate}{#if typeof keepLate === "string"}{keepLate}{:else}{@render keepLate()}{/if}{/if}
+			</p>
+			{#if session.keep === "on" || session.keep === "failed"}
+				<Button variant="outline" size="xs" class="max-sm:min-h-11" onclick={() => void session.forget()}>{kitText("chat_keep_stop")}</Button>
+			{/if}
+		</div>
 	{/if}
 	<div
 		class={cn(

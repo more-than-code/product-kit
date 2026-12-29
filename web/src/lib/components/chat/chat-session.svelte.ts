@@ -34,6 +34,17 @@ export type ChatProblem = {
 	followUp?: string;
 };
 
+/**
+ * Whether the server keeps this conversation (`server/visitorchat`'s `Keeper`), and what the person chose:
+ * - `off`: nothing is kept, or `load` has not said otherwise.
+ * - `on`: it will be kept, and the box shows the notice.
+ * - `chosen`: the person said no, and the server has not confirmed it yet.
+ * - `no`: the server confirmed that it will not be kept.
+ * - `late`: they said no after a conversation of theirs had ended, so that one may be kept.
+ * - `failed`: they said no and the server did not answer.
+ */
+export type ChatKeep = "off" | "on" | "chosen" | "no" | "late" | "failed";
+
 /** One question on its way to the server. */
 export type ChatTurn = {
 	/** A UUID made here, for the server's `turns.Registry` and the Stop route. */
@@ -52,7 +63,10 @@ export type ChatSessionOptions = {
 	url: string;
 	/** Such as `csrfFetch("X-Product-Console")`. */
 	fetch?: typeof fetch;
-	/** The request's JSON. Default: `{ turn_id, text }`, or `{ turn_id, action_id }` for a follow-up, with `retry: true` for a second try. */
+	/**
+	 * The request's JSON. Default: `{ turn_id, text }`, or `{ turn_id, action_id }` for a follow-up, with
+	 * `retry: true` for a second try, and `keepFields`. A body of your own spreads those too.
+	 */
 	body?: (turn: ChatTurn) => unknown;
 	/** Stops a turn (POST). Default: `<url>/turns/<turnId>/stop`. */
 	stopUrl?: (turnId: string) => string;
@@ -66,6 +80,27 @@ export type ChatSessionOptions = {
 const BUSY_RETRY_MS = 1000;
 const BUSY_WINDOW_MS = 10_000;
 const LONGEST_TIMER_MS = 2 ** 31 - 1;
+
+/** Remembers "Don't keep this chat" while the tab is open. Storage can be blocked: the choice then lasts as long as the page. */
+const choice = (url: string) => {
+	const key = `kit-chat-keep:${url}`;
+	return {
+		made(): boolean {
+			try {
+				return sessionStorage.getItem(key) === "no";
+			} catch {
+				return false;
+			}
+		},
+		make(): void {
+			try {
+				sessionStorage.setItem(key, "no");
+			} catch {
+				// Blocked or full.
+			}
+		},
+	};
+};
 
 type Run = { turnId: string; abort: AbortController };
 
@@ -122,17 +157,76 @@ export class ChatSession {
 	problem = $state.raw<ChatProblem | undefined>();
 	/** A limit's end, in ms, while it is ahead: nothing can be sent until then. */
 	restingUntil = $state<number | undefined>();
+	/** Whether the server keeps this conversation. `load` finds out. */
+	keep = $state<ChatKeep>("off");
+	/** For how many days, while `keep` is not `off`. */
+	keepDays = $state(0);
 
 	#options: ChatSessionOptions;
 	#run: Run | undefined;
 	#stoppedAt = -Infinity;
 	#restTimer: ReturnType<typeof setTimeout> | undefined;
 	#idle: (() => void)[] = [];
+	/** The server took a question of this page's conversation. */
+	#asked = false;
+	/** A conversation of this page's ended before the person said no. */
+	#ended = false;
 
 	constructor(options: ChatSessionOptions) {
 		this.#options = options;
-		this.messages = options.messages ?? [];
-		if (this.messages.at(-1)?.metadata?.end === "error") this.problem = { kind: "failed", ...about(lastAsked(this.messages)) };
+		this.#open(options.messages ?? []);
+	}
+
+	#open(messages: ChatMessage[]): void {
+		this.messages = messages;
+		if (messages.at(-1)?.metadata?.end === "error") this.problem = { kind: "failed", ...about(lastAsked(messages)) };
+	}
+
+	/**
+	 * Reads the conversation back from the server (GET `<url>/conversation`), for a page that was loaded
+	 * again, and whether it is kept. Call it once, before the conversation starts: until then nothing
+	 * says that the page shows the notice, and the server keeps nothing. What is on the page already
+	 * stays. When it fails the chat works as before.
+	 */
+	async load(): Promise<void> {
+		const { url, fetch: send = fetch } = this.#options;
+		const response = await send(`${url}/conversation`, { headers: { Accept: "application/json" } }).catch(() => undefined);
+		if (!response?.ok) return;
+		const answer = (await response.json().catch(() => undefined)) as { messages?: ChatMessage[]; keep?: unknown; keep_days?: unknown } | undefined;
+		if (Array.isArray(answer?.messages) && answer.messages.length > 0) {
+			this.#asked = true;
+			if (!this.busy && this.messages.length === 0) this.#open(answer.messages);
+		}
+		if ((answer?.keep !== "on" && answer?.keep !== "no") || typeof answer.keep_days !== "number") return;
+		this.keepDays = answer.keep_days;
+		this.keep = answer.keep;
+		if (this.keep === "on" && choice(url).made()) await this.forget();
+	}
+
+	/**
+	 * "Don't keep this chat": tells the server (POST `<url>/forget`), and every later question and start of
+	 * this tab says so too (`keepFields`). `keep` says what came of it.
+	 */
+	async forget(): Promise<void> {
+		if (this.keep !== "on" && this.keep !== "failed") return;
+		const { url, fetch: send = fetch } = this.#options;
+		choice(url).make();
+		this.keep = "chosen";
+		const tell = () => send(`${url}/forget`, { method: "POST" }).catch(() => undefined);
+		let response = await tell();
+		if (response?.status === 401 && this.busy) {
+			await this.idle(); // The conversation may only be starting.
+			response = await tell();
+		}
+		if (response?.ok) this.keep = this.#ended ? "late" : "no";
+		else if (response?.status !== 401) this.keep = "failed";
+		else if (this.#asked) this.keep = "late";
+		// Else there is no conversation yet, and its start will say it.
+	}
+
+	/** What the server has to be told with each question, and with the start of a conversation: spread it into that JSON. */
+	get keepFields(): { keep?: boolean; language?: string } {
+		return this.keep === "off" ? {} : { keep: this.keep === "on", language: document.documentElement.lang };
 	}
 
 	/** Sends a question. False, with nothing sent, while a reply is running or the chat rests, or for blank text. */
@@ -225,6 +319,7 @@ export class ChatSession {
 			this.#finish(earlier);
 			return;
 		}
+		if (reached?.status === 401 && this.#asked) this.#ended = true;
 		if (reached && !reached.ok) {
 			const problem = { ...(await refusal(reached)), ...about(question) };
 			if (this.#run !== run) return;
@@ -248,20 +343,28 @@ export class ChatSession {
 
 	/** Posts the question; while the turn stopped just before still holds its place, waits and tries again. */
 	async #post(turn: ChatTurn, signal: AbortSignal): Promise<Response> {
-		const { url, body = ({ turnId, text, followUp, retry }) => ({ turn_id: turnId, ...(followUp === undefined ? { text } : { action_id: followUp }), ...(retry && { retry }) }), fetch: send = fetch } = this.#options;
+		const { url, body = ({ turnId, text, followUp, retry }) => ({ turn_id: turnId, ...(followUp === undefined ? { text } : { action_id: followUp }), ...(retry && { retry }), ...this.keepFields }), fetch: send = fetch } = this.#options;
 		for (;;) {
+			const said = body(turn);
 			const response = await send(url, {
 				method: "POST",
 				headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
-				body: JSON.stringify(body(turn)),
+				body: JSON.stringify(said),
 				signal,
 			});
+			if (response.ok) this.#took(said);
 			if (response.status !== 409 || Date.now() - this.#stoppedAt > BUSY_WINDOW_MS) return response;
 			const { code } = readAnswer(await response.clone().json().catch(() => undefined));
 			if (code !== "chat_busy") return response;
 			await wait(BUSY_RETRY_MS, signal);
 			if (signal.aborted) return response; // Never taken by the server: it stays a refused question.
 		}
+	}
+
+	/** The server took a question. One that said "do not keep" has settled it for the whole conversation. */
+	#took(said: unknown): void {
+		this.#asked = true;
+		if ((this.keep === "chosen" || this.keep === "failed") && (said as { keep?: unknown } | null)?.keep === false) this.keep = this.#ended ? "late" : "no";
 	}
 
 	/** Reads the stream to its end, showing the reply at most once a frame, and says how it ended. */

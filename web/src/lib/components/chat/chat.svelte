@@ -41,7 +41,7 @@
 	 * would bring up a phone's keyboard.
 	 */
 	$effect.pre(() => {
-		void [props.session.messages, props.session.busy, props.session.problem, props.session.restingUntil];
+		void [props.session.messages, props.session.busy, props.session.problem, props.session.restingUntil, props.session.keep];
 		const held = document.activeElement;
 		if (!held || !chat?.contains(held)) return;
 		void tick().then(() => {
