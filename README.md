@@ -2570,6 +2570,7 @@ Page pieces (`web/v0.13.0`), each its own entry; every word is a prop with an En
 | `/users` (`web/v0.60.0`) | `UserList` (`users` of `ListedUser`, `total`, `columns`, snippets `cell` and `note`, `actions(user)`, `userLabel`, `searchLabel`, `formatDate`, `class`): the list on a product's Users page, which only the product's owner sees: everyone with an account, newest first, with search, badges and the product's own columns and row actions. See "The Users page" below |
 | `/limits-card` (`web/v0.59.0`) | `LimitsCard` (`limits`, `title`, `description`, `words(limit)`, `format(value, use)`, `formatTime(iso)`): how much a person has used of what they may have, one bar for each limit, amber from 80 % and red when full. See "The limits card" below |
 | `/host-card` (`web/v0.90.0`) | `HostCard` (`title`, `level`, `status`, `provider`, `location`, `region`, `name`, `noProvider`, `sizes`, `facts`, `missing`, `class`, children): what a server is at a glance: who runs it and where, its CPU, RAM and disk with an optional usage bar each, then lines such as processor and system. See "Host card" below |
+| `/live-output` (`web/v0.91.0`) | `LiveOutput` (`title`, `level`, `reader`, `status`, `controls`, `class`, children), `CommandOutput` (`reader`), `LineOutput` (`reader`, `show`), `OutputReader`, `OutputGone`, `plainOutput`, `plainCommand`: what runs on a server, shown while it runs, commands or log lines; see "Live output" below |
 | `/meter` (`web/v0.90.0`) | `Meter` (`value`, `max`, `text`, `class`): one thin usage bar with its words under it. See "Meter" below |
 | `/page-body` (`web/v0.44.0`) | `PageBody` (`width`, `class`, children; other attributes go on the element): a page's content column, with its width and the space around it. `page` (768 px, the default), `wide` (1152 px) or `narrow` (448 px). See "Page width" below |
 | `/form-dialog` | `FormDialog`: a button that opens a dialog holding one form, for "Add member" or "Create project" in a header's `actions`. `label`, `icon` (default a plus, `null` for none), `variant` and `id` for the button; `title`, `description`, `bind:open`, `failed`, `holdOutside`, `cancelLabel`, `onCloseComplete`. Its children snippet gets `settle(result)` and the `cancel` button: `"success"` or `"redirect"` closes it, `"failure"` or `"error"` keeps it open with what was typed. `Confirm` stays for yes-or-no questions |
@@ -2759,6 +2760,86 @@ and the card guesses nothing.
 	{#snippet status()}<Badge variant="outline" tone="success">{t('host.online')}</Badge>{/snippet}
 </HostCard>
 ```
+
+Live output (`web/v0.91.0`), entry `/live-output`: what runs on a server, shown while it runs. The kit
+draws the panel and reads; the product runs the commands, decides who may look, removes secrets and
+stores the output.
+
+```svelte
+<script lang="ts">
+	import { CommandOutput, LiveOutput, OutputGone, OutputReader } from '@more-than-code/product-kit-web/live-output';
+
+	let { run } = $props();
+	const reader = new OutputReader({
+		read: async (since, signal) => {
+			const query = since === null ? '' : `?since=${encodeURIComponent(since)}`;
+			const res = await fetch(`/api/runs/${encodeURIComponent(run.id)}/output${query}`, { signal });
+			if ([401, 403, 404].includes(res.status)) throw new OutputGone();
+			if (!res.ok) throw new Error(`output: ${res.status}`);
+			return res.json();
+		}
+	});
+</script>
+
+<LiveOutput title={run.host} {reader}>
+	{#snippet controls()}<Button size="sm" variant="destructive" onclick={end}>{t('run.end')}</Button>{/snippet}
+	<CommandOutput {reader} />
+</LiveOutput>
+```
+
+A page that can change to another run without leaving puts the panel in `{#key run.id}`, with a reader
+for each.
+
+**What the server answers.** Only what changed since `since`; a client hands back the last `next`:
+
+```json
+{
+	"next": "57",
+	"now": "2026-12-29T09:41:09Z",
+	"ended": false,
+	"steps": [
+		{ "n": 3, "command": "systemctl status example", "state": "failed", "exitCode": 3,
+		  "startedAt": "2026-12-29T09:41:02Z", "endedAt": "2026-12-29T09:41:02.2Z",
+		  "output": "inactive (dead)\n", "errorOutput": "" },
+		{ "n": 4, "command": "journalctl -u example", "state": "running", "startedAt": "2026-12-29T09:41:05Z",
+		  "output": { "head": "first part", "tail": "last part", "leftOut": 421888 } }
+	]
+}
+```
+
+| Field | What it is |
+|---|---|
+| `next` | Where the next read goes on: any text the server understands, such as a counter that each change raises |
+| `now` | The server's time. Running times count by it, so a device with a wrong clock shows the right ones |
+| `ended` | Nothing will change any more. The page stops reading |
+| `steps` | The new and changed commands, **each whole**: it replaces the one with its `n`. So a server may still change text it has sent, to mask a secret for example. `state` is `running`, `done`, `failed`, `stopped` or `unknown` |
+| `output`, `errorOutput` | All of it, or `{ head, tail, leftOut }` when the server keeps only the beginning and the end; `leftOut` is in bytes. `errorOutput` shows under a name of its own. `null` or left out is empty |
+| `lines` | For a log, in place of `steps`: the new lines, `{ n, text, level?, source? }`, `level` being `info`, `warn` or `error`. `n` goes up |
+| `reset` | Forget what was sent before; the answer starts again. For a `since` the server does not know |
+| `more` | There is more to read now: a long history in parts |
+
+**Send only what changed.** Page and server talk each second, so an answer with everything in it costs the
+whole history each second. With no news, `next`, `now` and `ended` are enough. The answer comes at once:
+a server that holds the request open looks like a lost connection after 5 seconds.
+
+- **Pace.** One read at a time: a second after the last answer while something runs, three seconds while
+  nothing does (`runningMs`, `idleMs`). A hidden tab reads nothing and catches up when it is shown.
+  `reader.refresh()` reads now, for a signal from `/live`.
+- **A lost connection** shows after the second failure, or 5 seconds without an answer, with the time of
+  the last one. What came stays. It tries again after 1, 2, 5, 10 and then every 30 seconds.
+  `OutputGone` ends it.
+- **Following.** It stays at the newest output until the person scrolls up, and then offers the way back.
+- **Length.** A finished command shows its last 12 lines and a button for the rest. A log keeps its newest
+  4,000 lines in the page and says how many are gone. How much of a command is sent is the server's limit.
+- **Only text.** What a server prints is never markup and never a link. `plainOutput` removes terminal
+  codes and control characters, and shows characters that hide or turn text as marks (`⟨U+202E⟩`).
+  `plainCommand`, for the command, removes nothing: everything that could not be seen is a mark. Use them
+  where a page shows either in a place of its own, such as an approval.
+- **The kit removes no secrets.** Whatever is in the answer can be read by who gets it.
+- **Log lines.** `<LineOutput {reader} show={(line) => line.level !== 'info'} />`; the filter's buttons are
+  the product's, in `controls`.
+- **Height.** At most 70% of the window's; a `class` such as `h-full max-h-none` fills a container instead.
+- The colours are the theme's, `info`, `success`, `warning` and `destructive` among them.
 
 Record header (`web/v0.26.0`), entry `/record-header`: the heading block of one record or document
 page, a dialog or a side pane. `PageHeader` stays the list-page heading. Every word is the
