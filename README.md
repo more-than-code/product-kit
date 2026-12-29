@@ -4506,7 +4506,7 @@ a chat installs. What it uses of `ai` adds about 50 kB (gzipped) to the page tha
 
 `Chat` takes the same props for a page or a panel of your own. It fills its container, which must have a
 height, and goes by the container's width; on a page of its own, `PageBody` sets that width. `ChatPanel` stands beside the page from 1024 px, where the page
-gives it room (a right padding on `body`) and both can be used; below that it is a drawer, and on a phone
+gives it room (a right padding on the root element, on `body` before `web/v0.93.1`) and both can be used; below that it is a drawer, and on a phone
 the whole screen. For the on-screen keyboard, call `watchKeyboard()` once in the layout.
 
 **Links in the panel** (from `web/v0.84.0`). A link to a page of the product, in a reply or in `pages` (links under the
