@@ -548,10 +548,12 @@ describe("the kit's own text", () => {
 		const dictation = /^dictation_/;
 		// Commands and log lines as they come, and a lost connection: live-output.test.svelte.ts.
 		const outputs = /^output_/;
+		// The page behind a section of the server settings: server-settings.test.svelte.ts.
+		const server = /^server_setting_/;
 		const matches = (text: string) => {
 			const pattern = new RegExp(`^${text.replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace(/\{\w+\}/g, ".*")}`);
 			return [...seen].some((s) => pattern.test(s));
 		};
-		expect(Object.entries(kitEnglish).filter(([key, text]) => !pressed.includes(key) && !afterSending.test(key) && !orgs.test(key) && !moves.test(key) && !projects.test(key) && !deletion.test(key) && !badges.test(key) && !methods.test(key) && !versions.test(key) && !comments.test(key) && !humans.test(key) && !chats.test(key) && !dictation.test(key) && !past.test(key) && !profile.test(key) && !outputs.test(key) && !matches(text)).map(([key]) => key)).toEqual([]);
+		expect(Object.entries(kitEnglish).filter(([key, text]) => !pressed.includes(key) && !afterSending.test(key) && !orgs.test(key) && !moves.test(key) && !projects.test(key) && !deletion.test(key) && !badges.test(key) && !methods.test(key) && !versions.test(key) && !comments.test(key) && !humans.test(key) && !chats.test(key) && !dictation.test(key) && !past.test(key) && !profile.test(key) && !outputs.test(key) && !server.test(key) && !matches(text)).map(([key]) => key)).toEqual([]);
 	});
 });

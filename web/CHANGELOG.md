@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## v0.97.0 — 2026-12-29
+
+- `server-settings`: a new entry for the page behind one section of a product's server settings (README, "Server settings"). `ServerSettings` shows where each value comes from and what counts without it, locks what the server holds in place, never shows a secret, and has one Save that lists every change and marks one that raises a limit. `settingText` writes a value for the section's row on the main page. It shows what `server/settings` answers.
+- The kit's own text has 52 new texts for this (`server_setting_*`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.
+- Not breaking: an addition only.
+
 ## v0.96.0 — 2026-12-29
 
 - `chat`: the line about keeping a visitor's conversation is short now, with a small button at its end: "Kept 30 days, may be read to improve. [Don't keep]". It stands right under `notice`, so both read as one block. On a phone the button's touch area is still 44 px high, and a screen reader still hears "Don't keep this chat". What is kept, and when, does not change.
