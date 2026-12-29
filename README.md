@@ -2478,7 +2478,8 @@ it is a `PageHeader` and a `ReportList` with `level={2}`, as wide as the form:
 
 In `actions`, `ReportAdditionCard` adds to a report. Once the report is closed, its button sends what was written as a
 new report, right there: `onnewreport` posts the note and the pictures with the closed report's title and kind and a new
-id (the same one on every try), and sets `status` as for `onsend`. When it was sent, give `sentText` the words for a new
+id (the same one on every try), and sets `status` as for `onsend`. The note is `""` when only pictures go, and a new
+report needs details: send the title there. When it was sent, give `sentText` the words for a new
 report and call `reload`, so that it shows at the top of the list. Nobody has to find a form and type it again.
 
 Each primitive has its own entry point (`/alert`, `/alert-dialog`, `/badge`, `/breadcrumb`, `/button`, `/card`,

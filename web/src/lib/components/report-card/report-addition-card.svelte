@@ -89,7 +89,7 @@
 		dictation?: DictationOption;
 		/** The cleaned note, "" when only pictures go. */
 		onsend: (note: string) => void;
-		/** Send a new report with this note and the pictures, right there, and set `status` as for `onsend`. */
+		/** Send a new report with this note and the pictures, right there, and set `status` as for `onsend`. The note is "" when only pictures go. */
 		onnewreport: (note: string) => void;
 		oncancel: () => void;
 		class?: string;
