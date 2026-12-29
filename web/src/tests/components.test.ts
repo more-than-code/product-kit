@@ -127,6 +127,7 @@ describe("package layout", () => {
 				"connection",
 				"markdown",
 				"dialog",
+				"dictation",
 				"input-group",
 				"radio-group",
 				"refresh-button",
