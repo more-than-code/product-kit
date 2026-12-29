@@ -1,7 +1,8 @@
 <script lang="ts" module>
 	/**
 	 * `limited`: the person reached the product's limit of additions. `closed`: the report takes none
-	 * any more, so what was written can only go as a new report.
+	 * any more, so what was written can only go as a new report, and `sending`, `sent`, `failed` and
+	 * `limited` after it are about that new report. `draft` starts over.
 	 */
 	export type ReportAdditionStatus = "draft" | "sending" | "sent" | "failed" | "limited" | "closed";
 </script>
@@ -69,7 +70,7 @@
 		limitedText: string;
 		/** The report is closed: offer a new one. */
 		closedText: string;
-		/** Takes Send's place once closed. */
+		/** Takes Send's place once closed, and keeps it when the new report failed. */
 		newReportLabel: string;
 		/** At most `REPORT_PICTURES_MAX`; the card shows them all. */
 		pictures?: ReportPicture[];
@@ -81,7 +82,7 @@
 		onremovepicture: (id: string) => void;
 		/** The cleaned note, "" when only pictures go. */
 		onsend: (note: string) => void;
-		/** Open a new report with this note and the pictures. */
+		/** Send a new report with this note and the pictures, right there, and set `status` as for `onsend`. */
 		onnewreport: (note: string) => void;
 		oncancel: () => void;
 		class?: string;
@@ -104,6 +105,12 @@
 	const sending = $derived(status === "sending");
 	const sent = $derived(status === "sent");
 	const closed = $derived(status === "closed");
+	// Kept past `closed`, or a new report that failed would be tried again as an addition.
+	let asNew = $state(untrack(() => status === "closed"));
+	$effect.pre(() => {
+		if (status === "closed") asNew = true;
+		else if (status === "draft") asNew = false;
+	});
 	const problem = $derived(status === "failed" ? failedText : status === "limited" ? limitedText : closed ? closedText : "");
 	const canSend = $derived(!sending && (clean !== "" || pictures.length > 0) && !pictures.some((p) => p.upload));
 
@@ -113,9 +120,9 @@
 
 	function send() {
 		if (!canSend) return;
-		if (closed) return onnewreport(clean);
 		pressed = true;
-		onsend(clean);
+		if (asNew) onnewreport(clean);
+		else onsend(clean);
 	}
 
 	// As in ReportCard: the focus that Send lost comes back once the product has its answer.
@@ -163,11 +170,11 @@
 			<div class="flex flex-wrap gap-2">
 				<Button
 					bind:ref={sendButton}
-					data-report={closed ? "new-report" : "send"}
+					data-report={asNew ? "new-report" : "send"}
 					disabled={!canSend}
 					aria-busy={sending}
 					aria-describedby={problem ? `${uid}-problem ${uid}-hint` : `${uid}-hint`}
-					onclick={send}>{sending ? sendingLabel : closed ? newReportLabel : sendLabel}</Button
+					onclick={send}>{sending ? sendingLabel : asNew ? newReportLabel : sendLabel}</Button
 				>
 				<Button data-report="cancel" variant="outline" disabled={sending} onclick={() => oncancel()}>{cancelLabel}</Button>
 			</div>

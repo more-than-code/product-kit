@@ -17,18 +17,27 @@ beforeAll(() => {
 const one = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector);
 
 describe("HelpPage", () => {
-	it("has the title, the way to the chats, the form and the reports, in that order", () => {
-		app = mount(HelpPageFixture, { target: document.body, props: { chats: { href: "/chats", label: "My chats" } } });
-		const parts = [...document.querySelectorAll("nav, h1, a, form, h2, [data-reports]")];
-		expect(parts.map((el) => el.tagName)).toEqual(["NAV", "H1", "A", "FORM", "H2", "UL"]);
-		expect(parts[2]!.getAttribute("href")).toBe("/chats");
-		expect(one("section")!.getAttribute("aria-labelledby")).toBe(one("h2")!.id);
+	const chats = { href: "/chats", label: "My chats" };
+	const reports = { href: "/reports", label: "My reports" };
+
+	it("has the title, the ways to the reports and the chats, and the form, in that order", () => {
+		app = mount(HelpPageFixture, { target: document.body, props: { chats, reports } });
+		const parts = [...document.querySelectorAll("nav, h1, a, form")];
+		expect(parts.map((el) => el.tagName)).toEqual(["NAV", "H1", "A", "A", "FORM"]);
+		expect(parts.slice(2, 4).map((el) => [el.getAttribute("href"), el.textContent])).toEqual([
+			["/reports", "My reports"],
+			["/chats", "My chats"],
+		]);
 	});
 
-	it("shows no way to chats for a person without an assistant, and no empty heading without reports", () => {
-		app = mount(HelpPageFixture, { target: document.body, props: { withReports: false } });
-		expect(one("a")).toBeNull();
-		expect(one("h2")).toBeNull();
+	it.each([
+		["reports", { reports }, ["My reports"]],
+		["chats", { chats }, ["My chats"]],
+		["neither", {}, []],
+	])("shows only the ways it is given: %s", (_, props, labels) => {
+		app = mount(HelpPageFixture, { target: document.body, props });
+		expect([...document.querySelectorAll("a")].map((a) => a.textContent)).toEqual(labels);
+		expect(one("form")).not.toBeNull();
 	});
 });
 
