@@ -3450,8 +3450,12 @@ if err := guard.SetLimits(limits); err != nil {
   Messages sent while `MessagesPerDay` was 0 were not counted.
 - `SetLimits` takes all of them at once and refuses what `New` would refuse, such as an amount too small for one call. `Day` can't be 0
   without a shared `Budget`: to let a chat rest, give it one with 0.
-- With `server/settings`, call it in `OnChange` and leave the settings' `Effect` at `Now`. In a product with more than one process,
-  `Run` there tells the others.
+- With `server/settings`, call it in `OnChange` and leave the settings' `Effect` at `Now`. Make the guard before `conf.Load`, or call
+  `SetLimits` once with `conf.Values()` after it: the first `OnChange` comes during that `Load`, and a guard that misses it keeps its
+  `Rules` until a value changes. In a product with more than one process, `Run` there tells the others.
+- A value that `SetLimits` refuses may have been saved already, and the page then shows a limit that is not in use. Refuse it before it
+  is saved: `Min` for one amount (`Spend.PerCall` at least), and `Check` for amounts that must fit each other, such as a day whose rest
+  beside `KeepForTrusted` must still pay for one call.
 
 **Signed-in people.** Leave `Visitors` out and set `Spend.PersonDay`, and `Person30Days` if you want one. Their chat
 keeps to its topics by the prompt; `CheckTopics: true` gives them the check too, for one more small model call before each reply.

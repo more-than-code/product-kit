@@ -88,7 +88,9 @@ func (r Rules) limits() Limits {
 // Limits are the limits in use now: those of the Rules until SetLimits changes them.
 func (g *Guard) Limits() Limits { return *g.limits.Load() }
 
-// SetLimits replaces all the limits, from the next message on. A reply that is
+// SetLimits replaces all the limits, from the next message on. Start from
+// Limits and change its fields: a field left out is 0, which is no limit for
+// Person30Days and MessagesPerDay, and nothing kept for KeepForTrusted. A reply that is
 // running finishes under the ones it started with. What was spent and counted
 // stays, so an amount or a count that is already used up refuses the next
 // message. Messages sent while MessagesPerDay was 0 were not counted.

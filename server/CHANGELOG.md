@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
-## Unreleased
+## v0.84.0 — 2026-12-29
 
 - `guardrail`: `Guard.SetLimits` changes a chat's limits while the server runs: the day's amount and the part kept for trusted people, one person's day and 30 days, the messages a day and the replies at once. They count from the next message on, a running reply finishes under the ones it started with, and what was spent and counted stays. `Guard.Limits` returns the ones in use (README, "Guardrails for a chat").
 - Not breaking: additions only. Without a call of `SetLimits` the values in `Rules` hold, as before.
