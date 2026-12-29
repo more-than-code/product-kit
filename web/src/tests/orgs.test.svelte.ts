@@ -26,9 +26,9 @@ const orgs = [
 ];
 
 describe("OrgSwitch", () => {
-	it("puts the account first, as Your account, and names the current organization", () => {
+	it("puts the account first, by its name alone, and names the current organization", () => {
 		show(OrgSwitch, { orgs, value: "1", onswitch: () => {} });
-		expect([...select().options].map((o) => o.textContent)).toEqual(["Your account (ann)", "acme", "No name yet"]);
+		expect([...select().options].map((o) => o.textContent)).toEqual(["ann", "acme", "No name yet"]);
 		expect(select().value).toBe("1");
 		expect(select().labels?.[0]?.textContent).toBe("Organization");
 		expect(select().labels?.[0]?.className).toBe("sr-only");

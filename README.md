@@ -1822,7 +1822,7 @@ Store to start from are in `server/standing/standingtest/standingtest_test.go`, 
 Postgres.
 
 `org` makes organizations and changes their members. Everyone has an account, the organization made at
-sign-up; pages call it "Your account", and API answers list it with the others as `personal: true`:
+sign-up; pages call it by what the person signed up with (see [Organizations](#organizations)), and API answers list it with the others as `personal: true`:
 
 ```go
 import "github.com/more-than-code/product-kit/server/org"
@@ -2467,7 +2467,7 @@ Page pieces (`web/v0.13.0`), each its own entry; every word is a prop with an En
 | `/secret-once` | `SecretOnce` (`id`, `label`, `value`, `note`, `ondismiss`, labels): a value the server shows once, a read-only field that selects on focus, a copy button, a warning and Done; the value lives only in the component. From `web/v0.22.0` Done is an outline button, `donePrimary` makes it primary and `oncopy(copied)` reports each copy, so the product can make Done primary once everything is copied |
 | `/notice` | `Notice` (`tone` info, warning, error or success, `text` or children, `onclose`, `closeLabel`): an icon per tone; errors are `role="alert"`, the rest `role="status"` |
 | `/notice` | `NoticeList` (`web/v0.48.0`): a page's standing notice with many lines, kept short, where `Notice` says one thing. `items` (`{ text, advice? }`) need action and stay in view, the first `limit` (3) and then "Show 4 more". `info` (`{ summary, lines }`) needs none: `summary` is one line with its count, and "Show details" opens `lines`. With items it is a warning, with only `info` a quiet box, with neither nothing. The product decides which is which and writes all the text. Also `showDetailsLabel`, `hideDetailsLabel`, `showMoreLabel(count)`, `class`. It is not a live message (`role="note"`): for what just happened, use `Notice`. On a page that goes from one record to the next, wrap it in `{#key id}`, or the next record's notice starts as open as the last one was left |
-| `/org-switch` (`web/v0.37.0`) | `OrgSwitch` (`orgs` of `{ id, name, personal, verified }`, `value`, `onswitch(id)`, `label`, `showLabel`, `disabled`, `class`): the current organization and the switch to another, a real select. The person's account comes first, as "Your account". It moves when `value` does, so the product may ask first. Nothing shows for fewer than two. See "Organizations" below |
+| `/org-switch` (`web/v0.37.0`) | `OrgSwitch` (`orgs` of `{ id, name, personal, verified }`, `value`, `onswitch(id)`, `label`, `showLabel`, `disabled`, `class`): the current organization and the switch to another, a real select. The person's account comes first, by the email address or username they signed up with. It moves when `value` does, so the product may ask first. Nothing shows for fewer than two. See "Organizations" below |
 | `/handle-field` (`web/v0.37.0`) | `HandleField` (`bind:value`, `name`, `label`, `current`, `gitHub`, `verified`, `error`, `disabled`, `bind:ref`): the name box of an account or organization, with the rule and the server's refusal in words. `orgErrorText(error)` is the sentence for every refusal of `server/handle` and `server/org`; `HANDLE_MAX` and `HANDLE_PATTERN` are the rule for the browser |
 | `/move-project` (`web/v0.39.0`) | `MoveProject` (`name`, `orgs`, `preview(orgId)`, `move(orgId)`, `onmoved(orgId, result)`, `blockerText(kind, count)`, `note`, `disabled`, `class`): the choice of an organization and the dialog that moves a project there. See "Organizations" below |
 | `/project-people` (`web/v0.81.0`) | `ProjectPeople`: who can open a project and as what, with adding, roles, removal and leaving. `ProjectVisibility`: who in the organization can open it. `MemberList`: an organization's members. `AccountToOrg`: the button and dialog that turn the person's account into an organization. `projectErrorText(error)` is the sentence for every refusal of `server/project`. See "A project's people" below |
@@ -5010,6 +5010,23 @@ of organizations, which marks the person's account with `personal: true`:
 - When a rename is not possible yet, show `orgErrorText({ error: 'rename_too_soon', rename_after })` in
   a `Notice` instead of the box.
 - Set `gitHub` where the product asks GitHub about names (`handle.Config.GitHub`).
+
+**What the person's own account is called** (from `web/v0.83.0`): what they first signed up with, and it
+stays when they add another way to sign in. After a sign-up with email, Google or Apple it is the main email
+address. After one with GitHub it is the username, also when GitHub gives an address.
+
+- The username is the account's own name in the product, which `org.SignUp` takes from the GitHub login and
+  `server/handle` keeps unique. Do not show the login as GitHub sends it: somebody else may hold that name here.
+- An account that got no name, because it was taken, shows its main email address until the person picks one,
+  and "Your account" where the product has no address either.
+- Give the result as the account's `name` in every list a kit component takes, the answer of `standing.Plan`
+  too: `orgs.map((o) => (o.personal ? { ...o, name: me.accountName } : o))`.
+- The kit does not record which way came first; the product's tables do. A provider's identity made together
+  with the user is the sign-up; with none, it was email. If that way in is removed later, use the main email address.
+- `OrgSwitch` shows the name alone. Moving a project and deleting the account say
+  "Your account (ann@example.com)", so that nobody takes the address for another person's.
+- A menu or page of the product's own follows the same rule. Only the person sees their address this way: do
+  not send it to others as the account's name.
 
 **The Verified badge** (`/verified-badge`) goes after a verified organization's name wherever the name
 shows, with one value, `verified`, that says what was proved:

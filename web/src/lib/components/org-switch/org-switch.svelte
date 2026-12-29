@@ -3,12 +3,13 @@
 	import { cn } from "../../utils.js";
 	import { kitText } from "../i18n/kit-text.svelte.js";
 	import { VerifiedBadge } from "../verified-badge/index.js";
-	import { orgText, type SwitchOrg } from "./org-text.js";
+	import { orgName, type SwitchOrg } from "./org-text.js";
 
 	/**
-	 * The organization the person works in, and the switch to another. Their account comes first, as
-	 * "Your account"; the others keep the product's order. Nothing shows for fewer than two. Place it
-	 * in `AppShell`'s `context`, and on a phone in `AccountMenu`'s `extra("sheet")` with `showLabel`.
+	 * The organization the person works in, and the switch to another. Their account comes first, by
+	 * the email address or username they signed up with; the others keep the product's order. Nothing
+	 * shows for fewer than two. Place it in `AppShell`'s `context`, and on a phone in `AccountMenu`'s
+	 * `extra("sheet")` with `showLabel`.
 	 */
 	const uid = $props.id();
 	let {
@@ -50,9 +51,9 @@
 	<div data-slot="org-switch" class={cn("flex min-w-0 flex-col gap-1.5", className)}>
 		<label for="{uid}-org" class={showLabel ? "text-muted-foreground text-sm" : "sr-only"}>{label ?? kitText("org_switch")}</label>
 		<div class="flex min-w-0 items-center gap-1">
-			<NativeSelect.Root id="{uid}-org" bind:ref={select} class="w-full" {disabled} bind:value={() => value, choose}>
+			<NativeSelect.Root id="{uid}-org" bind:ref={select} class="w-full" selectClass="text-ellipsis" {disabled} bind:value={() => value, choose}>
 				{#each sorted as org (org.id)}
-					<NativeSelect.Option value={org.id}>{orgText(org)}</NativeSelect.Option>
+					<NativeSelect.Option value={org.id}>{orgName(org)}</NativeSelect.Option>
 				{/each}
 			</NativeSelect.Root>
 			<!-- An option holds text only, so the badge stands beside the switch. -->
