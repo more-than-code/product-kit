@@ -5,6 +5,15 @@
 	/** `src` is the product's own address, `label` its alternative text, such as "Picture 1". */
 	export type SentPicture = Omit<ReportPicture, "upload">;
 	/** A report the person sent, as the product stored it. */
+	/** What the person added to a report later. */
+	export type SentAddition = {
+		/** "" when only pictures were added. */
+		note: string;
+		/** ISO 8601. */
+		createdAt: string;
+		/** How many pictures went with it. */
+		pictures?: number;
+	};
 	export type SentReport = {
 		id: string | number;
 		kind: ReportKind;
@@ -14,6 +23,8 @@
 		createdAt: string;
 		/** Those that went with it. Shown only when the list has the words for them, its `pictures`. */
 		pictures?: SentPicture[];
+		/** Oldest first. Shown only when the list has the words for them, its `additions`. */
+		additions?: SentAddition[];
 	};
 	export type SentReportPage = { reports: SentReport[]; hasMore: boolean };
 
@@ -42,6 +53,15 @@
 			openLabel: (picture: SentPicture) => string;
 			/** In place of one that does not load: "No longer available". */
 			goneText: string;
+		};
+		/** Shows what was added to each report later, under its text. */
+		additions?: {
+			/** Names the list: "Added later". */
+			listLabel: string;
+			/** Above each one, with its date from `formatDate`: "Added on 3 May". */
+			addedLabel: (date: string) => string;
+			/** How many pictures went with it: "2 pictures". */
+			picturesLabel: (count: number) => string;
 		};
 		/**
 		 * In each open report, under its text: its state and its actions, such as "Add more" or "Delete".
@@ -80,6 +100,7 @@
 		retryLabel,
 		olderLabel,
 		pictures,
+		additions,
 		actions,
 		level = 3,
 		class: className,
@@ -163,6 +184,8 @@
 					date={formatDate(report.createdAt)}
 					{level}
 					{pictures}
+					{additions}
+					{formatDate}
 					actions={actions && own}
 				/>
 			{/each}

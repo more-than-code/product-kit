@@ -505,3 +505,94 @@ describe("ReportAdditionCard", () => {
 		}
 	});
 });
+
+describe("pasting a picture", () => {
+	const png = (name = "image.png") => new File(["x"], name, { type: "image/png" });
+	/** Pastes at `target` and says whether the browser may still paste by itself. */
+	function paste(target: EventTarget, files: File[], texts: Record<string, string> = {}) {
+		const event = new Event("paste", { bubbles: true, cancelable: true });
+		const clipboardData = { files, types: [...Object.keys(texts), ...(files.length ? ["Files"] : [])], getData: (type: string) => texts[type] ?? "" };
+		return target.dispatchEvent(Object.assign(event, { clipboardData }));
+	}
+	const pictureProps = (more = {}) => ({
+		pictures: [],
+		picturesLabel: "Pictures",
+		removePictureLabel: () => "Remove",
+		onremovepicture: vi.fn(),
+		addPicturesLabel: "Add pictures",
+		pastePicturesHint: "or paste a screenshot",
+		onaddpictures: vi.fn(),
+		...more,
+	});
+	const some = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `${i}`, src: "/p.png", label: `Picture ${i + 1}` }));
+	const note = { title: "Add more", subject: "The microphone stops", noteLabel: "Note", closedText: "Closed.", newReportLabel: "New report", onnewreport: vi.fn() };
+	/** A second card on the page, taken away with it. */
+	let second: Record<string, unknown> | undefined;
+	afterEach(() => {
+		if (second) unmount(second);
+		second = undefined;
+	});
+	function showAddition(more = {}) {
+		const target = document.body.appendChild(document.createElement("div"));
+		second = mount(ReportAdditionCard as never, { target, props: { ...words, ...note, onsend: vi.fn(), oncancel: vi.fn(), ...more } } as never);
+		flushSync();
+	}
+	const noteField = () => q("[name=report-note]")!;
+
+	it("adds it from a text field of the card, or with the focus nowhere, and says that it works", () => {
+		const props = show(pictureProps()) as unknown as { onaddpictures: ReturnType<typeof vi.fn> };
+		expect(q("[data-slot=report-paste-hint]")!.textContent).toBe("or paste a screenshot");
+		const file = png();
+		expect(paste(details(), [file])).toBe(false);
+		expect(paste(document.body, [file])).toBe(false);
+		expect(props.onaddpictures.mock.calls).toEqual([[[file]], [[file]]]);
+	});
+
+	it("adds it to the card for adding to a report too", () => {
+		const onaddpictures = vi.fn();
+		showAddition(pictureProps({ onaddpictures }));
+		expect(paste(noteField(), [png()])).toBe(false);
+		expect(onaddpictures).toHaveBeenCalledTimes(1);
+	});
+
+	it("leaves text to the field, also when it comes with a picture of itself", () => {
+		const props = show(pictureProps()) as unknown as { onaddpictures: ReturnType<typeof vi.fn> };
+		expect(paste(details(), [], { "text/plain": "hello" })).toBe(true);
+		expect(paste(details(), [png()], { "text/plain": "a\tb", "text/html": "<table></table>" })).toBe(true);
+		expect(props.onaddpictures).not.toHaveBeenCalled();
+		// A picture copied from a web page has markup and no text; a copied file has its name as text.
+		expect(paste(details(), [png()], { "text/html": "<img>" })).toBe(false);
+		expect(paste(details(), [png()], { "text/plain": "shot.png" })).toBe(false);
+		expect(props.onaddpictures).toHaveBeenCalledTimes(2);
+	});
+
+	it("takes no more than there is room for, no other files, and nothing while sending", () => {
+		const props = show(pictureProps({ pictures: some(3) })) as unknown as { onaddpictures: ReturnType<typeof vi.fn>; status: string };
+		const files = [png("a.png"), png("b.png")];
+		expect(paste(details(), [new File(["x"], "a.pdf", { type: "application/pdf" })])).toBe(true);
+		paste(details(), files);
+		expect(props.onaddpictures).toHaveBeenCalledExactlyOnceWith([files[0]]);
+		props.status = "sending";
+		flushSync();
+		paste(document.body, files);
+		expect(props.onaddpictures).toHaveBeenCalledTimes(1);
+	});
+
+	it("takes nothing from another field, and with two cards only what is pasted in one", () => {
+		const props = show(pictureProps()) as unknown as { onaddpictures: ReturnType<typeof vi.fn> };
+		const other = document.body.appendChild(document.createElement("textarea"));
+		expect(paste(other, [png()])).toBe(true);
+		const onaddpictures = vi.fn();
+		showAddition(pictureProps({ onaddpictures }));
+		expect(paste(document.body, [png()])).toBe(true);
+		expect(props.onaddpictures).not.toHaveBeenCalled();
+		paste(noteField(), [png()]);
+		expect([props.onaddpictures.mock.calls.length, onaddpictures.mock.calls.length]).toEqual([0, 1]);
+	});
+
+	it("does nothing on a card that takes no pictures", () => {
+		show();
+		expect(paste(details(), [png()])).toBe(true);
+		expect(q("[data-slot=report-paste-hint]")).toBeNull();
+	});
+});

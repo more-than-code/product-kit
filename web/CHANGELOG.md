@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## Unreleased
+
+- `report-panel`: `ReportList` shows what a person added to a report later, under its text, each with its date and how many pictures went with it. Until now a sent addition was shown nowhere, so it looked lost. A product returns them as `additions` of a `SentReport`, oldest first, gives the list the words (`additions`), and calls the `reload` of its `actions` after one was sent.
+- `report-card`: a picture can be pasted into `ReportCard` and `ReportAdditionCard`, and so into the form of `ReportPanel`, with the same limits as a picked one. Text still goes to the text field. `pastePicturesHint` (`pasteHint` in the panel's `pictures`) says so beside the button, where there is a mouse.
+- Not breaking: additions only. Pasting works without a change in the product wherever the card has the button that picks pictures.
+
 ## v0.85.0 — 2026-12-29
 
 - Breaking: `guard` has two new rules, on for every product, so its guard test fails until its pages follow them. `page-trail`: a page below a main page shows its fixed place with `Breadcrumbs` (README, "Breadcrumbs"). `long-page`: a page with five or more sections lists them with `SectionNav` (README, "Long pages"). To move: list the main navigation's pages and the pages outside the app in the new option `topPages`, add `Breadcrumbs` to the others and `SectionNav` to the long ones. A page that has to wait, or a dashboard's tiles, is an `allow` entry with its reason: `page-trail:<file>`, `long-page:<file>`.

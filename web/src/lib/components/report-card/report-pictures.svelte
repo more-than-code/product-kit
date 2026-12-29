@@ -15,6 +15,7 @@
 		onremove,
 		onempty,
 		addLabel,
+		pasteHint,
 		onadd,
 	}: {
 		pictures: ReportPicture[];
@@ -26,11 +27,14 @@
 		onempty: () => void;
 		/** Without it there is no button to pick files. */
 		addLabel?: string;
+		/** Beside that button, for a person with a mouse: "or paste a screenshot". */
+		pasteHint?: string;
 		onadd?: (files: File[]) => void;
 	} = $props();
 
 	let list = $state<HTMLElement>();
 	let fileInput = $state<HTMLInputElement>();
+	let addButton = $state<HTMLElement | null>(null);
 	const failures = $derived(pictures.flatMap((p) => (p.upload?.onretry ? [`${p.label}: ${p.upload.text}`] : [])));
 	/** Where the picture was that the person just removed. */
 	let removed = -1;
@@ -40,10 +44,33 @@
 		onremove?.(id);
 	}
 
-	function pick() {
-		const files = [...(fileInput?.files ?? [])].slice(0, REPORT_PICTURES_MAX - pictures.length);
-		if (fileInput) fileInput.value = ""; // the same file can be picked again
+	function add(all: File[]) {
+		const files = all.slice(0, REPORT_PICTURES_MAX - pictures.length);
 		if (files.length) onadd?.(files);
+	}
+
+	function pick() {
+		const files = [...(fileInput?.files ?? [])];
+		if (fileInput) fileInput.value = ""; // the same file can be picked again
+		add(files);
+	}
+
+	/** A pasted picture goes to the card with the focus in it, or to the only card there is, never away from another text field. */
+	function paste(event: ClipboardEvent) {
+		const data = event.clipboardData;
+		if (!onadd || disabled || !data || !addButton || event.defaultPrevented) return;
+		const files = [...data.files].filter((file) => file.type.startsWith("image/"));
+		if (!files.length) return;
+		const target = event.target instanceof Element ? event.target : null;
+		const inField = !!target?.closest("input, textarea, select, [contenteditable]");
+		if (!addButton.closest("[data-slot=report-card], [data-slot=report-addition-card]")?.contains(target)) {
+			const cards = [...document.querySelectorAll("[data-report=add-pictures]")].filter((button) => !button.closest("[hidden]"));
+			if (inField || cards.length !== 1 || cards[0] !== addButton) return;
+		}
+		// Text copied from a document or a sheet comes with a picture of itself: a field takes the text.
+		if (inField && data.types.includes("text/html") && data.getData("text/plain").trim()) return;
+		event.preventDefault();
+		add(files);
 	}
 
 	// The removed picture's button had the focus: give it to the next picture's.
@@ -60,16 +87,20 @@
 	});
 </script>
 
+<svelte:window onpaste={paste} />
+
 {#if onadd}
-	<div>
+	<div class="flex flex-wrap items-center gap-x-3 gap-y-1">
 		<input bind:this={fileInput} type="file" accept="image/png,image/jpeg,image/webp" multiple hidden onchange={pick} />
 		<Button
+			bind:ref={addButton}
 			data-report="add-pictures"
 			variant="outline"
 			size="sm"
 			disabled={disabled || pictures.length >= REPORT_PICTURES_MAX}
 			onclick={() => fileInput?.click()}><ImagePlus />{addLabel}</Button
 		>
+		{#if pasteHint}<span data-slot="report-paste-hint" class="hidden text-xs text-muted-foreground wrap-anywhere pointer-fine:inline">{pasteHint}</span>{/if}
 	</div>
 	<!-- Always there, so a screen reader hears that a picture failed. -->
 	<p role="status" class="sr-only">{failures.join(" ")}</p>

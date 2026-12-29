@@ -44,6 +44,7 @@
 		removePictureLabel,
 		onremovepicture,
 		addPicturesLabel,
+		pastePicturesHint,
 		onaddpictures,
 		onsend,
 		onnewreport,
@@ -88,10 +89,12 @@
 		| {
 				/** The button that picks files. */
 				addPicturesLabel: string;
+				/** Beside it, where there is a mouse: "or paste a screenshot". Pasting works without it too. */
+				pastePicturesHint?: string;
 				/** Put them in `pictures`. Never more than there is room for; their size and type are the server's to check. */
 				onaddpictures: (files: File[]) => void;
 		  }
-		| { addPicturesLabel?: undefined; onaddpictures?: undefined }
+		| { addPicturesLabel?: undefined; pastePicturesHint?: undefined; onaddpictures?: undefined }
 	) = $props();
 
 	const uid = $props.id();
@@ -152,6 +155,7 @@
 				onremove={onremovepicture}
 				onempty={() => (canSend ? sendButton : heading)?.focus()}
 				addLabel={addPicturesLabel}
+				pasteHint={pastePicturesHint}
 				onadd={onaddpictures}
 			/>
 			<p id="{uid}-hint" data-slot="report-hint" class="text-xs text-muted-foreground wrap-anywhere">{hint}</p>
