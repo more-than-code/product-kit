@@ -4,9 +4,9 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
-## Unreleased
+## v0.83.0 — 2026-12-29
 
-- `org-switch`: the person's own account shows by its name alone, "ann@example.com" where it was "Your account (ann@example.com)". The name to give is what they first signed up with, the main email address, or the account's unique username after a sign-up with GitHub (README, "Organizations"). `move-project` and `account-deletion` still say "Your account (…)", and an account without a name is "Your account" as before.
+- `org-switch`: the person's own account shows by its name alone, "ann@example.com" where it was "Your account (ann@example.com)". The name to give is what they first signed up with, the main email address, or the account's unique username after a sign-up with GitHub (README, "Organizations"). Forms that name an organization still take the stored unique name. `move-project` and `account-deletion` still say "Your account (…)", and an account without a name is "Your account" as before.
 - `org-switch`: a name longer than the switch ends in "…".
 - Not breaking for code: no prop changed. A product test that reads "Your account (ann)" in the switch changes.
 
