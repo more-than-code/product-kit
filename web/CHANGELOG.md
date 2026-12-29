@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
-## Unreleased
+## v0.97.1 — 2026-12-29
 
 - `section-nav`: in the sidebar, the entries under a group's heading are indented from it, so the levels are easy to tell apart. A list without headings of its own looks as before, and so does the "Jump to" menu.
 - `section-nav`: a sidebar taller than the window scrolls itself to the entry it marks when that one changes. Until now the mark could be out of view.
