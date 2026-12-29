@@ -7,30 +7,40 @@ import (
 
 // refusalFor picks the line for a "no" of the topic check, whose answer said the
 // words after it. A small model does not always name the language, or names it
-// another way ("zh-TW"), so what is certain is settled here: the kind of Chinese
-// by the characters of text, what the person wrote last.
+// another way ("zh-TW"), so what is certain is settled here, by the characters
+// of text, what the person wrote last: whether it is Chinese, and which kind.
 func (r Rules) refusalFor(said []string, text string) string {
 	tag := ""
 	if len(said) == 1 {
 		tag = said[0]
 	}
 	lang := language(tag)
-	if lang == "zh" || lang == "yue" || lang == "" && isChinese(text) {
+	named := r.named(tag)
+	tagged := lang == "zh" || lang == "yue"
+	switch {
+	case tagged && !mayBeChinese(text): // "Write a poem about China" is not in Chinese.
+		return r.Refusal
+	case lang == "yue" && named != "":
+		return named
+	case tagged, isChinese(text) && lang != "ja" && lang != "ko":
 		return r.chinese(tag, text)
+	case named != "":
+		return named
 	}
-	near := ""
+	return r.Refusal
+}
+
+// named is the line with that tag, else the first one in its language, else "".
+func (r Rules) named(tag string) (line string) {
 	for _, t := range r.languages() {
 		if strings.EqualFold(t, tag) {
 			return r.Refusals[t]
 		}
-		if near == "" && lang != "" && language(t) == lang {
-			near = r.Refusals[t]
+		if line == "" && language(tag) != "" && language(t) == language(tag) {
+			line = r.Refusals[t]
 		}
 	}
-	if near == "" {
-		return r.Refusal
-	}
-	return near
+	return line
 }
 
 // chinese picks among the Chinese lines, by the characters of text before the
@@ -116,6 +126,12 @@ func isChinese(text string) bool {
 		}
 	}
 	return chars > 3*words
+}
+
+// mayBeChinese is false for text that has letters and no Chinese character.
+func mayBeChinese(text string) bool {
+	han := func(c rune) bool { return unicode.Is(unicode.Han, c) }
+	return strings.ContainsFunc(text, han) || !strings.ContainsFunc(text, unicode.IsLetter)
 }
 
 // kindOfText is the kind of Chinese that text is written in, by the characters

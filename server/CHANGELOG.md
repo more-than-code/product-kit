@@ -4,9 +4,9 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
-## Unreleased
+## v0.84.1 — 2026-12-29
 
-- `guardrail`: an off-topic message in Traditional Chinese is no longer refused in the default language at times. When the topic check says no without a known language tag, or with another one for the same language (`zh-TW`, `pt` for `pt-BR`), the line is now found all the same. Between Simplified and Traditional Chinese the characters of the message decide.
+- `guardrail`: an off-topic message in Traditional Chinese is no longer refused in the default language at times. When the topic check says no without a known language tag, or with another one for the same language (`zh-TW`, `pt` for `pt-BR`), the line is now found all the same. For a message in Chinese its own characters decide, also between Simplified and Traditional.
 - Not breaking: a fix. Which messages are refused does not change, nor do the texts that the models get.
 
 ## v0.84.0 — 2026-12-29

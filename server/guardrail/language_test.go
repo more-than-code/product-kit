@@ -20,7 +20,7 @@ func TestAChineseMessageGetsItsOwnLineWhateverTheCheckNames(t *testing.T) {
 		poemHans: r.Refusals["zh-Hans"], poemHant: r.Refusals["zh-Hant"],
 		"幫我寫 Python 程式碼好嗎": r.Refusals["zh-Hant"], "明天會下雨嗎？": r.Refusals["zh-Hant"], "今天的新闻有哪些？": r.Refusals["zh-Hans"],
 	} {
-		for _, answer := range []string{"no", "no zh-Hans", "no zh-Hant", "no zh-TW", "no zh-CN", "no zh", "No.", "no Hant", "no Traditional Chinese", "no yue", "no other"} {
+		for _, answer := range []string{"no", "no zh-Hans", "no zh-Hant", "no zh-TW", "no zh-CN", "no zh", "No.", "no Hant", "no Traditional Chinese", "no yue", "no other", "no en", "no fr"} {
 			w := newWorld(t, r)
 			w.verdict = func(context.Context) (Answer, error) { return Answer{Text: answer, Model: "m"}, nil }
 			if w.run(w.turn(text)); !strings.Contains(w.out.String(), `"delta":"`+want+`"`) {
@@ -47,11 +47,17 @@ func TestRefusalFor(t *testing.T) {
 	}{
 		"English":                               {english, three, "", "Write a poem", english},
 		"English about Chinese words":           {english, three, "", "What does 服务器没有响应 mean in English?", english},
-		"the same, named by the model":          {english, three, "zh-Hant", "What does 'server' mean?", hant},
+		"the same, named by the model":          {english, three, "zh-Hant", "'服务器没有响应' in English?", hans},
 		"Japanese":                              {english, three, "", "海についての詩を書いて", english},
 		"Japanese with little kana":             {english, three, "", "東京大学入学試験対策の詩", english},
 		"Japanese without kana, named":          {english, three, "ja", "東京天気予報", english},
 		"Korean":                                {english, three, "", "바다에 대한 시를 써 줘 詩", english},
+		"English about China":                   {english, three, "zh", "Write a poem about China", english},
+		"the same, with the exact tag":          {english, three, "zh-Hans", "Write a poem about China", english},
+		"no letters":                            {english, three, "zh-Hant", "???", hant},
+		"Cantonese":                             {english, map[string]string{"yue": "唔得。", "zh-Hant": hant}, "yue", poemHant, "唔得。"},
+		"Cantonese by a near tag":               {english, map[string]string{"yue-Hant": "唔得。", "zh-Hant": hant}, "yue", poemHant, "唔得。"},
+		"a Cantonese line that nobody named":    {english, map[string]string{"yue-Hant": "唔得。", "zh-Hant": hant}, "", poemHant, hant},
 		"characters of both kinds of Chinese":   {english, three, "zh-Hant", "你好", hant},
 		"the same, not named":                   {english, three, "", "你好", hans},
 		"nothing to read":                       {english, three, "", "", english},
