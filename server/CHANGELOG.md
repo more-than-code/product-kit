@@ -13,6 +13,11 @@ whether it breaks anything; a breaking change starts with `Breaking:` and says h
 - `guardrailtest`: a harness without message counts skips the check of them, and one without `Spend.Day` works with a `Budget`.
 - Not breaking: additions, and one new code. Every chat that starts today starts with the same limits. No new dependency.
 
+## v0.78.0 — 2026-12-29
+
+- `feedback`: `CheckCopy` checks the small JPEG copy of a report's picture that a product keeps to show the person what they sent (README, "server/feedback"). It takes any shape up to the bytes and pixels given, reads type and size from the bytes, takes the metadata out and decodes nothing. The web package's `copyPicture` makes such a copy.
+- Not breaking: additions only, no new dependency.
+
 ## v0.77.0 — 2026-12-29
 
 - `visitorchat`: a page can show its conversation again after a reload or on the site's next page. `GET {path}/conversation` answers the messages so far, only to the browser that holds the conversation's cookie, and only while the conversation lives.
