@@ -117,11 +117,11 @@ function decodeEntities(text: string): string {
 }
 
 /**
- * Full-width and typographic marks that end a bare address. Chinese and Japanese put no space after
- * them, and GFM ends an address only at a space or an ASCII mark. Letters stay in: `/wiki/中文` is one
+ * What ends a bare address: a space or `<`, as in GFM, and the full-width and typographic marks that
+ * Chinese and Japanese put no space after. Letters stay in: `/wiki/中文` is one
  * address, and so does `・`, which is common inside Japanese page names.
  */
-const ENDS_ADDRESS = /[‘’“”…—、。〈-】〔-〟！＂＇（），．：；？［］｛｝～｟-､]/;
+const ENDS_ADDRESS = /[\s<‘’“”…—、。〈-】〔-〟！＂＇（），．：；？［］｛｝～｟-､]/;
 
 type Parser = { parser: { parseInline: (tokens: Tokens.Generic[]) => string } };
 
@@ -178,10 +178,10 @@ export function renderMarkdown(source: string, options: MarkdownOptions = {}): {
 	marked.use({
 		tokenizer: {
 			url(this: Tokenizer, src: string) {
-				const whole = Tokenizer.prototype.url.call(this, src);
-				const end = whole ? whole.raw.search(ENDS_ADDRESS) : -1;
-				// Read again without the rest, so marked also trims an ASCII mark before the full-width one.
-				return end < 0 ? whole : Tokenizer.prototype.url.call(this, src.slice(0, end));
+				// marked asks at every step through the text: search only where an address starts, and cut
+				// before reading, or a long text takes time that grows with the square of its length.
+				const end = /^(?:(?:https?|ftp):\/\/|www\.)/i.test(src) ? src.search(ENDS_ADDRESS) : -1;
+				return Tokenizer.prototype.url.call(this, end < 0 ? src : src.slice(0, end));
 			},
 		},
 	});

@@ -85,6 +85,14 @@ describe("renderMarkdown with no DOM", () => {
 		expect(html("See https://example.com/docs. Then")).toContain(">https://example.com/docs</a>. Then");
 	});
 
+	it("reads a long run of addresses in time that grows with its length only", () => {
+		const n = 9000;
+		const start = performance.now();
+		const out = html("https://a.example/b，".repeat(n));
+		expect(performance.now() - start).toBeLessThan(1500);
+		expect(out.match(/<a /g)).toHaveLength(n);
+	});
+
 	it("lets a product's own address syntax win", () => {
 		const own: MarkedExtension = { tokenizer: { url: () => undefined } };
 		expect(html("https://example.com/docs。", { extensions: [own] })).toBe("<p>https://example.com/docs。</p>\n");
