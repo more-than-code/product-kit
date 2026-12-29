@@ -4322,7 +4322,7 @@ links only, so a section keeps its action in its own header ("Page layout" above
 
 | Export | What it is |
 |---|---|
-| `SectionNav` | Goes around the sections, under the page's title and breadcrumbs. `sections`: `{ id, label }` items in the page's order, only those the signed-in person can see, or groups of them (`{ heading, items }`); an item with `href` in place of `id` is another page of the product. `class` is for the content's own layout. `label` renames "On this page". `stickyTop` is the height of a header of your own that sticks to the top (`3rem`); leave it out in `AppShell` |
+| `SectionNav` | Goes around the sections, under the page's title and breadcrumbs. `sections`: `{ id, label }` items in the page's order, only those the signed-in person can see, or groups of them (`{ heading, items }`), whose entries the sidebar indents under their heading; an item with `href` in place of `id` is another page of the product. `class` is for the content's own layout. `label` renames "On this page". `stickyTop` is the height of a header of your own that sticks to the top (`3rem`); leave it out in `AppShell` |
 | `SECTION_NAV_MIN` | 5. With fewer items, links to other pages counted, only the content is drawn, at full width |
 
 ```svelte

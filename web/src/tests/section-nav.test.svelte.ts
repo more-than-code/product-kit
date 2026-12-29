@@ -286,6 +286,60 @@ describe("SectionNav", () => {
 		expect(menu().value).toBe("#usage"); // until that page opens
 	});
 
+	it("indents the entries under a heading of their own, and leaves other lists level with their name", () => {
+		const items = [{ id: "usage", label: "Usage" }, { href: "/org", label: "Organization" }];
+		show([{ heading: "This project", items }, { items: five.slice(1) }]);
+		const indented = () => links().map((a) => a.classList.contains("pl-5"));
+		expect(indented()).toEqual([true, true, false, false, false, false]);
+		void unmount(app!);
+		show();
+		expect(indented()).toEqual([false, false, false, false, false]);
+	});
+
+	describe("a sidebar taller than the window", () => {
+		/** Two groups; the sidebar shows 0 to 100, a heading is 20 high and an entry 30. */
+		const long = () => {
+			show([
+				{ heading: "First", items: five.slice(0, 2) },
+				{ heading: "Second", items: five.slice(2) },
+			]);
+			const sidebar = slot("sidebar")!;
+			vi.mocked(Element.prototype.getBoundingClientRect).mockImplementation(function (this: Element) {
+				const box = (top: number, height: number) => ({ top: top - sidebar.scrollTop, bottom: top - sidebar.scrollTop + height }) as DOMRect;
+				if (this === sidebar) return { top: 0, bottom: 100 } as DOMRect;
+				if (this.tagName === "A") {
+					const i = links().indexOf(this as HTMLAnchorElement);
+					return box(20 + i * 30 + (i > 1 ? 20 : 0), 30);
+				}
+				if (this.parentElement === sidebar) return this === sidebar.firstElementChild ? box(0, 80) : box(80, 110);
+				return { top: tops[this.id] ?? 0 } as DOMRect;
+			});
+			return sidebar;
+		};
+
+		it("scrolls itself just enough to show the current entry, and its heading above the first", () => {
+			const sidebar = long();
+			scrollBy(1900);
+			expect(current()).toEqual(["Repositories"]);
+			expect(sidebar.scrollTop).toBe(60); // its bottom is at 160
+			scrollBy(-1200);
+			expect(current()).toEqual(["Skills"]);
+			expect(sidebar.scrollTop).toBe(50);
+			scrollBy(-700);
+			expect(current()).toEqual(["Usage"]);
+			expect(sidebar.scrollTop).toBe(0);
+			expect(scrolled).toEqual([]);
+			expect(document.activeElement).toBe(document.body);
+		});
+
+		it("stays where the person scrolled it while the current entry is the same", () => {
+			const sidebar = long();
+			sidebar.scrollTop = 60;
+			scrollBy(10);
+			expect(sidebar.scrollTop).toBe(60);
+		});
+	});
+
 	it("marks a link as current on its own page", () => {
 		load("/org/github");
 		const sections = [...five.map((s) => ({ href: `/settings#${s.id}`, label: s.label })), { href: "/org/github", label: "GitHub" }];
