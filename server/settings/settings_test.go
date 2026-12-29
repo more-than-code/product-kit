@@ -280,6 +280,16 @@ func TestSaveAndClear(t *testing.T) {
 			calls = append(calls, heard{keys, day})
 		}
 	})
+	if err := s.Load(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Load(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if len(calls) != 1 || len(calls[0].keys) != 7 || calls[0].day != 3_000_000 {
+		t.Errorf("the first read must name every value but the secret, once: %v", calls)
+	}
+	calls = nil
 	views, err := s.Save(t.Context(), "chats", "me", changes{
 		{Key: "chat.messages", Value: text("none")}, {Key: "chat.day", Value: text("8.00")}, {Key: "chat.one", Value: nil},
 	})
@@ -462,6 +472,10 @@ func TestRemoveUnused(t *testing.T) {
 func TestRun(t *testing.T) {
 	heard := make(chan struct{}, 1)
 	s, mem := build(t, nil, func(c *settings.Config) { c.OnChange = func(settings.Values, []string) { heard <- struct{}{} } })
+	if err := s.Load(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	<-heard
 	ctx, stop := context.WithCancel(t.Context())
 	done := make(chan struct{})
 	go func() { s.Run(ctx, time.Millisecond); close(done) }()

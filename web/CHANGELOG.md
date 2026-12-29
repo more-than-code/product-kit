@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## Unreleased
+
+- `server-settings`: a new entry for the page behind one section of a product's server settings (README, "Server settings"). `ServerSettings` shows where each value comes from and what counts without it, locks what the server holds in place, never shows a secret, and has one Save that lists every change and marks one that raises a limit. `settingText` writes a value for the section's row on the main page. It shows what `server/settings` answers.
+- The kit's own text has 50 new texts for this (`server_setting_*`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.
+- Not breaking: an addition only.
+
 ## v0.95.0 — 2026-12-29
 
 - `approval`: a new touch, `rules`, with an icon of its own (a scroll) and the name "Rules" ("规则"), for a decision about a standing instruction that AI agents follow. Until now such a page could only light up `skills`, which is for a skill. It stands last in the strip, after `skills`, and only in a product that puts it in its `touches`.

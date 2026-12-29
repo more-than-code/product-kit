@@ -165,8 +165,8 @@ type Config struct {
 	// saved. It gets every setting as it would be after the save; answer Refuse. Optional.
 	Check func(Values) error
 	// OnChange hears which settings have another value in use, after a read or a save, and passes it on to
-	// what holds a copy, such as a guardrail.Budget. One call at a time; it must not call Load, Section or
-	// Save. Optional.
+	// what holds a copy, such as a guardrail.Budget. The first read that works names them all, so a copy needs
+	// no other start. One call at a time; it must not call Load, Section or Save. Optional.
 	OnChange func(v Values, keys []string)
 	// Logger gets a line when a saved value is not used or a variable is overridden: names, never values.
 	// nil means slog.Default.
@@ -186,6 +186,7 @@ type Settings struct {
 	// change is held by one read or save at a time.
 	change  chan struct{}
 	started bool // the first Load is over, so the Restart values are fixed
+	told    bool // OnChange has heard every value once
 	noted   map[string]string
 
 	mu     sync.RWMutex
@@ -321,14 +322,14 @@ func (s *Settings) apply(saved map[string]Saved) {
 		if s.started && s.list[i].Effect == Restart {
 			in[k] = s.in[k]
 		}
-		if in[k] != s.in[k] {
+		if in[k] != s.in[k] || !s.told && s.list[i].Kind != Secret {
 			changed = append(changed, k)
 		}
 	}
 	s.mu.Lock()
 	s.saved, s.next, s.in, s.source = saved, next, in, source
 	s.mu.Unlock()
-	s.started = true
+	s.started, s.told = true, true
 	s.note(saved)
 	if len(changed) > 0 && s.c.OnChange != nil {
 		s.c.OnChange(Values{s.byKey, in}, changed)
@@ -421,6 +422,7 @@ type View struct {
 	Key     string `json:"key"`
 	Section string `json:"section"`
 	Kind    Kind   `json:"kind"`
+	Order   Order  `json:"order,omitempty"`
 	// Editable: the page may change it now.
 	Editable bool `json:"editable"`
 	// Value is the one that counts, and Source where it comes from. Both are empty for a Secret.
@@ -469,7 +471,7 @@ func (s *Settings) views(section string) []View {
 		if section != "" && d.Section != section {
 			continue
 		}
-		v := View{Key: d.Key, Section: d.Section, Kind: d.Kind, Env: d.Env, Effect: d.Effect}
+		v := View{Key: d.Key, Section: d.Section, Kind: d.Kind, Order: d.Order, Env: d.Env, Effect: d.Effect}
 		if d.Kind == Secret {
 			v.Set = s.isSet[d.Key]
 			views = append(views, v)

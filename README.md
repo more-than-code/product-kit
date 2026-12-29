@@ -86,6 +86,7 @@ its own.
 | `server/project` | Who may open a project, and as what: the roles `Admin`, `Member`, `Viewer`, the visibilities `Private`, `OrgView`, `OrgWork`, and `Person.Access`, which answers one person's role and where it comes from. `Facts` has the rules for adding, changing and removing people, for the visibility, and for an invitation that joins the organization and the project in one step; the product's `Store` asks them inside its transaction. Refusal codes (`Status`) and MCP tool names are the same in every product. `projecttest` has an in-memory store and the contract suite `Run`, races included | `server/v0.74.0` |
 | `server/signup` | Who may make a new account: `Rule` (`Invited`, `Open` with an optional cap on new accounts a UTC day, `Closed`), kept in the product's database and changed with no restart; `Facts.Check` gives the answer inside the product's sign-in transaction, with `Status` and the refusal codes `signup_invite_only`, `signup_closed` and `signup_full`. People with an account always get in. Not tied to a provider. `signuptest` has `Run`, the contract suite for a product's sign-in, races included, and an in-memory product | `server/v0.44.0` |
 | `server/limits` | How much an account may keep: `New(Config{Limits, Across})`, a named list with the normal and the operator's amount of each; `Room`, the check under the account's lock in the transaction that adds; `Check`, the same for a use already counted; one `*Refusal` with `Status` (409 `limit_reached`, 429 `rate_limited` for a daily limit) and `Fields`; `Summary`, each limit with used, max, percent and level (`fine`, `near` from 80 %, `full`); `Added.Warning`, the sentence for the call that crosses 80 % or reaches the limit; `ToolGetLimits` with its description and schemas, the agents' tool; `Server`, the product's own database size (`Database`), sign-up cap (`SignUps`) or any `Measure`, for operators; `NewMailer`, which mails a person once at 80 % and once at the limit, and operators about the server. The product counts its own tables; `limitstest` has `Run` and `RunMails`, the contract suites for its counting, its additions and its record of mails, races included, and in-memory stores; see [Limits per account](#limits-per-account) | `server/v0.53.0`; warnings, `get_limits` and `Server` `server/v0.54.0`; `NewMailer` `server/v0.55.0` |
+| `server/settings` | The server's own settings that its owner may change on a page: a list (`Setting`) with each one's kind, default, least and most, and its environment variable. **The value saved on the page wins over the variable, and the variable over the default**; a setting can say that the server wins (`ServerWins`) or that only the server sets it (`ServerOnly`, and every `Secret`). `Save` checks everything, saves all or nothing, refuses when someone else saved in the meantime, and the new values are in use without a restart. `Values` reads them in code, `Section` answers a page, `Status` maps the refusals. The product owns the table and its SQL (`Store`), the audit row and who may open the page. `settingstest` has `Run`, the contract suite with two saves at once, and `Mem`. See "Server settings" below | `server/v0.82.0` |
 | `server/standing` | Whether a person may act: blocked by an operator, or leaving (they asked to delete the account and can still keep it). `State.Act`, `State.SignIn` and `OrgActs` are the one gate for sessions, agent connections, tokens and sign-in; `Service` over the product's tables has `Block`, `Unblock`, `Plan`, `Delete`, `DeleteFor`, `Keep` and `EraseDue`, the job that erases accounts once their date has passed, files before rows. Refusal codes (`Status`) are the same in every product. `standingtest` has `Run`, the contract suite for a product's Store and its doors, races included, and an in-memory product | `server/v0.45.0` |
 | `server/operator` | Who a product's operators are (its own staff, for actions across every organization): a flag on the person, never an organization role. `ParseIdentities` reads the setting that names the first ones, by provider and the provider's id and never by login or email; `Service` over the product's own column gives the flag at sign-in (`SignedIn`) and checks it (`Check`, `Is`). A flag taken away is not given back by the next sign-in. `Status` and the refusal code are the same in every product; `operatortest` has an in-memory store and `Run`, the Store contract suite | `server/v0.42.0` |
 | `server/owner` | Which one account owns the product itself, the only one who sees its Users page: one row in the product's own database, which refuses a second, set by hand in SQL and by nothing else. `Lookup` is the product's query, with `Is` for the answer about the signed-in person, `Check` first in every route of the owner's (404 `not_found` for anyone else) and `CheckNotOwner` before an account is blocked or deleted (409 `account_owns_product`); `Status` maps both. `ownertest` has `Run`, the contract suite that also proves the database takes one owner only, races included, and an in-memory product | `server/v0.56.0` |
@@ -2593,6 +2594,7 @@ Page pieces (`web/v0.13.0`), each its own entry; every word is a prop with an En
 | `/profile` (`web/v0.78.0`) | `ProfileCard` (`name`, `picture`, `email`, `methodsHref`, `onsavename(name)`, `onsavepicture(blob)`, `onremovepicture()`, `class`): a person's own picture and name, to change. See "A person's profile" below |
 | `/sign-in-methods` (`web/v0.62.0`) | `SignInMethodsCard` (`methods`, `providers`, `email`, `passwordHref`, `helpHref`, `refusal`, `onadd(provider, password)`, `onremove(provider, password)`, `onsigninagain`): the ways to sign in to an account, with Add and Remove, and the question for the password. `signInMethodsText(methods)` is "Google, Password" for the Settings row. `SignInMethodsHelp` is the help page's text. See "Sign-in methods" below |
 | `/settings` (`web/v0.28.0`) | `SettingsGroup` (`title`, `kind`, `description`, `id` for an anchor) and `SettingsRow` (`title`, `description`, `error`; snippets `leading`, `trailing`): the only two pieces a Settings page needs. A row with `href` is one link with a chevron; one with a `control` snippet holds a switch, select or toggle group; with neither it is a line of information. `control` gets the `id` and `aria-*` that name the control by the row's text and make a press on the text work it: spread them on a switch or select, and leave them off a button, which keeps its own name. See "Settings pages" below |
+| `/server-settings` (`web/v0.96.0`) | `ServerSettings` (`settings`, `words`, `groups`, `onsave`, `onreload`, `note`, bindable `dirty`): the page behind one section of the server settings, with where each value comes from, what counts without it, and one Save that lists every change. `settingText(setting, words)` writes a value for the section's row on the main page. See "Server settings" below |
 | `/sheet-resize` | `SheetResize` (`bind:width`, `min`, `max`, `label`, `oncommit(width)`, and from `web/v0.16.0` `step` and `largeStep` (default 20 and 80 px) and `onreset()`, called on a double-click): the drag handle for a side sheet's `after` slot; pointer drag and arrow keys (Shift for `largeStep`; Home the narrowest, End the widest), hidden below 768 px; the product saves the width, and on reset sets its default and forgets the saved one. From `web/v0.16.1` it sets `aria-valuemax` (`max`, or the window less 48 px, following a window resize) and a lost pointer capture ends the drag and commits the width reached |
 | `/badge` tone (`web/v0.17.0`) | `Badge` takes `tone`: `neutral`, `info`, `success`, `warning` or `error` (the `Notice` names and theme colours). With `variant="outline"` it tints the border and text, with any other variant it is a soft fill; without `tone` nothing changes. `badgeToneClass` holds the classes; from `web/v0.17.1` a toned link badge hovers in its tone. The product keeps its own map from status word to tone |
 | `/dropdown-menu` highlight (`web/v0.19.0`) | Menu items (and so `RowMenu` from 640 px up) highlight with `--menu-highlight` and `--menu-highlight-foreground`, which fall back to `--accent` and `--accent-foreground`. A product whose `--accent` is a brand colour sets the two in its `app.css` (such as `--menu-highlight: var(--muted); --menu-highlight-foreground: var(--foreground);`); without them nothing changes |
@@ -5151,6 +5153,156 @@ component inside a row, and a group in a component of its own is reported, so ke
 page. `{#if}` and `{:else}` count as one. A page that has to wait is an `allow` entry,
 `settings-page:<file>`, with the reason and item id. **Rules 5, 6, 8, 9, 11 and 12 and the order inside
 a group are checked by eye in review.**
+
+### Server settings: a page for each section, and which value wins
+
+What the product's owner may change about the server itself: spending caps, message limits, sign-up. The
+rule for every product:
+
+1. **The main page has one link row per section**, in named groups ("Settings pages" above), with its state
+   now on the second line: "US$5.00 a day · US$0.42 spent today". No fields there.
+2. **Each section has its own page** with every detail: the state first, then the fields.
+3. **A saved value wins over the environment variable, and the variable over the default.** The page says
+   for every value where it comes from, and offers the next one in that order.
+4. **The server wins where the product says so.** `ServerWins` is for what whoever runs the host must be able
+   to hold in place: while the variable is set, the page shows it locked. `ServerOnly` is for what is needed
+   before the database can be read, and for what protects the server. The page only says whether a secret is set.
+5. **A saved change is in use at once**, or the page says until when the old value counts.
+
+The product lists its settings once (`server/settings`):
+
+```go
+import "github.com/more-than-code/product-kit/server/settings"
+
+budget, err := guardrail.NewBudget(0) // nothing to spend until the first Load
+conf, err := settings.New(settings.Config{
+	Settings: []settings.Setting{
+		{Key: "chats.day_usd", Section: "chats", Kind: settings.USD, Env: "EXAMPLE_CHAT_DAY_USD",
+			Default: "2", Min: 60_000, Zero: true}, // micro-USD; 0 stops the chats
+		{Key: "chats.messages", Section: "chats", Kind: settings.Count, Env: "EXAMPLE_CHAT_MESSAGES", Optional: true, Min: 1},
+		{Key: "chats.keep", Section: "chats", Kind: settings.Switch, Env: "EXAMPLE_CHAT_KEEP", Order: settings.ServerWins},
+		{Key: "chats.key", Section: "chats", Kind: settings.Secret, Env: "EXAMPLE_CHAT_API_KEY", Order: settings.ServerOnly},
+	},
+	Store: settingStore{pool},
+	OnChange: func(v settings.Values, keys []string) {
+		day, _ := v.USD("chats.day_usd")
+		if err := budget.Set(day); err != nil {
+			slog.Error("chat budget not set", "err", err)
+		}
+	},
+})
+if err != nil {
+	return err // a mistake in the list, or a variable that can't be used: it names the variable, never its value
+}
+if err := conf.Load(ctx); err != nil {
+	return err
+}
+go conf.Run(ctx, time.Minute) // only with more than one process: reads what the others saved
+```
+
+- A value is read where it is used: `conf.Values().Count("chats.messages")`, whose `ok` is false for no limit.
+  What holds a copy hears of a change through `OnChange`; the first read that works names every setting.
+- An `Optional` number can be "no limit", the text `none`. It is never 0: whether 0 may be saved is `Zero`.
+- `Check` refuses values that do not fit each other, with `settings.Refuse(key, code)`.
+- `Effect` says when a new value counts, if not at once: `Restart`, or `Elsewhere` when another program asks
+  for it (the product then fills in `View.InUse`).
+- When the database can't be read, the last values stay in use. A saved value that no longer fits does not
+  count, and the page and the log say so.
+- Never change a `Key`: it names the saved row.
+
+The table and its SQL are the product's. Each write names the value the page showed, so nobody overwrites a
+change they have not seen:
+
+```sql
+CREATE TABLE server_settings (
+  key      text        PRIMARY KEY,
+  value    text        NOT NULL,
+  saved_by text        NOT NULL,
+  saved_at timestamptz NOT NULL
+);
+```
+
+```go
+type settingStore struct{ pool *pgxpool.Pool }
+
+func (s settingStore) Saved(ctx context.Context) ([]settings.Saved, error) {
+	rows, err := s.pool.Query(ctx, `SELECT key, value, saved_at FROM server_settings`)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[settings.Saved])
+}
+
+func (s settingStore) Save(ctx context.Context, by string, at time.Time, writes []settings.Write) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		for _, w := range writes {
+			var tag pgconn.CommandTag
+			var err error
+			switch {
+			case w.Old == nil:
+				tag, err = tx.Exec(ctx, `INSERT INTO server_settings (key, value, saved_by, saved_at) VALUES ($1, $2, $3, $4)
+					ON CONFLICT (key) DO NOTHING`, w.Key, *w.New, by, at)
+			case w.New == nil:
+				tag, err = tx.Exec(ctx, `DELETE FROM server_settings WHERE key = $1 AND value = $2`, w.Key, *w.Old)
+			default:
+				tag, err = tx.Exec(ctx, `UPDATE server_settings SET value = $3, saved_by = $4, saved_at = $5
+					WHERE key = $1 AND value = $2`, w.Key, *w.Old, *w.New, by, at)
+			}
+			if err != nil {
+				return err
+			}
+			if tag.RowsAffected() == 0 {
+				return settings.ErrChanged
+			}
+		}
+		return nil // write the audit row here, in the same transaction
+	})
+}
+```
+
+`settingstest.Run` checks it on a real database. The routes ask first who it is (`server/owner` or
+`server/operator`), and a save asks for a fresh passkey where the product has them:
+
+```go
+views, err := conf.Section(ctx, "chats")                    // GET: {"settings": views}
+views, err := conf.Save(ctx, "chats", caller.ID, body.Changes) // PUT: []settings.Change
+if status, code, fields, ok := settings.Status(err); ok {
+	httpx.WriteError(w, status, code, fields) // 400 invalid_settings with "fields", 409 settings_changed
+}
+```
+
+The section's page (`web/v0.96.0`), under its header and its state now:
+
+```svelte
+<script lang="ts">
+	import { ServerSettings, type ServerSettingChange } from '@more-than-code/product-kit-web/server-settings';
+	let { data } = $props();
+	let settings = $derived(data.settings);
+
+	async function onsave(changes: ServerSettingChange[]) {
+		settings = (await api.put('/server-settings/chats', { changes })).settings; // throws the answer's code and fields
+	}
+</script>
+
+<ServerSettings
+	{settings} {onsave} onreload={invalidateAll} note="Asks for your passkey once" bind:dirty
+	groups={[{ title: 'Spending caps, in US dollars', keys: ['chats.day_usd'] }, { title: 'Limits', keys: ['chats.messages', 'chats.keep'] }]}
+	words={{
+		'chats.day_usd': { label: 'All visitors, a day', hint: (usd) => (usd === '0' ? '0 stops the chats.' : undefined) },
+		'chats.messages': { label: 'Messages in one chat' },
+		'chats.keep': { label: 'Keep what visitors ask' },
+		'chats.key': { label: 'API key' }
+	}}
+/>
+```
+
+- Nothing is saved until Save. The bar lists each change with its old and new value, and marks one that raises
+  a limit (`limit: false` in its words turns that off; a length of time is marked only with `limit: true`).
+- What only the server can change goes into a last group by itself, and a setting in no group still shows.
+- `onsave` returns `false` when the person closed the passkey prompt: their changes stay. A refusal shows
+  at its field; `errors` in the words gives the product's own sentence for a code, such as one of `Check`.
+- `dirty` is for the page's `beforeNavigate`, to ask before changes are lost.
+- On the main page, `settingText(setting, words)` writes a value as this page does.
 
 ### Email accounts: the sign-in pages
 
