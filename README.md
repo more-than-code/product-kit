@@ -2089,8 +2089,23 @@ twice is still one item; it keeps the pictures of the first push. At most `MaxPi
 `MaxPictureBytes` (10 MiB) each and `MaxPicturesBytes` (30 MiB) together; the type is read from the bytes,
 and a GIF, HEIC or anything else is `invalid_pictures`. A photo's place, time, device and file name are
 taken out and the pixels are not touched. What the picture shows is not checked or redacted, so the card has
-to say that it goes along. Pictures are not in the stored `Row`. Raise `Config.Timeout` (10 s) when they are
+to say that it goes along. Pictures are not in the stored `Row`, and Defect Drainer gives none back. Raise `Config.Timeout` (10 s) when they are
 large.
+
+To show the person the pictures they sent, keep a small JPEG copy of each, made in the browser by the web
+package's `copyPicture`:
+
+```go
+data, err := feedback.CheckCopy(upload, 500<<10, 2000) // at most 500 KiB, and 2000 pixels on each side
+if err != nil {
+	data = nil // keep no copy; the report goes all the same
+}
+```
+
+It reads the type and the size from the bytes, takes the metadata out and decodes nothing. Cap the upload before
+reading it. Serve a copy to its own person only, as `image/jpeg` with `X-Content-Type-Options: nosniff`, and delete
+it with the report (`FollowUpStore.Erase`). A copy shows all that the picture showed, so the privacy text says that
+it is kept.
 
 The chat's tool is `feedback.ProposeTool(description, tell)`: it writes nothing and returns the
 `Proposal` the card is drawn from. The product's Store (`Locked`, `Filed`, `Sent`, `Save`) passes
@@ -2606,7 +2621,7 @@ this entry installs.
 
 | Export | What it is |
 |---|---|
-| `renderMarkdown(source, options?)` | Layer 1 and the security boundary: marked (GFM), no DOM, so it runs on a server. Returns `{ html, headings }`. Raw HTML is never markup; every link and image address passes `safeUrl` (`http`, `https`, `mailto`, `tel`, a path, `#` or `?`, after control characters and spaces are stripped); a refused link is its text; an outside link opens in a new tab with `rel="noopener noreferrer nofollow"`, an internal one stays in the tab with `data-internal`; a linked image is the outer link's label, or the image itself when an `images` function shows it; a task list's box is a mark (`<span data-task="done">☑</span>` or `todo` ☐), not a field; tables sit in a scrolling `div.md-table`. Options: `breaks`, `rawHtml` (`text`, default, or `drop`), `images` (`link`, default, `omit` or `allow` for `<img loading="lazy">`, or a function that decides each one, below), `link(url)` returning `external`, `internal` or `text`, or `{ kind: "text", title }` to leave the link out with the reason as the hover title of a `<span>` (default `defaultLinkKind`: a scheme or `//host` is external), `showHost` (the host after an outside link, a protocol-relative `//host`, `\\host` or `/\host` one included), `headingIds` (ids and the outline), `extensions` (marked extensions for product syntax; the kit's html, link, image and heading renderers always win). `escapeHtml` and `safeUrl` are exported for extensions |
+| `renderMarkdown(source, options?)` | Layer 1 and the security boundary: marked (GFM), no DOM, so it runs on a server. Returns `{ html, headings }`. Raw HTML is never markup; every link and image address passes `safeUrl` (`http`, `https`, `mailto`, `tel`, a path, `#` or `?`, after control characters and spaces are stripped); a refused link is its text; a bare address ends before a full-width or typographic mark (`。`, `，`, `）`, `”`, `…`), since Chinese puts no space after one, so an address that holds such a mark is written `<https://…>`; an outside link opens in a new tab with `rel="noopener noreferrer nofollow"`, an internal one stays in the tab with `data-internal`; a linked image is the outer link's label, or the image itself when an `images` function shows it; a task list's box is a mark (`<span data-task="done">☑</span>` or `todo` ☐), not a field; tables sit in a scrolling `div.md-table`. Options: `breaks`, `rawHtml` (`text`, default, or `drop`), `images` (`link`, default, `omit` or `allow` for `<img loading="lazy">`, or a function that decides each one, below), `link(url)` returning `external`, `internal` or `text`, or `{ kind: "text", title }` to leave the link out with the reason as the hover title of a `<span>` (default `defaultLinkKind`: a scheme or `//host` is external), `showHost` (the host after an outside link, a protocol-relative `//host`, `\\host` or `/\host` one included), `headingIds` (ids and the outline), `extensions` (marked extensions for product syntax; the kit's html, link, image and heading renderers always win). `escapeHtml` and `safeUrl` are exported for extensions |
 | `sanitizeMarkdown(html, options?)` | Layer 2: the kit's own DOMPurify instance with the html profile, no `style`, forms, form fields or `button`, no `style` attribute, and `rel` kept on new-tab links. `allow: { tags, attrs }` keeps a product's extension markup. Without a DOM it returns its input. A heading keeps its slug id even where DOMPurify would drop it as a `document` property ("Images", "Title") |
 | `Markdown` | `source`, `breaks`, `options` (the render options), `sanitize` (the clean options), `dense`, `demoteHeadings`, `copyCode` (default on) with `copyLabel`, `copiedLabel`, `copyFailedLabel`, `onheadings(headings)`, `serverRendered`, `class`. Renders, cleans and writes the HTML. Styles in `em` and tokens (`--border`, `--muted`, `--muted-foreground`, `--primary`, `--ring`, `--background`, `--foreground`, `--font-mono`) under `:where(.kit-markdown)`, so the product's own rules win. On a page the server rendered, set `serverRendered`: DOMPurify writes entities differently from marked, so the first client render keeps layer 1's HTML and the cleaned HTML replaces it after mount |
 
@@ -2939,6 +2954,7 @@ shown as text. Posting the report, its id and storing the outcome stay in the pr
 | `ReportAdditionCard` | Adds to a report the person sent: `subject` (that report's title), `note` (a draft, read once), `status` (`draft`, `sending`, `sent`, `failed`, `limited` or `closed`), `onsend(note)` (cleaned; `""` when only pictures go), `onnewreport(note)` (takes Send's place once `closed`, and keeps it while the new report is sent and when that failed; `draft` starts over), `oncancel()`, `level`, `class`, the pictures as on `ReportCard`, and the words `title`, `noteLabel`, `hint`, `sendLabel`, `sendingLabel`, `cancelLabel`, `sentText`, `failedText`, `limitedText`, `closedText`, `newReportLabel`. Optional, both or none: `addPicturesLabel` and `onaddpictures(files)`, a button that picks PNG, JPEG and WebP files. It passes on no more than there is room for; size and type are the server's to check. `dictation` puts a microphone in the note |
 | `cleanReport(draft)`, `REPORT_TITLE_MAX` (120), `REPORT_DETAILS_MAX` (4000), `cleanNote(note)`, `REPORT_NOTE_MAX` (4000) | The title on one line, the texts trimmed and cut to the limits of `server/feedback` |
 | `ReportPicture` | `{ id, src, label }`: `src` is the product's own address or a blob address, `label` the alternative text ("Picture 1"). While it is not on the server yet, `upload`: `{ text, percent? }` on its way, or `{ text, retryLabel, onretry }` once it failed. Send waits until no picture has one |
+| `copyPicture(file, { maxBytes, maxSide? })`, `REPORT_COPY_SIDE` (2000) | A small JPEG copy of a picked picture, for a product that shows people the pictures they sent (below). `null` when the browser cannot read the file or no copy fits; it never rejects |
 | `ReportDraft`, `ReportKind`, `ReportStatus`, `ReportAdditionStatus`, `ReportMatch` | `kind` is `defect` (a problem) or `requirement` (an idea), Defect Drainer's words |
 
 ```svelte
@@ -2974,6 +2990,21 @@ can show more than the person thinks of):
 	onremovepicture={(id) => (pictures = pictures.filter((p) => p.id !== id))} />
 ```
 
+To show people the pictures they sent, keep a small copy of each, because Defect Drainer gets the original and gives
+none back. Make it where the product uploads the picture (`onaddpictures`, or `ReportPanel`'s `form.pictures.upload`):
+
+```ts
+import { copyPicture } from '@more-than-code/product-kit-web/report-card';
+
+const copy = await copyPicture(file, { maxBytes: 500 * 1024 }); // the right way up, transparent parts on white
+const body = new FormData();
+body.set('picture', file);
+if (copy) body.set('copy', copy); // without one the report goes all the same
+```
+
+The server checks the copy with `feedback.CheckCopy` and stores it. `ReportList` shows it as one of the report's
+`pictures`, or of the `pictureList` of the addition that it came with.
+
 Report button (`web/v0.43.0`), entry `/report-panel`: a person reports a problem or an idea by hand, without the product's
 agent, and sees the reports they sent. Every word is a prop and the kit names no route: the product
 uploads, sends and loads.
@@ -2985,7 +3016,7 @@ About: not an icon in the side menu, a header or a footer. The row's button open
 |---|---|
 | `ReportButton` | An icon button that opens the panel, not for the side menu (above): use a row in Settings. `label` (its name and tooltip) and `onclick`. It only calls `onclick`, so the product decides what it does for a person who is not signed in. `variant`, `size`, `class` and other attributes go on the button |
 | `ReportPanel` | The drawer on the right, the whole screen below 640 px. `open` (bindable), `title`, `formLabel` and `listLabel` (the two tabs), `form` (the words of `ReportCard`, its `dictation`, `onsend(report)`, and `pictures` when it takes them) and `list` (the props of `ReportList`). Mount it once, outside a side menu that closes on a phone. What was typed and its pictures stay while it is closed, until Cancel or a sent report |
-| `ReportList` | The person's reports, newest first, in the panel or on a page of its own. Each is one row (title, kind and date) that opens in place to its text, pictures and `actions`; several can be open. Props: `load(last?)` (the first page, or the one after the report `last`; answers `{ reports, hasMore }`, and rejects when it failed), `formatDate(iso)`, `level` (2 or 3, default 3), `class`, and the words `defectLabel`, `requirementLabel`, `loadingText`, `emptyText`, `failedText`, `retryLabel`, `olderLabel`. Optional: `pictures` (`listLabel`, `openLabel(picture)`, `goneText`), which shows each report's pictures small and opens them larger; `additions` (`listLabel`, `addedLabel(date)`, `picturesLabel(count)`), which shows under each report's text what the person added to it later, each with its date and how many pictures went with it; and `actions`, a snippet in each open report with the report and a `reload`. It is made when the report is first opened and stays while it is folded, so an open form keeps what was typed. After an addition was sent, call `reload`, so the person sees it at once |
+| `ReportList` | The person's reports, newest first, in the panel or on a page of its own. Each is one row (title, kind and date) that opens in place to its text, pictures and `actions`; several can be open. Props: `load(last?)` (the first page, or the one after the report `last`; answers `{ reports, hasMore }`, and rejects when it failed), `formatDate(iso)`, `level` (2 or 3, default 3), `class`, and the words `defectLabel`, `requirementLabel`, `loadingText`, `emptyText`, `failedText`, `retryLabel`, `olderLabel`. Optional: `pictures` (`listLabel`, `openLabel(picture)`, `goneText`), which shows each report's pictures small and opens them larger; `additions` (`listLabel`, `addedLabel(date)`, `picturesLabel(count)`), which shows under each report's text what the person added to it later, each with its date, how many pictures went with it and, with the words in `pictures`, those in its `pictureList`; and `actions`, a snippet in each open report with the report and a `reload`. It is made when the report is first opened and stays while it is folded, so an open form keeps what was typed. After an addition was sent, call `reload`, so the person sees it at once |
 | `SentReport`, `SentPicture`, `SentAddition`, `SentReportPage`, `ReportToSend`, `ReportPanelForm`, `ReportPanelPictures`, `ReportListProps` | The types |
 
 `form.onsend` gets the cleaned report with an `id` (a UUID, the same on every try, so a retry files nothing

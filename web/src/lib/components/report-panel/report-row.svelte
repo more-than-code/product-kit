@@ -2,7 +2,7 @@
 	import type { Snippet } from "svelte";
 	import ChevronDown from "@lucide/svelte/icons/chevron-down";
 	import { cn } from "../../utils.js";
-	import type { ReportListProps, SentReport } from "./report-list.svelte";
+	import type { ReportListProps, SentPicture, SentReport } from "./report-list.svelte";
 	import SentPictureTile from "./sent-picture.svelte";
 
 	/** One report of a `ReportList`: a row whose button opens the rest of it in place. Not exported. */
@@ -32,6 +32,16 @@
 	let made = $state(false);
 </script>
 
+{#snippet tiles(list: SentPicture[] | undefined)}
+	{#if pictures && list?.length}
+		<ul data-slot="sent-pictures" aria-label={pictures.listLabel} class="mt-3 flex flex-wrap gap-2">
+			{#each list as picture (picture.id)}
+				<li><SentPictureTile {picture} openLabel={pictures.openLabel(picture)} goneText={pictures.goneText} /></li>
+			{/each}
+		</ul>
+	{/if}
+{/snippet}
+
 <li data-report-id={report.id} data-state={open ? "open" : "closed"} class="min-w-0">
 	<svelte:element this={level === 2 ? "h2" : "h3"} class="text-sm font-medium">
 		<button
@@ -58,13 +68,7 @@
 	{#if made}
 		<div id={uid} data-slot="report-content" hidden={!open} class="px-4 pb-4">
 			{#if report.details}<p class="text-sm wrap-anywhere whitespace-pre-wrap text-muted-foreground">{report.details}</p>{/if}
-			{#if pictures && report.pictures?.length}
-				<ul data-slot="sent-pictures" aria-label={pictures.listLabel} class="mt-3 flex flex-wrap gap-2">
-					{#each report.pictures as picture (picture.id)}
-						<li><SentPictureTile {picture} openLabel={pictures.openLabel(picture)} goneText={pictures.goneText} /></li>
-					{/each}
-				</ul>
-			{/if}
+			{@render tiles(report.pictures)}
 			{#if additions && report.additions?.length}
 				<ul data-slot="sent-additions" aria-label={additions.listLabel} class="mt-3 flex flex-col gap-3 border-t pt-3">
 					{#each report.additions as addition, i (i)}
@@ -73,6 +77,7 @@
 								<time datetime={addition.createdAt}>{additions.addedLabel(formatDate(addition.createdAt))}</time>{#if addition.pictures}{" · "}{additions.picturesLabel(addition.pictures)}{/if}
 							</p>
 							{#if addition.note}<p class="text-sm wrap-anywhere whitespace-pre-wrap text-muted-foreground">{addition.note}</p>{/if}
+							{@render tiles(addition.pictureList)}
 						</li>
 					{/each}
 				</ul>
