@@ -5310,7 +5310,7 @@ Tailwind. Everything works without JavaScript, and no component writes an inline
 content security policy holds.
 
 ```bash
-pnpm add -D https://github.com/more-than-code/product-kit/releases/download/site/v0.5.0/more-than-code-product-kit-site-0.5.0.tgz
+pnpm add -D https://github.com/more-than-code/product-kit/releases/download/site/v0.6.0/more-than-code-product-kit-site-0.6.0.tgz
 ```
 
 The look is a few values on `body`, in the site's stylesheet. They usually point at the site's own tokens,
@@ -5480,6 +5480,39 @@ the frame loads with the page, and the film waits for a second press.
 
 `site-check` checks all of this on the built pages ([Checking the frame](#checking-the-frame)).
 
+**Counting plays.** A site that [counts visits](#counting-visits) can also count how many visitors play the film and
+how much of it they watch, in its own GoatCounter (since `site/v0.6.0`). It serves a small script and names it on the
+player's page:
+
+```js
+// src/routes/video-count.js/+server.js
+import { videoCountScript } from '@more-than-code/product-kit-site/player';
+
+export const prerender = true;
+export const GET = () => videoCountScript();
+```
+
+```js
+// src/routes/video/player/+server.js
+playerPage({ …, script: '/video-count.js' });
+```
+
+```js
+// site-check.config.mjs: the check then allows the script on the player's page only, and wants it there
+scripts: [{ tag: '<script src="/video-count.js" defer=""></script>', pages: ['video/player.html'] }]
+```
+
+- GoatCounter gets up to seven events: `video-play` when the film starts, `video-3s`, `video-10s`, `video-20s`, `video-30s`
+  and `video-45s` when the visitor has watched that many seconds of it, and `video-end` when they have watched all but
+  the last second. A part skipped, a pause and a part seen twice add nothing, so who jumps to the end is not counted there.
+- The figures are people, not plays: GoatCounter counts each event once per visitor in about 8 hours. It keeps no
+  number with an event, so there is no average watch time. The steps show where people stop.
+- GoatCounter's dashboard adds events to the total of page visits, unless its settings leave events out.
+- A policy that limits scripts needs `script-src 'self'` on the player's path. With `frame` set, `site-check` says
+  when it is missing (since `site-check/v0.5.0`).
+- The film plays the same with JavaScript switched off or GoatCounter blocked; nothing is counted then. Nor is a
+  visitor who opened the site with `#toggle-goatcounter`.
+
 #### Visitors' chat
 
 A button in the bottom corner that opens a chat with the product's agent (since `site/v0.5.0`). The kit has the
@@ -5561,7 +5594,7 @@ Install the release's tarball (its hash lands in the site's lockfile), so the bu
 its own:
 
 ```bash
-pnpm add -D https://github.com/more-than-code/product-kit/releases/download/site-check/v0.4.0/more-than-code-product-kit-site-check-0.4.0.tgz
+pnpm add -D https://github.com/more-than-code/product-kit/releases/download/site-check/v0.5.0/more-than-code-product-kit-site-check-0.5.0.tgz
 ```
 
 The settings are `site-check.config.mjs` at the site's root:
@@ -5633,7 +5666,8 @@ It also fails when:
   A page inside `DocsNav` needs none (since `site-check/v0.3.1`); one it still has must lead to the right page.
 - **Video**: the player page has no video, or a header in `_headers` or a policy in the page itself (SvelteKit's
   `kit.csp`) stops it: a browser then shows an empty frame and says nothing on the page. The message names
-  what to change.
+  what to change. The same goes for the site's own script on the player page (since `site-check/v0.5.0`): the film
+  would play and never be counted.
 
 A `<section>` counts by its `id`, or its `aria-labelledby` when it has none; one with neither is left out.
 `404.html` may go without the frame, but a frame it has must be right.
@@ -5666,12 +5700,16 @@ goatcounter: 'example', // counted at https://example.goatcounter.com
   `https://example.goatcounter.com` in `connect-src`.
 - A site with `javascript: 'sveltekit'` also needs `<body data-sveltekit-reload>` in `src/app.html`. GoatCounter
   counts a page when it loads, and SvelteKit's links otherwise change the page without loading one.
-- It counts page visits only: the page's path is its name in GoatCounter on every site, so there are no event
-  names to agree on.
+- It counts page visits: the page's path is its name in GoatCounter on every site. The only events are those of the
+  [video](#video), where a site turns them on.
 - Name GoatCounter in the site's privacy policy. The browser sends the page's address with its query, its title,
   the referring site and the screen size. GoatCounter works out the browser, system and country, and by default the
   region for visitors in the US, Russia and China. It sets no cookie. What a site collects is set in its GoatCounter
   settings.
+- A site that counts plays of its video says that too. For each event the browser sends its fixed name, such as
+  `video-10s`, with the screen size and the query of the page's address. No cookie and no visitor id is set. Text to
+  start from: "We count how many visitors play our video and roughly how much of it they watch, with GoatCounter and
+  without cookies."
 - Do not write that GoatCounter never stores the IP address, although its own help pages say so. It holds the IP
   address and the browser's name string in memory for less than a day after the last visit: up to 8 hours to tell
   visitors apart, and up to about 18 to limit requests. When its server shuts down it saves the first of these to

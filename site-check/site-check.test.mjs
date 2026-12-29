@@ -595,6 +595,16 @@ describe('the shared frame', () => {
 			assert.deepEqual(frameProblems(film("frame-ancestors 'none'")), []);
 		});
 
+		test("the video's own script must be let through, or it counts nothing", () => {
+			const tag = '<script src="/count.js" defer=""></script>';
+			const open = strict.replace("'none'; frame-anc", "'none'; frame-src 'self'; frame-anc");
+			const check = (policy, pages = ['player.html'], where = 'player.html') =>
+				problems({ ...FRAMED, 'count.js': '1', ...changed(where, '<title>', `${tag}<title>`), _headers: open + player.replace("media-src 'self'", `media-src 'self'${policy}`) }, { frame: FRAME, scripts: [...SETTINGS.scripts, { tag, pages }] });
+			assertOnly(check(''), /^index\.html: _headers: the video on index\.html can't be counted: \/player needs script-src 'self'$/);
+			for (const allowed of ["'self'", `${ORIGIN}/count.js`]) assert.deepEqual(check(`; script-src ${allowed}`), []);
+			assertOnly(check("; script-src 'self'", ['player.html'], 'docs.html'), /docs\.html: a script that is not in "scripts"/, /player\.html: has .* 0 times/);
+		});
+
 		test('a rule for a preview host does not count', () => {
 			assert.deepEqual(frameProblems({ _headers: 'https://:project.pages.dev/*\n  X-Frame-Options: DENY\n' }), []);
 		});
