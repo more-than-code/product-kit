@@ -806,10 +806,11 @@ describe("the chat on the page", () => {
 		await chat.load();
 		flushSync();
 		const status = one('[data-slot="chat-keep"] [role="status"]')!;
-		expect(status.textContent).toContain("We keep this chat for 30 days and");
+		expect(status.textContent).toContain("Kept 30 days, may");
 		chat.keepDays = 1;
 		flushSync();
-		expect(status.textContent).toContain("We keep this chat for 1 day and");
+		expect(status.textContent).toContain("Kept 1 day, may");
+		expect(button("Don't keep this chat")!.textContent).toBe("Don't keep");
 		button("Don't keep this chat")!.click();
 		await vi.waitFor(() => expect(status.textContent).toContain("did not go through"));
 		button("Don't keep this chat")!.focus();

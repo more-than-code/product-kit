@@ -4605,7 +4605,9 @@ body: JSON.stringify({ turnstile: token, ...session.keepFields })
 ```
 
 `load()` reads `GET <url>/conversation`: the earlier messages, and whether the server keeps conversations. When it does, `Chat`
-shows above the box for how many days, and the button **Don't keep this chat**. Nothing else to build: each
+shows above the box for how many days, and the small button **Don't keep** ("Don't keep this chat" to a screen reader). The
+line does not ask people to leave out private details: say that in `placeholder`, such as "Ask a question, no private
+details" (from the web release with the short line; before, the line said it). Nothing else to build: each
 question says that the notice is shown, and in which language. A `body` of your own spreads `session.keepFields` too. A
 page that draws its own box shows the notice itself, or does not call `load()`: calling it says that the visitor can read it.
 
