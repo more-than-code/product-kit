@@ -5205,6 +5205,21 @@ rule for every product:
    before the database can be read, and for what protects the server. The page only says whether a secret is set.
 5. **A saved change is in use at once**, or the page says until when the old value counts.
 
+**Where a setting belongs.** Ask when a change can count:
+
+| The value | Belongs in | A change counts |
+|---|---|---|
+| Is read once, when the app starts | The environment variables, in the project's settings where the app is hosted | From the next deploy |
+| Is kept in the database and can change while the app runs | Server settings | At once |
+| Is needed before the database can be read, such as the database's address or the key that opens saved secrets | The server's own environment or file, never only the database | When the app starts next |
+
+- Not everything can or needs to be on the page. Put a value there when the owner has a reason to change it
+  while the app runs.
+- A value on the page may have an environment variable too. The variable is then its starting value, and
+  counts only while nothing is saved (3 above), unless the setting is `ServerWins` or `ServerOnly` (4).
+- A value that belongs on the page, but that some code still reads only at the start, stays on the page with
+  `Effect: settings.Restart`, so the page says that the old value counts until then.
+
 The product lists its settings once (`server/settings`):
 
 ```go
