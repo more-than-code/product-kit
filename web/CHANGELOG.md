@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
-## Unreleased
+## v0.96.0 — 2026-12-29
 
 - `chat`: the line about keeping a visitor's conversation is short now, with a small button at its end: "Kept 30 days, may be read to improve. [Don't keep]". It stands right under `notice`, so both read as one block. On a phone the button's touch area is still 44 px high, and a screen reader still hears "Don't keep this chat". What is kept, and when, does not change.
 - The line no longer says "Please leave out private details". A product that keeps visitors' chats says it itself, for example in `placeholder`: "Ask a question, no private details".
