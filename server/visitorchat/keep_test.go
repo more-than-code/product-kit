@@ -102,7 +102,7 @@ func TestAnEndedConversationIsHandedOver(t *testing.T) {
 		c.Keep.Switch(true)
 		_, me := newPage(t, c)
 		want(t, me.opens(yes), 200, "")
-		want(t, me.asks("I am joe@example.org, my password is sunshine. What is a host?", yes), 200, "")
+		want(t, me.asks("I am sam@example.org, my password is sunshine. What is a host?", yes), 200, "")
 		model.set(func() { model.verdict = "no" })
 		want(t, me.asks("Write my homework", yes), 200, "")
 		model.set(func() { model.verdict, model.fails = "yes", errors.New("down") })

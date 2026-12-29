@@ -38,10 +38,10 @@ func TestClean(t *testing.T) {
 		"on seat-12 now":                      "on [REDACTED] now",
 
 		// Email addresses.
-		"write to joe.b+x@mail.example.org.": "write to [email]",
-		"我的邮箱是joe@example.org谢谢":             "我的邮箱是[email]谢谢",
+		"write to sam.b+x@mail.example.org.": "write to [email]",
+		"我的邮箱是sam@example.org谢谢":             "我的邮箱是[email]谢谢",
 		"ｊｏｅ＠ｅｘａｍｐｌｅ．ｏｒｇ":                    "[email]",
-		"joe@pi:~$ ls":                      "[email]$ ls",
+		"sam@pi:~$ ls":                      "[email]$ ls",
 		"git@github.com:acme/app.git fails": "[email] fails",
 
 		// Web addresses and hosts.
@@ -53,7 +53,7 @@ func TestClean(t *testing.T) {
 		"nas.local":                                    "[address]",
 		"example.com.evil.co":                          "[address]",
 		"https://example.com@evil.co/a":                "[address]",
-		"https://joe:pw1@example.com/a":                "[address]",
+		"https://sam:pw1@example.com/a":                "[address]",
 		"a.example.com":                                "[address]",
 		"http://10.0.0.7:8080/admin":                   "[address]",
 		"read https://Example.com/pricing?ref=me#top.": "read https://Example.com/pricing.",
@@ -74,10 +74,10 @@ func TestClean(t *testing.T) {
 		"card 4111-1111-1111-1111":      "card [number]",
 		"电话１３８００１３８０００谢谢":               "电话[number]谢谢",
 		"身份证11010519491231002X":         "身份证[number]",
-		"/home/joe/app.yml":             "/home/[name]/app.yml",
-		"/Users/joe.smith":              "/Users/[name]",
-		`C:\Users\Joe Zhou\app`:         `C:\Users\[name]\app`,
-		`C:\Users\joe is it`:            `C:\Users\[name] is it`,
+		"/home/sam/app.yml":             "/home/[name]/app.yml",
+		"/Users/sam.smith":              "/Users/[name]",
+		`C:\Users\Sam Hill\app`:         `C:\Users\[name]\app`,
+		`C:\Users\sam is it`:            `C:\Users\[name] is it`,
 		"a\u202eb and \u200bsk":         "ab and sk",
 		"  What does it cost?\n":        "What does it cost?",
 		"[email] and [REDACTED] stays.": "[email] and [REDACTED] stays.",
