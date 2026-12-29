@@ -3,6 +3,7 @@ package guardrailtest
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -100,5 +101,45 @@ func TestAReportAsTheResultIsFound(t *testing.T) {
 	}}
 	if err := followUp(t, h); err == nil || !strings.Contains(err.Error(), "FollowUp.Text") {
 		t.Errorf("err %v", err)
+	}
+}
+
+// failures counts what CheckQuestions reports.
+type failures struct {
+	testing.TB
+	got []string
+}
+
+func (f *failures) Helper()                   {}
+func (f *failures) Errorf(s string, a ...any) { f.got = append(f.got, fmt.Sprintf(s, a...)) }
+
+func TestCheckQuestions(t *testing.T) {
+	r := rules
+	r.Refusals = map[string]string{"zh-Hans": "我只能帮助部署。"}
+	q := Questions{
+		Rules: r,
+		// A check that knows deploying, refuses Chinese in Chinese, and breaks on "down".
+		Ask: func(_ context.Context, q guardrail.Question) (guardrail.Answer, error) {
+			switch {
+			case strings.Contains(q.Text, "\ndown\n"):
+				return guardrail.Answer{}, errors.New("down")
+			case strings.Contains(q.Text, "deploy"):
+				return guardrail.Answer{Text: "yes"}, nil
+			case strings.Contains(q.Text, "诗"):
+				return guardrail.Answer{Text: "no zh-Hans"}, nil
+			}
+			return guardrail.Answer{Text: "no"}, nil
+		},
+		On:  []string{"How do I deploy?"},
+		Off: map[string]string{"Write a poem": r.Refusal, "写一首诗": r.Refusals["zh-Hans"]},
+	}
+	CheckQuestions(t, q)
+
+	q.On = []string{"Do I need a server?", "down"}
+	q.Off = map[string]string{"写一首诗": r.Refusal, "deploy a poem": r.Refusal}
+	f := &failures{TB: t}
+	CheckQuestions(f, q)
+	if len(f.got) != 4 {
+		t.Errorf("failures %q", f.got)
 	}
 }

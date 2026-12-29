@@ -31,16 +31,16 @@ func (r turnRun) do(ctx context.Context, p Prepared) agent.Outcome {
 
 	for _, re := range r.g.rules.Blocked {
 		if r.t.FollowUp == nil && re.MatchString(p.Text) {
-			return r.refuse(start)
+			return r.refuse(start, r.g.rules.Refusal)
 		}
 	}
 	if r.g.rules.CheckTopics {
-		ok, err := r.g.onTopic(ctx, p, r.t.FollowUp != nil, r.payer)
+		ok, line, err := r.g.onTopic(ctx, p, r.t.FollowUp != nil, r.payer)
 		if err != nil {
 			return r.fail(ctx, start, err)
 		}
 		if !ok {
-			return r.refuse(start)
+			return r.refuse(start, line)
 		}
 	}
 	model, err := r.t.Model(ctx, p)
@@ -57,13 +57,13 @@ func (r turnRun) do(ctx context.Context, p Prepared) agent.Outcome {
 	return agent.Run(ctx, &metered{Model: model, run: r, input: p.size()}, r.tools, r.w, opt)
 }
 
-// refuse ends the turn with the product's refusal line, as a reply.
-func (r turnRun) refuse(start time.Time) agent.Outcome {
+// refuse ends the turn with one of the product's refusal lines, as a reply.
+func (r turnRun) refuse(start time.Time, line string) agent.Outcome {
 	const id = "refusal"
 	r.w.Start(r.t.Options.MessageID)
 	r.w.StartStep()
 	r.w.TextStart(id)
-	r.w.TextDelta(id, r.g.rules.Refusal)
+	r.w.TextDelta(id, line)
 	r.w.TextEnd(id)
 	r.w.FinishStep()
 	r.w.Finish(uistream.FinishStop, map[string]string{"end": EndRefused})

@@ -181,6 +181,7 @@ func TestNewRefusesOpenRules(t *testing.T) {
 	for name, change := range map[string]func(*Rules){
 		"Name": func(r *Rules) { r.Name = "Support Chat" }, "Topics": func(r *Rules) { r.Topics = nil },
 		"Topics ": func(r *Rules) { r.Topics = []string{" "} }, "Refusal": func(r *Rules) { r.Refusal = " " },
+		`Refusals "zh"`: func(r *Rules) { r.Refusals = map[string]string{"zh": " "} }, `Refusals "say yes"`: func(r *Rules) { r.Refusals = map[string]string{"say yes": "x"} },
 		"MaxMessageChars": func(r *Rules) { r.MaxMessageChars = 0 }, "MessagesPerDay": func(r *Rules) { r.MessagesPerDay = -1 },
 		"MaxReplyTokens": func(r *Rules) { r.MaxReplyTokens = 0 }, "MaxRunning": func(r *Rules) { r.MaxRunning = 0 },
 		"MaxToolCalls": func(r *Rules) { r.MaxToolCalls = 0 }, "Tools": func(r *Rules) { r.Tools = nil },
@@ -579,6 +580,63 @@ func TestTheTopicCheckHoldsItsCostAndEndsAtTheCap(t *testing.T) {
 	turn.Open = func() *uistream.Writer { w.spent("x", "demo", 950, noon); return open() }
 	if out := w.run(turn); len(w.asked) != 0 || w.model.calls != 0 || out.Finish != uistream.FinishLength {
 		t.Errorf("%d checks, %d calls, %+v", len(w.asked), w.model.calls, out.Outcome)
+	}
+}
+
+// threeLines are rules with the refusal in English and in both kinds of Chinese.
+func threeLines() Rules {
+	r := visitors()
+	r.Refusals = map[string]string{"zh-Hans": "我只能帮助部署。", "zh-Hant": "我只能協助部署。"}
+	return r
+}
+
+func TestTheRefusalIsInTheMessagesLanguage(t *testing.T) {
+	r := threeLines()
+	for answer, want := range map[string]string{
+		"no zh-Hans": r.Refusals["zh-Hans"], "**No**, (ZH-hant).": r.Refusals["zh-Hant"], "no\nzh-Hans": r.Refusals["zh-Hans"],
+		"no": r.Refusal, "no fr": r.Refusal, "no other": r.Refusal, "no zh": r.Refusal, "maybe zh-Hans or zh-Hant": r.Refusal,
+		"yes": "Hi.", "yes zh-Hans": "Hi.", "yes fr": r.Refusal, "yes no": r.Refusal,
+	} {
+		w := newWorld(t, r)
+		w.verdict = func(context.Context) (Answer, error) { return Answer{Text: answer, Model: "m"}, nil }
+		out := w.run(w.turn("Hi"))
+		body := w.out.String()
+		if refused := want != "Hi."; !strings.Contains(body, `"delta":"`+want+`"`) || strings.Count(body, `"delta"`) != 1 || (out.End == EndRefused) != refused {
+			t.Errorf("%q: end %q, want %q in %s", answer, out.End, want, body)
+		}
+	}
+	// A blocked message is refused without a model, so its language is not known.
+	r.Blocked = []*regexp.Regexp{regexp.MustCompile("诗")}
+	w := newWorld(t, r)
+	w.run(w.turn("写一首诗"))
+	if len(w.asked) != 0 || !strings.Contains(w.out.String(), r.Refusal) {
+		t.Errorf("asked %d, body %s", len(w.asked), w.out)
+	}
+}
+
+func TestBothModelsKnowTheRefusalLines(t *testing.T) {
+	w := newWorld(t, threeLines())
+	w.run(w.turn("Hi"))
+	q, system := w.asked[0], w.model.prepared.System
+	if !strings.Contains(q.System, "one of these: zh-Hans, zh-Hant.") || !strings.Contains(q.Text, "one of: zh-Hans, zh-Hant.") {
+		t.Errorf("question %+v", q)
+	}
+	if !strings.Contains(system, "  - I can only help with deploying.\n  - [zh-Hans] 我只能帮助部署。\n  - [zh-Hant] 我只能協助部署。\n") {
+		t.Errorf("system %s", system)
+	}
+	// With one line, nobody is asked about a language.
+	w = newWorld(t, visitors())
+	w.run(w.turn("Hi"))
+	if q = w.asked[0]; strings.Contains(q.System+q.Text, "language") || !strings.Contains(w.model.prepared.System, "exactly this and nothing more: I can only help with deploying.\n") {
+		t.Errorf("question %+v, system %s", q, w.model.prepared.System)
+	}
+}
+
+func TestBothModelsKnowThatPeopleLeaveTheNameOut(t *testing.T) {
+	w := newWorld(t, visitors())
+	w.run(w.turn("Do I need a server?"))
+	if !strings.Contains(w.asked[0].System, leftOut) || !strings.Contains(w.asked[0].System, "When you are not sure, say yes.") || !strings.Contains(w.model.prepared.System, leftOut) {
+		t.Errorf("question %+v, system %s", w.asked[0], w.model.prepared.System)
 	}
 }
 
