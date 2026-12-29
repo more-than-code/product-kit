@@ -57,7 +57,8 @@ import (
 type Rules struct {
 	// Name names the chat in the counts and in the usage rows' Plan, such as
 	// "support" or "demo": lower-case letters, digits, "-" and "_". Two chats
-	// of one product have two names, and two budgets. It must not be the name
+	// of one product have two names, and two budgets unless they share a
+	// Config.Budget. It must not be the name
 	// of a plan the product sells, whose rows would count in Spend.Day.
 	Name string
 	// Visitors is set for a chat with people who are not signed in. The topic
@@ -91,7 +92,8 @@ type Rules struct {
 	// MaxMessageChars is the longest message, in characters (runes).
 	MaxMessageChars int
 	// MessagesPerDay and MessagesPerConversation are the messages one person
-	// may send in a UTC day, and in one conversation. At least one of them.
+	// may send in a UTC day, and in one conversation. Optional: 0 is no count,
+	// and Spend alone limits the chat.
 	MessagesPerDay          int
 	MessagesPerConversation int
 	// MaxReplyTokens is the longest answer of one model call, in tokens. It
@@ -120,10 +122,12 @@ type Rules struct {
 
 // Spend are the caps on what the model calls cost, in micro-USD.
 type Spend struct {
-	// Day is what the whole chat may spend in a UTC day.
+	// Day is what the whole chat may spend in a UTC day. Optional with a
+	// Config.Budget, of which it is then the most that this chat may use.
 	Day int64
 	// KeepForTrusted is the part of Day that only a Turn with Trusted may
-	// use, so that new accounts cannot end the day for everyone. Optional.
+	// use, so that new accounts cannot end the day for everyone. Optional, and
+	// only with Day.
 	KeepForTrusted int64
 	// PersonDay is what one person may spend in a UTC day, over all the usage
 	// rows of their account. Required unless Rules.Visitors.
@@ -169,6 +173,9 @@ type Config struct {
 	// Meter prices and stores each model call, and answers what was spent.
 	// Its Store and Prices are required.
 	Meter *usage.Meter
+	// Budget is a day's amount that this chat shares with others. Optional
+	// when Spend.Day is set.
+	Budget *Budget
 	// Ask makes the topic check's model call. Required when Rules.Visitors or
 	// Rules.CheckTopics.
 	Ask func(ctx context.Context, q Question) (Answer, error)
@@ -197,7 +204,7 @@ var (
 	toolShape = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 )
 
-func (r Rules) check() error {
+func (r Rules) check(shared bool) error {
 	var missing []string
 	need := func(ok bool, what string) {
 		if !ok {
@@ -209,7 +216,7 @@ func (r Rules) check() error {
 	need(len(r.Topics) > 0 && !slices.ContainsFunc(r.Topics, blank), "Topics")
 	need(!blank(r.Refusal), "Refusal")
 	need(r.MaxMessageChars > 0, "MaxMessageChars")
-	need(r.MessagesPerDay >= 0 && r.MessagesPerConversation >= 0 && r.MessagesPerDay+r.MessagesPerConversation > 0, "MessagesPerDay or MessagesPerConversation")
+	need(r.MessagesPerDay >= 0 && r.MessagesPerConversation >= 0, "MessagesPerDay and MessagesPerConversation of 0 or more")
 	need(r.MaxReplyTokens > 0, "MaxReplyTokens")
 	need(r.MaxRunning > 0, "MaxRunning")
 	need(r.MaxToolChars >= 0 && r.MaxHistory >= 0 && r.MaxHistoryChars >= 0, "MaxToolChars, MaxHistory and MaxHistoryChars of 0 or more")
@@ -220,7 +227,7 @@ func (r Rules) check() error {
 	need(!slices.Contains(r.Blocked, nil) && !slices.Contains(r.Secrets, nil), "patterns that are not nil")
 	s := r.Spend
 	need(s.PerCall > 0, "Spend.PerCall")
-	need(s.Day > 0 && s.KeepForTrusted >= 0 && s.Day-s.KeepForTrusted >= s.PerCall, "Spend.Day of at least one call beside KeepForTrusted")
+	need(shared && s.Day == 0 && s.KeepForTrusted == 0 || s.Day > 0 && s.KeepForTrusted >= 0 && s.Day-s.KeepForTrusted >= s.PerCall, "Spend.Day of at least one call beside KeepForTrusted")
 	need(r.Visitors || (s.PersonDay >= s.PerCall && s.PersonDay > 0), "Spend.PersonDay of at least one call")
 	need(s.Person30Days >= 0 && (s.Person30Days == 0 || s.Person30Days >= s.PerCall), "Spend.Person30Days of at least one call")
 	if len(missing) > 0 {
@@ -233,7 +240,7 @@ func (r Rules) check() error {
 // starts, one for each chat, and do not start on an error: a chat whose rules
 // are incomplete must not open.
 func New(c Config) (*Guard, error) {
-	if err := c.Rules.check(); err != nil {
+	if err := c.Rules.check(c.Budget != nil); err != nil {
 		return nil, err
 	}
 	if c.Counts == nil || c.Meter == nil || c.Meter.Store == nil || c.Meter.Prices == nil {
@@ -264,6 +271,12 @@ func New(c Config) (*Guard, error) {
 		g.now = time.Now
 	}
 	g.spend = newLedger(c.Meter, r, g.now, g.log)
+	if c.Budget != nil {
+		g.spend.shared = c.Budget
+		if err := c.Budget.join(g.spend); err != nil {
+			return nil, err
+		}
+	}
 	g.running = &running{max: r.MaxRunning, people: map[string]bool{}}
 	g.secrets = &redactor{own: r.Secrets}
 	g.prune = &pruner{}

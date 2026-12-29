@@ -360,7 +360,7 @@ func TestTheLimits(t *testing.T) {
 	}
 	before += 2 * (perDay - perTalk - 1)
 	r := me.say("Hello")
-	want(t, r, 429, guardrail.CodeMessages)
+	want(t, r, 429, CodeNetwork)
 	if r.header.Get("Retry-After") == "" || !strings.Contains(r.text, "resetsAt") || s.used() != before {
 		t.Fatalf("at the address's limit: %v %s, %d calls", r.header, r.text, s.used()-before)
 	}
@@ -564,6 +564,68 @@ func TestOff(t *testing.T) {
 	}
 }
 
+// Two chats of one product with nothing but a shared amount: no count of any
+// kind, and each chat's costs in its own memory.
+func TestChatsWithOneBudgetAndNoCounts(t *testing.T) {
+	budget, err := guardrail.NewBudget(1_000_000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	config := func(name string) PageConfig {
+		c := testConfig(t, &script{})
+		c.Rules.Name, c.Rules.MessagesPerConversation, c.Rules.Spend.Day = name, 0, 0
+		c.PerAddress, c.StartsPerAddress, c.Budget = 0, 0, budget
+		return c
+	}
+	_, one := newPage(t, config("one"))
+	_, two := newPage(t, config("two"))
+	for range startsDay + 1 {
+		want(t, one.begin(), 200, "")
+	}
+	for range perDay + 1 {
+		want(t, one.say("What is it?"), 200, "")
+	}
+	want(t, two.begin(), 200, "")
+	want(t, two.say("What is it?"), 200, "")
+	day, err := budget.Today(context.Background())
+	if err != nil || day.Spent != 22*26 { // 11 micro-USD for a topic check and 15 for an answer
+		t.Errorf("today %+v, %v", day, err)
+	}
+	if err := budget.Set(day.Least); err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range []*visitor{one, two} {
+		r := v.say("What is it?")
+		want(t, r, 429, guardrail.CodeSpend)
+		if !strings.Contains(r.text, "resetsAt") {
+			t.Errorf("no time: %s", r.text)
+		}
+	}
+	if err := budget.Set(1_000_000); err != nil {
+		t.Fatal(err)
+	}
+	want(t, two.say("What is it?"), 200, "")
+}
+
+func TestThePageKeepsTheRulesOnABudgetAlone(t *testing.T) {
+	rules := testRules(t)
+	rules.MessagesPerConversation, rules.Spend.Day = 0, 0
+	guardrailtest.Run(t, guardrailtest.Harness{Rules: rules, Chat: func(tb testing.TB, p guardrailtest.Parts) guardrailtest.Send {
+		c := testConfig(tb, &script{})
+		c.Rules, c.PerAddress = rules, 0
+		c.Counts, c.Spent, c.Prices, c.Ask, c.Model = p.Counts, p.Meter.Store, p.Meter.Prices, p.Ask, p.Model
+		c.Budget, _ = guardrail.NewBudget(1_000_000)
+		_, me := newPage(tb, c)
+		if r := me.begin(); r.status != 200 {
+			tb.Fatal(r.text)
+		}
+		return func(text string) (int, string) {
+			r := me.say(text)
+			return r.status, r.text
+		}
+	}})
+}
+
 func TestNewRefusesUnsafeSettings(t *testing.T) {
 	for name, change := range map[string]func(*PageConfig){
 		"Visitors":                func(c *PageConfig) { c.Rules.Visitors, c.Rules.Spend.PersonDay = false, 1_000_000 },
@@ -574,8 +636,8 @@ func TestNewRefusesUnsafeSettings(t *testing.T) {
 		"Action":                  func(c *PageConfig) { c.Action = "" },
 		"Site":                    func(c *PageConfig) { c.Site = "" },
 		"Cookie":                  func(c *PageConfig) { c.Cookie = "example_ask" },
-		"StartsPerAddress":        func(c *PageConfig) { c.StartsPerAddress = 0 },
-		"PerAddress":              func(c *PageConfig) { c.PerAddress = 0 },
+		"StartsPerAddress":        func(c *PageConfig) { c.StartsPerAddress = -1 },
+		"PerAddress":              func(c *PageConfig) { c.PerAddress = -1 },
 		"Origin":                  func(c *PageConfig) { c.Origin = "" },
 		"Header":                  func(c *PageConfig) { c.Header = "" },
 		"System":                  func(c *PageConfig) { c.System = " " },
@@ -585,7 +647,7 @@ func TestNewRefusesUnsafeSettings(t *testing.T) {
 		"MaxConversations":        func(c *PageConfig) { c.MaxConversations = -1 },
 		"Life":                    func(c *PageConfig) { c.Life = 25 * time.Hour },
 		"Counter":                 func(c *PageConfig) { c.Counts = struct{ ratelimit.Store }{ratelimit.NewMemStore(0)} },
-		"MessagesPerConversation": func(c *PageConfig) { c.Rules.MessagesPerConversation = 0 },
+		"MessagesPerConversation": func(c *PageConfig) { c.Rules.MessagesPerConversation = -1 },
 	} {
 		c := testConfig(t, &script{})
 		change(&c)

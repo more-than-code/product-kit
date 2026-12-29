@@ -64,8 +64,13 @@ const (
 	hurry = 5 * time.Second
 )
 
+// CodeNetwork refuses a message from an address that has sent Config.PerAddress
+// today: people on one network share an address, so it can be the visitor's first.
+// The web package's chat entry has words for it.
+const CodeNetwork = "chat_network_limit"
+
 // Config is one chat. A product with two chats makes two, each with rules of its
-// own name: they then share neither budget nor counts.
+// own name: they then share no counts, and a budget only through Budget.
 type Config struct {
 	// Off makes a chat that answers chat_off, for a product whose model key is
 	// not set. Model, Ask and PageConfig.HumanCheck may then be missing; every
@@ -101,8 +106,14 @@ type Config struct {
 	// Client works out the visitor's address, which PerAddress counts.
 	Client clientip.Resolver
 	// PerAddress is how many messages one address may send in a UTC day, over
-	// all its conversations, so that nobody uses up the budget alone.
+	// all its conversations. Optional: 0 is no count, and one visitor can then
+	// use up the day's budget alone.
 	PerAddress int
+
+	// Budget is a day's amount that this chat shares with the product's others,
+	// and that can change while the server runs. Rules.Spend.Day is then
+	// optional.
+	Budget *guardrail.Budget
 
 	// Counts holds the message counts. Nil keeps them in memory. For a Page it
 	// must be a ratelimit.Counter too.
@@ -165,7 +176,7 @@ func New(c Config) (*Chat, error) {
 		}
 	}
 	guard, err := guardrail.New(guardrail.Config{
-		Rules: c.Rules, Counts: c.Counts, Ask: ask, Log: c.Log,
+		Rules: c.Rules, Counts: c.Counts, Budget: c.Budget, Ask: ask, Log: c.Log,
 		Meter: &usage.Meter{Store: c.Spent, Prices: c.Prices, Log: c.Log},
 	})
 	if err != nil {
@@ -201,7 +212,7 @@ func (c Config) check() error {
 	need(c.Off || c.Ask != nil, "Ask (or Off)")
 	need(isOrigin(c.Origin), `Origin ("https://app.example.com", with no path)`)
 	need(headerShape.MatchString(c.Header), "Header")
-	need(c.PerAddress > 0, "PerAddress")
+	need(c.PerAddress >= 0, "PerAddress of 0 or more")
 	return refusal(c.Rules.Name, missing)
 }
 
@@ -379,15 +390,17 @@ func (c *Chat) turn(w http.ResponseWriter, r *http.Request, conversation func() 
 		return
 	}
 	t.heed(c, body.notice)
-	ok, wait, err := c.limits.Allow(r.Context(), c.message, c.address(r))
-	if err != nil {
-		c.uncounted(w, err)
-		return
-	}
-	if !ok {
-		now := time.Now()
-		(&guardrail.Refused{Code: guardrail.CodeMessages, ResetsAt: now.Add(wait)}).Write(w, now)
-		return
+	if c.message.Limit > 0 {
+		ok, wait, err := c.limits.Allow(r.Context(), c.message, c.address(r))
+		if err != nil {
+			c.uncounted(w, err)
+			return
+		}
+		if !ok {
+			now := time.Now()
+			(&guardrail.Refused{Code: CodeNetwork, ResetsAt: now.Add(wait)}).Write(w, now)
+			return
+		}
 	}
 
 	release, ok := t.claim(body.Turn)
