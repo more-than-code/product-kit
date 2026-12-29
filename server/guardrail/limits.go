@@ -66,23 +66,62 @@ func (r *Refused) Write(w http.ResponseWriter, now time.Time) {
 	httpx.WriteError(w, r.Status(), r.Code, fields)
 }
 
+// Limits are the limits of a chat that can change while the server runs, such as
+// from a settings page. Each means what the field of the same name in Rules or
+// Spend does; every other rule stays as New got it.
+type Limits struct {
+	Day            int64
+	KeepForTrusted int64
+	PersonDay      int64
+	Person30Days   int64
+	MessagesPerDay int
+	MaxRunning     int
+}
+
+func (r Rules) limits() Limits {
+	return Limits{
+		Day: r.Spend.Day, KeepForTrusted: r.Spend.KeepForTrusted, PersonDay: r.Spend.PersonDay, Person30Days: r.Spend.Person30Days,
+		MessagesPerDay: r.MessagesPerDay, MaxRunning: r.MaxRunning,
+	}
+}
+
+// Limits are the limits in use now: those of the Rules until SetLimits changes them.
+func (g *Guard) Limits() Limits { return *g.limits.Load() }
+
+// SetLimits replaces all the limits, from the next message on. A reply that is
+// running finishes under the ones it started with. What was spent and counted
+// stays, so an amount or a count that is already used up refuses the next
+// message. Messages sent while MessagesPerDay was 0 were not counted.
+//
+// Limits that New would refuse are an error, and the old ones stay in use.
+// Like the Rules they are this process's: tell each one.
+func (g *Guard) SetLimits(l Limits) error {
+	r := g.rules
+	r.Spend.Day, r.Spend.KeepForTrusted, r.Spend.PersonDay, r.Spend.Person30Days = l.Day, l.KeepForTrusted, l.PersonDay, l.Person30Days
+	r.MessagesPerDay, r.MaxRunning = l.MessagesPerDay, l.MaxRunning
+	if err := r.check(g.spend.shared != nil); err != nil {
+		return err
+	}
+	g.limits.Store(&l)
+	return nil
+}
+
 // fullWait is when a person who found the chat full may try again.
 const fullWait = 10 * time.Second
 
 // running holds the replies that run now, in this process.
 type running struct {
 	mu     sync.Mutex
-	max    int
 	people map[string]bool
 }
 
-func (r *running) take(person string, now func() time.Time) (release func(), err error) {
+func (r *running) take(person string, most int, now func() time.Time) (release func(), err error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.people[person] {
 		return nil, &Refused{Code: CodeBusy}
 	}
-	if len(r.people) >= r.max {
+	if len(r.people) >= most {
 		return nil, &Refused{Code: CodeFull, ResetsAt: now().Add(fullWait)}
 	}
 	r.people[person] = true
@@ -94,7 +133,7 @@ func (r *running) take(person string, now func() time.Time) (release func(), err
 }
 
 // takeMessage counts the message, first in its conversation, then in the day.
-func (g *Guard) takeMessage(ctx context.Context, t Turn) error {
+func (g *Guard) takeMessage(ctx context.Context, t Turn, perDay int) error {
 	now := g.now()
 	g.prune.run(ctx, g.counts, now)
 	if most := g.rules.MessagesPerConversation; most > 0 {
@@ -113,9 +152,9 @@ func (g *Guard) takeMessage(ctx context.Context, t Turn) error {
 			return &Refused{Code: CodeMessages}
 		}
 	}
-	if most := g.rules.MessagesPerDay; most > 0 {
+	if perDay > 0 {
 		day := usage.Day(now)
-		ok, err := g.counts.Take(ctx, g.bucket("day", t.Person), day.From, most)
+		ok, err := g.counts.Take(ctx, g.bucket("day", t.Person), day.From, perDay)
 		if err != nil {
 			return err
 		}

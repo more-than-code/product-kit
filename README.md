@@ -3431,6 +3431,28 @@ today, err := budget.Today(ctx)   // Amount, Spent, Least and ResetsAt, in micro
   start at 0 again after a restart, and so does the day. With a store in the product's database they do not.
 - One `Budget` is one process's: a second copy of the server does not learn of a `Set`.
 
+**One chat's limits, as settings** (from `server/v0.84.0`). `SetLimits` changes a guard's `Day`, `KeepForTrusted`, `PersonDay`,
+`Person30Days`, `MessagesPerDay` and `MaxRunning` while the server runs. A product that never calls it keeps the values in its `Rules`.
+
+```go
+limits := guard.Limits() // those of the Rules, or the last ones set
+limits.Day, limits.KeepForTrusted = day, day/3
+limits.PersonDay, limits.Person30Days = personDay, person30Days
+limits.MessagesPerDay, limits.MaxRunning = messages, running
+if err := guard.SetLimits(limits); err != nil {
+	slog.Error("chat limits not set", "err", err) // the old ones stay in use
+}
+```
+
+- They count from the next message on. A reply that is running finishes under the limits it started with. (A shared `Budget` is
+  stricter: its new amount counts from the next model call on, also in a running reply.)
+- What was spent and how many messages were sent stay as they are, so an amount below what is spent refuses the next message.
+  Messages sent while `MessagesPerDay` was 0 were not counted.
+- `SetLimits` takes all of them at once and refuses what `New` would refuse, such as an amount too small for one call. `Day` can't be 0
+  without a shared `Budget`: to let a chat rest, give it one with 0.
+- With `server/settings`, call it in `OnChange` and leave the settings' `Effect` at `Now`. In a product with more than one process,
+  `Run` there tells the others.
+
 **Signed-in people.** Leave `Visitors` out and set `Spend.PersonDay`, and `Person30Days` if you want one. Their chat
 keeps to its topics by the prompt; `CheckTopics: true` gives them the check too, for one more small model call before each reply.
 `KeepForTrusted` is a part of the day's budget that only turns with `Trusted` may use, such as accounts that already

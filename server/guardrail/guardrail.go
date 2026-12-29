@@ -44,6 +44,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -54,7 +55,8 @@ import (
 )
 
 // Rules are what a product supplies. New refuses rules that leave a chat
-// open: every field without "optional" is required.
+// open: every field without "optional" is required. Guard.SetLimits changes the
+// ones in Limits while the server runs.
 type Rules struct {
 	// Name names the chat in the counts and in the usage rows' Plan, such as
 	// "support" or "demo": lower-case letters, digits, "-" and "_". Two chats
@@ -196,7 +198,8 @@ type Config struct {
 
 // Guard runs chat turns under one set of rules. Safe for concurrent use.
 type Guard struct {
-	rules   Rules
+	rules   Rules // what is in Limits is read from limits
+	limits  atomic.Pointer[Limits]
 	counts  ratelimit.Store
 	ask     func(context.Context, Question) (Answer, error)
 	log     *slog.Logger
@@ -286,6 +289,8 @@ func New(c Config) (*Guard, error) {
 	if g.now == nil {
 		g.now = time.Now
 	}
+	limits := r.limits()
+	g.limits.Store(&limits)
 	g.spend = newLedger(c.Meter, r, g.now, g.log)
 	if c.Budget != nil {
 		g.spend.shared = c.Budget
@@ -293,7 +298,7 @@ func New(c Config) (*Guard, error) {
 			return nil, err
 		}
 	}
-	g.running = &running{max: r.MaxRunning, people: map[string]bool{}}
+	g.running = &running{people: map[string]bool{}}
 	g.secrets = &redactor{own: r.Secrets}
 	g.prune = &pruner{}
 	return g, nil
@@ -410,7 +415,8 @@ func (g *Guard) Run(ctx context.Context, t Turn) (Outcome, error) {
 		return Outcome{}, &Refused{Code: CodeTooLong}
 	}
 	// The limits come before the work of cleaning, which a page can make long.
-	release, err := g.running.take(t.Person, g.now)
+	limits := g.Limits()
+	release, err := g.running.take(t.Person, limits.MaxRunning, g.now)
 	if err != nil {
 		return Outcome{}, err
 	}
@@ -419,14 +425,14 @@ func (g *Guard) Run(ctx context.Context, t Turn) (Outcome, error) {
 	if err != nil {
 		return Outcome{}, err
 	}
-	payer := payer{account: t.Person, trusted: t.Trusted, base: usage.Row{CallSite: t.CallSite, Action: t.Action, RunKey: t.RunKey}}
+	payer := payer{account: t.Person, trusted: t.Trusted, caps: limits, base: usage.Row{CallSite: t.CallSite, Action: t.Action, RunKey: t.RunKey}}
 	if g.rules.Visitors {
 		payer.account = VisitorAccount
 	}
 	if err := g.spend.check(ctx, payer); err != nil {
 		return Outcome{}, err
 	}
-	if err := g.takeMessage(ctx, t); err != nil {
+	if err := g.takeMessage(ctx, t, limits.MessagesPerDay); err != nil {
 		return Outcome{}, err
 	}
 

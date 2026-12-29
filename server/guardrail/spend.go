@@ -14,6 +14,7 @@ import (
 type payer struct {
 	account string
 	trusted bool
+	caps    Limits    // as the turn started with them
 	base    usage.Row // CallSite, Action and RunKey
 }
 
@@ -23,8 +24,9 @@ type payer struct {
 type ledger struct {
 	meter *usage.Meter
 	name  string
-	caps  Spend
 	each  bool // each person has caps of their own
+	// perCall is Spend.PerCall.
+	perCall int64
 	// shared is the budget over several chats, or nil.
 	shared *Budget
 	now    func() time.Time
@@ -39,7 +41,7 @@ type ledger struct {
 }
 
 func newLedger(m *usage.Meter, r Rules, now func() time.Time, log *slog.Logger) *ledger {
-	return &ledger{meter: m, name: r.Name, caps: r.Spend, each: !r.Visitors, now: now, log: log, held: map[string]int64{}, lost: map[string]int64{}}
+	return &ledger{meter: m, name: r.Name, perCall: r.Spend.PerCall, each: !r.Visitors, now: now, log: log, held: map[string]int64{}, lost: map[string]int64{}}
 }
 
 // check says whether one call could start now.
@@ -62,7 +64,7 @@ func (l *ledger) hold(ctx context.Context, p payer) (release func(), err error) 
 	mine, all := l.take(p.account, day.From)
 	release = func() { l.give(p.account) }
 	if l.shared != nil {
-		release = func() { l.give(p.account); l.shared.give(l.caps.PerCall) }
+		release = func() { l.give(p.account); l.shared.give(l.perCall) }
 	}
 	undo := release
 	defer func() {
@@ -72,15 +74,15 @@ func (l *ledger) hold(ctx context.Context, p payer) (release func(), err error) 
 	}()
 
 	if l.shared != nil {
-		if err := l.shared.take(ctx, l.caps.PerCall, day); err != nil {
+		if err := l.shared.take(ctx, l.perCall, day); err != nil {
 			return nil, err
 		}
 	}
 	var spent int64
-	if l.caps.Day > 0 { // New lets it be missing only beside a shared budget.
-		limit := l.caps.Day
+	if p.caps.Day > 0 { // Rules.check lets it be missing only beside a shared budget.
+		limit := p.caps.Day
 		if !p.trusted {
-			limit -= l.caps.KeepForTrusted
+			limit -= p.caps.KeepForTrusted
 		}
 		if spent, err = l.meter.Store.GroupSpentSince(ctx, l.name, day.From); err != nil {
 			return nil, err
@@ -95,14 +97,14 @@ func (l *ledger) hold(ctx context.Context, p payer) (release func(), err error) 
 	if spent, err = l.meter.Store.SpentSince(ctx, p.account, day.From); err != nil {
 		return nil, err
 	}
-	if spent+mine > l.caps.PersonDay {
+	if spent+mine > p.caps.PersonDay {
 		return nil, &Refused{Code: CodeSpend, ResetsAt: day.ResetsAt}
 	}
-	if l.caps.Person30Days > 0 {
+	if p.caps.Person30Days > 0 {
 		if spent, err = l.meter.Store.SpentSince(ctx, p.account, now.Add(-30*24*time.Hour)); err != nil {
 			return nil, err
 		}
-		if spent+mine > l.caps.Person30Days {
+		if spent+mine > p.caps.Person30Days {
 			return nil, &Refused{Code: CodeSpend}
 		}
 	}
@@ -114,7 +116,7 @@ func (l *ledger) hold(ctx context.Context, p payer) (release func(), err error) 
 func (l *ledger) take(account string, day time.Time) (mine, all int64) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.held[account] += l.caps.PerCall
+	l.held[account] += l.perCall
 	if !l.lostDay.Equal(day) {
 		l.lostDay = day
 		clear(l.lost)
@@ -131,7 +133,7 @@ func (l *ledger) take(account string, day time.Time) (mine, all int64) {
 func (l *ledger) give(account string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if l.held[account] -= l.caps.PerCall; l.held[account] <= 0 {
+	if l.held[account] -= l.perCall; l.held[account] <= 0 {
 		delete(l.held, account)
 	}
 }
@@ -159,7 +161,7 @@ func (l *ledger) record(ctx context.Context, p payer, call agent.ModelCall) {
 		row = meter.Record(ctx, row)
 		cost := row.CostMicroUSD
 		if _, used, _ := l.meter.Prices.Meter(row.Model, row.Counts, row.At); used.Model == "" {
-			cost, saver.failed = l.caps.PerCall, true // No price at all: the meter has logged it.
+			cost, saver.failed = l.perCall, true // No price at all: the meter has logged it.
 		}
 		if !saver.failed {
 			continue
