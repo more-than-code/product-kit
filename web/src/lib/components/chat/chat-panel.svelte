@@ -63,7 +63,8 @@
 	$effect(() => {
 		if (!open || !beside) return;
 		void tick().then(focusPanel);
-		const { style } = document.body;
+		// On the root element: a drawer's or dialog's scroll lock saves the body's styles and writes them back.
+		const { style } = document.documentElement;
 		const was = style.paddingRight;
 		style.paddingRight = "26rem";
 		return () => {
