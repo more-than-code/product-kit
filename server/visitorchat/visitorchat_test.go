@@ -518,7 +518,7 @@ func TestACountThatCannotBeReadClosesTheChat(t *testing.T) {
 	c.Counts, c.Log = brokenCounts{ratelimit.NewMemStore(0)}, slog.New(slog.NewTextHandler(&log, nil))
 	p, me := newPage(t, c)
 	want(t, me.begin(), 503, "unavailable")
-	me.secret = p.open("")
+	me.secret = p.open("", notice{})
 	want(t, me.say("Hello"), 503, "unavailable")
 	if s.used() != 0 || log.Len() == 0 || strings.Contains(log.String(), me.address) {
 		t.Errorf("%d calls, log %q", s.used(), log.String())
@@ -662,7 +662,7 @@ func TestConversationsAreForgotten(t *testing.T) {
 			defer p.mu.Unlock()
 			return len(p.talks)
 		}
-		secret := p.open("")
+		secret := p.open("", notice{})
 		time.Sleep(DefaultLife - time.Second)
 		talk := p.of(secret)
 		if talk == nil {
@@ -677,16 +677,16 @@ func TestConversationsAreForgotten(t *testing.T) {
 			t.Fatal("still held after its time")
 		}
 
-		first, second := p.open(""), ""
+		first, second := p.open("", notice{}), ""
 		for i := range DefaultMaxConversations - 1 {
 			time.Sleep(time.Millisecond)
-			if next := p.open(""); i == 0 {
+			if next := p.open("", notice{}); i == 0 {
 				second = next
 			}
 		}
 		p.of(first)
 		quiet := p.talks[sha(second)].Conversation
-		p.open("")
+		p.open("", notice{})
 		if held() != DefaultMaxConversations || p.of(first) == nil || p.of(second) != nil || quiet.over.Err() == nil {
 			t.Fatal("the quietest conversation should have made room")
 		}
@@ -895,7 +895,7 @@ func TestStopAndALongAnswer(t *testing.T) {
 
 	// The end of the conversation stops its answer too.
 	res = send(message(nextTurn(), "Hello", false))
-	p.open(me.secret)
+	p.open(me.secret, notice{})
 	if text := read(res); !strings.Contains(text, "stopped") {
 		t.Fatalf("still running: %s", text)
 	}

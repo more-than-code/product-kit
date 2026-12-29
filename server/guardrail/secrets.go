@@ -72,6 +72,14 @@ func (r *redactor) clean(text string) (clean string, found bool) {
 	return clean, clean != text
 }
 
+// Redact is text as a Guard cleans a message (Guard.Clean), for text outside a
+// chat's turn, such as an answer that is stored. A match of own, a product's own
+// secret shapes, is replaced whole.
+func Redact(text string, own ...*regexp.Regexp) string {
+	clean, _ := (&redactor{own: own}).clean(text)
+	return clean
+}
+
 func (r *redactor) redact(s string) string {
 	for _, re := range shapes {
 		s = re.ReplaceAllLiteralString(s, redacted)

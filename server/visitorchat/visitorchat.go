@@ -21,6 +21,12 @@
 // function. Do not use the package there. A restart ends every conversation and
 // starts the day's budget again, so give the model's key a limit at the provider
 // as well.
+//
+// # Keeping conversations
+//
+// Nothing is kept unless the product gives a Keeper (Config.Keep) and switches it
+// on. It then hands the product each ended conversation, without private details,
+// unless the visitor said no.
 package visitorchat
 
 import (
@@ -109,6 +115,11 @@ type Config struct {
 	Spent usage.Store
 	// Prices prices the calls. Nil uses Anthropic's list prices (price.Claude).
 	Prices *price.Table
+
+	// Keep is handed each ended conversation, for a product that keeps them for a
+	// while to learn what visitors ask. Nil, and a Keeper that is switched off,
+	// keep nothing.
+	Keep *Keeper
 
 	// Log is told of failures, never of a message, a cookie or a key. Nil uses
 	// slog.Default.
@@ -250,11 +261,13 @@ type Conversation struct {
 	mu       sync.Mutex
 	messages []said
 	running  map[string]bool // by turn id
+	kept     record
 }
 
 type said struct {
 	turn string
 	guardrail.Message
+	end string // of an answer that is not whole, in the web package's words
 }
 
 // NewConversation starts an empty one. Call End when the visitor is gone.
@@ -263,9 +276,12 @@ func NewConversation() *Conversation {
 	return &Conversation{id: rand.Text(), started: time.Now(), over: over, end: end, running: map[string]bool{}}
 }
 
-// End stops the answer that is running, if any. A message sent later is stopped
-// before it is answered.
-func (t *Conversation) End() { t.end() }
+// End stops the answer that is running, if any, and then hands the conversation
+// to Config.Keep. A message sent later is stopped before it is answered.
+func (t *Conversation) End() {
+	t.end()
+	t.leave()
+}
 
 // claim refuses a turn that is running already, whose place in the registry a
 // second one would take, so that Stop no longer found the first.
@@ -279,8 +295,9 @@ func (t *Conversation) claim(turn string) (release func(), ok bool) {
 	t.running[turn] = true
 	return func() {
 		t.mu.Lock()
-		defer t.mu.Unlock()
 		delete(t.running, turn)
+		t.mu.Unlock()
+		t.leave()
 	}, true
 }
 
@@ -309,24 +326,28 @@ func (t *Conversation) earlier(turn, text string, retry bool) []said {
 
 // keep adds a question and its answer, in place of the last ones when it was
 // asked again, and forgets what no turn reads any more.
-func (t *Conversation) keep(turn, question, answer string, retry bool, most int) {
+func (t *Conversation) keep(turn, question, answer, end string, retry bool, most int) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.messages = append(t.earlier(turn, question, retry),
-		said{turn, guardrail.Message{Role: guardrail.RoleUser, Text: question}},
-		said{turn, guardrail.Message{Role: guardrail.RoleAssistant, Text: answer}})
+		said{turn, guardrail.Message{Role: guardrail.RoleUser, Text: question}, ""},
+		said{turn, guardrail.Message{Role: guardrail.RoleAssistant, Text: answer}, end})
 	if more := len(t.messages) - most; more > 0 {
 		t.messages = append([]said(nil), t.messages[more:]...)
 	}
 }
 
-// Turn answers POST {"turn_id", "text", "retry"}: it takes one message of t and
-// streams the answer, which goes on when the page closes. t is nil when the
+// Turn answers POST {"turn_id", "text", "retry", "keep", "language"}: it takes
+// one message of t and streams the answer, which goes on when the page closes. t is nil when the
 // request belongs to no conversation. tools are the turn's own; the rules must
 // list them, and each must do no harm whoever steers it.
 //
 // retry says that the question is asked again: it takes the place of the last
 // one. A question off the topics is not kept, so the model never reads it later.
+//
+// keep and language are for Config.Keep, and the web package sends them: true
+// when the page shows the notice about keeping, false when the visitor said no.
+// One message without true ends the keeping of all of t.
 func (c *Chat) Turn(w http.ResponseWriter, r *http.Request, t *Conversation, tools []agent.Tool) {
 	if c.allowed(w, r) {
 		c.turn(w, r, func() *Conversation { return t }, tools)
@@ -338,6 +359,7 @@ func (c *Chat) turn(w http.ResponseWriter, r *http.Request, conversation func() 
 		Turn  string `json:"turn_id"`
 		Text  string `json:"text"`
 		Retry bool   `json:"retry"`
+		notice
 	}
 	// A character is 12 bytes at most in JSON; beside the text there is an id.
 	if !readBody(w, r, 1<<10+12*int64(c.cfg.Rules.MaxMessageChars), &body) {
@@ -356,6 +378,7 @@ func (c *Chat) turn(w http.ResponseWriter, r *http.Request, conversation func() 
 		httpx.WriteError(w, http.StatusUnauthorized, "no_session", nil)
 		return
 	}
+	t.heed(c, body.notice)
 	ok, wait, err := c.limits.Allow(r.Context(), c.message, c.address(r))
 	if err != nil {
 		c.uncounted(w, err)
@@ -429,9 +452,28 @@ func (c *Chat) turn(w http.ResponseWriter, r *http.Request, conversation func() 
 	case out.Err != nil:
 		c.cfg.Log.Error("a chat answer failed", "chat", c.cfg.Rules.Name, "why", c.why(out.Err))
 	}
+	left, kept := ending(out)
 	if out.End != guardrail.EndRefused { // the model never reads a question off its topics
-		t.keep(body.Turn, out.Text, stream.Text(), body.Retry, c.keep)
+		t.keep(body.Turn, out.Text, stream.Text(), left, body.Retry, c.keep)
 	}
+	t.recordTurn(body.Turn, KeptTurn{Question: out.Text, Answer: stream.Text(), End: kept}, body.Retry)
+}
+
+// ending is how an answer ended, in the web package's words ("" for a whole
+// one) and in a Keeper's.
+func ending(out guardrail.Outcome) (page, kept string) {
+	switch out.End {
+	case guardrail.EndRefused:
+		return out.End, KeptRefused
+	case agent.EndStopped:
+		return out.End, KeptStopped
+	case agent.EndDeadline, agent.EndError:
+		return out.End, KeptFailed
+	}
+	if out.Finish == uistream.FinishLength {
+		return uistream.FinishLength, KeptAnswered
+	}
+	return "", KeptAnswered
 }
 
 // restoreDeadline takes back a turn's write deadline. A server with a

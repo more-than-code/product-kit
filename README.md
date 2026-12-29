@@ -69,7 +69,9 @@ its own.
 | `server/httpx` | `Headers{Referrer, NoStore, Private}.Wrap(h)` (nosniff, frame DENY, referrer policy, `no-store` on the API paths) and `Recorder`, a response writer that records status and bytes and keeps streaming working (`server/v0.9.0`); `AccessLog(logger, LogOptions)` (one line per request: method, route pattern, status, ms, request id), the opt-in `RequestID` (a new UUID per request as `X-Request-Id` and in the context, `RequestIDFrom`), and `WriteJSON` and `WriteError(w, status, code, fields)`, the answer shape of [docs/api-answers.md](docs/api-answers.md) | `server/v0.12.0` |
 | `server/safefetch` | Fetch a user-given web address without reaching anything but the public internet: `New(Options)`, `Client.Get` (https only, default port, a deadline, a size cap, a content-type list, redirects checked hop by hop, an `*Error` with a stable code), `Client.HTTP()` (the guarded `*http.Client` for a caller's own protocol) and `Blocked(addr)`; a host is refused when any of its addresses is not public, and the check is at connect time | `server/v0.9.0` |
 | `server/guardrail` | One call per message of an in-app agent chat, in place of `agent.Run`, that runs a fixed list of checks: the message's length and count, one reply at a time, the replies running at once, the spend caps before every model call, known secret shapes taken out, a topic check (always for visitors), only the listed tools up to a number of calls, each tool result cut, cleaned and marked as data, and each call's cost recorded. The product fills in `Rules`; `New` refuses incomplete ones. `*Refused` is a limit, with its HTTP answer; `ToolText` marks stored results that go to the model again. `Turn.FollowUp` and `Note` tell the agent what became of an action the person decided on (from `server/v0.75.0`). `guardrailtest.Run` checks the product's own chat route with a stand-in model; see [Guardrails for a chat](#guardrails-for-a-chat) | `server/v0.69.0` |
-| `server/visitorchat` | An agent chat for people who are not signed in, on top of `server/guardrail`: `NewPage(PageConfig)` with `Mount` (the routes that start a conversation after a human check, answer a message and stop an answer) and `Framed` (only one website may show the page in a frame); `New(Config)` for a chat whose `Conversation` the product keeps itself, with tools; `CallPrice` for the budget. Conversations are in one server's memory. See [A chat for visitors of a website](#a-chat-for-visitors-of-a-website) | `server/v0.76.0` |
+| `server/visitorchat` | An agent chat for people who are not signed in, on top of `server/guardrail`: `NewPage(PageConfig)` with `Mount` (the routes that start a conversation after a human check, answer a message and stop an answer) and `Framed` (only one website may show the page in a frame); `New(Config)` for a chat whose `Conversation` the product keeps itself, with tools; `CallPrice` for the budget; `Keeper`, which hands ended conversations without private details to the product, unless the visitor said no (from `server/v0.77.0`). Conversations are in one server's memory. See [A chat for visitors of a website](#a-chat-for-visitors-of-a-website) | `server/v0.76.0` |
+| `server/visitorchat/chatsummary` | What visitors asked, from the conversations a product kept: `Make(ctx, Input)` makes one model call without tools and returns the questions asked most, what was refused or not answered, and suggested facts and page changes, each checked by the program. See [Keeping conversations](#keeping-conversations) | `server/v0.77.0` |
+| `server/privatetext` | Takes private details out of text that strangers wrote, before it is stored: `New(Options{Sites, Hosts, Own})` and `Cleaner.Clean`, which replaces keys and passwords, email addresses, web addresses and hosts that the product does not list, IP addresses, long numbers and the user's name in a home folder with a mark such as `[email]`. It does not find a person's name in a sentence | `server/v0.77.0` |
 | `server/usage/price` | What an AI call cost, from dated price rows: `Row` (tokens, characters or minutes; an optional long-prompt tier), `Counts`, `New(lists...)` (a model in a later list replaces the earlier list's rows), `Lookup`, `Cost` (reports: an unknown model is unpriced), `Meter` (allowances: an unknown model is charged at the row that makes the call dearest, from its line such as `claude-haiku`, else its family, else the table), `Normalize` (drops a dated suffix and a `[1m]` marker), and `Claude()`, Anthropic's list prices. Whole micro-USD, rounded up | `server/v0.13.0` |
 | `server/usage` | Metered AI usage over the product's own table: `Row`, the three-method `Store`, `Meter` with `Record` (prices from `usage/price`, never fails the request), `TurnRows` and `RecordTurn` (a chat turn call by call; a cut-off call's output estimated at one token per 3 bytes streamed, marked `Estimated`), `Check` (`Allowed`, `AllowanceUsed`, `Busy` for the plan group's UTC-day budget; no reservation) and `Summary`; windows `Cycle` (30 days from the anchor), `Window` (with a reset) and `Day`; `usagetest` has an in-memory store and `Run`, the Store contract suite | `server/v0.13.0` |
 | `server/jsjson` | JSON as Node's JavaScript holds and writes it, for a Go server that replaces a Node one and must answer byte for byte: `*Object` (keys in JS order: array indexes ascending, then first-set order; `NewObject(kv...)`, `Set`, `Get`, `Value`, `Has`, `Delete`, `Keys`, `Len`, `Clone`), `Parse` (JSON.parse), `ParseBody` (Fastify's parser: BOM dropped, `__proto__` and `constructor.prototype` refused with `ErrForbidden`), `Marshal`, `MustMarshal` and `MarshalIndent(v, indent)` (JSON.stringify, compact or indented), `Raw`, `Number` (Number#toString), `Quote`, deep `Clone`, and `String`, `Truthy`, `Trim`, `ToLower`, `IsSpace`, `Len16`. Lone UTF-16 surrogates are kept as WTF-8 and written as `\uXXXX` | `server/v0.14.0` |
@@ -3322,6 +3324,8 @@ mux.Handle("GET /ask", ask.Framed(page)) // the chat's own page, and no other
 | `POST /api/ask/start` | `{"turnstile"}`, the human check's token | `{}` and the conversation's cookie |
 | `POST /api/ask` | `{"turn_id", "text", "retry"}` | the event stream that `/chat` in the web package reads |
 | `POST /api/ask/{turn}/stop` | none | ends that answer |
+| `GET /api/ask/conversation` | none | the messages so far, for a page that was loaded again (from `server/v0.77.0`) |
+| `POST /api/ask/forget` | none | this conversation will not be kept (from `server/v0.77.0`) |
 
 | Refused with | When |
 |---|---|
@@ -3346,6 +3350,19 @@ const session = new ChatSession({ url: "/api/ask", stopUrl: (id) => `/api/ask/${
 - Send the page with `Referrer-Policy: same-origin`, not `no-referrer`: with that a browser says `Origin: null`, and the chat refuses it.
 - `Framed` lets the one website show the page in a frame, whatever `httpx.Headers` around it says. Wrap only the chat's page with it.
 - Say on the page that an AI answers and who gets the messages, and name both providers in the privacy policy.
+
+**After a reload**, or on the site's next page, `GET /api/ask/conversation` answers the conversation that the cookie names:
+
+```json
+{"messages": [{"id": "t1:question", "role": "user", "parts": [{"type": "text", "text": "What does it cost?"}]},
+              {"id": "t1", "role": "assistant", "parts": [{"type": "text", "text": "Nothing."}]}],
+ "keep": "off"}
+```
+
+Without a conversation, or after it ended, `messages` is empty. An answer that was stopped, cut or failed says so in
+`metadata.end`; a question that was refused is not there. It shows only what the page showed before: no prompt, no tool. Reading does not make the conversation
+live longer. On a shared computer the next person can read it until it ends (`Life`, 30 minutes without a message), so
+do not set a long `Life`.
 
 **The prompt.** Say who the assistant is and what it answers, give the facts, and say what to do when they do not hold the
 answer (say so, and name the support address). Tell it not to promise, quote a price that is not in the facts, or ask
@@ -3374,6 +3391,53 @@ guardrailtest.Run(t, guardrailtest.Harness{Rules: askRules, Chat: func(t testing
 
 The kit's tests use a stand-in model, a stand-in human check and no browser. Before the chat opens, try it with the real
 key, the real check and the page in its frame on the website.
+
+#### Keeping conversations
+
+From `server/v0.77.0` a product can keep what visitors asked, to see what its website and its chat leave open. It is off
+unless the product makes a `Keeper` and switches it on.
+
+```go
+clean, err := privatetext.New(privatetext.Options{Sites: []string{"example.com", "www.example.com"}, Hosts: []string{"github.com"}})
+keeper, err := visitorchat.NewKeeper(visitorchat.KeepConfig{
+	Save:  store.SaveChat, // func(context.Context, visitorchat.Kept) error
+	Clean: clean, Days: 30, Languages: []string{"en", "zh-CN"},
+})
+config.Keep = keeper  // of a Page, or of a Chat; one Keeper serves several
+keeper.Switch(true)   // when the product is ready to store them; false drops what waits
+defer keeper.Close(ctx) // hands over what waits, once, when the server stops
+```
+
+- **When.** A conversation is handed over after it ended, at a random time within 6 hours (`MaxWait`), so that the time it
+  arrives does not say when it was written. A `Save` that fails is tried 3 times, then the conversation is dropped. What
+  waits is in memory: a server that is killed loses it.
+- **What.** `Kept` has a new id that leads back to nobody, the chat's name, the page's language, and each question and
+  answer without private details, with how it ended (`answered`, `refused`, `stopped`, `failed`). No address, no cookie, no time.
+- **Not everything is found.** `privatetext` knows shapes, not people: a name in a sentence stays. So the page asks
+  visitors to leave private details out, and the product shows kept conversations to as few people as it can.
+- **The visitor decides.** `GET /api/ask/conversation` says what the page has to show: `keep` is `off`, `on` with
+  `keep_days`, or `no` for this conversation. The page sends `"keep": true` with the start and with every message once it shows the notice, and its `"language"`.
+  When one is missing or says `false`, or after `POST /api/ask/forget`, the whole conversation is not kept, for good. So a page that does
+  not show the notice keeps nothing. After the conversation ended it is too late: `forget` answers 401 `no_session`.
+- **The product's part:** store what `Save` gets, delete it after `Days`, limit who reads it, and say all of it in the
+  privacy policy. Kept text was written by strangers: show it as plain text, and never give it to an agent that has tools.
+
+**A summary of what visitors ask**, such as once a week, with one model call and no tools:
+
+```go
+sum, err := chatsummary.Make(ctx, chatsummary.Input{
+	Ask:   anthropic.TopicCheck(client, "claude-sonnet-5-6"), // server/llm; wrap it to record the answer's usage
+	Chats: week, Facts: facts, Page: pageText, Language: "English",
+})
+```
+
+`Summary` has the questions asked most (10 at most), what was refused, what was not answered, and up to 5 suggestions: a
+fact to add, or a sentence of the page to change. The program, not the model, counts the conversations behind each item,
+and leaves out an item that names a conversation it was not given, holds an address, a private detail or code, repeats eight
+words in a row of a conversation, or changes a sentence that is not on the page. `LeftOut` says how many. Conversations with the same
+questions count once. A call reads 500 conversations and 200,000 tokens at most, and there are two calls at most; when there is more, it reads an
+even sample, and `Read` of `Different` says how much. Suggestions still come from what strangers wrote: a person reads them and
+decides, and they never go to an agent as instructions.
 
 ### Database connections: one pool with small-host limits
 

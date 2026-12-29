@@ -4,6 +4,15 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## Unreleased
+
+- `visitorchat`: a page can show its conversation again after a reload or on the site's next page. `GET {path}/conversation` answers the messages so far, only to the browser that holds the conversation's cookie, and only while the conversation lives.
+- `visitorchat`: `Config.Keep` takes a `Keeper`, which hands the product each ended conversation for its own store (README, "Keeping conversations"). Off unless the product makes one and switches it on. Private details are taken out first, the conversation gets an id that leads back to nobody, and it arrives at a random time within 6 hours. Nothing is kept unless the page said with the start and with every message that it shows the notice (`"keep": true`); `POST {path}/forget` is the visitor's "Don't keep this chat".
+- `visitorchat/chatsummary`: a new package that sums up what visitors asked, with one model call and no tools. Its items are checked and counted by the program, because the model read what strangers wrote.
+- `privatetext`: a new package that takes keys, email addresses, web addresses, IP addresses, long numbers and home folders out of text before it is stored. It does not find a person's name in a sentence.
+- `guardrail`: `Redact` cleans a text outside a turn as a `Guard` cleans a message.
+- Not breaking: additions only, no new dependency. A chat without a `Keeper` answers its routes as before, and has the two new ones.
+
 ## v0.76.0 — 2026-12-28
 
 - `visitorchat`: a new package that runs an agent chat for people who are not signed in, on top of `guardrail` (README, "A chat for visitors of a website"). `NewPage` has the routes that start a conversation after a human check, answer a message as a stream and stop an answer, keeps the conversations behind a `__Host-` cookie, counts starts and messages by address, and keeps a budget for the day. `Page.Framed` lets one website, and no other, show the chat's page in a frame. `New` is the same chat for a conversation that the product keeps itself, with tools. Settings that would leave the chat open are refused at the start.

@@ -21,7 +21,8 @@ const (
 	DefaultLife             = 30 * time.Minute
 )
 
-// maxStartBody holds a check's token, which is at most 2048 characters.
+// maxStartBody holds a check's token, which is at most 2048 characters, and the
+// page's notice.
 const maxStartBody = 4 << 10
 
 // cookieLife is how long a browser keeps the cookie: as long as a conversation
@@ -114,14 +115,23 @@ func NewPage(c PageConfig) (*Page, error) {
 // On says whether the chat answers, for the page to know before it shows one.
 func (p *Page) On() bool { return p.chat.On() }
 
-// Mount adds the page's three routes to mux, under a path such as "/api/ask":
+// Mount adds the page's routes to mux, under a path such as "/api/ask":
 //
-//	POST /api/ask/start        {"turnstile"}: the human check, then a new conversation
-//	POST /api/ask              {"turn_id", "text", "retry"}: a message, answered as a stream
+//	GET  /api/ask/conversation what the page shows when it opens (Chat.Read)
+//	POST /api/ask/start        {"turnstile", "keep", "language"}: the human check, then a new conversation
+//	POST /api/ask              {"turn_id", "text", "retry", "keep", "language"}: a message, answered as a stream
 //	POST /api/ask/{turn}/stop  stops that answer
+//	POST /api/ask/forget       "Don't keep this chat" (Chat.Forget)
 //
-// Each refuses a request that the chat's own page did not send.
+// Each POST refuses a request that the chat's own page did not send. keep and
+// language are for Config.Keep, and optional without it (Chat.Turn).
 func (p *Page) Mount(mux *http.ServeMux, path string) {
+	mux.HandleFunc("GET "+path+"/conversation", func(w http.ResponseWriter, r *http.Request) {
+		p.chat.Read(w, r, p.held(p.cookie(r)))
+	})
+	mux.HandleFunc("POST "+path+"/forget", func(w http.ResponseWriter, r *http.Request) {
+		p.chat.Forget(w, r, p.held(p.cookie(r)))
+	})
 	mux.HandleFunc("POST "+path+"/start", p.begin)
 	mux.HandleFunc("POST "+path, func(w http.ResponseWriter, r *http.Request) {
 		if p.chat.allowed(w, r) {
@@ -142,6 +152,7 @@ func (p *Page) begin(w http.ResponseWriter, r *http.Request) {
 	}
 	var body struct {
 		Token string `json:"turnstile"`
+		notice
 	}
 	if !readBody(w, r, maxStartBody, &body) {
 		return
@@ -175,7 +186,7 @@ func (p *Page) begin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.SetCookie(w, &http.Cookie{
-		Name: p.cfg.Cookie, Value: p.open(p.cookie(r)), Path: "/", MaxAge: int(cookieLife.Seconds()),
+		Name: p.cfg.Cookie, Value: p.open(p.cookie(r), body.notice), Path: "/", MaxAge: int(cookieLife.Seconds()),
 		HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode,
 	})
 	httpx.WriteJSON(w, http.StatusOK, struct{}{})
@@ -200,7 +211,7 @@ func (p *Page) cookie(r *http.Request) string {
 
 // open starts a conversation in place of the browser's old one and returns its
 // secret.
-func (p *Page) open(old string) string {
+func (p *Page) open(old string, n notice) string {
 	secret := rand.Text() + rand.Text()
 	k := key(sha256.Sum256([]byte(secret)))
 	p.mu.Lock()
@@ -217,6 +228,7 @@ func (p *Page) open(old string) string {
 		p.drop(quiet)
 	}
 	t := &held{Conversation: NewConversation(), used: time.Now()}
+	t.heed(p.chat, n)
 	t.gone = time.AfterFunc(p.cfg.Life, func() {
 		p.mu.Lock()
 		defer p.mu.Unlock()
@@ -248,6 +260,17 @@ func (p *Page) of(secret string) *Conversation {
 	t.used = time.Now()
 	t.gone.Reset(p.cfg.Life)
 	return t.Conversation
+}
+
+// held is of without keeping the conversation any longer: a page that reads it
+// is no message.
+func (p *Page) held(secret string) *Conversation {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if t := p.talks[sha256.Sum256([]byte(secret))]; t != nil {
+		return t.Conversation
+	}
+	return nil
 }
 
 // Framed wraps the handler of the chat's own page, and of nothing else: only
