@@ -84,6 +84,11 @@
 		formats.formatNumber(session.keepDays, { style: "unit", unit: "day", unitDisplay: "long" }).replace(/(\d)(\p{Script=Han})/u, "$1 $2")
 	);
 
+	const asking = $derived(session.keep === "on" || session.keep === "failed");
+	/** On a phone the notice's links lie over the touch area of "Don't keep". One that the product placed itself stays there. */
+	const NOTICE_LINKS =
+		"max-sm:[&_:is(a,button):not(.absolute,.fixed,.sticky,.sr-only)]:relative max-sm:[&_:is(a,button):not(.absolute,.fixed,.sticky,.sr-only)]:z-1";
+
 	const id = $props.id();
 	const length = $derived([...session.draft.trim()].length);
 	const over = $derived(maxLength !== undefined && length > maxLength);
@@ -114,8 +119,8 @@
 
 <div data-slot="chat-composer" class={cn("shrink-0 px-3 pt-1 pb-3", className)}>
 	{#if notice}
-		<!-- With the line about keeping it reads as one block. Its links lie over that line's touch area. -->
-		<div class={cn("text-muted-foreground px-1 text-xs [&_:is(a,button)]:relative [&_:is(a,button)]:z-1", session.keep === "off" && "pb-2")}>{#if typeof notice === "string"}{notice}{:else}{@render notice()}{/if}</div>
+		<!-- With the line about keeping it reads as one block. -->
+		<div class={cn("text-muted-foreground px-1 text-xs", session.keep === "off" && "pb-2", asking && NOTICE_LINKS)}>{#if typeof notice === "string"}{notice}{:else}{@render notice()}{/if}</div>
 	{/if}
 	{#if session.keep !== "off"}
 		<!-- One region for the notice and what comes of the choice, so a screen reader hears the change. -->
@@ -124,7 +129,7 @@
 				{kitText(keepText[session.keep], { time: keepTime })}
 				{#if session.keep === "late" && keepLate}{#if typeof keepLate === "string"}{keepLate}{:else}{@render keepLate()}{/if}{/if}
 			</p>
-			{#if session.keep === "on" || session.keep === "failed"}
+			{#if asking}
 				<!-- Small to look at, 44 px to touch on a phone: down to the box, the rest over the notice. -->
 				<Button
 					variant="outline"
