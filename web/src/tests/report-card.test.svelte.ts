@@ -613,6 +613,11 @@ describe("pasting a picture", () => {
 		expect([props.onaddpictures.mock.calls.length, onaddpictures.mock.calls.length]).toEqual([0, 1]);
 	});
 
+	it("doesn't offer it once the card is full", () => {
+		show(pictureProps({ pictures: some(4) }));
+		expect(q("[data-slot=report-paste-hint]")).toBeNull();
+	});
+
 	it("does nothing on a card that takes no pictures", () => {
 		show();
 		expect(paste(details(), [png()])).toBe(true);
