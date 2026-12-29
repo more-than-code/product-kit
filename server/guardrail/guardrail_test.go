@@ -590,20 +590,31 @@ func threeLines() Rules {
 	return r
 }
 
+// answered runs one message with that answer of the topic check, and wants one line.
+func answered(t *testing.T, r Rules, text, answer, want string) {
+	t.Helper()
+	w := newWorld(t, r)
+	w.verdict = func(context.Context) (Answer, error) { return Answer{Text: answer, Model: "m"}, nil }
+	out := w.run(w.turn(text))
+	body := w.out.String()
+	if refused := want != "Hi."; !strings.Contains(body, `"delta":"`+want+`"`) || strings.Count(body, `"delta"`) != 1 || (out.End == EndRefused) != refused {
+		t.Errorf("%s, %q: end %q, want %q in %s", text, answer, out.End, want, body)
+	}
+}
+
 func TestTheRefusalIsInTheMessagesLanguage(t *testing.T) {
 	r := threeLines()
-	for answer, want := range map[string]string{
+	for answer, want := range map[string]string{ // The message is the same in both kinds of Chinese.
 		"no zh-Hans": r.Refusals["zh-Hans"], "**No**, (ZH-hant).": r.Refusals["zh-Hant"], "no\nzh-Hans": r.Refusals["zh-Hans"],
-		"no": r.Refusal, "no fr": r.Refusal, "no other": r.Refusal, "no zh": r.Refusal, "maybe zh-Hans or zh-Hant": r.Refusal,
+		"no zh": r.Refusals["zh-Hans"], "no zh-TW": r.Refusals["zh-Hant"], "no ja": r.Refusal, "yes zh-TW": r.Refusals["zh-Hant"], "yes zh-Hans": "Hi.",
+	} {
+		answered(t, r, "你好", answer, want)
+	}
+	for answer, want := range map[string]string{
+		"no": r.Refusal, "no fr": r.Refusal, "no other": r.Refusal, "no zh-Hans": r.Refusal, "maybe zh-Hans or zh-Hant": r.Refusal,
 		"yes": "Hi.", "yes zh-Hans": "Hi.", "yes fr": r.Refusal, "yes no": r.Refusal,
 	} {
-		w := newWorld(t, r)
-		w.verdict = func(context.Context) (Answer, error) { return Answer{Text: answer, Model: "m"}, nil }
-		out := w.run(w.turn("Hi"))
-		body := w.out.String()
-		if refused := want != "Hi."; !strings.Contains(body, `"delta":"`+want+`"`) || strings.Count(body, `"delta"`) != 1 || (out.End == EndRefused) != refused {
-			t.Errorf("%q: end %q, want %q in %s", answer, out.End, want, body)
-		}
+		answered(t, r, "Hi", answer, want)
 	}
 	// "no" is Norwegian's tag too.
 	r.Refusals["no"] = "Jeg kan bare hjelpe med utrulling."

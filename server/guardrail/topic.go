@@ -1,10 +1,10 @@
 package guardrail
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -87,34 +87,37 @@ func (g *Guard) onTopic(ctx context.Context, p Prepared, note bool, pay payer) (
 	if err != nil {
 		return false, "", err
 	}
-	ok, lang, said := g.verdict(a.Text)
-	if !said && !a.Refused {
+	ok, said := g.verdict(a.Text)
+	if len(said) == 0 && !a.Refused {
 		return false, "", errNoVerdict
 	}
 	if ok && !a.Refused {
 		return true, "", nil
 	}
-	return false, cmp.Or(g.rules.Refusals[lang], g.rules.Refusal), nil
-}
-
-// verdict reads the check's answer: "yes", or "no" with the tag of one of
-// Refusals after it. Only a "yes" with nothing else is one: a model that was
-// talked round explains itself. said is false for an empty answer.
-func (g *Guard) verdict(answer string) (yes bool, lang string, said bool) {
-	words := strings.FieldsFunc(answer, func(c rune) bool { return unicode.IsSpace(c) || strings.ContainsRune(".,:;\"'`*()[]", c) })
-	if len(words) == 0 {
-		return false, "", false
-	}
-	if len(words) == 2 {
-		for _, tag := range g.rules.languages() {
-			if strings.EqualFold(tag, words[1]) {
-				lang = tag
+	text := p.Text
+	if note { // The program wrote it, so the language is that of the person's last message.
+		text = ""
+		for _, m := range slices.Backward(p.History) {
+			if m.Role == RoleUser {
+				text = m.Text
+				break
 			}
 		}
 	}
+	return false, g.rules.refusalFor(said[min(1, len(said)):], text), nil
+}
+
+// verdict reads the check's answer: "yes", or "no" with a language tag after
+// it. Only a "yes" with nothing else, or with the tag of one of Refusals, is
+// one: a model that was talked round explains itself. said is the answer's words.
+func (g *Guard) verdict(answer string) (yes bool, said []string) {
+	said = strings.FieldsFunc(answer, func(c rune) bool { return unicode.IsSpace(c) || strings.ContainsRune(".,:;\"'`*()[]", c) })
+	if len(said) == 0 || !strings.EqualFold(said[0], "yes") {
+		return false, said
+	}
 	// "no" is also the tag of Norwegian: an answer that says both is a no.
-	yes = strings.EqualFold(words[0], "yes") && (len(words) == 1 || lang != "" && !strings.EqualFold(lang, "no"))
-	return yes, lang, true
+	known := func(tag string) bool { return strings.EqualFold(tag, said[1]) && !strings.EqualFold(tag, "no") }
+	return len(said) == 1 || len(said) == 2 && slices.ContainsFunc(g.rules.languages(), known), said
 }
 
 // question holds all of the history that the model would get: what the check
