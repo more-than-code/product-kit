@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
-## Unreleased
+## v0.84.0 — 2026-12-29
 
 - The header's right side holds icons only: the assistant, the bell, the account, in one size, each with a spoken name and a tooltip (README, "The header's icons").
 - `app-shell`: `AppShell` takes `assistant` (`{ label, icon, open, onclick }`), the button that opens the product's assistant. Without it nothing shows.

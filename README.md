@@ -2443,10 +2443,26 @@ routes are the product's.
 	title="My chats"
 	{chats} {failed} {formatDate}
 	onretry={readChats}
-	onopen={async (chat) => { session.messages = await readChat(chat.id); open = true; }}
-	ondelete={async (chat) => { await deleteChat(chat.id); chats = chats.filter((c) => c.id !== chat.id); }}
+	onopen={async (chat) => {
+		const messages = await readChat(chat.id);
+		session.clear(); // ends a reply that is still being written, or it would replace the opened chat
+		session.messages = messages;
+		openedId = chat.id;
+		open = true;
+	}}
+	ondelete={async (chat) => {
+		await deleteChat(chat.id);
+		if (chat.id === openedId) {
+			session.clear();
+			openedId = undefined;
+		}
+		chats = chats.filter((c) => c.id !== chat.id);
+	}}
 />
 ```
+
+Two things stay the product's. The next question has to go to the opened chat: `ChatSession` sends no chat id, so add
+`openedId` in its `body` (and forget it in `onnew`, which then also calls `session.clear()`). And a deleted chat that is open in the panel is cleared there, as above.
 
 Each primitive has its own entry point (`/alert`, `/alert-dialog`, `/badge`, `/breadcrumb`, `/button`, `/card`,
 `/checkbox`, `/collapsible`, `/dialog`, `/dropdown-menu`, `/input`, `/input-group`, `/label`,

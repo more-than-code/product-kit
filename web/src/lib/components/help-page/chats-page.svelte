@@ -53,17 +53,18 @@
 	} = $props();
 
 	let root: HTMLElement;
-	let openFailed = $state(false);
+	/** The chat that could not be opened: said in its row, as the list can be longer than the screen. */
+	let openFailed = $state<string | null>(null);
 	let deleting = $state.raw<PastChat | null>(null);
 	let asking = $state(false);
 	let deleteFailed = $state(false);
 
 	async function open(chat: PastChat) {
-		openFailed = false;
+		openFailed = null;
 		try {
 			await onopen(chat);
 		} catch {
-			openFailed = true; // what failed is the product's to log
+			openFailed = chat.id; // what failed is the product's to log
 		}
 	}
 
@@ -88,7 +89,6 @@
 <div bind:this={root} data-slot="chats-page" tabindex="-1" class="min-w-0 outline-none">
 	<PageHeader {title} {subtitle} {before} />
 	<div class="grid max-w-prose grid-cols-1 gap-3">
-		{#if openFailed}<Notice tone="error" text={kitText("chats_open_failed")} />{/if}
 		{#if failed}<ErrorState message={kitText("chats_failed")} {onretry} />{/if}
 		{#if !chats}
 			{#if !failed}<LoadingState />{/if}
@@ -110,6 +110,7 @@
 								>{kitText("chats_delete")}</Button
 							>
 						</div>
+						{#if openFailed === chat.id}<Notice tone="error" class="w-full" text={kitText("chats_open_failed")} />{/if}
 					</li>
 				{/each}
 			</ul>

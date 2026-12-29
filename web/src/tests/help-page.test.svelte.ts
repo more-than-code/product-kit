@@ -77,7 +77,8 @@ describe("ChatsPage", () => {
 		expect(document.body.textContent).not.toContain("could not be opened");
 		props.onopen.mockRejectedValueOnce(new Error("gone"));
 		button("Open", row("b")).click();
-		await vi.waitFor(() => expect(document.body.textContent).toContain("The chat could not be opened."));
+		await vi.waitFor(() => expect(row("b").textContent).toContain("The chat could not be opened."));
+		expect(row("a").textContent).not.toContain("could not be opened");
 	});
 
 	it("asks before it deletes, and then puts the focus on the page, as the button is gone", async () => {
