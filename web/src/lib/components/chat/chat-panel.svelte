@@ -6,17 +6,23 @@
 	import { besidePage, phone } from "../../phone.js";
 	import { kitText } from "../i18n/kit-text.svelte.js";
 	import Chat, { type ChatProps } from "./chat.svelte";
+	import { opensOwnPage } from "./links.js";
 
 	/**
 	 * A chat beside the page. From 1024 px it is a panel on the right that the page makes room for, so
 	 * both can be used at once; below that it is a drawer over the page, and on a phone the whole
 	 * screen. Mount it once, in the root layout: the conversation goes on from page to page.
+	 *
+	 * A link in it to a page of the product changes the page and leaves the panel open. Where the panel
+	 * covers the page it closes, or the person would not see the page; the chat is there when they open it again.
 	 */
 	let {
 		open = $bindable(false),
 		title,
 		newLabel,
 		onnew,
+		pages = [],
+		intro,
 		...chat
 	}: ChatProps & {
 		open?: boolean;
@@ -26,6 +32,8 @@
 		newLabel?: string;
 		/** What New chat does. Default: `session.clear()`. */
 		onnew?: () => void;
+		/** Links under the intro, to pages of the product: "My chats", "Send a report". */
+		pages?: readonly { href: string; label: string }[];
 	} = $props();
 
 	const beside = $derived(besidePage.current);
@@ -66,6 +74,13 @@
 		};
 	});
 
+	/** The focus goes with the person to the new page, not back to what opened the panel. */
+	function leaveFor(event: MouseEvent) {
+		if (!opensOwnPage(event)) return;
+		opener = null;
+		open = false;
+	}
+
 	function startNew() {
 		if (onnew) onnew();
 		else chat.session.clear();
@@ -75,6 +90,17 @@
 
 {#snippet newChat()}
 	<Button variant="ghost" size="sm" disabled={chat.session.messages.length === 0} onclick={startNew}>{newLabel ?? kitText("chat_new")}</Button>
+{/snippet}
+
+{#snippet start()}
+	{#if typeof intro === "string"}<p class="text-muted-foreground text-sm">{intro}</p>{:else}{@render intro?.()}{/if}
+	{#if pages.length > 0}
+		<p data-slot="chat-pages" class={["flex flex-wrap gap-x-4 text-sm", intro && "-mt-2"]}>
+			{#each pages as { href, label } (href)}
+				<a {href} class="text-primary inline-flex items-center underline underline-offset-4 max-sm:min-h-11">{label}</a>
+			{/each}
+		</p>
+	{/if}
 {/snippet}
 
 {#if beside}
@@ -95,7 +121,7 @@
 				{@render newChat()}
 				<Button variant="ghost" size="icon-sm" aria-label={kitText("close")} onclick={() => (open = false)}><X /></Button>
 			</header>
-			<Chat {...chat} class="flex-1" />
+			<Chat {...chat} intro={start} class="flex-1" />
 		</aside>
 	{/if}
 {:else}
@@ -105,6 +131,7 @@
 			data-chat-panel
 			showCloseButton={false}
 			class="bg-background gap-0 pt-[env(safe-area-inset-top)] pb-[max(env(safe-area-inset-bottom),var(--keyboard-inset,0px))] outline-none max-sm:w-full! max-sm:border-l-0! data-[side=right]:sm:max-w-md"
+			onclick={leaveFor}
 			onOpenAutoFocus={(event) => {
 				event.preventDefault();
 				focusPanel();
@@ -120,7 +147,7 @@
 				{@render newChat()}
 				<Button variant="ghost" size="icon-sm" aria-label={kitText("close")} onclick={() => (open = false)}><X /></Button>
 			</header>
-			<Chat {...chat} class="flex-1" />
+			<Chat {...chat} intro={start} class="flex-1" />
 		</Sheet.Content>
 	</Sheet.Root>
 {/if}

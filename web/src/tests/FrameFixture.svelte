@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Bell from "@lucide/svelte/icons/bell";
 	import Folder from "@lucide/svelte/icons/folder";
-	import { AppShell, type NavItem } from "../lib/components/app-shell/index.js";
+	import { AppShell, type HeaderAssistant, type NavItem } from "../lib/components/app-shell/index.js";
 	import { AccountMenu, type AccountLink } from "../lib/components/account-menu/index.js";
 	import type { Theme } from "../lib/components/theme/index.js";
 
@@ -10,6 +10,7 @@
 		pathname = "/",
 		user = { name: "Ada Lovelace", detail: "ada@example.com", avatarUrl: null },
 		links = [],
+		assistant,
 		theme,
 		onsignout = () => {},
 		withFooter = false,
@@ -19,6 +20,7 @@
 		pathname?: string;
 		user?: { name: string; detail?: string; avatarUrl?: string | null };
 		links?: AccountLink[];
+		assistant?: HeaderAssistant;
 		theme?: Theme;
 		onsignout?: () => void;
 		withFooter?: boolean;
@@ -33,6 +35,6 @@
 {#snippet account()}<AccountMenu {user} {links} {theme} {onsignout} />{/snippet}
 {#snippet footer()}<a href="/privacy">Privacy</a>{/snippet}
 
-<AppShell {brand} {context} {actions} {account} {nav} {pathname} {bare} width="wide" footer={withFooter ? footer : undefined}>
+<AppShell {brand} {context} {assistant} {actions} {account} {nav} {pathname} {bare} width="wide" footer={withFooter ? footer : undefined}>
 	<h1>Page</h1>
 </AppShell>
