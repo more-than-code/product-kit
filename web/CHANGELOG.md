@@ -4,10 +4,21 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
-## Unreleased
+## v0.85.0 — 2026-12-29
 
 - Breaking: `guard` has two new rules, on for every product, so its guard test fails until its pages follow them. `page-trail`: a page below a main page shows its fixed place with `Breadcrumbs` (README, "Breadcrumbs"). `long-page`: a page with five or more sections lists them with `SectionNav` (README, "Long pages"). To move: list the main navigation's pages and the pages outside the app in the new option `topPages`, add `Breadcrumbs` to the others and `SectionNav` to the long ones. A page that has to wait, or a dashboard's tiles, is an `allow` entry with its reason: `page-trail:<file>`, `long-page:<file>`.
 - `breadcrumb`: below 640 px `Breadcrumbs` is one link, 44 px high, to the page above, with an arrow. When nothing above is a link it is that text. From 640 px it looks as before, and a link is underlined under the pointer. No prop changed.
+
+## v0.84.0 — 2026-12-29
+
+- The header's right side holds icons only: the assistant, the bell, the account, in one size, each with a spoken name and a tooltip (README, "The header's icons").
+- `app-shell`: `AppShell` takes `assistant` (`{ label, icon, open, onclick }`), the button that opens the product's assistant. Without it nothing shows.
+- `account-menu`: the button is the avatar alone at every width. The name, which stood beside it from 640 px, is the button's tooltip and stays at the top of the menu.
+- `notifications-bell`: the bell has a tooltip, the same words as its spoken name.
+- `help-page`: a new entry. `HelpPage` arranges Help and feedback: the title with a button to the person's chats, the report form, the sent reports. `ChatsPage` lists the person's own chats, with Open, and Delete that asks first.
+- `chat`: `ChatPanel` takes `pages`, links under the intro such as "My chats" and "Send a report". A link to a page of the product closes the panel where it covers the page (below 1024 px) and leaves it open beside the page.
+- The kit's own text has 8 new texts for this (those that start with `chats_`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.
+- Not breaking for code: no prop changed. It is a change of look: `AccountMenu` no longer shows the name in the header, with no setting to keep it. A product test that reads the name there reads the button's `title`, and a product's own code that closes `ChatPanel` after a link comes out.
 
 ## v0.83.0 — 2026-12-29
 

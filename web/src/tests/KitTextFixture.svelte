@@ -3,7 +3,7 @@
 	export const PARTS = [
 		"account", "activity", "shell", "approval", "bell", "bell-empty", "bell-loading", "breadcrumbs", "command", "confirm", "consent", "consent-unavailable",
 		"copy", "dialog", "filters", "form-dialog", "limits", "load-more", "markdown", "notice", "pager", "orgs", "pager-empty", "profile", "refresh", "release-list",
-		"release-list-empty", "resize", "secret", "section-nav", "set-password", "sheet", "bottom-sheet", "sidebar", "sign-in", "sign-in-methods", "sign-in-methods-one", "sign-in-methods-email", "sign-up", "forgot-password", "delete-account", "deletion-wait", "states", "table", "text-diff", "toaster", "users", "users-empty", "project-people", "project-visibility", "versions", "version-compare", "comments", "comments-failed", "comments-line", "chat", "chat-panel", "chat-actions",
+		"release-list-empty", "resize", "secret", "section-nav", "set-password", "sheet", "bottom-sheet", "sidebar", "sign-in", "sign-in-methods", "sign-in-methods-one", "sign-in-methods-email", "sign-up", "forgot-password", "delete-account", "deletion-wait", "states", "table", "text-diff", "toaster", "users", "users-empty", "project-people", "project-visibility", "versions", "version-compare", "comments", "comments-failed", "comments-line", "chat", "chat-panel", "chat-actions", "chats", "chats-empty",
 	] as const;
 	export type Part = (typeof PARTS)[number];
 </script>
@@ -29,6 +29,7 @@
 	import { DataTable, type Column } from "../lib/components/data-table/index.js";
 	import * as Dialog from "../lib/components/dialog/index.js";
 	import { FilterBar } from "../lib/components/filter-bar/index.js";
+	import { ChatsPage } from "../lib/components/help-page/index.js";
 	import { FormDialog } from "../lib/components/form-dialog/index.js";
 	import type { LanguageChoice } from "../lib/components/i18n/index.js";
 	import { Markdown } from "../lib/components/markdown/index.js";
@@ -269,6 +270,10 @@
 		{#snippet action(card: ChatCard)}<ChatAction {actions} {card} />{/snippet}
 		<Chat session={actions.session} cards={{ prepare: action }} />
 	{/each}
+{:else if part === "chats"}
+	<ChatsPage title="字" chats={[{ id: "1", title: "文", updatedAt: "2" }]} failed formatDate={() => "31"} onretry={nothing} onopen={nothing} ondelete={async () => {}} />
+{:else if part === "chats-empty"}
+	<ChatsPage title="字" chats={[]} formatDate={() => "31"} onretry={nothing} onopen={nothing} ondelete={async () => {}} />
 {:else if part === "chat-panel"}
 	<ChatPanel open title="字" session={failed} />
 {:else if part === "comments"}

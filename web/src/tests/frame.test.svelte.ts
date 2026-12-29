@@ -1,7 +1,7 @@
 import { flushSync, mount, tick, unmount } from "svelte";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import Folder from "@lucide/svelte/icons/folder";
-import { groupNav, isCurrentPath, splitNav, type NavItem } from "../lib/components/app-shell/index.js";
+import { groupNav, isCurrentPath, splitNav, type HeaderAssistant, type NavItem } from "../lib/components/app-shell/index.js";
 import { avatarInitial, avatarSrc } from "../lib/components/account-menu/index.js";
 import { createTheme } from "../lib/components/theme/index.js";
 import FrameFixture from "./FrameFixture.svelte";
@@ -225,7 +225,7 @@ describe("AccountMenu", () => {
 		expect(avatarInitial("")).toBe("?");
 	});
 
-	it("on wide screens is an avatar-and-name button opening a dropdown", async () => {
+	it("on wide screens is the avatar alone, with the name as its tooltip, opening a dropdown", async () => {
 		const onsignout = vi.fn();
 		app = mount(FrameFixture, {
 			target: document.body,
@@ -236,11 +236,13 @@ describe("AccountMenu", () => {
 		expect(wide.className).toContain("max-sm:hidden");
 		const trigger = wide.querySelector<HTMLButtonElement>("button")!;
 		expect(trigger.getAttribute("aria-label")).toBe("Account: Ada Lovelace");
-		expect(trigger.textContent).toContain("A");
+		expect(trigger.textContent!.trim()).toBe("A");
+		expect(trigger.title).toBe("Ada Lovelace");
 		trigger.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerType: "mouse" }));
 		flushSync();
 		await tick();
 		const menu = document.querySelector<HTMLElement>("[role=menu]")!;
+		expect(menu.textContent).toContain("Ada Lovelace");
 		expect(menu.textContent).toContain("ada@example.com");
 		const link = menu.querySelector<HTMLAnchorElement>("a[href='/whats-new']")!;
 		expect(link.textContent).toContain("v1.2");
@@ -281,6 +283,7 @@ describe("AccountMenu", () => {
 		flushSync();
 		const trigger = document.querySelector<HTMLButtonElement>("button[aria-label='Account: Ada'].sm\\:hidden")!;
 		expect(trigger.querySelector("img")?.getAttribute("src")).toBe("https://a.example/a.png");
+		expect(trigger.title).toBe("Ada");
 		trigger.click();
 		flushSync();
 		await tick();
@@ -293,5 +296,45 @@ describe("AccountMenu", () => {
 		flushSync();
 		expect(onsignout).toHaveBeenCalledOnce();
 		cleanup();
+	});
+});
+
+describe("the header's assistant button", () => {
+	const props = $state({ assistant: { label: "Assistant", icon: Folder, open: false, onclick: vi.fn() } as HeaderAssistant | undefined, bare: false });
+	const button = () => document.querySelector<HTMLButtonElement>("[data-slot=assistant-button]");
+
+	beforeEach(() => {
+		props.assistant = { label: "Assistant", icon: Folder, open: false, onclick: vi.fn() };
+		props.bare = false;
+		app = mount(FrameFixture, { target: document.body, props });
+		flushSync();
+	});
+
+	it("is first of the icons and has a spoken name and a tooltip, but no word", () => {
+		const icons = [...document.querySelectorAll("header [data-slot=assistant-button], header [aria-label=Notifications], header [data-slot=account-menu]")];
+		expect(icons.map((el) => el.getAttribute("aria-label") ?? el.getAttribute("data-slot"))).toEqual(["Assistant", "Notifications", "account-menu"]);
+		expect(button()!.title).toBe("Assistant");
+		expect(button()!.textContent!.trim()).toBe("");
+		expect(button()!.querySelector("svg")!.getAttribute("aria-hidden")).toBe("true");
+	});
+
+	it("calls onclick with the focus on itself, and says whether the panel is open", () => {
+		expect(button()!.getAttribute("aria-expanded")).toBe("false");
+		button()!.click();
+		expect(props.assistant!.onclick).toHaveBeenCalledOnce();
+		expect(document.activeElement).toBe(button());
+		props.assistant = { ...props.assistant!, open: true };
+		flushSync();
+		expect(button()!.getAttribute("aria-expanded")).toBe("true");
+	});
+
+	it("is not there without an assistant, nor on a page that asks for one decision", () => {
+		props.bare = true;
+		flushSync();
+		expect(button()).toBeNull();
+		props.bare = false;
+		props.assistant = undefined;
+		flushSync();
+		expect(button()).toBeNull();
 	});
 });

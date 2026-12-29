@@ -33,3 +33,10 @@ export function linkRule(links: ChatLinks, page: string): (url: string) => LinkD
 		return known ? "external" : "text";
 	};
 }
+
+/** A plain click on a link to a page of the product itself, which opens in this tab. */
+export function opensOwnPage(event: MouseEvent): boolean {
+	if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return false;
+	const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[href]") : null;
+	return link !== null && link.origin === location.origin && (link.target === "" || link.target === "_self") && !link.hasAttribute("download");
+}

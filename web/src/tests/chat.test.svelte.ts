@@ -856,6 +856,77 @@ describe("the chat on the page", () => {
 			await vi.waitFor(() => expect(document.activeElement).toBe(one("#opener")));
 		});
 
+		describe("a link in it", () => {
+			const pages = [
+				{ href: "/chats", label: "My chats" },
+				{ href: "/help", label: "Send a report" },
+			];
+			const link = (text: string) => [...document.querySelectorAll<HTMLAnchorElement>("a")].find((a) => a.textContent === text)!;
+			/** jsdom goes nowhere; the listener stands for the product's router. */
+			const follow = (text: string, init: MouseEventInit = {}) => {
+				const event = new MouseEvent("click", { bubbles: true, cancelable: true, ...init });
+				document.documentElement.addEventListener("click", (e) => e.preventDefault(), { once: true });
+				link(text).dispatchEvent(event);
+				flushSync();
+			};
+			const replied = () =>
+				session([], {
+					messages: [
+						{ id: "1", role: "user", parts: [{ type: "text", text: "Where?" }] },
+						{ id: "2", role: "assistant", parts: [{ type: "text", text: "[Settings](/settings) and [Docs](https://docs.example.com/a)" }] },
+					],
+				}).chat;
+			const links = ["self", "https://docs.example.com"];
+
+			it("shows the product's pages under the intro, until the first message", () => {
+				forcePhone(true);
+				show({ session: session([]).chat, panel: true, open: true, intro: "Ask me.", pages });
+				expect(document.body.textContent).toContain("Ask me.");
+				expect([...document.querySelectorAll("[data-slot=chat-pages] a")].map((a) => a.getAttribute("href"))).toEqual(["/chats", "/help"]);
+				unmount(app!);
+				show({ session: replied(), panel: true, open: true, pages });
+				expect(one("[data-slot=chat-pages]")).toBeNull();
+			});
+
+			it("leaves the panel open beside the page", async () => {
+				forcePhone(null);
+				wide(true);
+				show({ session: replied(), panel: true, links });
+				await open();
+				follow("Settings");
+				await tick();
+				expect(one("aside")).not.toBeNull();
+			});
+
+			it("closes the panel that covers the page, keeps the chat, and does not take the focus back", async () => {
+				forcePhone(true);
+				const chat = replied();
+				show({ session: chat, panel: true, links });
+				one("#opener")!.focus();
+				one("#opener")!.click();
+				flushSync();
+				await vi.waitFor(() => expect(one('[role="dialog"]')).not.toBeNull());
+				follow("Settings");
+				await vi.waitFor(() => expect(one('[role="dialog"]')).toBeNull());
+				expect(document.activeElement).not.toBe(one("#opener"));
+				one("#opener")!.click();
+				flushSync();
+				await vi.waitFor(() => expect(link("Settings")).toBeDefined());
+				expect(chat.messages).toHaveLength(2);
+			});
+
+			it("stays open for another site and for a click that opens a new tab", async () => {
+				forcePhone(true);
+				show({ session: replied(), panel: true, open: true, links });
+				await tick();
+				follow("Docs");
+				follow("Settings", { ctrlKey: true });
+				follow("Settings", { metaKey: true });
+				await tick();
+				expect(one('[role="dialog"]')?.getAttribute("data-state")).toBe("open");
+			});
+		});
+
 		it("starts a new chat from its header", async () => {
 			forcePhone(true);
 			const { chat } = session([], { messages: [{ id: "1", role: "user", parts: [{ type: "text", text: "Q" }] }] });
