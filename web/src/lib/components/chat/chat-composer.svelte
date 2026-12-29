@@ -1,5 +1,6 @@
 <script lang="ts" module>
 	import type { Snippet } from "svelte";
+	import type { DictationOption } from "../dictation/index.js";
 	import type { ChatSession } from "./chat-session.svelte.js";
 
 	export type ChatComposerProps = {
@@ -19,6 +20,12 @@
 		/** The product's controls beside the box, before it and between it and Send. */
 		before?: Snippet;
 		after?: Snippet;
+		/**
+		 * A microphone in the box, where the browser has speech recognition: what the person says is written
+		 * as they speak, and never sent by itself. The browser's maker may process the sound, so the
+		 * product's privacy page says so first.
+		 */
+		dictation?: DictationOption;
 		disabled?: boolean;
 		/** When a resting chat is back. Default: the time, with the date when it is not today. */
 		formatTime?: (at: number) => string;
@@ -29,6 +36,7 @@
 	import ArrowUp from "@lucide/svelte/icons/arrow-up";
 	import Square from "@lucide/svelte/icons/square";
 	import { Button } from "../button/index.js";
+	import { Dictation, DictationButton, DictationStatus } from "../dictation/index.js";
 	import { cn } from "../../utils.js";
 	import { createFormats } from "../i18n/format.js";
 	import { kitText } from "../i18n/kit-text.svelte.js";
@@ -54,6 +62,7 @@
 		maxLength,
 		before,
 		after,
+		dictation = false,
 		disabled = false,
 		formatTime = backAt,
 		class: className,
@@ -77,8 +86,16 @@
 	const resting = $derived(session.restingUntil);
 	const locked = $derived(disabled || resting !== undefined);
 
+	let box = $state<HTMLTextAreaElement | null>(null);
+	const mic = new Dictation({
+		option: () => dictation,
+		read: () => session.draft,
+		write: (text) => (session.draft = text),
+		element: () => box,
+	});
+
 	function send() {
-		if (locked || over) return;
+		if (locked || over || mic.active) return;
 		if (session.send(session.draft)) session.draft = "";
 	}
 
@@ -110,6 +127,7 @@
 		class={cn(
 			"border-input dark:bg-input/30 focus-within:border-ring focus-within:ring-ring/50 flex items-end gap-1.5 rounded-xl border p-1.5 transition-colors focus-within:ring-3",
 			over && "border-destructive focus-within:border-destructive focus-within:ring-destructive/20",
+			mic.active && "border-destructive ring-destructive/20 focus-within:border-destructive focus-within:ring-destructive/20 ring-3",
 			locked && "opacity-60"
 		)}
 	>
@@ -118,11 +136,13 @@
 		<div class="grid max-h-48 min-w-0 flex-1 overflow-y-auto text-base md:text-sm">
 			<div aria-hidden="true" class="invisible col-start-1 row-start-1 px-2 py-2.5 leading-6 wrap-anywhere whitespace-pre-wrap sm:py-1.5">{session.draft + "\u200b"}</div>
 			<textarea
+				bind:this={box}
 				data-slot="chat-box"
 				rows="1"
 				bind:value={session.draft}
 				{onkeydown}
 				disabled={locked}
+				readonly={mic.active}
 				placeholder={resting === undefined ? placeholder : kitText("chat_back", { time: formatTime(resting) })}
 				aria-label={label ?? kitText("chat_message")}
 				aria-invalid={over || undefined}
@@ -131,12 +151,14 @@
 			></textarea>
 		</div>
 		{@render after?.()}
+		{#if dictation && !locked}<DictationButton dictation={mic} size="icon-lg" />{/if}
 		{#if session.busy}
 			<Button size="icon-lg" aria-label={kitText("chat_stop")} title={kitText("chat_stop")} onclick={() => session.stop()}><Square class="fill-current" /></Button>
 		{:else}
-			<Button size="icon-lg" aria-label={kitText("chat_send")} title={kitText("chat_send")} disabled={locked || over || length === 0} onclick={send}><ArrowUp /></Button>
+			<Button size="icon-lg" aria-label={kitText("chat_send")} title={kitText("chat_send")} disabled={locked || over || length === 0 || mic.active} onclick={send}><ArrowUp /></Button>
 		{/if}
 	</div>
+	{#if dictation}<DictationStatus dictation={mic} class="px-1 pt-1.5" />{/if}
 	{#if hint || counted}
 		<div id="{id}-under" class="text-muted-foreground flex flex-wrap justify-between gap-x-3 px-1 pt-1.5 text-xs">
 			<span>{hint}</span>

@@ -544,10 +544,12 @@ describe("the kit's own text", () => {
 		const past = /^chats_(delete_\w+|open_failed)$/;
 		// The dialogs of the own picture, what comes after a press, and the refusals: profile.test.svelte.ts.
 		const profile = /^profile_(error_\w+|name_saved|picture_(removed|save|saved)|place_\w+|remove_\w+|zoom)$/;
+		// The microphone, its states and what went wrong: dictation.test.svelte.ts.
+		const dictation = /^dictation_/;
 		const matches = (text: string) => {
 			const pattern = new RegExp(`^${text.replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace(/\{\w+\}/g, ".*")}`);
 			return [...seen].some((s) => pattern.test(s));
 		};
-		expect(Object.entries(kitEnglish).filter(([key, text]) => !pressed.includes(key) && !afterSending.test(key) && !orgs.test(key) && !moves.test(key) && !projects.test(key) && !deletion.test(key) && !badges.test(key) && !methods.test(key) && !versions.test(key) && !comments.test(key) && !humans.test(key) && !chats.test(key) && !past.test(key) && !profile.test(key) && !matches(text)).map(([key]) => key)).toEqual([]);
+		expect(Object.entries(kitEnglish).filter(([key, text]) => !pressed.includes(key) && !afterSending.test(key) && !orgs.test(key) && !moves.test(key) && !projects.test(key) && !deletion.test(key) && !badges.test(key) && !methods.test(key) && !versions.test(key) && !comments.test(key) && !humans.test(key) && !chats.test(key) && !dictation.test(key) && !past.test(key) && !profile.test(key) && !matches(text)).map(([key]) => key)).toEqual([]);
 	});
 });

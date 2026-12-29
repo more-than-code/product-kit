@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
-## Unreleased
+## v0.77.0 — 2026-12-29
 
 - `visitorchat`: a page can show its conversation again after a reload or on the site's next page. `GET {path}/conversation` answers the messages so far, only to the browser that holds the conversation's cookie, and only while the conversation lives.
 - `visitorchat`: `Config.Keep` takes a `Keeper`, which hands the product each ended conversation for its own store (README, "Keeping conversations"). Off unless the product makes one and switches it on. Private details are taken out first, the conversation gets an id that leads back to nobody, and it arrives at a random time within 6 hours. Nothing is kept unless the page said with the start and with every message that it shows the notice (`"keep": true`); `POST {path}/forget` is the visitor's "Don't keep this chat".

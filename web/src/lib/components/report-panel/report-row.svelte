@@ -12,8 +12,19 @@
 		date,
 		level,
 		pictures,
+		additions,
+		formatDate,
 		actions,
-	}: { report: SentReport; kindLabel: string; date: string; pictures: ReportListProps["pictures"]; level: 2 | 3; actions?: Snippet } = $props();
+	}: {
+		report: SentReport;
+		kindLabel: string;
+		date: string;
+		level: 2 | 3;
+		pictures: ReportListProps["pictures"];
+		additions: ReportListProps["additions"];
+		formatDate: ReportListProps["formatDate"];
+		actions?: Snippet;
+	} = $props();
 
 	const uid = $props.id();
 	let open = $state(false);
@@ -51,6 +62,18 @@
 				<ul data-slot="sent-pictures" aria-label={pictures.listLabel} class="mt-3 flex flex-wrap gap-2">
 					{#each report.pictures as picture (picture.id)}
 						<li><SentPictureTile {picture} openLabel={pictures.openLabel(picture)} goneText={pictures.goneText} /></li>
+					{/each}
+				</ul>
+			{/if}
+			{#if additions && report.additions?.length}
+				<ul data-slot="sent-additions" aria-label={additions.listLabel} class="mt-3 flex flex-col gap-3 border-t pt-3">
+					{#each report.additions as addition, i (i)}
+						<li class="min-w-0">
+							<p class="text-xs text-muted-foreground">
+								<time datetime={addition.createdAt}>{additions.addedLabel(formatDate(addition.createdAt))}</time>{#if addition.pictures}{" · "}{additions.picturesLabel(addition.pictures)}{/if}
+							</p>
+							{#if addition.note}<p class="text-sm wrap-anywhere whitespace-pre-wrap text-muted-foreground">{addition.note}</p>{/if}
+						</li>
 					{/each}
 				</ul>
 			{/if}
