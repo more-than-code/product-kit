@@ -3345,6 +3345,9 @@ await send("/api/ask/start", { method: "POST", headers: { "Content-Type": "appli
 const session = new ChatSession({ url: "/api/ask", stopUrl: (id) => `/api/ask/${id}/stop`, fetch: send });
 ```
 
+With [a conversation that is read back or kept](#a-visitors-conversation-after-a-reload-and-the-notice-about-keeping) the page
+calls `session.load()` first and spreads `session.keepFields` into the start's JSON.
+
 - The page and the website must be on one site for a browser (`www.example.com` and `app.example.com`), because the cookie
   is `SameSite=Strict`. In a frame on another site it is not sent.
 - Send the page with `Referrer-Policy: same-origin`, not `no-referrer`: with that a browser says `Origin: null`, and the chat refuses it.
@@ -4326,6 +4329,37 @@ the focus to the box; on a phone it stays in the chat, without opening the keybo
 (`{#key user?.id}` around the component that makes it), or the next person on the device finds the last one's chat.
 
 What stays in the product: storing and listing conversations, attachments, voice, the tools, their words and cards.
+
+#### A visitor's conversation after a reload, and the notice about keeping
+
+For a page over [`server/visitorchat`](#a-chat-for-visitors-of-a-website) from `server/v0.77.0`. Needs the web release that
+names `session.load` in its notes.
+
+```ts
+await session.load(); // before the first start
+// Messages came back: the conversation is still open, so no new human check and no new start.
+let started = session.messages.length > 0;
+
+// Else, before the first question:
+body: JSON.stringify({ turnstile: token, ...session.keepFields })
+```
+
+`load()` reads `GET <url>/conversation`: the earlier messages, and whether the server keeps conversations. When it does, `Chat`
+shows above the box for how many days, and the button **Don't keep this chat**. Nothing else to build: each
+question says that the notice is shown, and in which language. A `body` of your own spreads `session.keepFields` too. A
+page that draws its own box shows the notice itself, or does not call `load()`: calling it says that the visitor can read it.
+
+| `session.keep` | What the visitor reads |
+|---|---|
+| `off` | nothing: no conversation is kept |
+| `on` | that it is kept for `session.keepDays` days, with the button (`session.forget()`) |
+| `chosen` | that they chose no; the server has not confirmed it yet |
+| `no` | "This chat will not be kept": the server confirmed it |
+| `late` | that an earlier conversation had already ended and may be kept, and then `keepLate`, the product's words on how to have it deleted |
+| `failed` | that the choice did not go through, with the button |
+
+The choice holds for the tab, over reloads and new conversations. When a question is answered with 401 `no_session` the conversation has
+ended: start a new one for the next question, and leave the messages on the page.
 
 #### A change the agent prepared
 

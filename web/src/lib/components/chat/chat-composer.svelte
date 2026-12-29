@@ -102,7 +102,7 @@
 				{#if session.keep === "late" && keepLate}{#if typeof keepLate === "string"}{keepLate}{:else}{@render keepLate()}{/if}{/if}
 			</p>
 			{#if session.keep === "on" || session.keep === "failed"}
-				<Button variant="outline" size="xs" class="max-sm:min-h-11" onclick={() => void session.forget()}>{kitText("chat_keep_stop")}</Button>
+				<Button variant="outline" size="xs" class="text-foreground max-sm:min-h-11" onclick={() => void session.forget()}>{kitText("chat_keep_stop")}</Button>
 			{/if}
 		</div>
 	{/if}
