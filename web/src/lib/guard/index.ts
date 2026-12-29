@@ -17,6 +17,10 @@
  *   `decision-page.ts`; README, "Approve pages"), or
  * - shows `ApprovalWho` by itself without the level and the touches (`decision-impact`,
  *   `decision-page.ts`; README, "The level and the touches"), or
+ * - has a page below a main page that does not show its place with `Breadcrumbs` (`page-trail`,
+ *   `page-trail.ts`; README, "Breadcrumbs"), or
+ * - has a page with five or more sections and no list of them (`long-page`, `long-page.ts`; README,
+ *   "Long pages"), or
  * - lacks a translation, or has English typed into a page it has translated (`i18n`, `i18n.ts`;
  *   README, "Translation"). Only for a product that passes its tables as `i18n`.
  *
@@ -27,11 +31,13 @@
  *
  * ```ts
  * import { checkKitGuard, formatViolations } from '@more-than-code/product-kit-web/guard';
- * const violations = checkKitGuard({ root: new URL('..', import.meta.url), bareRoutes: isBareRoute, allow: {
+ * const violations = checkKitGuard({ root: new URL('..', import.meta.url), bareRoutes: isBareRoute, topPages: ['/', '/projects'], allow: {
  *   'ui/command': 'not in the kit yet',
  *   'action-below-list:src/routes/members/+page.svelte': 'moves to the header (#12)',
  *   'settings-page:src/routes/settings/+page.svelte': 'groups come with #34',
  *   'page-width:src/lib/components/Landing.svelte': 'the public landing page has its own layout',
+ *   'page-trail:src/routes/share/[id]/+page.svelte': 'opened from a link, outside the app',
+ *   'long-page:src/routes/projects/[id]/+page.svelte': 'its list of sections comes with #56',
  * } });
  * assert.deepEqual(violations, [], formatViolations(violations));
  * ```
@@ -42,6 +48,9 @@ import { fileURLToPath } from "node:url";
 import { decisionPages, routePath, type DecisionCard } from "./decision-page.js";
 import { findKitTextProblems, findTableProblems, findUntranslated, type GuardI18n } from "./i18n.js";
 import { findActionsBelowLists, type ActionBelowList } from "./page-actions.js";
+import { longPage } from "./long-page.js";
+import { lacksTrail } from "./page-trail.js";
+import { pageTree } from "./page-tree.js";
 import { findOwnPageWidths } from "./page-width.js";
 import { findSettingsPageProblems } from "./settings-page.js";
 
@@ -50,13 +59,13 @@ export { findActionsBelowLists, type ActionBelowList } from "./page-actions.js";
 export { findOwnPageWidths, type OwnPageWidth } from "./page-width.js";
 export { findSettingsPageProblems, type SettingsPageProblem } from "./settings-page.js";
 
-export type GuardRule = "local-copy" | "colour" | "action-below-list" | "settings-page" | "page-width" | "decision-page" | "decision-impact" | "i18n" | "unused-allow" | "bad-allow";
+export type GuardRule = "local-copy" | "colour" | "action-below-list" | "settings-page" | "page-width" | "decision-page" | "decision-impact" | "page-trail" | "long-page" | "i18n" | "unused-allow" | "bad-allow";
 
 export type GuardViolation = {
 	rule: GuardRule;
 	/** Relative to `root`, with `/` separators; for a text a language lacks, the language's id. */
 	file: string;
-	/** 1-based, for `colour`, `action-below-list`, `settings-page`, `page-width`, `decision-page`, `decision-impact` and typed-in English. */
+	/** 1-based, for `colour`, `action-below-list`, `settings-page`, `page-width`, `decision-page`, `decision-impact`, `long-page` and typed-in English. */
 	line?: number;
 	detail: string;
 };
@@ -67,7 +76,7 @@ export type GuardOptions = {
 	/**
 	 * Exceptions, each with its reason: `ui/<name>` allows that local copy, a file path relative to
 	 * `root` (such as `src/routes/brand/+page.svelte`) allows colour literals in that file,
-	 * and `action-below-list:`, `settings-page:`, `page-width:`, `decision-page:`, `decision-impact:` or `i18n:` before a file path allows what that rule reports in that file.
+	 * and `action-below-list:`, `settings-page:`, `page-width:`, `decision-page:`, `decision-impact:`, `page-trail:`, `long-page:` or `i18n:` before a file path allows what that rule reports in that file.
 	 */
 	allow?: Record<string, string>;
 	/**
@@ -81,6 +90,13 @@ export type GuardOptions = {
 	 * groups: `/approvals/[id]`. A product with an approval or a consent page must pass it.
 	 */
 	bareRoutes?: (path: string) => boolean;
+	/**
+	 * The pages with nothing above them, for the `page-trail` rule: the main navigation's pages, and
+	 * those outside the app that are not bare, such as sign-in. Each by its address as the
+	 * route's folders spell it, without groups. `/` always is one. Every other page shows
+	 * `Breadcrumbs`, but one that `bareRoutes` knows needs none.
+	 */
+	topPages?: readonly string[];
 	/** The product's translations: turns the `i18n` rule on. */
 	i18n?: GuardI18n;
 	/** The kit's component names; defaults to those of the installed package (`kitComponents()`). */
@@ -218,6 +234,11 @@ export function checkKitGuard(options: GuardOptions): GuardViolation[] {
 	for (const page of settingsPages) {
 		if (!existsSync(join(root, page))) throw new Error(`kit guard: no ${page}, listed in settingsPages`);
 	}
+	const routes = new Set(files.map((path) => routePath(rel(path))));
+	for (const page of options.topPages ?? []) {
+		if (!routes.has(page)) throw new Error(`kit guard: no page at ${page}, listed in topPages`);
+	}
+	const topPages = new Set(["/", ...(options.topPages ?? [])]);
 	const { base, locales, kit: kitText, folders = [], words, values } = options.i18n ?? {};
 	if (base && locales) {
 		for (const { locale, detail } of findTableProblems(base, locales, values)) out.push({ rule: "i18n", file: locale, detail });
@@ -230,6 +251,7 @@ export function checkKitGuard(options: GuardOptions): GuardViolation[] {
 	}
 	const translated = (file: string) => folders.some((folder) => file === folder || file.startsWith(`${folder.replace(/\/$/, "")}/`));
 	const decision = decisionPages(root);
+	const tree = pageTree(root);
 	for (const path of files) {
 		const file = rel(path);
 		if (file.startsWith(`${UI_DIR}/`)) continue;
@@ -290,7 +312,17 @@ export function checkKitGuard(options: GuardOptions): GuardViolation[] {
 				},
 			]);
 		}
-		if (SETTINGS_PAGE.test(file) || settingsPages.has(file)) {
+		if (route !== null && !topPages.has(route) && !options.bareRoutes?.(route) && lacksTrail(tree, root, path)) {
+			report(`page-trail:${file}`, [
+				{ rule: "page-trail", file, detail: `${route} does not show its place: put Breadcrumbs above its title, or list it in topPages if nothing is above it` },
+			]);
+		}
+		const settings = SETTINGS_PAGE.test(file) || settingsPages.has(file);
+		const long = route === null || settings ? null : longPage(tree, path);
+		if (long) {
+			report(`long-page:${file}`, [{ rule: "long-page", file, line: long.line, detail: `${long.sections} sections and no list of them: put SectionNav around them` }]);
+		}
+		if (settings) {
 			report(
 				`settings-page:${file}`,
 				parsed(findSettingsPageProblems, source, file).map((hit) => ({ rule: "settings-page", file, ...hit })),

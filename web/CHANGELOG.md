@@ -4,6 +4,11 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## v0.85.0 — 2026-12-29
+
+- Breaking: `guard` has two new rules, on for every product, so its guard test fails until its pages follow them. `page-trail`: a page below a main page shows its fixed place with `Breadcrumbs` (README, "Breadcrumbs"). `long-page`: a page with five or more sections lists them with `SectionNav` (README, "Long pages"). To move: list the main navigation's pages and the pages outside the app in the new option `topPages`, add `Breadcrumbs` to the others and `SectionNav` to the long ones. A page that has to wait, or a dashboard's tiles, is an `allow` entry with its reason: `page-trail:<file>`, `long-page:<file>`.
+- `breadcrumb`: below 640 px `Breadcrumbs` is one link, 44 px high, to the page above, with an arrow. When nothing above is a link it is that text. From 640 px it looks as before, and a link is underlined under the pointer. No prop changed.
+
 ## v0.84.0 — 2026-12-29
 
 - The header's right side holds icons only: the assistant, the bell, the account, in one size, each with a spoken name and a tooltip (README, "The header's icons").

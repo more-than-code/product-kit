@@ -104,13 +104,13 @@ describe("checkKitGuard", () => {
 
 	it("flags colour literals outside ui/ only, with file and line", () => {
 		const root = product({
-			"src/routes/hosts/+page.svelte": page + '<p class="text-red-600">x</p>\n',
+			"src/routes/+page.svelte": page + '<p class="text-red-600">x</p>\n',
 			"src/lib/components/Badge.svelte": '<span style="color: #f00"></span>',
 			"src/lib/components/ui/command/command.svelte": '<div class="bg-zinc-900"></div>',
 		});
 		const v = checkKitGuard({ root, components });
-		expect(v.map((x) => `${x.file}:${x.line}`)).toEqual(["src/lib/components/Badge.svelte:1", "src/routes/hosts/+page.svelte:3"]);
-		expect(formatViolations(v)).toContain("src/routes/hosts/+page.svelte:3 colour: colour literal text-red-600");
+		expect(v.map((x) => `${x.file}:${x.line}`)).toEqual(["src/lib/components/Badge.svelte:1", "src/routes/+page.svelte:3"]);
+		expect(formatViolations(v)).toContain("src/routes/+page.svelte:3 colour: colour literal text-red-600");
 	});
 
 	it("takes the root as a URL, as a test file gives it", () => {
@@ -120,20 +120,20 @@ describe("checkKitGuard", () => {
 
 	it("allows listed exceptions and reports stale or unexplained ones", () => {
 		const root = product({
-			"src/routes/brand/+page.svelte": '<svg fill="#0f0"></svg>',
+			"src/lib/Brand.svelte": '<svg fill="#0f0"></svg>',
 			"src/lib/components/ui/dialog/index.ts": "export {};",
 		});
 		expect(
 			checkKitGuard({
 				root,
 				components,
-				allow: { "ui/dialog": "moves with web/v0.10.0", "src/routes/brand/+page.svelte": "the logo's own colours" },
+				allow: { "ui/dialog": "moves with web/v0.10.0", "src/lib/Brand.svelte": "the logo's own colours" },
 			}),
 		).toEqual([]);
 		const v = checkKitGuard({
 			root,
 			components,
-			allow: { "ui/dialog": " ", "src/routes/brand/+page.svelte": "logo", "ui/sheet": "gone" },
+			allow: { "ui/dialog": " ", "src/lib/Brand.svelte": "logo", "ui/sheet": "gone" },
 		});
 		expect(v.map((x) => [x.rule, x.file])).toEqual([
 			["bad-allow", "ui/dialog"],

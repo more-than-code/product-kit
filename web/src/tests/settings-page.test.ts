@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { checkKitGuard, findSettingsPageProblems } from "../lib/guard/index.js";
+import { routePath } from "../lib/guard/decision-page.js";
 
 const row = '<SettingsRow title="Email" href="/settings/email" />';
 const group = (kind: string, ...body: string[]) => `<SettingsGroup title="G" kind="${kind}">${body.join("") || row}</SettingsGroup>`;
@@ -137,7 +138,8 @@ describe("checkKitGuard: settings-page", () => {
 				mkdirSync(dirname(join(root, file)), { recursive: true });
 				writeFileSync(join(root, file), text);
 			}
-			return checkKitGuard({ root, components: [], ...options });
+			// Every page is a top page here: breadcrumbs have a test file of their own.
+			return checkKitGuard({ root, components: [], topPages: Object.keys(files).flatMap((file) => routePath(file) ?? []), ...options });
 		} finally {
 			rmSync(root, { recursive: true, force: true });
 		}

@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { kitEnglish } from "../lib/components/i18n/index.js";
 import { checkKitGuard, findKitTextProblems, findTableProblems, findUntranslated, type GuardI18n } from "../lib/guard/index.js";
+import { routePath } from "../lib/guard/decision-page.js";
 
 const found = (source: string, words?: string[]) => findUntranslated(source, words).map((h) => h.match);
 
@@ -97,7 +98,8 @@ describe("checkKitGuard with i18n", () => {
 			mkdirSync(dirname(join(root, path)), { recursive: true });
 			writeFileSync(join(root, path), text);
 		}
-		return checkKitGuard({ root, allow, i18n: i18n && { base: { a: "A" }, locales: { "zh-CN": { a: "甲" } }, folders: ["src/routes/login"], ...i18n } });
+		// Every page is a top page here: breadcrumbs have a test file of their own.
+		return checkKitGuard({ root, topPages: Object.keys(files).flatMap((file) => routePath(file) ?? []), allow, i18n: i18n && { base: { a: "A" }, locales: { "zh-CN": { a: "甲" } }, folders: ["src/routes/login"], ...i18n } });
 	}
 	const files = { "src/routes/login/+page.svelte": "<p>Sign in</p>", "src/routes/login-old/+page.svelte": "<p>Old</p>" };
 

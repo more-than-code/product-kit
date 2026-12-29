@@ -61,6 +61,12 @@ function read(source: string): { parts: { name: string; line: number }[]; import
 	return { parts, imports };
 }
 
+/** The file an import names by a relative path or `$lib`, or `null`. */
+export function componentFile(root: string, from: string, spec: string): string | null {
+	const path = spec.startsWith("$lib/") ? join(root, "src/lib", spec.slice(5)) : spec.startsWith(".") ? resolve(dirname(from), spec) : null;
+	return path && existsSync(path) && statSync(path).isFile() ? path : null;
+}
+
 export type DecisionCard = {
 	/** The import's line in the page. */
 	line: number;
@@ -91,10 +97,6 @@ export function decisionPages(root: string): DecisionPages {
 		}
 		return found;
 	};
-	const target = (from: string, spec: string): string | null => {
-		const path = spec.startsWith("$lib/") ? join(root, "src/lib", spec.slice(5)) : spec.startsWith(".") ? resolve(dirname(from), spec) : null;
-		return path && existsSync(path) && statSync(path).isFile() ? path : null;
-	};
 	/** Every part a page shows, in itself or in a component it imports. `line` is the import's in the page. */
 	const walk = function* (path: string, seen: Set<string>): Generator<{ line: number; name: string; in: string }> {
 		if (seen.has(path)) return;
@@ -102,7 +104,7 @@ export function decisionPages(root: string): DecisionPages {
 		const { parts, imports } = file(path);
 		for (const part of parts) yield { ...part, in: path };
 		for (const { from, line } of imports) {
-			const next = target(path, from);
+			const next = componentFile(root, path, from);
 			if (next) for (const hit of walk(next, seen)) yield { ...hit, line };
 		}
 	};
