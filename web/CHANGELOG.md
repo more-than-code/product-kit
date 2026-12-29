@@ -6,11 +6,21 @@ a release from its GitHub release tarball (README, "Install").
 
 ## Unreleased
 
-- `report-panel`: `ReportList` shows what a person added to a report later, under its text, each with its date and how many pictures went with it. Until now a sent addition was shown nowhere, so it looked lost. A product returns them as `additions` of a `SentReport`, oldest first, gives the list the words (`additions`), and calls the `reload` of its `actions` after one was sent.
-- `report-card`: a picture can be pasted into `ReportCard` and `ReportAdditionCard`, and so into the form of `ReportPanel`, with the same limits as a picked one. Text still goes to the text field. `pastePicturesHint` (`pasteHint` in the panel's `pictures`) says so beside the button, where there is a mouse.
 - Breaking: `help-page`: `HelpPage` shows a button to the person's reports beside the one to their chats, in place of the list under the form, where it was hard to reach. `reports` is now a link (`{ href, label }`) and `reportsTitle` is gone. To move: put the `ReportList` on a page of its own (README, "Help and feedback, My reports and My chats") and pass its address.
 - `report-card`: `ReportAdditionCard` on a closed report keeps "send as a new report" as its button when that failed or reached the limit, and gives the focus back. Until now the next try went out as an addition to the closed report.
-- The other changes are additions only. Pasting works without a change in the product wherever the card has the button that picks pictures.
+
+## v0.87.0 — 2026-12-29
+
+- `report-panel`: `ReportList` shows what a person added to a report later, under its text, each with its date and how many pictures went with it. Until now a sent addition was shown nowhere, so it looked lost. A product returns them as `additions` of a `SentReport`, oldest first, gives the list the words (`additions`), and calls the `reload` of its `actions` after one was sent.
+- `report-card`: a picture can be pasted into `ReportCard` and `ReportAdditionCard`, and so into the form of `ReportPanel`, with the same limits as a picked one. Text still goes to the text field. `pastePicturesHint` (`pasteHint` in the panel's `pictures`) says so beside the button, where there is a mouse.
+- Not breaking: additions only. Pasting works without a change in the product wherever the card has the button that picks pictures.
+
+## v0.86.0 — 2026-12-29
+
+- `dictation`: a new entry. `DictationButton`, `DictationStatus` and `Dictation` put a microphone on a text field: the words show as they are said, by the browser's own speech recognition, with no service and no server part.
+- `chat`, `report-card`, `report-panel`: a new prop `dictation` (`true`, or `{ lang }`) puts the microphone in the chat box, the report's title and details, and the note to a sent report. It is off by default. Before turning it on, say on the privacy page that the browser's maker may process the sound (README, "Dictation").
+- The kit's own text has 10 new texts for this (those that start with `dictation_`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.
+- Not breaking: without the prop nothing changes.
 
 ## v0.85.0 — 2026-12-29
 

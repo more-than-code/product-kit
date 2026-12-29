@@ -13,6 +13,7 @@
 	import MessageSquarePlus from "@lucide/svelte/icons/message-square-plus";
 	import { Button } from "../button/index.js";
 	import * as Card from "../card/index.js";
+	import { Dictation, DictationButton, DictationStatus, type DictationOption } from "../dictation/index.js";
 	import { Notice } from "../notice/index.js";
 	import { Textarea } from "../textarea/index.js";
 	import { cn } from "../../utils.js";
@@ -47,6 +48,7 @@
 		addPicturesLabel,
 		pastePicturesHint,
 		onaddpictures,
+		dictation = false,
 		onsend,
 		onnewreport,
 		oncancel,
@@ -80,6 +82,11 @@
 		removePictureLabel: (picture: ReportPicture) => string;
 		/** Take it out of `pictures`. */
 		onremovepicture: (id: string) => void;
+		/**
+		 * A microphone in the note, where the browser has speech recognition. Its texts are the kit's own.
+		 * The browser's maker may process the sound, so the product's privacy page says so first.
+		 */
+		dictation?: DictationOption;
 		/** The cleaned note, "" when only pictures go. */
 		onsend: (note: string) => void;
 		/** Send a new report with this note and the pictures, right there, and set `status` as for `onsend`. */
@@ -101,6 +108,15 @@
 	const uid = $props.id();
 	let text = $state(untrack(() => cleanNote(note)));
 
+	let field = $state<HTMLElement | null>(null);
+	const mic = new Dictation({
+		option: () => dictation,
+		read: () => text,
+		write: (next) => (text = next),
+		element: () => field as HTMLTextAreaElement | null,
+		max: REPORT_NOTE_MAX,
+	});
+
 	const clean = $derived(cleanNote(text));
 	const sending = $derived(status === "sending");
 	const sent = $derived(status === "sent");
@@ -112,7 +128,7 @@
 		else if (status === "draft") asNew = false;
 	});
 	const problem = $derived(status === "failed" ? failedText : status === "limited" ? limitedText : closed ? closedText : "");
-	const canSend = $derived(!sending && (clean !== "" || pictures.length > 0) && !pictures.some((p) => p.upload));
+	const canSend = $derived(!sending && !mic.active && (clean !== "" || pictures.length > 0) && !pictures.some((p) => p.upload));
 
 	let heading: HTMLElement;
 	let sendButton = $state<HTMLElement | null>(null);
@@ -152,7 +168,21 @@
 		{#if !sent}
 			<div class="flex flex-col gap-1">
 				<label for="{uid}-note" class="text-xs text-muted-foreground">{noteLabel}</label>
-				<Textarea id="{uid}-note" name="report-note" class="max-h-80" rows={3} maxlength={REPORT_NOTE_MAX} disabled={sending} bind:value={text} />
+				<div class="relative">
+					<Textarea
+						bind:ref={field}
+						id="{uid}-note"
+						name="report-note"
+						class={cn("max-h-80", dictation && "pr-9 max-sm:pr-12", mic.active && "border-destructive ring-destructive/20 focus-visible:border-destructive focus-visible:ring-destructive/20 ring-3")}
+						rows={3}
+						maxlength={REPORT_NOTE_MAX}
+						disabled={sending}
+						readonly={mic.active}
+						bind:value={text}
+					/>
+					{#if dictation}<DictationButton dictation={mic} label={noteLabel} disabled={sending} class="absolute right-0.5 bottom-0.5" />{/if}
+				</div>
+				{#if dictation}<DictationStatus dictation={mic} />{/if}
 			</div>
 			<ReportPictures
 				{pictures}
