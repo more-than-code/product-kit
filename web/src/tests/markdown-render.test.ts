@@ -47,6 +47,49 @@ describe("renderMarkdown with no DOM", () => {
 		expect(html("[a](//evil.example/p)")).toContain('target="_blank"');
 	});
 
+	// Chinese and Japanese put no space after a mark, so the mark itself ends a bare address.
+	it.each([
+		["请注册 https://app.example.com/signup。Example 是免费的", "https://app.example.com/signup", "。Example 是免费的"],
+		["见 https://example.com/docs，然后", "https://example.com/docs", "，然后"],
+		["（https://example.com/docs）吧", "https://example.com/docs", "）吧"],
+		["见 https://example.com/docs（文档）", "https://example.com/docs", "（文档）"],
+		["见 https://example.com。", "https://example.com", "。"],
+		["“https://example.com/a?b=1#c”……", "https://example.com/a?b=1#c", "”……"],
+		["見て https://example.com/docs.」と", "https://example.com/docs", ".」と"],
+		["见 https://example.com/wiki/中文。然后", "https://example.com/wiki/中文", "。然后"],
+	])("ends the bare address in %j before the full-width mark", (src, url, rest) => {
+		const out = html(src);
+		expect(out).toContain(`<a href="${url}" target="_blank" rel="noopener noreferrer nofollow">${url}</a>${rest}`);
+		expect(out.match(/<a /g)).toHaveLength(1);
+	});
+
+	it.each([..."。，、；：！？）】」』》〉”’…—～"])("ends a bare address before %s", (mark) => {
+		expect(html(`https://example.com/docs${mark}后`)).toContain(`>https://example.com/docs</a>${mark}后`);
+	});
+
+	it("links each of two bare addresses with only a full-width comma between them", () => {
+		const out = html("https://example.com/a，https://example.com/b。");
+		expect(out).toContain('href="https://example.com/a"');
+		expect(out).toContain('href="https://example.com/b"');
+	});
+
+	it("reads a www address and an address in bold the same way", () => {
+		expect(html("见 www.example.com/docs。然后")).toContain('<a href="http://www.example.com/docs"');
+		expect(html("见 **https://example.com/docs**。然后")).toContain('<strong><a href="https://example.com/docs"');
+	});
+
+	it("keeps an address whole when its path has Chinese letters, or its writer marked where it ends", () => {
+		expect(html("见 https://example.com/wiki/中文 然后")).toContain('<a href="https://example.com/wiki/中文"');
+		expect(html("<https://example.com/a，b>。")).toContain('<a href="https://example.com/a，b"');
+		expect(html("[文档](https://example.com/a，b)。")).toContain('<a href="https://example.com/a，b"');
+		expect(html("See https://example.com/docs. Then")).toContain(">https://example.com/docs</a>. Then");
+	});
+
+	it("lets a product's own address syntax win", () => {
+		const own: MarkedExtension = { tokenizer: { url: () => undefined } };
+		expect(html("https://example.com/docs。", { extensions: [own] })).toBe("<p>https://example.com/docs。</p>\n");
+	});
+
 	it("shows a refused link as its text", () => {
 		expect(html("[click](javascript:alert(1))")).toBe("<p>click</p>\n");
 	});

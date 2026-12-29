@@ -3,7 +3,7 @@
 // and image address passes one scheme check, and the kit writes every link, image and raw HTML
 // tag itself. Layer 2 (`sanitizeMarkdown`) cleans the result again where there is a DOM.
 
-import { Marked, Renderer, type MarkedExtension, type Tokens } from "marked";
+import { Marked, Renderer, Tokenizer, type MarkedExtension, type Tokens } from "marked";
 
 export type MarkdownHeading = { depth: number; text: string; id: string };
 
@@ -116,6 +116,13 @@ function decodeEntities(text: string): string {
 		.replace(/&amp;/g, "&");
 }
 
+/**
+ * Full-width and typographic marks that end a bare address. Chinese and Japanese put no space after
+ * them, and GFM ends an address only at a space or an ASCII mark. Letters stay in: `/wiki/中文` is one
+ * address, and so does `・`, which is common inside Japanese page names.
+ */
+const ENDS_ADDRESS = /[‘’“”…—、。〈-】〔-〟！＂＇（），．：；？［］｛｝～｟-､]/;
+
 type Parser = { parser: { parseInline: (tokens: Tokens.Generic[]) => string } };
 
 /** Markdown (GFM) as inert HTML, and the outline when `headingIds` is set. */
@@ -167,6 +174,17 @@ export function renderMarkdown(source: string, options: MarkdownOptions = {}): {
 	}
 
 	const marked = new Marked({ gfm: true, breaks });
+	// Before the product's extensions, so a product's own address syntax is asked first.
+	marked.use({
+		tokenizer: {
+			url(this: Tokenizer, src: string) {
+				const whole = Tokenizer.prototype.url.call(this, src);
+				const end = whole ? whole.raw.search(ENDS_ADDRESS) : -1;
+				// Read again without the rest, so marked also trims an ASCII mark before the full-width one.
+				return end < 0 ? whole : Tokenizer.prototype.url.call(this, src.slice(0, end));
+			},
+		},
+	});
 	// Product extensions first; the kit's renderers are applied last, so marked calls them first
 	// and they never fall back to a product's.
 	for (const ext of extensions) marked.use(ext);
