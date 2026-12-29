@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. A new or
 stricter check counts as breaking, because it can fail a site that passed.
 
-## Unreleased
+## v0.6.0 — 2026-12-29
 
 - The chat's frame may have `allow="microphone"`, which `SiteChat` writes for a site that sets `microphone`. Anything else but an empty `allow` still fails.
 - Not breaking: a site that passed still passes.

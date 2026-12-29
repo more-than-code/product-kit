@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
-## Unreleased
+## v0.94.0 — 2026-12-29
 
 - `chat`: in a landing site's frame (`closeTo`), a link to a page of that site changes the site's page and the chat stays open, when the site runs the script of `site/v0.7.0`. With an older site it opens a new tab, as before.
 - `chat`: `ChatSession.load()` also shows a reply that was still being written when the page changed: the question at once, and the reply when it is whole. Needs `server/v0.81.0`.

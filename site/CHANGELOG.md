@@ -3,7 +3,7 @@
 Newest first, in the kit's one changelog format (`server/release`). Every release before 1.0 says
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 
-## Unreleased
+## v0.7.0 — 2026-12-29
 
 - `SiteChat`: with its script, a new button makes the chat a pane at the side of the page, which makes room for it, from 1200 px; between 641 and 1199 px a larger box. The conversation goes on. `labels` has the button's name, `enlarge`. A phone has no such button.
 - `SiteChat`: a link in the chat to a page of the site changes the page, and the chat opens there again at its size; on a phone it closes, to show the page. The chat's page needs `web/v0.94.0` and `server/v0.81.0` for this. README, "Visitors' chat", says what the frame may ask of the site.

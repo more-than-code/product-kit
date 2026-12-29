@@ -1,6 +1,6 @@
 {
 	"name": "@more-than-code/product-kit-site",
-	"version": "0.6.0",
+	"version": "0.7.0",
 	"description": "The shared frame of the more-than-code landing page sites: header, footer, head tags, video, way back, visitors' chat",
 	"license": "Apache-2.0",
 	"repository": {
