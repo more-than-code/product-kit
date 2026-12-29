@@ -150,6 +150,7 @@ describe("package layout", () => {
 				"label",
 				"limits-card",
 				"live",
+				"live-output",
 				"live-supabase",
 				"native-select",
 				"notifications-bell",
