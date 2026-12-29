@@ -237,6 +237,22 @@ test("answers the chat's hello, and says when the panel closes, only to the chat
 	]);
 });
 
+test("a script that loads after the panel was opened says that it is there", () => {
+	const html = document.body.innerHTML;
+	unmount(app!);
+	app = undefined;
+	document.body.innerHTML = html;
+	frame()!.postMessage = said as typeof window.postMessage;
+	panel().showPopover();
+	stop = runSiteChat();
+	expect(said.mock.calls).toEqual([["kit-site-chat:here", ORIGIN]]);
+	expect(isOpen()).toBe(true);
+	// And a link right after it takes the open chat along.
+	asksFor("https://example.com/docs");
+	nextPage();
+	expect(isOpen()).toBe(true);
+});
+
 test("works with storage blocked", () => {
 	vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
 		throw new Error("blocked");

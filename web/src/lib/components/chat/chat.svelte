@@ -36,18 +36,24 @@
 	/** The site around the frame runs `SiteChat`'s script. */
 	let siteAnswers = $state(false);
 
-	const framed = $derived(closeTo !== undefined && window.parent !== window);
-	const dictation = $derived(framed && !siteAnswers ? false : props.dictation);
+	/** Not known while a server renders the page, nor in the first render in the browser, which has to match it. */
+	let framed = $state<boolean>();
+	const dictation = $derived(closeTo !== undefined && framed !== false && !siteAnswers ? false : props.dictation);
 	const tellSite = (word: unknown) => window.parent.postMessage(word, closeTo!);
 
 	$effect(() => {
-		if (framed) tellSite("kit-site-chat:hello");
+		const inFrame = closeTo !== undefined && window.parent !== window;
+		framed = inFrame;
+		if (inFrame) tellSite("kit-site-chat:hello");
 	});
 
 	function onmessage(event: MessageEvent) {
 		if (!framed || event.source !== window.parent || event.origin !== new URL(closeTo!).origin) return;
-		if (event.data === "kit-site-chat:here") siteAnswers = true;
-		else if (event.data === "kit-site-chat:closed") releaseMicrophone();
+		if (event.data === "kit-site-chat:here") {
+			// A script that loaded after the panel was opened has missed the first hello.
+			if (!siteAnswers) tellSite("kit-site-chat:hello");
+			siteAnswers = true;
+		} else if (event.data === "kit-site-chat:closed") releaseMicrophone();
 	}
 
 	function onkeydown(event: KeyboardEvent) {

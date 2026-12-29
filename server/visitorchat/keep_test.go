@@ -499,6 +499,23 @@ func TestReadSaysWhatIsStillBeingAnswered(t *testing.T) {
 	answered(again)
 }
 
+func TestTheNextQuestionTakesOver(t *testing.T) {
+	c := NewConversation()
+	first, _ := c.claim(asked{Turn: "a", Text: "One"})
+	second, _ := c.claim(asked{Turn: "b", Text: "Two"})
+	if _, a := c.shown(); a == nil || a.Text != "One" {
+		t.Fatalf("asking %v", a)
+	}
+	first()
+	if _, a := c.shown(); a == nil || a.Text != "Two" {
+		t.Fatalf("after the first: %v", a)
+	}
+	second()
+	if _, a := c.shown(); a != nil {
+		t.Fatalf("after both: %v", a)
+	}
+}
+
 func TestReadTakesNoPost(t *testing.T) {
 	chat, err := New(testConfig(t, &script{}).Config)
 	if err != nil {

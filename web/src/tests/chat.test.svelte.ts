@@ -1115,12 +1115,28 @@ describe("the chat on the page", () => {
 				expect(parent.postMessage).not.toHaveBeenCalled();
 
 				says("kit-site-chat:here");
+				parent.postMessage.mockClear();
 				expect(click(link(`${SITE}/docs`))).toBe(false);
 				expect(parent.postMessage.mock.calls).toEqual([[{ type: "kit-site-chat:go", href: `${SITE}/docs#hosts` }, SITE]]);
 				parent.postMessage.mockClear();
 				expect(click(link("https://docs."))).toBe(true);
 				expect(click(link(`${SITE}/docs`), { metaKey: true })).toBe(true);
 				expect(parent.postMessage).not.toHaveBeenCalled();
+			});
+
+			it("says hello once more when the site answers: a script that loaded late has missed the first", () => {
+				framed();
+				show({ session: chat(), closeTo: SITE });
+				says("kit-site-chat:here");
+				says("kit-site-chat:here");
+				expect(parent.postMessage.mock.calls).toEqual(Array(2).fill(["kit-site-chat:hello", SITE]));
+			});
+
+			it("shows the microphone at once on a page that is in no frame", () => {
+				vi.stubGlobal("SpeechRecognition", class {});
+				show({ session: chat(), closeTo: SITE, dictation: true });
+				expect(one("[data-slot=dictation-button]")).not.toBeNull();
+				vi.unstubAllGlobals();
 			});
 
 			it("shows the microphone once the site has answered, and lets go of it when the panel closes", async () => {

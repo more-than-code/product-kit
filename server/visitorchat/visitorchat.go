@@ -271,8 +271,8 @@ type Conversation struct {
 
 	mu       sync.Mutex
 	messages []said
-	running  map[string]bool // by turn id
-	asking   *asked          // the first of them; the guardrail turns the others away
+	running  map[string]*asked // by turn id
+	asking   *asked            // the first of them; the guardrail turns the others away
 	kept     record
 }
 
@@ -292,7 +292,7 @@ type asked struct {
 // NewConversation starts an empty one. Call End when the visitor is gone.
 func NewConversation() *Conversation {
 	over, end := context.WithCancel(context.Background())
-	return &Conversation{id: rand.Text(), started: time.Now(), over: over, end: end, running: map[string]bool{}}
+	return &Conversation{id: rand.Text(), started: time.Now(), over: over, end: end, running: map[string]*asked{}}
 }
 
 // End stops the answer that is running, if any, and then hands the conversation
@@ -308,10 +308,10 @@ func (t *Conversation) claim(question asked) (release func(), ok bool) {
 	turn := strings.ToLower(question.Turn) // as the registry has it
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if t.running[turn] {
+	if t.running[turn] != nil {
 		return nil, false
 	}
-	t.running[turn] = true
+	t.running[turn] = &question
 	if t.asking == nil {
 		t.asking = &question
 	}
@@ -320,6 +320,9 @@ func (t *Conversation) claim(question asked) (release func(), ok bool) {
 		delete(t.running, turn)
 		if t.asking == &question {
 			t.asking = nil
+			for _, next := range t.running { // came while this one was on its way out
+				t.asking = next
+			}
 		}
 		t.mu.Unlock()
 		t.leave()

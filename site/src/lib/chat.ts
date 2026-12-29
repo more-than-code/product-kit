@@ -103,9 +103,12 @@ export function runSiteChat(): () => void {
 	} catch {
 		// Blocked.
 	}
+	// Opened before this script had loaded: the framed page's hello came too early.
+	if (isOpen()) say("kit-site-chat:here");
 	large = last.endsWith("large");
 	fit();
-	if (last.startsWith("open") && !phone.matches && !isOpen()) panel.showPopover();
+	if (isOpen()) remember();
+	else if (last.startsWith("open") && !phone.matches) panel.showPopover();
 	size.hidden = false;
 
 	addEventListener("message", onmessage);

@@ -6110,7 +6110,7 @@ word only from the other's window and origin (`page` here, `closeTo` in `Chat`),
 | From | Word | Effect |
 |---|---|---|
 | chat | `kit-site-chat:close` | closes the panel |
-| chat | `kit-site-chat:hello` | the site answers `kit-site-chat:here` |
+| chat | `kit-site-chat:hello` | the site answers `kit-site-chat:here`; it says that by itself too when its script loads after the panel was opened, and the chat then says hello again |
 | chat | `{ type: "kit-site-chat:go", href }` | shows `href` in this tab, only when it is a whole address on the site's own origin and protocol, the panel is open, and the visitor has just pressed something |
 | site | `kit-site-chat:here` | links to the site no longer open a new tab, and the microphone may show |
 | site | `kit-site-chat:closed` | lets go of the microphone |
