@@ -594,8 +594,8 @@ func TestTheRefusalIsInTheMessagesLanguage(t *testing.T) {
 	r := threeLines()
 	for answer, want := range map[string]string{
 		"no zh-Hans": r.Refusals["zh-Hans"], "**No**, (ZH-hant).": r.Refusals["zh-Hant"], "no\nzh-Hans": r.Refusals["zh-Hans"],
-		"no": r.Refusal, "no fr": r.Refusal, "no other": r.Refusal, "no zh": r.Refusal, "maybe zh-Hans or zh-Hant": r.Refusal,
-		"yes": "Hi.", "yes zh-Hans": "Hi.", "yes fr": r.Refusal, "yes no": r.Refusal,
+		"no": r.Refusal, "no fr": r.Refusal, "no other": r.Refusal, "no zh": r.Refusals["zh-Hans"], "no zh-TW": r.Refusals["zh-Hant"], "maybe zh-Hans or zh-Hant": r.Refusal,
+		"yes": "Hi.", "yes zh-Hans": "Hi.", "yes fr": r.Refusal, "yes zh-TW": r.Refusals["zh-Hant"], "yes no": r.Refusal,
 	} {
 		w := newWorld(t, r)
 		w.verdict = func(context.Context) (Answer, error) { return Answer{Text: answer, Model: "m"}, nil }

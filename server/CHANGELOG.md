@@ -4,6 +4,11 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## Unreleased
+
+- `guardrail`: an off-topic message in Traditional Chinese is no longer refused in the default language at times. When the topic check says no without a known language tag, or with another one for the same language (`zh-TW`, `pt` for `pt-BR`), the line is now found all the same. Between Simplified and Traditional Chinese the characters of the message decide.
+- Not breaking: a fix. Which messages are refused does not change, nor do the texts that the models get.
+
 ## v0.84.0 — 2026-12-29
 
 - `guardrail`: `Guard.SetLimits` changes a chat's limits while the server runs: the day's amount and the part kept for trusted people, one person's day and 30 days, the messages a day and the replies at once. They count from the next message on, a running reply finishes under the ones it started with, and what was spent and counted stays. `Guard.Limits` returns the ones in use (README, "Guardrails for a chat").

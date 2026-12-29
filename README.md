@@ -3398,7 +3398,8 @@ default:
 
 **The refusal line.** `Refusals` holds it in other languages, by language tag as `<html lang>` has it, and `Refusal` is the line for
 every other language. The topic check names the language of the message when it says no, and the model that writes the replies is told
-to choose in the same way. A message that matched `Blocked` gets `Refusal`, because no model has read it. So does one that Claude itself
+to choose in the same way. From `server/v0.84.1`, when the topic check says no to a message in Chinese, the kit picks between Simplified and Traditional by
+the message's own characters, since a small model does not always name them right. A message that matched `Blocked` gets `Refusal`, because no model has read it. So does one that Claude itself
 declines, when you give `Rules.Refusal` to `anthropic.TurnModel`.
 
 **What counts as about the topics.** Both models are told that people ask on the product's own page and leave its name out, so "Do I
