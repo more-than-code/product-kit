@@ -356,6 +356,25 @@ describe("on an iPhone", () => {
 		leave();
 		expect(last().abort).toHaveBeenCalledOnce();
 	});
+	it.each([
+		["waits", 1],
+		["was called off", 2],
+	])("lets go of it too when a next take %s and the field goes away", async (_, presses) => {
+		chat();
+		await press();
+		cues[0]!.onend!();
+		await settle();
+		last().begins();
+		last().hears(["hello"]);
+		await press();
+		await settle(3_000);
+		for (let i = 0; i < presses; i++) await press();
+		expect(Speech.all).toHaveLength(1);
+		expect(last().abort).not.toHaveBeenCalled();
+		unmount(app!);
+		app = undefined;
+		expect(last().abort).toHaveBeenCalledOnce();
+	});
 	it("leaves a take to end by itself when the box was changed from outside", async () => {
 		const { session } = chat();
 		await press();

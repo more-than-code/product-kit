@@ -104,12 +104,12 @@ let current: Take | undefined;
 export const listening = (): boolean => current !== undefined;
 
 /** The last take, let go before the browser ended it. */
-let settling: { ended: Promise<void> } | undefined;
+let settling: { ended: Promise<void>; abort: () => void } | undefined;
 
-/** Lets the browser end a take whose words no longer count. Returns what ends it at once. */
-function settle(rec: Recognition, abortNow: boolean): () => void {
+/** Lets the browser end a take whose words no longer count. */
+function settle(rec: Recognition, abortNow: boolean) {
 	let resolve!: () => void;
-	const mine = { ended: new Promise<void>((done) => (resolve = done)) };
+	const mine = { ended: new Promise<void>((done) => (resolve = done)), abort };
 	const timer = setTimeout(abort, DRAIN_MS);
 	let aborted = false;
 	function done() {
@@ -135,7 +135,6 @@ function settle(rec: Recognition, abortNow: boolean): () => void {
 	rec.onend = done;
 	settling = mine;
 	if (abortNow) abort();
-	return abort;
 }
 
 /**
@@ -149,7 +148,6 @@ export function listen(options: { lang: string; onstart: () => void; onwords: (w
 	let rec: Recognition | undefined;
 	let started = false;
 	let ended = false;
-	let abort: (() => void) | undefined;
 	let words = "";
 	let problem: SpeechProblem | undefined;
 	let timer: ReturnType<typeof setTimeout> | undefined;
@@ -160,7 +158,7 @@ export function listen(options: { lang: string; onstart: () => void; onwords: (w
 		clearTimeout(timer);
 		document.removeEventListener("visibilitychange", onhide);
 		if (current === take) current = undefined;
-		if (rec) abort = settle(rec, release || !natural || !started);
+		if (rec) settle(rec, release || !natural || !started);
 		options.onend(why);
 	}
 	/** Ended by the browser or by Stop: with words, silence after them is no problem. */
@@ -179,7 +177,8 @@ export function listen(options: { lang: string; onstart: () => void; onwords: (w
 		},
 		drop(release = false) {
 			finish(undefined, release);
-			if (release) abort?.();
+			// Whichever take still runs, also one that this take was waiting for.
+			if (release) settling?.abort();
 		},
 	};
 	current = take;
