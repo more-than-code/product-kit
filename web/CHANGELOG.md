@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
-## Unreleased
+## v0.90.0 — 2026-12-29
 
 - `host-card`: a new entry. `HostCard` shows what a server is at a glance: its provider and place, its CPU, RAM and disk side by side with an optional usage bar each, then lines such as processor and system. Without a known provider the machine's own name leads (README, "Host card").
 - `meter`: a new entry. `Meter` is one thin usage bar with what it says in words under it, for a page or card of your own (README, "Meter").

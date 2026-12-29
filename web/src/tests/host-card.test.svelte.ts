@@ -74,6 +74,11 @@ describe("HostCard", () => {
 		expect(slot("card")!.className).toContain("mb-4");
 	});
 
+	it.each([[undefined, "2"], [3, "3"]] as const)("with level %s has a heading of level %s", (level, shown) => {
+		show({ level });
+		expect(document.querySelector("[role=heading]")!.getAttribute("aria-level")).toBe(shown);
+	});
+
 	it("leads with the provider and the place", () => {
 		show({ name: "vm-1", region: "ap-southeast-2" });
 		expect(who()).toEqual(["cloud", "Example Cloud", "Sydney, Australia (ap-southeast-2)"]);

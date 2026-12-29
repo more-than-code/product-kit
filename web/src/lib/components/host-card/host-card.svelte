@@ -28,6 +28,7 @@
 	 */
 	let {
 		title,
+		level = 2,
 		status,
 		provider,
 		location,
@@ -41,6 +42,8 @@
 		...rest
 	}: Omit<HTMLAttributes<HTMLDivElement>, "title"> & {
 		title: string;
+		/** The title's heading level. */
+		level?: 2 | 3;
 		/** A badge at the right of the title, such as "online". */
 		status?: Snippet;
 		/** The cloud provider's name. Without one, `name` leads and `noProvider` stands under it. */
@@ -87,7 +90,7 @@
 
 <Card.Root role="region" aria-labelledby={titleId} {...rest}>
 	<Card.Header>
-		<Card.Title id={titleId} role="heading" aria-level={2} class="min-w-0 wrap-anywhere text-muted-foreground">{title}</Card.Title>
+		<Card.Title id={titleId} role="heading" aria-level={level} class="min-w-0 wrap-anywhere text-muted-foreground">{title}</Card.Title>
 		{#if status}<Card.Action>{@render status()}</Card.Action>{/if}
 	</Card.Header>
 	<Card.Content class="flex flex-col gap-4">
