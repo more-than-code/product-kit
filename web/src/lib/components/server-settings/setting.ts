@@ -54,6 +54,8 @@ export type ServerSettingWords = {
 export type ServerSettingGroup = { title: string; description?: string; keys: readonly string[] };
 
 export const NONE = "none";
+/** Before an amount, in every language. */
+export const DOLLARS = "US$";
 export const UNITS = ["s", "m", "h", "d"] as const;
 const SECONDS = { s: 1, m: 60, h: 3600, d: 86_400 };
 const UNIT_NAMES = { s: "second", m: "minute", h: "hour", d: "day" };
@@ -129,7 +131,7 @@ export function settingText(setting: ServerSetting, words?: Pick<ServerSettingWo
 	if (value === NONE) return kitText("server_setting_no_limit");
 	const n = read(setting.kind, value);
 	if (n === null) return value;
-	if (setting.kind === "usd") return `US$${formats.formatNumber(n / 1_000_000, { minimumFractionDigits: 2, maximumFractionDigits: 6 })}`;
+	if (setting.kind === "usd") return `${DOLLARS}${formats.formatNumber(n / 1_000_000, { minimumFractionDigits: 2, maximumFractionDigits: 6 })}`;
 	if (setting.kind === "count") return formats.formatNumber(n);
 	const { amount, unit } = lengthParts(value);
 	return formats.formatNumber(Number(amount), { style: "unit", unit: UNIT_NAMES[unit], unitDisplay: "long" });

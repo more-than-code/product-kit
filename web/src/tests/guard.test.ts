@@ -173,6 +173,8 @@ describe("checkKitGuard", () => {
 				"Show closed comments opens the closed ones under it; it does nothing to the threads above it",
 			"action-below-list:src/lib/components/comments/comment-thread.svelte":
 				"Answer opens the answer box under its thread, which the rule allows; the thread's Close is in its header",
+			"action-below-list:src/lib/components/server-settings/server-settings.svelte":
+				"A form's Save and Discard; the list above them is what they save, in the same bar",
 		};
 		expect(formatViolations(checkKitGuard({ root, allow }))).toBe("");
 	});

@@ -12,7 +12,7 @@
 	import { Notice } from "../notice/index.js";
 	import { Switch } from "../switch/index.js";
 	import {
-		check, errorSentence, fieldText, lengthParts, raises, readRefusal, savedDate, settingText, UNITS,
+		check, DOLLARS, errorSentence, fieldText, lengthParts, raises, readRefusal, savedDate, settingText, UNITS,
 		type ServerSetting, type ServerSettingChange, type ServerSettingGroup, type ServerSettingWords,
 	} from "./setting.js";
 
@@ -234,7 +234,7 @@
 		<Input {id} class="w-60 max-w-full max-sm:h-11" autocomplete="off" disabled={saving} value={text} oninput={(event) => edit(key, event.currentTarget.value)} onblur={leave} {...aria} />
 	{:else}
 		<InputGroup.Root class="w-36">
-			{#if setting.kind === "usd"}<InputGroup.Addon><InputGroup.Text>US$</InputGroup.Text></InputGroup.Addon>{/if}
+			{#if setting.kind === "usd"}<InputGroup.Addon><InputGroup.Text>{DOLLARS}</InputGroup.Text></InputGroup.Addon>{/if}
 			<InputGroup.Input
 				{id} class="text-right tabular-nums" inputmode={setting.kind === "usd" ? "decimal" : "numeric"} autocomplete="off" disabled={saving} value={text}
 				placeholder={setting.optional ? kitText("server_setting_no_limit") : undefined}
@@ -319,7 +319,7 @@
 			{/if}
 			<div class="flex flex-wrap items-center gap-2">
 				<Button type="submit" disabled={saving}>
-					{changed.length === 1 ? kitText("server_setting_save_one") : kitText("server_setting_save_other", { count: changed.length })}
+					{changed.length === 1 ? kitText("server_setting_save") : kitText("server_setting_save_count", { count: changed.length })}
 				</Button>
 				<Button variant="outline" disabled={saving} onclick={discard}>{kitText("server_setting_discard")}</Button>
 				{#if note}<span class="text-muted-foreground text-xs">{note}</span>{/if}
