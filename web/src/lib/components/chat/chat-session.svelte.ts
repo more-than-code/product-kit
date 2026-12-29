@@ -284,6 +284,7 @@ export class ChatSession {
 		this.stop();
 		this.#run = undefined;
 		this.messages = [];
+		this.#ended ||= this.#asked; // The server's may end too, and be kept, when the page starts a new one.
 		this.#settle(undefined);
 	}
 

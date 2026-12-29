@@ -3416,7 +3416,8 @@ defer keeper.Close(ctx) // hands over what waits, once, when the server stops
   waits is in memory: a server that is killed loses it.
 - **What.** `Kept` has a new id that leads back to nobody, the chat's name, the page's language, and each question and
   answer without private details, with how it ended (`answered`, `refused`, `stopped`, `failed`). No address, no cookie, no time.
-- **Not everything is found.** `privatetext` knows shapes, not people: a name in a sentence stays. So the page asks
+- **Not everything is found.** `privatetext` knows shapes, not people: a name in a sentence stays, and so can part of an
+  email address that mixes Chinese with other letters. So the page asks
   visitors to leave private details out, and the product shows kept conversations to as few people as it can.
 - **The visitor decides.** `GET /api/ask/conversation` says what the page has to show: `keep` is `off`, `on` with
   `keep_days`, or `no` for this conversation. The page sends `"keep": true` with the start and with every message once it shows the notice, and its `"language"`.

@@ -98,7 +98,7 @@
 		<!-- One region for the notice and what comes of the choice, so a screen reader hears the change. -->
 		<div data-slot="chat-keep" class="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 px-1 pb-2 text-xs">
 			<p role="status" class="min-w-0">
-				{kitText(keepText[session.keep], { days: formats.formatNumber(session.keepDays) })}
+				{kitText(keepText[session.keep], { time: formats.formatNumber(session.keepDays, { style: "unit", unit: "day", unitDisplay: "long" }) })}
 				{#if session.keep === "late" && keepLate}{#if typeof keepLate === "string"}{keepLate}{:else}{@render keepLate()}{/if}{/if}
 			</p>
 			{#if session.keep === "on" || session.keep === "failed"}

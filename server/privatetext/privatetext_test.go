@@ -38,11 +38,14 @@ func TestClean(t *testing.T) {
 		"on seat-12 now":                      "on [REDACTED] now",
 
 		// Email addresses.
+		"иван@пример.рф":                     "[email]",
+		"write to jose\u0301@example.org":    "write to [email]",
+		"找张伟@example.org谢谢":                  "[email]谢谢",
 		"write to sam.b+x@mail.example.org.": "write to [email]",
 		"我的邮箱是sam@example.org谢谢":             "我的邮箱是[email]谢谢",
 		"ｊｏｅ＠ｅｘａｍｐｌｅ．ｏｒｇ":                    "[email]",
-		"sam@pi:~$ ls":                      "[email]$ ls",
-		"git@github.com:acme/app.git fails": "[email] fails",
+		"sam@pi:~$ ls":                       "[email]$ ls",
+		"git@github.com:acme/app.git fails":  "[email] fails",
 
 		// Web addresses and hosts.
 		"see https://shop.acme.co/orders?id=7, please": "see [address], please",

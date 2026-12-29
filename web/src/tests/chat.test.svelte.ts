@@ -573,6 +573,14 @@ describe("a conversation that the server reads back and may keep", () => {
 		expect(chat.keep).toBe("late");
 	});
 
+	it("says so too after New chat, whose earlier conversation may be kept", async () => {
+		const { chat } = keeper({ read: kept("on", earlier), forget: [forgot()] });
+		await chat.load();
+		chat.clear();
+		await chat.forget();
+		expect(chat.keep).toBe("late");
+	});
+
 	it("can be pressed again when the server did not answer", async () => {
 		const { chat } = keeper({ read: kept("on", earlier), forget: [new Error("offline"), forgot()] });
 		await chat.load();
@@ -726,7 +734,10 @@ describe("the chat on the page", () => {
 		await chat.load();
 		flushSync();
 		const status = one('[data-slot="chat-keep"] [role="status"]')!;
-		expect(status.textContent).toContain("We keep this chat for 30 days");
+		expect(status.textContent).toContain("We keep this chat for 30 days and");
+		chat.keepDays = 1;
+		flushSync();
+		expect(status.textContent).toContain("We keep this chat for 1 day and");
 		button("Don't keep this chat")!.click();
 		await vi.waitFor(() => expect(status.textContent).toContain("did not go through"));
 		button("Don't keep this chat")!.focus();

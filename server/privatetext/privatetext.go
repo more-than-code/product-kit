@@ -8,7 +8,9 @@
 // stood there, so the text still reads.
 //
 // It does not find a person's name, a street, a password said in other words, or
-// a detail split over two messages. Tell people so, and keep the text no longer
+// a detail split over two messages. Of an email address that mixes Chinese with
+// other letters a part can stay, and a host name in another alphabet than the
+// Latin one stays outside an email address. Tell people so, and keep the text no longer
 // than it is needed. Where a detail and an ordinary word look the same, the word
 // goes too.
 package privatetext
@@ -76,6 +78,9 @@ const (
 	// since a sentence in Chinese goes on without a space, and at a bracket.
 	rest  = "[!#-&(-;=?-Z_a-~\\p{Latin}\\p{N}]"
 	label = `[\p{Latin}\p{N}_-]+`
+	// mailbox is a letter or digit of an email address, in a script that puts
+	// spaces between words: in Chinese it could be the sentence's.
+	mailbox = `\p{Latin}\p{Cyrillic}\p{Greek}\p{Arabic}\p{Hebrew}\p{M}\p{N}`
 
 	englishSecret = `password|passwd|passcode|pwd|pin code|pin|secret|api[ _-]?key|access[ _-]?key|private[ _-]?key|secret[ _-]?key|token|credential`
 	chineseSecret = `密码|密碼|口令|密钥|密鑰|金鑰|秘钥|令牌|權杖|权杖|凭证|憑證|验证码|驗證碼`
@@ -85,7 +90,7 @@ const (
 var (
 	webAddress = regexp.MustCompile(`(?i)[a-z][a-z0-9+.-]*://(?:` + rest + `|\[REDACTED\])*`)
 	// email is name@host, also without a dot (a shell's prompt), and with the path of git@host:owner/name.
-	email    = regexp.MustCompile(`[\p{Latin}\p{N}._%+'-]+@[\p{Latin}\p{N}][\p{Latin}\p{N}_.-]*(?::[A-Za-z0-9_~/][A-Za-z0-9_.~/-]*)?`)
+	email    = regexp.MustCompile(`(?:[` + mailbox + `._%+'-]+|\p{Han}{1,4})@[` + mailbox + `][` + mailbox + `_.-]*(?::[A-Za-z0-9_~/][A-Za-z0-9_.~/-]*)?`)
 	bareHost = regexp.MustCompile(`(?i)(?:` + label + `\.)+(?:xn--[a-z0-9-]+|\p{Latin}{2,})(?::[0-9]{1,5})?(?:[/?#]` + rest + `*)?`)
 	// colons is what may be an IPv6 address, or a time.
 	colons = regexp.MustCompile(`[0-9A-Za-z.]*:[0-9A-Za-z.:]*:[0-9A-Za-z.:]*(?:%[0-9A-Za-z]+)?`)
