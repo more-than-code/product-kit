@@ -4,6 +4,15 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## Unreleased
+
+- `guardrail`: a `Budget` is one day's amount that several chats share (`Config.Budget`, also in `visitorchat.Config`). A call in any of them counts against it, also while it runs. `Set` changes the amount while the server runs, and `Today` reads the amount and what is spent, for a settings page. `Spend.Day` is optional beside it. A chat with neither is still refused at the start.
+- `guardrail`, `visitorchat`: the message counts are optional. `Rules.MessagesPerDay`, `Rules.MessagesPerConversation`, `Config.PerAddress` and `PageConfig.StartsPerAddress` may be 0, which is no count; until now `New` refused that. A chat that sets them keeps them.
+- `usage/price`: `ParseUSD` reads an amount in US dollars that a person set, such as "5" or "2.50", as micro-USD, and refuses anything unclear.
+- `visitorchat`: an address at `PerAddress` gets the code `chat_network_limit` (`CodeNetwork`), still with 429 and the time. It was `chat_limit`, the same as a full conversation. A page with a sentence of its own for `chat_limit` should add one for the new code; the web package goes by the status, and its next release has words for it.
+- `guardrailtest`: a harness without message counts skips the check of them, and one without `Spend.Day` works with a `Budget`.
+- Not breaking: additions, and one new code. Every chat that starts today starts with the same limits. No new dependency.
+
 ## v0.77.0 — 2026-12-29
 
 - `visitorchat`: a page can show its conversation again after a reload or on the site's next page. `GET {path}/conversation` answers the messages so far, only to the browser that holds the conversation's cookie, and only while the conversation lives.

@@ -99,14 +99,24 @@
 		too_long: "chat_follow_failed",
 		signed_out: "chat_follow_ended",
 	} as const;
+	/** A conversation that is full: only a new one helps, so it has no Try again. */
+	const full = (problem: ChatProblem) => problem.code === "chat_limit" && problem.until === undefined;
+	/** The limits of `server/guardrail` and `server/visitorchat` that have a sentence of their own. */
+	function limitText(problem: ChatProblem) {
+		if (full(problem)) return "chat_limit_conversation";
+		if (problem.until === undefined) return undefined;
+		if (problem.code === "chat_resting") return "chat_limit_budget";
+		if (problem.code === "chat_network_limit") return "chat_limit_network";
+		return undefined;
+	}
 	const problemWords = (problem: ChatProblem) => {
 		const followUp = problem.followUp !== undefined;
 		if (rested(problem)) return kitText(followUp ? "chat_follow_rested" : "chat_rested");
-		return problemText?.(problem) ?? kitText((followUp ? FOLLOW_UP_TEXT : PROBLEM_TEXT)[problem.kind]);
+		return problemText?.(problem) ?? kitText(followUp ? FOLLOW_UP_TEXT[problem.kind] : (limitText(problem) ?? PROBLEM_TEXT[problem.kind]));
 	};
 	/** A limit that has passed: the question it refused can be sent now. */
 	const rested = (problem: ChatProblem) => problem.until !== undefined && session.restingUntil === undefined;
-	const canRetry = (problem: ChatProblem) => (problem.kind === "failed" || problem.kind === "busy" || problem.kind === "limit") && session.restingUntil === undefined;
+	const canRetry = (problem: ChatProblem) => (problem.kind === "failed" || problem.kind === "busy" || problem.kind === "limit") && !full(problem) && session.restingUntil === undefined;
 
 	let scroller = $state<HTMLElement | null>(null);
 	let content = $state<HTMLElement | null>(null);

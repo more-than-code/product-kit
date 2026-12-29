@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## Unreleased
+
+- `chat`: a limit says which one it is. `chat_resting` with a time says that today's budget for answers is used up, `chat_network_limit` that the network has reached its messages for the day, and `chat_limit` without a time that this chat is full and a new one helps, with no Try again. Other limits read as before, and `problemText` still comes first.
+- The kit's own text has 3 new texts for this (`chat_limit_budget`, `chat_limit_conversation`, `chat_limit_network`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.
+- Not breaking: additions only.
+
 ## v0.91.1 — 2026-12-29
 
 - `markdown`: a bare address in Chinese or Japanese text ends before a full-width mark such as `。`, `，` or `）`, or a typographic one such as `”`, `…` or `—`. Until now the link took in the mark and the words after it, so it was broken. An address with Chinese letters in its path stays whole, and `<https://…>` and `[text](https://…)` are as before. An address that really holds such a mark is written in one of those two forms.
