@@ -4,11 +4,16 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
-## Unreleased
+## v0.92.0 — 2026-12-29
 
 - `report-card`: `copyPicture(file, { maxBytes })` makes a small JPEG copy of a picked picture in the browser, for a product that shows people the pictures they sent (README, "Report card"). At most 2,000 pixels on the longer side, the right way up, on white where the picture is transparent, and within the size given. It answers `null` when that is not possible, so the report goes without a copy. `server/feedback`'s `CheckCopy` checks it.
 - `report-panel`: an addition in `ReportList` shows its pictures under its note, when the product gives them as the `pictureList` of a `SentAddition` and the list has its `pictures` words. `pictures` of an addition stays the count.
 - Not breaking: additions only.
+
+## v0.91.1 — 2026-12-29
+
+- `markdown`: a bare address in Chinese or Japanese text ends before a full-width mark such as `。`, `，` or `）`, or a typographic one such as `”`, `…` or `—`. Until now the link took in the mark and the words after it, so it was broken. An address with Chinese letters in its path stays whole, and `<https://…>` and `[text](https://…)` are as before. An address that really holds such a mark is written in one of those two forms.
+- Not breaking: a fix only.
 
 ## v0.91.0 — 2026-12-29
 
