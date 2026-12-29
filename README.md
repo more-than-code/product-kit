@@ -4900,7 +4900,8 @@ product's strip shows the ones its approvals can touch, always the same ones, ea
 | `secrets` | A password, a token, a secret value |
 | `data` | What is stored: a database, a person's records |
 | `sharing` | Who else can see something: made public, sent to another person or company |
-| `skills` | What AI agents follow |
+| `skills` | A skill: how AI agents do one kind of task |
+| `rules` (`web/v0.95.0`) | A rule: a short standing instruction that AI agents always follow |
 
 One table in the product turns a stored request into its `impact`. Name the strip as a type, so a page
 that forgets a touch does not compile:

@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## v0.95.0 — 2026-12-29
+
+- `approval`: a new touch, `rules`, with an icon of its own (a scroll) and the name "Rules" ("规则"), for a decision about a standing instruction that AI agents follow. Until now such a page could only light up `skills`, which is for a skill. It stands last in the strip, after `skills`, and only in a product that puts it in its `touches`.
+- The kit's own text has 1 new text for this (`approval_touch_rules`), in English and Simplified Chinese. A product with another language adds it to its `kit` file; until then it shows in English there, and the guard's `i18n` rule lists it if the product passes `kit`.
+- Not breaking: an addition only. A product with a full table of its own over every `ApprovalTouch` adds `rules` to it, or it does not compile.
+
 ## v0.94.0 — 2026-12-29
 
 - `chat`: in a landing site's frame (`closeTo`), a link to a page of that site changes the site's page and the chat stays open, when the site runs the script of `site/v0.7.0`. With an older site it opens a new tab, as before.

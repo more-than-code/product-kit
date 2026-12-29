@@ -9,7 +9,7 @@ export type ApprovalSeverity = "low" | "medium" | "high";
  * What a decision can touch, in the one order every page shows. The kit owns the list, so an icon
  * means the same in every product; a product's strip shows the ones its approvals can touch.
  */
-export const APPROVAL_TOUCHES = ["access", "host_files", "programs", "secrets", "data", "sharing", "skills"] as const;
+export const APPROVAL_TOUCHES = ["access", "host_files", "programs", "secrets", "data", "sharing", "skills", "rules"] as const;
 
 export type ApprovalTouch = (typeof APPROVAL_TOUCHES)[number];
 
