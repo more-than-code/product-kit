@@ -9,8 +9,10 @@
 	import { tick } from "svelte";
 	import { phone } from "../../phone.js";
 	import { cn } from "../../utils.js";
+	import { releaseMicrophone } from "../dictation/speech.js";
 	import ChatComposer from "./chat-composer.svelte";
 	import ChatMessages from "./chat-messages.svelte";
+	import { plainPress } from "./links.js";
 
 	/**
 	 * A whole chat: the conversation over the box. It fills its container, which must have a height,
@@ -24,15 +26,42 @@
 		/**
 		 * Only for a page that a landing site shows in its `SiteChat` frame: the site's origin, such as
 		 * `https://example.com`. Escape then tells that site to close the panel; the key itself stays in the frame.
+		 * A link to a page of the site changes the site's page, and `dictation` waits until the site has said
+		 * that it tells the chat when the panel closes: a frame can't see that.
 		 */
 		closeTo?: string;
 		class?: string;
 	} = $props();
 	let chat = $state<HTMLElement | null>(null);
+	/** The site around the frame runs `SiteChat`'s script. */
+	let siteAnswers = $state(false);
+
+	const framed = $derived(closeTo !== undefined && window.parent !== window);
+	const dictation = $derived(framed && !siteAnswers ? false : props.dictation);
+	const tellSite = (word: unknown) => window.parent.postMessage(word, closeTo!);
+
+	$effect(() => {
+		if (framed) tellSite("kit-site-chat:hello");
+	});
+
+	function onmessage(event: MessageEvent) {
+		if (!framed || event.source !== window.parent || event.origin !== new URL(closeTo!).origin) return;
+		if (event.data === "kit-site-chat:here") siteAnswers = true;
+		else if (event.data === "kit-site-chat:closed") releaseMicrophone();
+	}
 
 	function onkeydown(event: KeyboardEvent) {
-		if (!closeTo || event.key !== "Escape" || event.defaultPrevented || event.isComposing || window.parent === window) return;
-		window.parent.postMessage("kit-site-chat:close", closeTo);
+		if (!framed || event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
+		tellSite("kit-site-chat:close");
+	}
+
+	/** Without the site's script the link opens in a new tab, as any other. */
+	function onclick(event: MouseEvent) {
+		if (!siteAnswers || event.defaultPrevented) return;
+		const link = plainPress(event);
+		if (link?.origin !== new URL(closeTo!).origin) return;
+		event.preventDefault();
+		tellSite({ type: "kit-site-chat:go", href: link.href });
 	}
 
 	/**
@@ -53,9 +82,9 @@
 	});
 </script>
 
-<svelte:window {onkeydown} />
+<svelte:window {onkeydown} {onclick} {onmessage} />
 
 <div bind:this={chat} data-slot="chat" class={cn("flex h-full min-h-0 min-w-0 flex-col", className)}>
 	<ChatMessages {...props} />
-	<ChatComposer {...props} />
+	<ChatComposer {...props} {dictation} />
 </div>

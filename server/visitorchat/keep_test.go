@@ -441,6 +441,64 @@ func TestReadGivesTheConversationToItsVisitorOnly(t *testing.T) {
 	})
 }
 
+// A visitor goes to the site's next page while the answer is being written.
+func TestReadSaysWhatIsStillBeingAnswered(t *testing.T) {
+	s := &script{hold: make(chan struct{})}
+	_, me := newPage(t, testConfig(t, s))
+	want(t, me.begin(), 200, "")
+	web := httptest.NewServer(me.web)
+	defer web.Close()
+	ask := func(turn string, retry bool) {
+		t.Helper()
+		r, _ := http.NewRequest("POST", web.URL+"/api/ask", strings.NewReader(message(turn, "What is a host?", retry)))
+		r.Header.Set("Origin", origin)
+		r.Header.Set(header, "1")
+		r.AddCookie(&http.Cookie{Name: cookie, Value: me.secret})
+		res, err := http.DefaultClient.Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = res.Body.Close() // the page is gone
+	}
+	read := func(v *visitor) string {
+		r := httptest.NewRequest("GET", "/api/ask/conversation", nil)
+		r.AddCookie(&http.Cookie{Name: v.name, Value: v.secret})
+		w := httptest.NewRecorder()
+		v.web.ServeHTTP(w, r)
+		return strings.TrimSpace(w.Body.String())
+	}
+	answered := func(turn string) {
+		t.Helper()
+		s.hold <- struct{}{}
+		for range 200 {
+			if !strings.Contains(read(me), "running") {
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		if got := read(me); strings.Contains(got, "running") || !strings.Contains(got, `"id":"`+turn+`"`) || strings.Count(got, `"role"`) != 2 {
+			t.Fatalf("after the answer: %s", got)
+		}
+	}
+
+	first, again := nextTurn(), nextTurn()
+	ask(first, false)
+	if got, is := read(me), `{"messages":[],"running":{"turn_id":"`+first+`","text":"What is a host?"},"keep":"off"}`; got != is {
+		t.Errorf("%s, not %s", got, is)
+	}
+	if got := read(&visitor{web: me.web, name: me.name, secret: "guess"}); strings.Contains(got, "running") {
+		t.Errorf("another browser reads %s", got)
+	}
+	answered(first)
+
+	// Asked again, it stands once.
+	ask(again, true)
+	if got := read(me); !strings.HasPrefix(got, `{"messages":[],"running":{"turn_id":"`+again) {
+		t.Errorf("asked again: %s", got)
+	}
+	answered(again)
+}
+
 func TestReadTakesNoPost(t *testing.T) {
 	chat, err := New(testConfig(t, &script{}).Config)
 	if err != nil {

@@ -168,6 +168,10 @@ describe("SiteChat", () => {
 		expect(body).toContain(`href="${address}" target="_blank" rel="noopener"`);
 		expect(body).toMatch(/id="kit-site-chat" popover="auto" role="dialog" aria-labelledby="kit-site-chat-title"/);
 		expect(body).toMatch(/popovertarget="kit-site-chat" popovertargetaction="hide" aria-label="Close"/);
+		// Without the script it could do nothing, so it is not shown.
+		expect(body).toMatch(/<button type="button" class="size" aria-pressed="false" aria-label="Enlarge" hidden="">/);
+		expect(body).toContain(' allow="" ');
+		expect(html(SiteChat, { ...chat, microphone: true })).toContain(' allow="microphone" ');
 		const frame = body.match(/<iframe[^>]*>/)?.[0];
 		for (const part of [`src="${address}"`, 'title="Ask about Example"', 'loading="lazy"', 'allow=""', 'referrerpolicy="strict-origin"']) expect(frame).toContain(part);
 		expect(frame).not.toContain("allow-top-navigation");

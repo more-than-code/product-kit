@@ -393,8 +393,9 @@ func (c *Chat) forget(w http.ResponseWriter, t *Conversation) {
 
 // Read answers GET …/conversation with what a page shows when it opens: the
 // messages of t that the model still reads, in the web package's form, and
-// whether t is kept. A refused question is not among them, nor one whose answer
-// is still being written. t is nil when the request belongs to no conversation,
+// whether t is kept. A refused question is not among them. One whose answer is
+// still being written stands in "running", and the page asks again until it is
+// not there any more. t is nil when the request belongs to no conversation,
 // which has no messages; it comes from the product's session, never from the
 // request.
 func (c *Chat) Read(w http.ResponseWriter, r *http.Request, t *Conversation) {
@@ -405,11 +406,12 @@ func (c *Chat) Read(w http.ResponseWriter, r *http.Request, t *Conversation) {
 	}
 	answer := struct {
 		Messages []shown `json:"messages"`
+		Running  *asked  `json:"running,omitempty"`
 		Keep     string  `json:"keep"`
 		Days     int     `json:"keep_days,omitempty"`
 	}{Messages: []shown{}, Keep: keepOff}
 	if t != nil {
-		answer.Messages = t.shown()
+		answer.Messages, answer.Running = t.shown()
 	}
 	if !c.cfg.Off && c.cfg.Keep.On() {
 		answer.Keep, answer.Days = keepOn, c.cfg.Keep.cfg.Days
@@ -434,11 +436,15 @@ type shownPart struct {
 	Text string `json:"text"`
 }
 
-func (t *Conversation) shown() []shown {
+func (t *Conversation) shown() ([]shown, *asked) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	out := make([]shown, 0, len(t.messages))
-	for _, m := range t.messages {
+	messages := t.messages
+	if a := t.asking; a != nil {
+		messages = t.earlier(a.Turn, a.Text, a.retry)
+	}
+	out := make([]shown, 0, len(messages))
+	for _, m := range messages {
 		s := shown{ID: m.turn, Role: m.Role, Parts: []shownPart{}}
 		if m.Role == "user" {
 			s.ID += ":question" // the answer has the turn's id, as in the stream
@@ -451,5 +457,5 @@ func (t *Conversation) shown() []shown {
 		}
 		out = append(out, s)
 	}
-	return out
+	return out, t.asking
 }
