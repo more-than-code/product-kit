@@ -49,7 +49,7 @@ export class Dictation {
 		this.#take?.stop();
 	}
 
-	/** Lets go of the microphone at once. What was said stays. */
+	/** Lets go of the microphone at once, also after a take that an iPhone has not ended yet. What was said stays. */
 	release(): void {
 		this.#take?.drop(true);
 	}
@@ -71,7 +71,7 @@ export class Dictation {
 			},
 			onwords: (words) => {
 				// Somebody else wrote in the field meanwhile, such as "New chat" emptying it: theirs stays.
-				if (read() !== written) return this.release();
+				if (read() !== written) return this.#take?.drop();
 				const next = insertSaid(was, from, to, words, max);
 				write(next.text);
 				written = next.text;
@@ -79,7 +79,6 @@ export class Dictation {
 				if (to === was.length) requestAnimationFrame(() => showEnd(field));
 			},
 			onend: (problem) => {
-				this.#take = undefined;
 				this.state = "idle";
 				this.#failed = problem && { why: problem, text: read() };
 				if (caret !== undefined && read() === written) requestAnimationFrame(() => giveBack(field, caret!));

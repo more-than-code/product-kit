@@ -8,7 +8,10 @@ export type SpeechProblem = "unheard" | "blocked" | "unreachable" | "language" |
 export type Take = {
 	/** End it and keep what was said: the last words may still come before `onend`. */
 	stop: () => void;
-	/** End it now. `release` also lets go of the microphone at once, for a page that is left. */
+	/**
+	 * End it now. `release` also lets go of the microphone at once, for a page or a field that is left, and
+	 * still does after the take's end, while an iPhone may go on listening.
+	 */
 	drop: (release?: boolean) => void;
 };
 
@@ -101,15 +104,18 @@ let current: Take | undefined;
 export const listening = (): boolean => current !== undefined;
 
 /** The last take, let go before the browser ended it. */
-let settling: { ended: Promise<void>; abort: () => void } | undefined;
+let settling: { ended: Promise<void> } | undefined;
 
-function settle(rec: Recognition, abortNow: boolean) {
+/** Lets the browser end a take whose words no longer count. Returns what ends it at once. */
+function settle(rec: Recognition, abortNow: boolean): () => void {
 	let resolve!: () => void;
-	const mine = { ended: new Promise<void>((done) => (resolve = done)), abort };
+	const mine = { ended: new Promise<void>((done) => (resolve = done)) };
 	const timer = setTimeout(abort, DRAIN_MS);
 	let aborted = false;
 	function done() {
 		clearTimeout(timer);
+		aborted = true;
+		document.removeEventListener("visibilitychange", onhide);
 		rec.onend = null;
 		if (settling === mine) settling = undefined;
 		resolve();
@@ -121,10 +127,15 @@ function settle(rec: Recognition, abortNow: boolean) {
 		setTimeout(done, SETTLE_MS);
 		rec.abort();
 	}
+	function onhide() {
+		if (document.visibilityState === "hidden") abort();
+	}
+	document.addEventListener("visibilitychange", onhide);
 	rec.onstart = rec.onresult = rec.onerror = null;
 	rec.onend = done;
 	settling = mine;
 	if (abortNow) abort();
+	return abort;
 }
 
 /**
@@ -138,6 +149,7 @@ export function listen(options: { lang: string; onstart: () => void; onwords: (w
 	let rec: Recognition | undefined;
 	let started = false;
 	let ended = false;
+	let abort: (() => void) | undefined;
 	let words = "";
 	let problem: SpeechProblem | undefined;
 	let timer: ReturnType<typeof setTimeout> | undefined;
@@ -148,7 +160,7 @@ export function listen(options: { lang: string; onstart: () => void; onwords: (w
 		clearTimeout(timer);
 		document.removeEventListener("visibilitychange", onhide);
 		if (current === take) current = undefined;
-		if (rec) settle(rec, release || !natural || !started);
+		if (rec) abort = settle(rec, release || !natural || !started);
 		options.onend(why);
 	}
 	/** Ended by the browser or by Stop: with words, silence after them is no problem. */
@@ -167,7 +179,7 @@ export function listen(options: { lang: string; onstart: () => void; onwords: (w
 		},
 		drop(release = false) {
 			finish(undefined, release);
-			if (release) settling?.abort();
+			if (release) abort?.();
 		},
 	};
 	current = take;

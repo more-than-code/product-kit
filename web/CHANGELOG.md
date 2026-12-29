@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
-## Unreleased
+## v0.86.0 — 2026-12-29
 
 - `dictation`: a new entry. `DictationButton`, `DictationStatus` and `Dictation` put a microphone on a text field: the words show as they are said, by the browser's own speech recognition, with no service and no server part.
 - `chat`, `report-card`, `report-panel`: a new prop `dictation` (`true`, or `{ lang }`) puts the microphone in the chat box, the report's title and details, and the note to a sent report. It is off by default. Before turning it on, say on the privacy page that the browser's maker may process the sound (README, "Dictation").

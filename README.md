@@ -4372,6 +4372,8 @@ send it to its maker (such as Apple or Google) to turn it into text.
 - A take ends by itself after a minute, when the page is hidden, and when the field goes away.
 - On an iPhone or iPad a take ends on silence, and the next one can take a few seconds to start: the kit waits for the
   last one to end by itself, and plays a silent cue first, because iOS 27 otherwise hears nothing from the second take on.
+  So after Stop the phone may go on listening for up to 10 seconds. What it hears then is dropped, and leaving the page or
+  the field ends it at once.
 
 For a text field of your own:
 

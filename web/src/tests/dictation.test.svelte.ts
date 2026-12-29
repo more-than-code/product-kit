@@ -339,6 +339,36 @@ describe("on an iPhone", () => {
 		expect(first.stop).not.toHaveBeenCalled();
 		expect(first.abort).not.toHaveBeenCalled();
 	});
+	it.each([
+		["the page is hidden", () => (vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden"), document.dispatchEvent(new Event("visibilitychange")))],
+		["the field goes away", () => (unmount(app!), (app = undefined))],
+	])("lets go of a take that still runs after Stop when %s", async (_, leave) => {
+		chat();
+		await press();
+		cues[0]!.onend!();
+		await settle();
+		last().begins();
+		last().hears(["hello"]);
+		await press();
+		await settle(3_000);
+		expect(status()).toBe("");
+		expect(last().abort).not.toHaveBeenCalled();
+		leave();
+		expect(last().abort).toHaveBeenCalledOnce();
+	});
+	it("leaves a take to end by itself when the box was changed from outside", async () => {
+		const { session } = chat();
+		await press();
+		cues[0]!.onend!();
+		await settle();
+		last().begins();
+		last().hears(["one"]);
+		session.draft = "";
+		last().hears(["one two"]);
+		expect(session.draft).toBe("");
+		expect(status()).toBe("");
+		expect(last().abort).not.toHaveBeenCalled();
+	});
 	it("goes on when the cue or the last take never ends", async () => {
 		chat();
 		await press();
