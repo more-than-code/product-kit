@@ -43,6 +43,10 @@ describe("checkKitGuard: page-trail", () => {
 		["made of the entry's parts", { [PAGE]: `<script>import * as Trail from "${KIT}/breadcrumb";</script><Trail.Root />` }],
 		["in a component of a component, past a cycle", { [PAGE]: uses("$lib/Outer.svelte"), "src/lib/Outer.svelte": uses("./parts/Inner.svelte"), "src/lib/parts/Inner.svelte": `<script>import Outer from "../Outer.svelte"; import { Breadcrumbs } from "${KIT}/breadcrumb";</script><Outer /><Breadcrumbs items={[]} />` }],
 		["in a layout around it", { [PAGE]: plain, "src/routes/projects/+layout.svelte": trail }],
+		["in a layout with a reset of its own", { "src/routes/(app)/p/+page.svelte": plain, "src/routes/(app)/p/+layout@(app).svelte": trail }],
+		["in the layout a page resets to", { "src/routes/(app)/p/[id]/+page@(app).svelte": plain, "src/routes/(app)/+layout.svelte": trail }],
+		["in the root layout after a reset", { "src/routes/p/+page@.svelte": plain, "src/routes/+layout.svelte": trail }],
+		["in a snippet passed on by name", { [PAGE]: `<script>import Part from "$lib/Part.svelte"; import { Breadcrumbs } from "${KIT}/breadcrumb";</script>{#snippet top()}<Breadcrumbs items={[]} />{/snippet}<Part before={top} />` }],
 	])("is content with breadcrumbs %s", (_, files) => {
 		expect(run(files)).toEqual([]);
 	});
@@ -51,9 +55,22 @@ describe("checkKitGuard: page-trail", () => {
 		["imported and not shown", { [PAGE]: trail.replace("<Breadcrumbs items={[]} />", plain) }],
 		["in a component the page imports and does not show", { [PAGE]: uses("$lib/Trail.svelte", plain), "src/lib/Trail.svelte": trail }],
 		["of another package", { [PAGE]: trail.replace(KIT, "other-kit") }],
+		["in a snippet nothing renders", { [PAGE]: trail.replace("<Breadcrumbs items={[]} />", `${plain}{#snippet a()}<Breadcrumbs items={[]} />{/snippet}{#snippet b()}{@render a()}{/snippet}`) }],
 		["in the layout of another page", { [PAGE]: plain, "src/routes/hosts/+layout.svelte": trail }],
 	])("reports breadcrumbs %s", (_, files) => {
 		expect(run(files)).toMatchObject([{ rule: "page-trail", file: PAGE }]);
+	});
+
+	it.each<[string, string, Record<string, string>]>([
+		["+page@", "src/routes/p/[id]/+page@.svelte", { "src/routes/p/+layout.svelte": trail }],
+		["+page@ to a folder above it", "src/routes/(app)/p/[id]/+page@(app).svelte", { "src/routes/(app)/p/+layout.svelte": trail }],
+		["+layout@ between them", "src/routes/p/[id]/+page.svelte", { "src/routes/p/+layout.svelte": trail, "src/routes/p/[id]/+layout@.svelte": "<main></main>" }],
+	])("reports a page that leaves the layout with them: %s", (_, file, files) => {
+		expect(run({ [file]: plain, ...files })).toMatchObject([{ rule: "page-trail", file }]);
+	});
+
+	it("reports a page that draws a component from a variable", () => {
+		expect(run({ [PAGE]: "<svelte:component this={View} />" })).toMatchObject([{ rule: "page-trail" }]);
 	});
 
 	it("needs none on the start page, a listed top page, a bare page, a redirect or another file", () => {
@@ -61,7 +78,7 @@ describe("checkKitGuard: page-trail", () => {
 			"src/routes/+page.svelte": plain,
 			"src/routes/(app)/projects/+page.svelte": plain,
 			"src/routes/approvals/[id]/+page.svelte": plain,
-			"src/routes/old/+page.svelte": "<script>go();</script>\n<svelte:head><title>Old</title></svelte:head>",
+			"src/routes/old/+page.svelte": "<script>go();</script>\n<svelte:head><title>Old</title><meta name='robots' content='noindex' /></svelte:head>",
 			"src/lib/Part.svelte": plain,
 		};
 		expect(run(files, { topPages: ["/projects"], bareRoutes: (path) => path.startsWith("/approvals/") })).toEqual([]);

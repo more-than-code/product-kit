@@ -7,12 +7,19 @@
 import { readFileSync } from "node:fs";
 import { parse, type AST } from "svelte/compiler";
 import { componentFile } from "./decision-page.js";
-import { isElement, within } from "./page-actions.js";
+import { isElement, within, type Element, type Node } from "./page-actions.js";
 
 const KIT = /^@more-than-code\/product-kit-web\/([\w-]+)$/;
 
+/** A component, or an element that takes snippets as one does. */
+const TAKES_SNIPPETS = /^[A-Z]|\.|^svelte:(component|self|boundary)$/;
+
 export type Component = {
 	fragment: AST.Fragment;
+	/** The elements it can draw: not those in `<svelte:head>`, nor in a snippet that nothing renders or passes on. */
+	elements: Element[];
+	/** The bodies of the snippets that are drawn only where their name is used, not those written inside a component. */
+	snippets: Map<string, AST.Fragment>;
 	line: (at: number) => number;
 	/** The product's own component a name in the markup stands for: an absolute path. */
 	file: (name: string) => string | undefined;
@@ -21,6 +28,39 @@ export type Component = {
 	/** The kit's own name for it, when it is imported under another: `PageHeader`. */
 	kitName: (name: string) => string | undefined;
 };
+
+/** The snippets a component is given by writing them inside it. */
+export const givenSnippets = (el: Element): AST.SnippetBlock[] =>
+	TAKES_SNIPPETS.test(el.name) ? el.fragment.nodes.filter((n) => n.type === "SnippetBlock") : [];
+
+function read(ast: AST.Root): Pick<Component, "elements" | "snippets"> {
+	const given = new Set<unknown>([...within(ast.fragment)].flatMap((n) => (isElement(n) ? givenSnippets(n) : [])));
+	const snippets = new Map<string, AST.Fragment>();
+	for (const n of within(ast.fragment)) {
+		if (n.type !== "SnippetBlock" || given.has(n)) continue;
+		const block = n as unknown as AST.SnippetBlock;
+		snippets.set(block.expression.name, block.body);
+	}
+	const elements: Element[] = [];
+	const used = new Set<string>();
+	const walk = (node: unknown): void => {
+		if (Array.isArray(node)) return node.forEach(walk);
+		if (!node || typeof node !== "object") return;
+		const n = node as Node;
+		if (n.type === "SvelteHead" || (n.type === "SnippetBlock" && !given.has(n))) return;
+		if (isElement(n)) elements.push(n);
+		const name = n.type === "Identifier" ? String(n.name) : "";
+		const body = snippets.get(name);
+		if (body && !used.has(name)) {
+			used.add(name);
+			walk(body);
+		}
+		for (const [key, value] of Object.entries(n)) if (key !== "metadata") walk(value);
+	};
+	walk(ast.fragment);
+	walk(ast.instance);
+	return { elements, snippets };
+}
 
 export type PageTree = {
 	component: (path: string) => Component;
@@ -56,6 +96,7 @@ export function pageTree(root: string): PageTree {
 		}
 		const found: Component = {
 			fragment: ast.fragment,
+			...read(ast),
 			line: (at) => source.slice(0, at).split("\n").length,
 			file: (name) => files.get(name),
 			entry: (name) => kit.get(name.split(".")[0])?.entry,
@@ -69,9 +110,8 @@ export function pageTree(root: string): PageTree {
 	const shows = (path: string, entry: string, seen = new Set<string>()): boolean => {
 		if (seen.has(path)) return false;
 		seen.add(path);
-		const { fragment, file, entry: entryOf } = component(path);
-		for (const node of within(fragment)) {
-			if (!isElement(node)) continue;
+		const { elements, file, entry: entryOf } = component(path);
+		for (const node of elements) {
 			if (entryOf(node.name) === entry) return true;
 			const next = file(node.name);
 			if (next && shows(next, entry, seen)) return true;

@@ -13,7 +13,7 @@
 import { SECTION_NAV_MIN } from "../components/section-nav/section-nav.js";
 import type { AST } from "svelte/compiler";
 import { attribute, isElement, isHidden, OVERLAY, some, within, type Element, type Node } from "./page-actions.js";
-import type { Component, PageTree } from "./page-tree.js";
+import { givenSnippets, type Component, type PageTree } from "./page-tree.js";
 
 export type LongPage = {
 	/** Where the section stands that makes it too long, in the page. */
@@ -40,21 +40,25 @@ export function longPage(tree: PageTree, page: string): LongPage | null {
 	};
 
 	const inFragment = (component: Component, own: boolean): number => {
-		const snippets = new Map<string, AST.SnippetBlock>();
-		for (const n of within(component.fragment)) {
-			if (n.type === "SnippetBlock") {
-				const block = n as unknown as AST.SnippetBlock;
-				snippets.set(block.expression.name, block);
-			}
-		}
 		const rendering = new Set<string>();
 
 		const isTitle = (el: Element): boolean => {
-			if (el.name === "h2") return !isHidden(el);
+			if (isHidden(el)) return false;
+			if (el.name === "h2") return true;
 			const entry = component.entry(el.name);
 			const name = component.kitName(el.name);
 			if (entry === "card") return name === "Title" || name === "CardTitle";
 			return entry === "page-header" && name === "PageHeader" && some(attribute(el, "level"), (n) => n.type === "Literal" && n.value === 2);
+		};
+
+		/** A snippet where its name is used. */
+		const snippet = (name: string, before: number): number => {
+			const body = component.snippets.get(name);
+			if (!body || rendering.has(name)) return before;
+			rendering.add(name);
+			const after = walk(body, before);
+			rendering.delete(name);
+			return after;
 		};
 
 		/** The count after `node`, from the count before it. */
@@ -75,12 +79,7 @@ export function longPage(tree: PageTree, page: string): LongPage | null {
 				case "RenderTag": {
 					const call = (n as unknown as AST.RenderTag).expression;
 					const callee = call.type === "CallExpression" ? call.callee : call.expression.callee;
-					const block = callee.type === "Identifier" ? snippets.get(callee.name) : undefined;
-					if (!block || rendering.has(block.expression.name)) return before;
-					rendering.add(block.expression.name);
-					const after = walk(block.body, before);
-					rendering.delete(block.expression.name);
-					return after;
+					return callee.type === "Identifier" ? snippet(callee.name, before) : before;
 				}
 				default:
 					return isElement(n) ? element(n, before) : before;
@@ -95,11 +94,10 @@ export function longPage(tree: PageTree, page: string): LongPage | null {
 			if (own && before < SECTION_NAV_MIN && after >= SECTION_NAV_MIN) fifth ??= el.start;
 			// A card's title may hold the heading: `<Card.Title><h2>…`.
 			if (title) return after;
-			for (const child of el.fragment.nodes) {
-				// A snippet given to a component is a part it shows.
-				after = walk(child.type === "SnippetBlock" ? child.body : child, after);
-			}
-			return after;
+			// A snippet given to a component, inside it or by name, is a part it shows.
+			for (const n of within(el.attributes)) if (n.type === "Identifier") after = snippet(String(n.name), after);
+			for (const given of givenSnippets(el)) after = walk(given.body, after);
+			return walk(el.fragment, after);
 		};
 
 		return walk(component.fragment, 0);

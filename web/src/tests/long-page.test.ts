@@ -60,12 +60,14 @@ describe("checkKitGuard: long-page", () => {
 		expect(sections(`{#snippet a()}${h2(5)}{/snippet}`)).toBe(0);
 		expect(sections(`{#snippet a()}${h2(3)}{/snippet}{@render a()}${h2(2)}`)).toBe(5);
 		expect(sections(`<Group>{#snippet more()}${h2(3)}{/snippet}</Group>`)).toBe(5);
+		expect(sections(`{#snippet part()}${h2(3)}{/snippet}<Group more={part} />`)).toBe(5);
 	});
 
 	it.each([
 		["a loop", `{#each a as b}<h2>{b}</h2>{/each}${h2(4)}`],
 		["a dialog", `<Dialog.Root>${h2(1)}</Dialog.Root>${h2(4)}`],
 		["a hidden title", `<h2 class="sr-only">x</h2>${h2(4)}`],
+		["a hidden card title", `<Card.Title class="sr-only">x</Card.Title>${h2(4)}`],
 		["a smaller heading", `${h2(4)}<h3>x</h3>`],
 	])("does not count %s", (_, markup) => {
 		expect(run(markup)).toEqual([]);
@@ -76,6 +78,10 @@ describe("checkKitGuard: long-page", () => {
 		["with tabs of its own", `<Tabs items={[]} />{#if a}${h2(6)}{/if}`],
 	])("leaves alone a page %s", (_, markup) => {
 		expect(run(markup)).toEqual([]);
+	});
+
+	it("is not content with a SectionNav nothing renders", () => {
+		expect(sections(`{#snippet a()}<SectionNav sections={[]} />{/snippet}${h2(5)}`)).toBe(5);
 	});
 
 	it("leaves a Settings page to its own rule", () => {

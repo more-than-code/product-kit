@@ -47,7 +47,7 @@
 						class="max-sm:text-primary flex min-w-0 items-center gap-1 underline-offset-4 hover:underline max-sm:-ml-1 max-sm:min-h-11 max-sm:text-base max-sm:font-medium"
 					>
 						<ChevronLeft aria-hidden="true" class="size-5 shrink-0 sm:hidden" />
-						<span class="min-w-0 max-sm:truncate">{item.label}</span>
+						<span class="min-w-0 max-sm:line-clamp-1">{item.label}</span>
 					</Link>
 				{:else if index === items.length - 1}
 					<Page>{item.label}</Page>
