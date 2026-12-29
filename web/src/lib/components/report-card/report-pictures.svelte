@@ -100,7 +100,7 @@
 			disabled={disabled || pictures.length >= REPORT_PICTURES_MAX}
 			onclick={() => fileInput?.click()}><ImagePlus />{addLabel}</Button
 		>
-		{#if pasteHint}<span data-slot="report-paste-hint" class="hidden text-xs text-muted-foreground wrap-anywhere pointer-fine:inline">{pasteHint}</span>{/if}
+		{#if pasteHint && pictures.length < REPORT_PICTURES_MAX}<span data-slot="report-paste-hint" class="hidden text-xs text-muted-foreground wrap-anywhere pointer-fine:inline">{pasteHint}</span>{/if}
 	</div>
 	<!-- Always there, so a screen reader hears that a picture failed. -->
 	<p role="status" class="sr-only">{failures.join(" ")}</p>

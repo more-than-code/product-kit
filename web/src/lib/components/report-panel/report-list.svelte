@@ -4,7 +4,6 @@
 
 	/** `src` is the product's own address, `label` its alternative text, such as "Picture 1". */
 	export type SentPicture = Omit<ReportPicture, "upload">;
-	/** A report the person sent, as the product stored it. */
 	/** What the person added to a report later. */
 	export type SentAddition = {
 		/** "" when only pictures were added. */
@@ -14,6 +13,7 @@
 		/** How many pictures went with it. */
 		pictures?: number;
 	};
+	/** A report the person sent, as the product stored it. */
 	export type SentReport = {
 		id: string | number;
 		kind: ReportKind;
