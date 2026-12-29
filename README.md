@@ -2378,8 +2378,8 @@ and project menus, the bell and start-up logic (who is signed in, which project)
 
 | Entry | What it is |
 |---|---|
-| `/app-shell` | `AppShell`: skip link, header (snippets `brand`, `context` for the org and project menus, `actions` for the bell, `account`), page navigation, `<main id="content">`, optional `footer`. Props `nav` (`NavItem[]`: `href`, `label`, `icon` (required: the phone bar shows it), `short?`, `group?`: consecutive items with the same group form a section, divided on the tabs and listed under its heading there and in the More sheet; the bottom bar ignores it), `pathname`, `isCurrent?`, `barMax` (5), `width` (`wide`, 1152 px, the default, or `full`; `6xl` is the older name of `wide`; see "Page width"), and from `web/v0.52.0` `bare`: only the brand and the page, for a page that asks for one decision (see "Approve pages"). Below 640 px the header is one sticky row. Also `AppNav` alone, `splitNav`, `groupNav`, `isCurrentPath` (a page and the paths below it; `/` only itself), `BAR_MAX`. |
-| `/account-menu` | `AccountMenu`: `user` (`name`, `detail?`, `avatarUrl?`: https, or from `web/v0.78.0` a path on the app's own origin; initial as fallback), `links` (`href`, `label`, `icon`, `meta?`), `extra` snippet (called with `"menu"` or `"sheet"`), `i18n` (shows a Language row, `web/v0.31.0`), `theme` (shows `ThemeSwitch`), `onsignout`. An avatar-and-name dropdown from 640 px, an avatar button and bottom sheet below. Also `avatarSrc`, `avatarInitial` and `Avatar` (`name`, `src`, `class` for the size; `web/v0.78.0`): the round picture or initial alone. |
+| `/app-shell` | `AppShell`: skip link, header (snippets `brand`, `context` for the org and project menus, `actions` for the bell, `account`; from `web/v0.84.0` `assistant`, the button of the product's assistant: see "The header's icons"), page navigation, `<main id="content">`, optional `footer`. Props `nav` (`NavItem[]`: `href`, `label`, `icon` (required: the phone bar shows it), `short?`, `group?`: consecutive items with the same group form a section, divided on the tabs and listed under its heading there and in the More sheet; the bottom bar ignores it), `pathname`, `isCurrent?`, `barMax` (5), `width` (`wide`, 1152 px, the default, or `full`; `6xl` is the older name of `wide`; see "Page width"), and from `web/v0.52.0` `bare`: only the brand and the page, for a page that asks for one decision (see "Approve pages"). Below 640 px the header is one sticky row. Also `AppNav` alone, `splitNav`, `groupNav`, `isCurrentPath` (a page and the paths below it; `/` only itself), `BAR_MAX`. |
+| `/account-menu` | `AccountMenu`: `user` (`name`, `detail?`, `avatarUrl?`: https, or from `web/v0.78.0` a path on the app's own origin; initial as fallback), `links` (`href`, `label`, `icon`, `meta?`), `extra` snippet (called with `"menu"` or `"sheet"`), `i18n` (shows a Language row, `web/v0.31.0`), `theme` (shows `ThemeSwitch`), `onsignout`. Its button is the avatar alone, with the name as its tooltip and at the top of the menu (before `web/v0.84.0` the name stood beside it from 640 px): a dropdown from 640 px, a bottom sheet below. Also `avatarSrc`, `avatarInitial` and `Avatar` (`name`, `src`, `class` for the size; `web/v0.78.0`): the round picture or initial alone. |
 
 `AppNav` is a row of tabs under the header from 640 px; below, a bottom tab bar (icon over
 label, never scrolling, the first four and "More" past five, safe-area padding). With no items it
@@ -2402,6 +2402,50 @@ renders nothing. `main` gets bottom padding for the bar on phones.
 <AppShell {brand} {context} {actions} {account} nav={pages} pathname={page.url.pathname} width="wide">
 	{@render children()}
 </AppShell>
+```
+
+#### The header's icons
+
+The right side of the header holds icons only, in every product and at every width, in this order: the
+assistant, the bell, the account. They have one size, no word beside them, and each has a spoken name and a
+tooltip. A touch screen shows no tooltip, so an icon has to be plain without one.
+
+- **The assistant** (from `web/v0.84.0`): `AppShell`'s `assistant`, `{ label, icon, open, onclick }`. `label` is
+  its spoken name and tooltip, and the title of its panel, so the person meets one name: "Assistant". `icon` is
+  a line icon in the text's colour, such as a variant of the product's logo; the header sets its size. Leave
+  `assistant` out for a person who has none. This is the only button that opens it: a page does not repeat it.
+- **The bell**: `NotificationsBell` in `actions`. Anything else a product puts there is an icon button too
+  (`Button` with `variant="ghost"` and `size="icon"`, an `aria-label` and a `title`).
+- **The account**: `AccountMenu` in `account`.
+
+```svelte
+<AppShell
+	{brand} {context} {actions} {account} nav={pages} pathname={page.url.pathname}
+	assistant={user.hasAssistant ? { label: 'Assistant', icon: AssistantIcon, open, onclick: () => (open = !open) } : undefined}
+>
+	{@render children()}
+</AppShell>
+<ChatPanel bind:open {session} title="Assistant" pages={[{ href: '/help/chats', label: 'My chats' }, { href: '/help', label: 'Send a report' }]} />
+```
+
+#### Help and feedback, and My chats
+
+`/help-page` (from `web/v0.84.0`) has the two pages' arrangement. The words of the page, the data and the
+routes are the product's.
+
+| Export | What it is |
+|---|---|
+| `HelpPage` | `title`, `subtitle`, `before` (snippet above the title, for `Breadcrumbs`), `chats` (`{ href, label }`, the button to My chats beside the title; leave it out for a person without an assistant), `form` (snippet: `ReportCard`), `reportsTitle` and `reports` (snippet: `ReportList`). The form is in the first view. The page has no button for the assistant and does not list the chats: that list grows and would push the form down |
+| `ChatsPage` | The person's own chats, view only: `title`, `subtitle` (who can read them, how long they are kept), `before`, `chats` (`PastChat[]` of `{ id, title, updatedAt }`, newest first, or `null` while loading), `failed`, `formatDate`, `onretry`, `onopen(chat)` and `ondelete(chat)`. Delete asks first. `onopen` and `ondelete` reject when they fail, and the page says so; after a delete the product takes the chat out of `chats` |
+
+```svelte
+<ChatsPage
+	title="My chats"
+	{chats} {failed} {formatDate}
+	onretry={readChats}
+	onopen={async (chat) => { session.messages = await readChat(chat.id); open = true; }}
+	ondelete={async (chat) => { await deleteChat(chat.id); chats = chats.filter((c) => c.id !== chat.id); }}
+/>
 ```
 
 Each primitive has its own entry point (`/alert`, `/alert-dialog`, `/badge`, `/breadcrumb`, `/button`, `/card`,
@@ -2472,7 +2516,7 @@ Page pieces (`web/v0.13.0`), each its own entry; every word is a prop with an En
 | `/move-project` (`web/v0.39.0`) | `MoveProject` (`name`, `orgs`, `preview(orgId)`, `move(orgId)`, `onmoved(orgId, result)`, `blockerText(kind, count)`, `note`, `disabled`, `class`): the choice of an organization and the dialog that moves a project there. See "Organizations" below |
 | `/project-people` (`web/v0.81.0`) | `ProjectPeople`: who can open a project and as what, with adding, roles, removal and leaving. `ProjectVisibility`: who in the organization can open it. `MemberList`: an organization's members. `AccountToOrg`: the button and dialog that turn the person's account into an organization. `projectErrorText(error)` is the sentence for every refusal of `server/project`. See "A project's people" below |
 | `/agent-progress` | `AgentProgress` (`action`, `idle`, `since`, `class`): what an agent is doing while its turn runs, on one line whose words change in place: three moving dots in `primary`, the action, and the time so far ("11s", "1m 05s"). Put it last in the reply that is streaming, right under what the agent has written and shown so far, so it moves down as more arrives and is the first line when there is nothing yet. Mount it for the whole turn and remove it when the turn ends. `idle` (required) shows when there is no action to name; the dots say it is running, so the words need no "…". `since` is when the turn began, in ms; without it the count starts when the line appears. `currentAction(parts, label)` gives `action` from the reply's AI SDK parts: the newest tool call still running, else the last one until the answer's text starts. `label(tool, input)` returns the product's words, or `undefined` to leave the line on `idle`. It announces each action politely, never the time, so drop any other "responding" status |
-| `/chat` (`web/v0.76.0`) | `Chat` (`session`, `placeholder`, `notice`, `hint`, `maxLength`, `intro`, `starters`, `toolLabel`, `cards`, `links`, `problemText`, `problemActions` and more): a chat with a product's agent: the conversation, the box, Send and Stop, and every way a reply can end. `ChatPanel` (`open`, `title`, `newLabel`, `onnew`, and all of `Chat`'s): the same beside the page, or over the whole screen on a phone. `ChatSession`: the conversation itself, over the product's own route. `ChatMessages` and `ChatComposer` are the two halves. Needs `ai`, `marked` and `dompurify`. See "A chat with the product's agent" below |
+| `/chat` (`web/v0.76.0`) | `Chat` (`session`, `placeholder`, `notice`, `hint`, `maxLength`, `intro`, `starters`, `toolLabel`, `cards`, `links`, `problemText`, `problemActions` and more): a chat with a product's agent: the conversation, the box, Send and Stop, and every way a reply can end. `ChatPanel` (`open`, `title`, `newLabel`, `onnew`, `pages`, and all of `Chat`'s): the same beside the page, or over the whole screen on a phone. `ChatSession`: the conversation itself, over the product's own route. `ChatMessages` and `ChatComposer` are the two halves. Needs `ai`, `marked` and `dompurify`. See "A chat with the product's agent" below |
 | `/verified-badge` (`web/v0.56.0`) | `VerifiedBadge` (`verified`: `{ kind: 'github', name }`, `{ kind: 'operator', by }` or `null`; `class`): the check mark after the name of a verified organization, with a tip that says what was proved. Its colour is `--color-info`. See "Organizations" below |
 | `/help-tip` (`web/v0.50.0`) | `HelpTip` (`label`, its accessible name; `text` or children; `icon`, a snippet in place of the question mark; `class`): a help icon beside a title, a field or a table heading. Hover or keyboard focus shows the text; a click, a tap, Enter or Space keeps it open until a second press, Escape or a press outside. Use it where a person has to be able to read the explanation on a phone: `Tooltip` does not open by tap. It stays usable in a disabled fieldset, and one tip is open at a time. The Tab key reaches a link in children last on the page, so prefer plain text. `ColumnTips` (`tips` of `{ label, text }`, `label`, `class`): one button, below 640 px only, that opens a table's heading tips in a bottom sheet (see "Heading tips" above) |
 | `/clamp-text` (`web/v0.51.0`) | `ClampText` (`text`; `class` for its size and colour, `text-sm` by default, and `sm:min-h-0` to drop the room kept for a second line): a text cut to two lines, with the whole of it by hover, tap or keyboard when it is cut (see "Long text in rows" above). One tip is open at a time, together with `HelpTip` |
@@ -4061,7 +4105,8 @@ a chat installs. What it uses of `ai` adds about 50 kB (gzipped) to the page tha
 <ChatPanel
 	bind:open
 	{session}
-	title="Help"
+	title="Assistant"
+	pages={[{ href: "/help/chats", label: "My chats" }, { href: "/help", label: "Send a report" }]}
 	placeholder="Ask about Product"
 	notice="An AI assistant. Your messages are sent to Anthropic to answer you."
 	intro="Ask about your hosts and what you see here."
@@ -4076,6 +4121,12 @@ a chat installs. What it uses of `ai` adds about 50 kB (gzipped) to the page tha
 height, and goes by the container's width; on a page of its own, `PageBody` sets that width. `ChatPanel` stands beside the page from 1024 px, where the page
 gives it room (a right padding on `body`) and both can be used; below that it is a drawer, and on a phone
 the whole screen. For the on-screen keyboard, call `watchKeyboard()` once in the layout.
+
+**Links in the panel** (from `web/v0.84.0`). A link to a page of the product, in a reply or in `pages` (links under the
+intro, until the first message), changes the page and leaves the panel open beside it. Below 1024 px, where the panel
+covers the page, the click closes the panel, so the person sees the page; the chat is there when they open it again. A
+link to another site, or a click that opens a new tab, leaves the panel as it is. The product does nothing for this, and
+takes out a handler of its own that did it.
 
 **On a landing page.** A visitors' chat is a page of its own that holds only `Chat`, shown by the landing site in a
 frame ([Visitors' chat](#visitors-chat)). The page has no title bar and no Close: the site's panel has them.
@@ -4171,7 +4222,7 @@ one chat; make it where the `ChatSession` is made, so that it lives as long.
 </script>
 
 {#snippet change(card: ChatCard)}<ChatAction {actions} {card} />{/snippet}
-<ChatPanel {session} cards={{ prepare_deploy: change }} title="Help" />
+<ChatPanel {session} cards={{ prepare_deploy: change }} title="Assistant" />
 ```
 
 The card answers in one order: the act (`title`), the level and its reason, what it touches (`impact`, from the

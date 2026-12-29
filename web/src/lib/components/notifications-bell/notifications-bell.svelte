@@ -75,6 +75,8 @@
 
 	const unreadCount = $derived(unread ?? rows?.filter((row) => row.unread).length ?? 0);
 	const urgentCount = $derived(rows?.filter((row) => row.unread && row.urgent).length ?? 0);
+	/** Its spoken name and its tooltip. */
+	const name = $derived(label(unreadCount, urgentCount));
 	const canMarkAll = $derived(!marking && unreadCount > 0);
 
 	function setOpen(next: boolean): void {
@@ -212,8 +214,8 @@
 		{titleId}
 		bind:titleRef={titleEl}
 		triggerClass={cn(buttonVariants({ variant: "ghost", size: "icon" }), "relative size-11 shrink-0", className)}
-		triggerLabel={label(unreadCount, urgentCount)}
-		triggerProps={{ "data-slot": "notifications-bell" }}
+		triggerLabel={name}
+		triggerProps={{ "data-slot": "notifications-bell", title: name }}
 		{onOpenChange}
 		actions={markAllButton}
 	>
@@ -233,7 +235,8 @@
 		<Popover.Trigger
 			data-slot="notifications-bell"
 			class={cn(buttonVariants({ variant: "ghost", size: "icon" }), "relative shrink-0 max-sm:size-11", className)}
-			aria-label={label(unreadCount, urgentCount)}
+			aria-label={name}
+			title={name}
 		>
 			<Bell class="size-4" />
 			{@render dot()}

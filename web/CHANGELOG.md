@@ -4,6 +4,17 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## Unreleased
+
+- The header's right side holds icons only: the assistant, the bell, the account, in one size, each with a spoken name and a tooltip (README, "The header's icons").
+- `app-shell`: `AppShell` takes `assistant` (`{ label, icon, open, onclick }`), the button that opens the product's assistant. Without it nothing shows.
+- `account-menu`: the button is the avatar alone at every width. The name, which stood beside it from 640 px, is the button's tooltip and stays at the top of the menu.
+- `notifications-bell`: the bell has a tooltip, the same words as its spoken name.
+- `help-page`: a new entry. `HelpPage` arranges Help and feedback: the title with a button to the person's chats, the report form, the sent reports. `ChatsPage` lists the person's own chats, with Open, and Delete that asks first.
+- `chat`: `ChatPanel` takes `pages`, links under the intro such as "My chats" and "Send a report". A link to a page of the product closes the panel where it covers the page (below 1024 px) and leaves it open beside the page.
+- The kit's own text has 8 new texts for this (those that start with `chats_`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.
+- Not breaking for code: no prop changed. It is a change of look: `AccountMenu` no longer shows the name in the header, with no setting to keep it. A product test that reads the name there reads the button's `title`, and a product's own code that closes `ChatPanel` after a link comes out.
+
 ## v0.83.0 — 2026-12-29
 
 - `org-switch`: the person's own account shows by its name alone, "ann@example.com" where it was "Your account (ann@example.com)". The name to give is what they first signed up with, the main email address, or the account's unique username after a sign-up with GitHub (README, "Organizations"). Forms that name an organization still take the stored unique name. `move-project` and `account-deletion` still say "Your account (…)", and an account without a name is "Your account" as before.

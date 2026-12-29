@@ -1,16 +1,18 @@
 <script lang="ts">
 	import type { Snippet } from "svelte";
+	import { Button } from "../button/index.js";
 	import { cn } from "../../utils.js";
 	import AppNav from "./app-nav.svelte";
 	import { BAR_MAX, isCurrentPath, type NavItem } from "./app-nav.js";
 	import { setInFrame } from "./frame.js";
+	import type { HeaderAssistant } from "./header-assistant.js";
 	import { kitText } from "../i18n/kit-text.svelte.js";
 
 	/**
 	 * The console's frame, arrangement only: a skip link, the header, the page navigation, `<main
 	 * id="content">` and an optional footer, centred at `width`. The header holds the
-	 * brand, then the product's org and project menus (`context`), then on the right the bell
-	 * (`actions`) and the account menu (`account`); below 640 px it is one row that sticks to the
+	 * brand, then the product's org and project menus (`context`), then on the right one row of icons
+	 * without words: the assistant, the bell (`actions`) and the account menu (`account`); below 640 px it is one row that sticks to the
 	 * top. The page navigation is `AppNav` (tabs, a bottom tab bar on phones); without `nav`
 	 * there is none. `bare` leaves only the brand, for a page that asks for one decision. Start-up logic
 	 * (who is signed in, which project) stays in the product's layout.
@@ -18,6 +20,7 @@
 	let {
 		brand,
 		context,
+		assistant,
 		actions,
 		account,
 		children,
@@ -35,7 +38,9 @@
 		brand: Snippet;
 		/** The product's org and project menus, after the brand. */
 		context?: Snippet;
-		/** Buttons before the account menu (the bell). */
+		/** The way to the product's assistant, first of the icons. Leave it out for a person who has none. */
+		assistant?: HeaderAssistant;
+		/** Icon buttons before the account menu (the bell). */
 		actions?: Snippet;
 		/** The account menu (`AccountMenu`), at the right end. */
 		account?: Snippet;
@@ -53,7 +58,7 @@
 		 */
 		width?: "wide" | "full" | "6xl" | "5xl";
 		/**
-		 * Only the brand and the page: no menus, bell, account menu, navigation or footer. The product's
+		 * Only the brand and the page: no menus, assistant, bell, account menu, navigation or footer. The product's
 		 * layout sets it on its decision pages (README, "Approve pages").
 		 */
 		bare?: boolean;
@@ -78,8 +83,26 @@
 		{#if context && !bare}
 			<div class="flex min-w-0 items-center gap-x-1" data-slot="app-shell-context">{@render context()}</div>
 		{/if}
-		{#if (actions || account) && !bare}
+		{#if (assistant || actions || account) && !bare}
 			<div class="ml-auto flex shrink-0 items-center gap-x-1">
+				{#if assistant}
+					{@const Icon = assistant.icon}
+					<!-- `!`: a size class on the product's icon must not make it larger than the bell. -->
+					<Button
+						variant="ghost"
+						size="icon"
+						class="max-sm:[&_svg]:size-5! sm:[&_svg]:size-4!"
+						data-slot="assistant-button"
+						aria-label={assistant.label}
+						aria-expanded={assistant.open}
+						title={assistant.label}
+						onclick={(event: MouseEvent) => {
+							// Safari never focuses a clicked button, and the panel gives the focus back to what had it.
+							(event.currentTarget as HTMLElement).focus();
+							assistant.onclick();
+						}}><Icon aria-hidden="true" /></Button
+					>
+				{/if}
 				{@render actions?.()}
 				{@render account?.()}
 			</div>

@@ -15,10 +15,11 @@
 	import { kitText } from "../i18n/kit-text.svelte.js";
 
 	/**
-	 * The signed-in person's menu. From 640 px an avatar-and-name button
-	 * opens a dropdown; below, an avatar button opens a bottom sheet with the same rows: the links,
-	 * the product's `extra` rows, the language, the theme switch and Sign out. The avatar shows the image (what
-	 * `avatarSrc` takes) and falls back to the name's initial.
+	 * The signed-in person's menu. Its button is the avatar alone, like the other icons of the header;
+	 * the name is its tooltip and stands at the top of the menu. From 640 px it opens a dropdown; below,
+	 * a bottom sheet with the same rows: the links, the product's `extra` rows, the language, the theme
+	 * switch and Sign out. The avatar shows the image (what `avatarSrc` takes) and falls back to the
+	 * name's initial.
 	 */
 	let {
 		user,
@@ -73,13 +74,13 @@
 <div class="max-sm:hidden" data-slot="account-menu">
 	<DropdownMenu.Root>
 		<DropdownMenu.Trigger
-			class={cn(buttonVariants({ variant: "ghost", size: "sm" }), "max-w-56 min-w-0 shrink overflow-hidden")}
+			class={buttonVariants({ variant: "ghost", size: "icon" })}
 			aria-label={triggerName}
+			title={name}
 		>
 			{@render avatar("size-6")}
-			<span class="min-w-0 truncate">{name}</span>
 		</DropdownMenu.Trigger>
-		<!-- Without a width the content takes the trigger's (a short name) and clips the rows. -->
+		<!-- Without a width the content takes the trigger's and clips the rows. -->
 		<DropdownMenu.Content align="end" class="w-auto max-w-[calc(100vw-2rem)] min-w-56">
 			<div class="flex min-w-0 flex-col px-1.5 py-1 text-sm">
 				<span class="truncate font-medium">{name}</span>
@@ -133,6 +134,7 @@
 	title={name}
 	triggerClass={cn(buttonVariants({ variant: "ghost", size: "icon" }), "size-11 shrink-0 sm:hidden")}
 	triggerLabel={triggerName}
+	triggerProps={{ title: name }}
 >
 	{#snippet trigger()}{@render avatar("size-7")}{/snippet}
 	{#snippet lead()}{@render avatar("size-9")}{/snippet}
