@@ -2569,6 +2569,8 @@ Page pieces (`web/v0.13.0`), each its own entry; every word is a prop with an En
 | `/app-footer` (`web/v0.58.0`) | `AppFooter` (`email`, `links`, `class`): the line at the foot of an app's pages: the product's links (`{ href, label }`, such as Privacy and Terms), then its contact email. See "The contact email in the footer" below |
 | `/users` (`web/v0.60.0`) | `UserList` (`users` of `ListedUser`, `total`, `columns`, snippets `cell` and `note`, `actions(user)`, `userLabel`, `searchLabel`, `formatDate`, `class`): the list on a product's Users page, which only the product's owner sees: everyone with an account, newest first, with search, badges and the product's own columns and row actions. See "The Users page" below |
 | `/limits-card` (`web/v0.59.0`) | `LimitsCard` (`limits`, `title`, `description`, `words(limit)`, `format(value, use)`, `formatTime(iso)`): how much a person has used of what they may have, one bar for each limit, amber from 80 % and red when full. See "The limits card" below |
+| `/host-card` (`web/v0.90.0`) | `HostCard` (`title`, `level`, `status`, `provider`, `location`, `region`, `name`, `noProvider`, `sizes`, `facts`, `missing`, `class`, children): what a server is at a glance: who runs it and where, its CPU, RAM and disk with an optional usage bar each, then lines such as processor and system. See "Host card" below |
+| `/meter` (`web/v0.90.0`) | `Meter` (`value`, `max`, `text`, `class`): one thin usage bar with its words under it. See "Meter" below |
 | `/page-body` (`web/v0.44.0`) | `PageBody` (`width`, `class`, children; other attributes go on the element): a page's content column, with its width and the space around it. `page` (768 px, the default), `wide` (1152 px) or `narrow` (448 px). See "Page width" below |
 | `/form-dialog` | `FormDialog`: a button that opens a dialog holding one form, for "Add member" or "Create project" in a header's `actions`. `label`, `icon` (default a plus, `null` for none), `variant` and `id` for the button; `title`, `description`, `bind:open`, `failed`, `holdOutside`, `cancelLabel`, `onCloseComplete`. Its children snippet gets `settle(result)` and the `cancel` button: `"success"` or `"redirect"` closes it, `"failure"` or `"error"` keeps it open with what was typed. `Confirm` stays for yes-or-no questions |
 | `/human-check` (`web/v0.72.0`) | `HumanCheck` (`siteKey`, `action`, `onpass(token)`, `onfail`, `class`): Cloudflare Turnstile's box, for a form of the product's own. The sign-in cards show it themselves. See "A check on a busy day" below |
@@ -2706,6 +2708,56 @@ A `tone` needs its colour in the product's `app.css` (`--color-warning` and the 
 		{ name: t('slips.spelling'), value: t('slips.tooLittle') },
 	]}
 />
+```
+
+Meter (`web/v0.90.0`), entry `/meter`: one share of a whole, such as how much of a disk is in use, as a
+thin bar with its words under it. To compare several values use the bar list. `text` is required, since
+the bar is hidden from screen readers, and a change is not announced. A `value` of `null` draws a dashed
+outline, so it does not read as zero: say why in `text`.
+
+```svelte
+<Meter value={19} text={t('usage.inUse', { percent: 19 })} />
+<Meter value={null} text={t('usage.noReading')} />
+```
+
+Host card (`web/v0.90.0`), entry `/host-card`: what a server is at a glance. Every word is the product's,
+and the card guesses nothing.
+
+| Prop of `HostCard` | What it is |
+|---|---|
+| `title`, `level`, `status` | The heading, its level (2, or 3 where the card stands under an `h2`), and a snippet for a badge at its right |
+| `provider`, `location`, `region` | The provider's name, then the place under it. `location` is one text, or the parts in the order to read them: they are joined with a comma, and a part that repeats shows once (Singapore). `region` is the provider's own code, in brackets after the place, or alone when the place has no name. The icon is a plain cloud: no provider logos, which are trademarks |
+| `name`, `noProvider` | Without a `provider` the machine's `name` leads, with a server icon, and `noProvider` is the line under it ("Not at a known cloud provider"). The card does not show `location` and `region` then |
+| `sizes` | CPU, RAM and disk side by side: `{ label, value, usage? }`. `usage` is `{ percent, text }`, drawn as a `Meter`; leave it out where the page has charts |
+| `facts` | The lines below: `{ label, value }`, such as machine, processor and system |
+| `missing` | Required. The words for any value that is `null`, left out or empty ("Not reported"), so no place in the card is empty |
+| children | A note at the end of the card |
+
+```svelte
+<script lang="ts">
+	import { HostCard } from '@more-than-code/product-kit-web/host-card';
+</script>
+
+<HostCard
+	title={t('host.specs')}
+	provider={host.providerName}
+	location={[host.city, host.country]}
+	region={host.region}
+	name={host.model}
+	noProvider={t('host.noProvider')}
+	missing={t('host.notReported')}
+	sizes={[
+		{ label: t('host.cpu'), value: host.cpus, usage: { percent: load.cpu, text: t('host.inUse', { percent: load.cpu }) } },
+		{ label: t('host.ram'), value: host.memory },
+		{ label: t('host.disk'), value: host.disk },
+	]}
+	facts={[
+		{ label: t('host.processor'), value: host.processor },
+		{ label: t('host.system'), value: host.system },
+	]}
+>
+	{#snippet status()}<Badge variant="outline" tone="success">{t('host.online')}</Badge>{/snippet}
+</HostCard>
 ```
 
 Record header (`web/v0.26.0`), entry `/record-header`: the heading block of one record or document

@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## v0.90.0 — 2026-12-29
+
+- `host-card`: a new entry. `HostCard` shows what a server is at a glance: its provider and place, its CPU, RAM and disk side by side with an optional usage bar each, then lines such as processor and system. Without a known provider the machine's own name leads (README, "Host card").
+- `meter`: a new entry. `Meter` is one thin usage bar with what it says in words under it, for a page or card of your own (README, "Meter").
+- Not breaking: additions only.
+
 ## v0.89.0 — 2026-12-29
 
 - Breaking: `help-page`: `HelpPage` shows a button to the person's reports beside the one to their chats, in place of the list under the form, where it was hard to reach. `reports` is now a link (`{ href, label }`) and `reportsTitle` is gone. To move: put the `ReportList` on a page of its own (README, "Help and feedback, My reports and My chats") and pass its address.
