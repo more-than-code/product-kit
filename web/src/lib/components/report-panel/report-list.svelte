@@ -12,6 +12,11 @@
 		createdAt: string;
 		/** How many pictures went with it. */
 		pictures?: number;
+		/**
+		 * Those of them that the product can show, under the note. Shown only when the list has the words
+		 * for them, its `pictures`.
+		 */
+		pictureList?: SentPicture[];
 	};
 	/** A report the person sent, as the product stored it. */
 	export type SentReport = {
@@ -45,7 +50,7 @@
 		retryLabel: string;
 		/** "Show older reports". */
 		olderLabel: string;
-		/** Shows each report's pictures, small, and larger on a press. */
+		/** Shows each report's pictures, and those of its `additions`, small, and larger on a press. */
 		pictures?: {
 			/** Names the row of pictures. */
 			listLabel: string;

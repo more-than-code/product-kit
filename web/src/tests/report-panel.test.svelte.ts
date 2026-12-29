@@ -161,6 +161,32 @@ describe("ReportList", () => {
 		expect(items().map((li) => [...li.querySelectorAll("p")].map((p) => p.textContent!.trim()))[1]).toEqual(["Added on 2026-12-06 · 2 pictures"]);
 	});
 
+	it("shows an addition's pictures under its note, and only with the words for pictures", async () => {
+		const picture = (id: string) => ({ id, src: `/pictures/${id}`, label: `Picture ${id}` });
+		const load = async () => ({
+			reports: [report(1, { pictures: [picture("a")], additions: [{ note: "More", createdAt: "2026-12-05T00:00:00Z", pictures: 3, pictureList: [picture("b"), picture("c")] }] })],
+			hasMore: false,
+		});
+		const additions = { listLabel: "Added later", addedLabel: (d: string) => `Added on ${d}`, picturesLabel: (n: number) => `${n} pictures` };
+		show(load, { additions, pictures: { listLabel: "Pictures", openLabel: (p: { label: string }) => `Open ${p.label}`, goneText: "Gone" } });
+		await settle();
+		press(1);
+		const added = q("[data-slot=sent-additions] > li")!;
+		const names = (root: Element) => [...root.querySelectorAll("[data-slot=sent-picture]")].map((b) => b.getAttribute("aria-label"));
+		expect(names(added)).toEqual(["Open Picture b", "Open Picture c"]);
+		expect(names(document.body)).toEqual(["Open Picture a", "Open Picture b", "Open Picture c"]);
+		expect(added.querySelector("[data-slot=sent-pictures]")!.getAttribute("aria-label")).toBe("Pictures");
+		expect(added.textContent).toContain("3 pictures"); // one of them has no copy
+		unmount(app!);
+		app = undefined;
+
+		show(load, { additions });
+		await settle();
+		press(1);
+		expect(q("[data-slot=sent-additions]")!.textContent).toContain("3 pictures");
+		expect(q("[data-slot=sent-picture]")).toBeNull();
+	});
+
 	it("shows no additions without the words for them, or without any", async () => {
 		show(async () => ({ reports: [report(1, { additions: [{ note: "More", createdAt: "2026-12-05T00:00:00Z" }] })], hasMore: false }));
 		await settle();

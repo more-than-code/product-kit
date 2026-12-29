@@ -1,4 +1,5 @@
 import ReportAdditionCard, { type ReportAdditionStatus } from "./report-addition-card.svelte";
+import { copyPicture, REPORT_COPY_SIDE } from "./copy-picture.js";
 import ReportCard, { type ReportMatch, type ReportStatus } from "./report-card.svelte";
 import {
 	cleanNote,
@@ -16,6 +17,8 @@ import {
 export {
 	cleanNote,
 	cleanReport,
+	copyPicture,
+	REPORT_COPY_SIDE,
 	REPORT_DETAILS_MAX,
 	REPORT_NOTE_MAX,
 	REPORT_PICTURES_MAX,
