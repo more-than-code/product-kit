@@ -2,7 +2,10 @@ package connecttest
 
 import (
 	"context"
+	"encoding/base64"
+	"errors"
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -171,6 +174,68 @@ func Run(t *testing.T, newStore func(t *testing.T) connect.Store) {
 	})
 
 	t.Run("whole connection", func(t *testing.T) { flow(t, newStore(t)) })
+}
+
+// RunLock is the connect.Lock contract, for a product's own lock: against a
+// stand-in for its key service, or the real one.
+//
+// It checks: a value opens with its own binding, also one that holds a NUL; two
+// seals of one value differ and hold no part of it in plain; another binding, a
+// changed value and one that is not the lock's are seal.ErrOpen, so the owner
+// is told to connect again; a call whose ctx has ended is not seal.ErrOpen, so
+// that the owner is not told so for a key service that is only slow.
+func RunLock(t *testing.T, lock connect.Lock) {
+	t.Helper()
+	ctx := context.Background()
+	const binding = "connect\x00contract\x00token\x001"
+	secret := token.New("test_ing_")
+	sealed, err := lock.Seal(ctx, secret, binding)
+	must(t, err)
+	again, err := lock.Seal(ctx, secret, binding)
+	must(t, err)
+	if sealed == "" || sealed == again {
+		t.Fatal("a sealed value is empty, or two seals of one value are the same")
+	}
+	if strings.Contains(sealed, secret) || strings.Contains(sealed, base64.RawStdEncoding.EncodeToString([]byte(secret))) {
+		t.Error("the sealed value holds the secret")
+	}
+	for _, v := range []string{sealed, again} {
+		if got, err := lock.Open(ctx, v, binding); err != nil || got != secret {
+			t.Errorf("Open does not return what Seal was given (%v)", err)
+		}
+	}
+	for name, v := range map[string][2]string{
+		"another binding":      {sealed, "connect\x00contract\x00token\x002"},
+		"no binding":           {sealed, ""},
+		"a changed value":      {changed(sealed), binding},
+		"a shortened value":    {sealed[:len(sealed)/2], binding},
+		"an empty value":       {"", binding},
+		"the secret in plain":  {secret, binding},
+		"a value of seal.Box":  {"v1.k1." + token.New(""), binding},
+		"text that is no seal": {"not sealed", binding},
+	} {
+		if got, err := lock.Open(ctx, v[0], v[1]); !errors.Is(err, seal.ErrOpen) || got != "" {
+			t.Errorf("%s: Open = %v, want seal.ErrOpen and no value", name, err)
+		}
+	}
+	ended, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := lock.Open(ended, sealed, binding); errors.Is(err, seal.ErrOpen) {
+		t.Error("Open with an ended context: seal.ErrOpen, which reads as a lost connection")
+	}
+}
+
+// changed is v with a character in its middle replaced, by another letter and
+// not only another case, which hex and base32 may read as the same.
+func changed(v string) string {
+	b := []byte(v)
+	i := len(b) / 2
+	if b[i] == 'A' || b[i] == 'a' {
+		b[i] = 'B'
+	} else {
+		b[i] = 'A'
+	}
+	return string(b)
 }
 
 // flow is one connection's life over store, against the kit's OAuth server.
