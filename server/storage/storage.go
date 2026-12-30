@@ -1,8 +1,9 @@
-// Package storage keeps a product's files in one Supabase Storage bucket, over its REST API: upload,
-// read, list, delete and signed download links. It holds no keys, names or limits of a product; who
-// may see a file is the product's check, made before it calls this package.
+// Package storage keeps a product's files in one bucket: upload, read, list, delete and signed links.
+// It holds no keys, names or limits of a product; who may see a file is the product's check, made
+// before it calls this package. New opens a bucket of Supabase Storage, over its REST API, and NewS3
+// one of a storage with the S3 API, such as Cloudflare R2 or AWS S3. Both give the same Bucket.
 //
-// The product reaches the bucket with a token of a Postgres role of its own, whose row-level
+// In Supabase the product reaches the bucket with a token of a Postgres role of its own, whose row-level
 // security policies on storage.objects name that one bucket (README, "Files in Supabase Storage").
 // It gives the email and password of an account with that role, and the package signs in and renews
 // the token by itself, or it gives a long-lived token.
@@ -57,6 +58,10 @@ var (
 	ErrTooLarge = errors.New("storage: the file is too large")
 	// ErrSize means that the body was shorter or longer than the size given to Put.
 	ErrSize = errors.New("storage: the body is not the size given")
+	// ErrNoUpload means that SignUpload was called on a Bucket of New: only NewS3 has upload links.
+	ErrNoUpload = errors.New("storage: signed upload links need a bucket opened with NewS3")
+
+	errTooMany = errors.New("storage: list: more than 100,000 entries")
 )
 
 // Error is a request that Storage refused or did not answer. It names no key, bucket, address or
@@ -65,14 +70,18 @@ var (
 type Error struct {
 	Op     string // put, get, list, delete, sign or check; or sign in, the account's own sign-in
 	Status int    // the status in the answer's body, or else the HTTP status; 0 for no answer
-	Code   string // Supabase's code, such as AccessDenied or NoSuchBucket; may be empty
+	Code   string // the storage's code, such as AccessDenied or NoSuchBucket; may be empty
 	cause  error
+	from   string // who answered; empty is Supabase
 }
 
 func (e *Error) Error() string {
 	from := "Supabase Storage"
 	if e.Op == "sign in" {
 		from = "Supabase Auth"
+	}
+	if e.from != "" {
+		from = e.from
 	}
 	switch {
 	case e.Status == 0 && e.cause != nil:
@@ -112,7 +121,7 @@ type Config struct {
 	BodyTimeout time.Duration
 }
 
-// Bucket is one bucket of Supabase Storage. It is safe for concurrent use.
+// Bucket is one bucket, opened with New or NewS3. It is safe for concurrent use.
 type Bucket struct {
 	base        string // https://<ref>.supabase.co
 	name        string
@@ -121,6 +130,7 @@ type Bucket struct {
 	account     *account // nil with a fixed token
 	bodyTimeout time.Duration
 	client      *http.Client
+	s3          *s3 // nil for Supabase
 }
 
 var (
@@ -132,9 +142,8 @@ var (
 // New checks c, so a mistake stops the server at start. Its errors name the field and never the
 // value. It sends nothing.
 func New(c Config) (*Bucket, error) {
-	u, err := url.Parse(c.URL)
-	if err != nil || u.Host == "" || u.User != nil || strings.Trim(u.Path, "/") != "" || u.RawQuery != "" || u.Fragment != "" ||
-		(u.Scheme != "https" && !(u.Scheme == "http" && loopback(u.Hostname()))) {
+	base, err := origin(c.URL)
+	if err != nil {
 		return nil, errors.New("storage: URL must be the project's https address without a path")
 	}
 	if !bucketName.MatchString(c.Bucket) {
@@ -170,8 +179,8 @@ func New(c Config) (*Bucket, error) {
 		c.BodyTimeout = defaultBodyTimeout
 	}
 	b := &Bucket{
-		base: u.Scheme + "://" + strings.ToLower(u.Host), name: c.Bucket, key: c.Key, token: c.Token, bodyTimeout: c.BodyTimeout,
-		client: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
+		base: base, name: c.Bucket, key: c.Key, token: c.Token, bodyTimeout: c.BodyTimeout,
+		client: newClient(),
 	}
 	if signsIn {
 		b.account = &account{client: b.client, url: b.base + "/auth/v1/token?grant_type=password",
@@ -180,12 +189,33 @@ func New(c Config) (*Bucket, error) {
 	return b, nil
 }
 
+// origin is raw as scheme://host, when it is no more than that: https, or http on loopback. The
+// scheme's own port is left out: browsers never send it, and a signed link holds the host as sent.
+func origin(raw string) (string, error) {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" || u.User != nil || strings.Trim(u.Path, "/") != "" || u.RawQuery != "" || u.Fragment != "" ||
+		(u.Scheme != "https" && !(u.Scheme == "http" && loopback(u.Hostname()))) {
+		return "", errors.New("storage: not an address")
+	}
+	port := map[string]string{"https": ":443", "http": ":80"}[u.Scheme]
+	return u.Scheme + "://" + strings.TrimSuffix(strings.ToLower(u.Host), port), nil
+}
+
+// newClient follows no redirect, so the credentials go nowhere else.
+func newClient() *http.Client {
+	return &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+}
+
 // Check asks Storage for the bucket itself, signing in first when the Bucket has an account: for a
 // settings form, or once after the setup. The role needs the read policy on storage.buckets (README).
 // ErrSignIn is a refused account and ErrRole one with another role; Error.Code NoSuchBucket is a wrong
 // bucket name, a missing policy or, with a fixed Token, one that has expired. It does not try the
-// policies on the files.
+// policies on the files. On S3 storage it lists one file, so it finds a wrong key, bucket or region, and
+// does not try whether the key may write.
 func (b *Bucket) Check(ctx context.Context) error {
+	if b.s3 != nil {
+		return b.s3.check(ctx, "check")
+	}
 	return b.call(ctx, "check", http.MethodGet, "bucket/"+b.name, nil, nil)
 }
 
@@ -215,8 +245,18 @@ type PutOptions struct {
 	// The role then needs an update policy too.
 	Overwrite bool
 	// CacheControl is the Cache-Control that Storage serves, such as no-cache; empty leaves
-	// Supabase's default.
+	// Supabase's default, and none on S3 storage.
 	CacheControl string
+}
+
+func (o PutOptions) check() error {
+	if o.ContentType == "" {
+		return errors.New("storage: ContentType is required")
+	}
+	if control.MatchString(o.ContentType) || control.MatchString(o.CacheControl) {
+		return errors.New("storage: ContentType and CacheControl must hold no line breaks or other control characters")
+	}
+	return nil
 }
 
 // Put uploads size bytes of body under key, without holding them in memory. A body that fails, ends
@@ -229,11 +269,8 @@ func (b *Bucket) Put(ctx context.Context, key string, body io.Reader, size int64
 	if !ValidKey(key) {
 		return ErrKey
 	}
-	if o.ContentType == "" {
-		return errors.New("storage: ContentType is required")
-	}
-	if control.MatchString(o.ContentType) || control.MatchString(o.CacheControl) {
-		return errors.New("storage: ContentType and CacheControl must hold no line breaks or other control characters")
+	if err := o.check(); err != nil {
+		return err
 	}
 	if size < 0 {
 		return ErrSize
@@ -248,6 +285,9 @@ func (b *Bucket) Put(ctx context.Context, key string, body io.Reader, size int64
 			return bodyError(err)
 		}
 		send = http.NoBody
+	}
+	if b.s3 != nil {
+		return b.s3.put(ctx, key, src, send, size, o)
 	}
 	req, err := b.request(ctx, http.MethodPost, "object/"+b.name+"/"+key, send)
 	if err != nil {
@@ -279,6 +319,32 @@ func (b *Bucket) Get(ctx context.Context, key string, limit int64) ([]byte, erro
 	}
 	ctx, cancel := context.WithTimeout(ctx, b.bodyTimeout)
 	defer cancel()
+	res, err := b.open(ctx, key)
+	if err != nil {
+		return nil, err
+	}
+	defer drain(res)
+	if res.ContentLength > limit {
+		return nil, ErrTooLarge
+	}
+	data, err := io.ReadAll(io.LimitReader(res.Body, limit))
+	if err != nil {
+		return nil, b.noAnswer("get", ctx)
+	}
+	switch n, err := io.ReadFull(res.Body, make([]byte, 1)); {
+	case n > 0:
+		return nil, ErrTooLarge
+	case err != io.EOF: // cut off after exactly limit bytes
+		return nil, b.noAnswer("get", ctx)
+	}
+	return data, nil
+}
+
+// open asks for the object at key; the answer is a good one, and open.
+func (b *Bucket) open(ctx context.Context, key string) (*http.Response, error) {
+	if b.s3 != nil {
+		return b.s3.get(ctx, key)
+	}
 	req, err := b.request(ctx, http.MethodGet, "object/"+b.name+"/"+key, nil)
 	if err != nil {
 		return nil, err
@@ -287,24 +353,18 @@ func (b *Bucket) Get(ctx context.Context, key string, limit int64) ([]byte, erro
 	if err != nil {
 		return nil, noAnswer("get", ctx)
 	}
-	defer drain(res)
 	if err := refused("get", res); err != nil {
+		drain(res)
 		return nil, err
 	}
-	if res.ContentLength > limit {
-		return nil, ErrTooLarge
+	return res, nil
+}
+
+func (b *Bucket) noAnswer(op string, ctx context.Context) error {
+	if b.s3 != nil {
+		return noAnswerS3(op, ctx)
 	}
-	data, err := io.ReadAll(io.LimitReader(res.Body, limit))
-	if err != nil {
-		return nil, noAnswer("get", ctx)
-	}
-	switch n, err := io.ReadFull(res.Body, make([]byte, 1)); {
-	case n > 0:
-		return nil, ErrTooLarge
-	case err != io.EOF: // cut off after exactly limit bytes
-		return nil, noAnswer("get", ctx)
-	}
-	return data, nil
+	return noAnswer(op, ctx)
 }
 
 // Delete deletes the objects at keys, 100 to a request. One that is not there is not an error, and
@@ -317,6 +377,12 @@ func (b *Bucket) Delete(ctx context.Context, keys ...string) error {
 		}
 	}
 	for batch := range slices.Chunk(keys, deleteBatch) {
+		if b.s3 != nil {
+			if err := b.s3.deleteBatch(ctx, batch); err != nil {
+				return err
+			}
+			continue
+		}
 		if err := b.call(ctx, "delete", http.MethodDelete, "object/"+b.name, map[string]any{"prefixes": batch}, nil); err != nil {
 			return err
 		}
@@ -331,7 +397,7 @@ type Entry struct {
 }
 
 // List is what is directly under a folder, by name; folder "" is the whole bucket's top level. An
-// empty folder, and one that is not there, list nothing. Storage compares the folder without regard
+// empty folder, and one that is not there, list nothing. Supabase compares the folder without regard
 // to case, so keep keys that differ only in case out of one bucket. More than 100,000 entries are an
 // error, never a cut-off list.
 func (b *Bucket) List(ctx context.Context, folder string) ([]Entry, error) {
@@ -341,6 +407,9 @@ func (b *Bucket) List(ctx context.Context, folder string) ([]Entry, error) {
 			return nil, ErrKey
 		}
 		prefix = folder + "/"
+	}
+	if b.s3 != nil {
+		return b.s3.list(ctx, prefix)
 	}
 	entries := []Entry{}
 	for page := range listPages {
@@ -361,7 +430,7 @@ func (b *Bucket) List(ctx context.Context, folder string) ([]Entry, error) {
 			return entries, nil
 		}
 	}
-	return nil, errors.New("storage: list: more than 100,000 entries")
+	return nil, errTooMany
 }
 
 // SignDownload is a link that downloads the object at key, with no sign-in, until expires has passed
@@ -372,8 +441,11 @@ func (b *Bucket) SignDownload(ctx context.Context, key string, expires time.Dura
 	if !ValidKey(key) {
 		return "", ErrKey
 	}
-	if expires < time.Second || expires > MaxExpiry {
-		return "", errors.New("storage: expires must be from 1 second to 7 days")
+	if err := checkExpiry(expires); err != nil {
+		return "", err
+	}
+	if b.s3 != nil {
+		return b.s3.signDownload(ctx, key, expires)
 	}
 	var answer struct {
 		SignedURL string `json:"signedURL"`
@@ -389,6 +461,13 @@ func (b *Bucket) SignDownload(ctx context.Context, key string, expires time.Dura
 		return "", errors.New("storage: sign: unreadable answer")
 	}
 	return b.base + "/storage/v1/" + path + "?token=" + url.QueryEscape(u.Query().Get("token")), nil
+}
+
+func checkExpiry(d time.Duration) error {
+	if d < time.Second || d > MaxExpiry {
+		return errors.New("storage: expires must be from 1 second to 7 days")
+	}
+	return nil
 }
 
 func (b *Bucket) request(ctx context.Context, method, path string, body io.Reader) (*http.Request, error) {

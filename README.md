@@ -94,7 +94,7 @@ its own.
 | `server/comments` | Threads of comments on a record, or on one line or field of it, with the version and a quote of what the person read. `Service` has `Start`, `Answer`, `Add` (for the tool), `Close`, `Reopen`, `Delete` (one's own, for good; its place stays), `EraseUser` for a deleted account, `List`, `Get` and `OpenCounts`. A `Caller` carries the audiences they may see; a thread outside them is a 404. An agent comments and answers, closes only a thread it started, and never reopens, deletes or approves. `OnEvent` tells the product what started, was answered or closed. Also the contract of the MCP tools `list_comments`, `add_comment` and `close_comment`, and their `toolparity` rows. The product owns the tables and their SQL (`Store`), what an anchor names and who may see the record. `commentstest` has `Run`, the contract suite, and `Mem`. See "Comments on a record" below | `server/v0.61.0` |
 | `server/speech`, `server/speech/openai`, `server/speech/google`, `server/speech/azure` | Text to speech: a `Speaker` reads a text aloud (`Speak`) and lists its `Voices` with the languages they speak. The answer is an MP3, its length, the model and what the service charges for, in the form `server/usage` records, also when the call failed. OpenAI is a chat model that speaks, so its transcript is compared with the text, audio too short for the text is thrown away, and it is asked twice at most. Google has the Chirp 3 HD voices, and Azure (since `server/v0.63.0`) its neural voices. No prices: those rows are the product's. `speechtest` has a pretend service for all three. See "Text to speech" below | `server/v0.62.0` |
 | `server/live` | Tells an open page that something it shows has changed; the page then reads it through the product's own API. A signal carries a topic and a stamp, never data. `Publisher`, with two implementations: `Hub` (streams held in this process, for a product on a long-running server; checks each listener) and `Supabase` (one request per change through Supabase Realtime, for a product on short-lived functions). `Topics` makes unguessable topic names for the second. The web half is `/live` | `server/v0.36.0` |
-| `server/storage` | A product's files in one Supabase Storage bucket: `New(Config)`, then `Put` (streamed, with a size and a content type; a taken key is `ErrExists` unless `Overwrite`), `Get`, `List`, `Delete`, `SignDownload` (a download link that expires) and `Check` (are the settings right). It signs in as an account of the product's own Postgres role and renews the token by itself, or takes a long-lived token; it refuses one for any other role, so a pasted service key stops the server. An expired token is an error and never `ErrNotFound`. Errors name no key, bucket or credential | `server/v0.41.0`; the account and `Check` `server/v0.79.0` |
+| `server/storage` | A product's files in one bucket, of Supabase Storage (`New(Config)`) or of a storage with the S3 API such as Cloudflare R2 or AWS S3 (`NewS3(S3Config)`). Both give the same `Bucket`: `Put` (streamed, with a size and a content type; a taken key is `ErrExists` unless `Overwrite`), `Get`, `List`, `Delete`, `SignDownload` (a download link that expires) and `Check` (are the settings right). An S3 bucket also has `SignUpload`, a link with which a browser uploads one file of a fixed size and type straight into the storage. For Supabase it signs in as an account of the product's own Postgres role and renews the token by itself, or takes a long-lived token; it refuses one for any other role, so a pasted service key stops the server. An expired token is an error and never `ErrNotFound`. Errors name no key, bucket or credential | `server/v0.41.0`; the account and `Check` `server/v0.79.0`; `NewS3` and `SignUpload` `server/v0.86.0` |
 | `server/uploadlink` | A temporary link through which an agent sends files to a product, when they are too big for a tool call: `New(Config)`, then `Make(Request)` for the product's tool, and the handler for `PUT <path>/{name}`. The link is sealed (no table), ends in an hour at most and can only add files; its secret is a header, never the address. The product supplies `Allowed` (asked for every file) and `Take` (checks and stores it). `uploadlinktest` has a pretend sender. See "Upload links for agents" below | `server/v0.72.0` |
 | `server/llm/anthropic` (module `server/llm`) | The `agent.Model` for Claude on the Messages API (official Go SDK): adaptive thinking with summarized reasoning, effort, cached system prompt and conversation, eager tool input, web search 20260318 with its code execution step, `tool_choice` none on the final step; the app shapes provider tool output with `ServerToolOutput`; since `server/llm/v0.2.0` each step reports the answering model and the 1-hour cache writes (for `server/usage`); `Call` runs one call with no tools (text, optional text-delta callback, answering model, usage; no cache mark for the conversation or `System` since `server/llm/v0.3.1`), `Fallbacks` sends the server-side refusal fallback, `RefusalText` ends a refused step with a text and `content-filter`, `SystemBlocks` sends the system prompt as blocks with or without a cache mark; `CheckKey` checks a key and a model without sending a message; `TurnModel`, `TopicCheck` and `ErrorStatus` are what a chat under `server/guardrail` needs from Claude (`server/llm/v0.7.0`) | `server/llm/v0.1.0` |
 
@@ -4079,6 +4079,72 @@ What the kit cannot check, for each product's adoption:
 - Keys are `A-Z a-z 0-9 . _ -` and single slashes. Keep the name a person gave the file in a table.
 
 `server/storage/supabase_test.go` runs all of it against real Auth and Storage servers (build tag `supabase`).
+
+### Files in S3 storage
+
+`storage.NewS3` opens a bucket of a storage with the S3 API, such as Cloudflare R2 or AWS S3, and gives the same
+`Bucket` as `storage.New`: the same calls, the same errors, the same rules for keys. A product that moves from
+Supabase changes its settings and copies its files; its calls stay.
+
+```go
+files, err := storage.NewS3(storage.S3Config{
+	Endpoint: "https://<account id>.r2.cloudflarestorage.com", // or https://s3.<region>.amazonaws.com
+	Region:   "auto",                                          // R2's, and the default; the bucket's region on AWS
+	Bucket:   "example-files",
+	AccessKeyID: accessKeyID, SecretAccessKey: secretAccessKey, // the second is a secret
+}) // stops the server on a wrong setting; it sends nothing
+```
+
+- **The key** opens this one bucket only, with the right to read, write, list and delete its files. On R2 that is an
+  API token with "Object Read & Write", applied to one bucket. On AWS, an IAM user with `s3:GetObject`,
+  `s3:PutObject` and `s3:DeleteObject` on the files and `s3:ListBucket` on the bucket.
+- **The bucket** stays private: no public access. `files.Check(ctx)` finds a wrong key, bucket, region or address.
+  It does not try whether the key may write, so after setting up, put a file, read it and delete it.
+- `Put` without `Overwrite` sends `If-None-Match: *`. The storage has to know that header, as R2 and AWS S3 do;
+  one that ignores it would replace the file.
+- Two uploads to one new key at the same moment can end in an `Error` with status 409 for one of them. Try it again.
+
+**Uploads from the browser.** The file goes straight into the storage and never through the server:
+
+```go
+// After the product's own checks: may this person upload, is this size and type allowed?
+up, err := files.SignUpload(orgID+"/"+fileID, storage.UploadOptions{
+	Size: size, Expires: 10 * time.Minute, PutOptions: storage.PutOptions{ContentType: "video/mp4"},
+})
+// Answer up.URL and up.Header to the page.
+```
+
+```ts
+const res = await fetch(up.url, { method: 'PUT', headers: up.header, body: file }); // 412: the key is taken
+```
+
+- The key, the size, the type and the end time are in the signature, and `CacheControl` when it is set: the storage
+  refuses an upload that differs from them. Until the end the link works again, but without `Overwrite` only while
+  the key is free.
+- The storage does not refuse a header that was not signed. Without `CacheControl`, the sender may add a
+  `Cache-Control` of its own, and always a `Content-Encoding`; both are stored with the file. Set `CacheControl`
+  where it matters.
+- The storage does not look into the file. Before the product relies on it, let the page say that it is done and
+  check the file's first bytes on the server.
+- One PUT holds at most 5 GB. Uploads in parts are not in the kit.
+- With `New` (Supabase), `SignUpload` answers `storage.ErrNoUpload`.
+- The bucket needs a CORS rule, or the browser refuses to send. Name the app's own address, never `*`:
+
+```json
+[{ "AllowedOrigins": ["https://app.example.com"], "AllowedMethods": ["GET", "PUT"],
+   "AllowedHeaders": ["content-type", "cache-control", "if-none-match"], "MaxAgeSeconds": 3600 }]
+```
+
+What is different from Supabase:
+
+- Signed links are on the storage's own address, also when the bucket has a domain of its own. A Content Security
+  Policy has to allow it (`connect-src`, `media-src`, `img-src`).
+- `List` tells upper from lower case in the folder's name; Supabase does not.
+- A file without `CacheControl` is served without a `Cache-Control`.
+- The kit does not copy files from one storage to another, and does not make buckets.
+
+What is said above of signed links, content types, `BodyTimeout` and errors with no answer holds here too.
+`server/storage/s3_real_test.go` runs all of it against a real storage (build tag `s3`).
 
 ### Upload links for agents
 
