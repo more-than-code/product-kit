@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
-## Unreleased
+## v0.85.0 — 2026-12-30
 
 - `oauth/connect`: `Config.Lock` seals and opens the stored token in the product's own way, for a product whose key stays in a key service and not on its server. `Lock` is two methods, `Seal` and `Open`, each with a context. When the lock does not answer, `Start`, `Callback`, `Status` and `Token` return the new `ErrLock`: the connection did not change and does not read as ended. A `Box` beside a `Lock` opens what it sealed before, for the change-over (README, "`oauth/connect`").
 - `oauth/connect`: `Service.Reseal` gives a stored connection's token sealed anew, under the `Lock` or the first key of the `Box`, so that an old key can be removed without connecting again.

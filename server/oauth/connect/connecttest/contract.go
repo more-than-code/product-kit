@@ -225,11 +225,12 @@ func RunLock(t *testing.T, lock connect.Lock) {
 	}
 }
 
-// changed is v with a character in its middle replaced.
+// changed is v with a character in its middle replaced, by another letter and
+// not only another case, which hex and base32 may read as the same.
 func changed(v string) string {
 	b := []byte(v)
 	i := len(b) / 2
-	if b[i] == 'A' {
+	if b[i] == 'A' || b[i] == 'a' {
 		b[i] = 'B'
 	} else {
 		b[i] = 'A'

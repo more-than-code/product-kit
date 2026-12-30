@@ -600,7 +600,8 @@ func (s *Service) exchange(ctx context.Context, m *metadata, clientID, code, ver
 		return "", nil, fmt.Errorf("%w: code swap: no token in the answer", ErrService)
 	}
 	refuse := func(why string) (string, map[string]string, error) {
-		s.revoke(ctx, m, clientID, plain, "refused")
+		// Not under ctx's deadline: the steps before may have used it up.
+		s.revoke(context.WithoutCancel(ctx), m, clientID, plain, "refused")
 		return "", nil, fmt.Errorf("%w: code swap: %s", ErrService, why)
 	}
 	_, expires := d["expires_in"]
