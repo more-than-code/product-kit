@@ -101,8 +101,8 @@ type UploadOptions struct {
 // SignUpload is a link with which someone else, such as a browser, uploads one file to key straight
 // into the storage. Check first that the person may, and that size and type are allowed. The link is
 // a credential: never log it. It sends nothing, so it does not say whether the key is taken; the
-// upload then answers 412. Look at what arrived before the product relies on it: the storage checks
-// the size and the declared type, not what is in the file.
+// upload then answers 412. Look at what arrived before the product relies on it: Info says whether it
+// is there, and the storage checks the size and the declared type, not what is in the file.
 //
 // A browser needs a CORS rule on the bucket (README, "Files in S3 storage"). It sets Content-Length
 // by itself, which is why Header leaves it out. Only a Bucket of NewS3 can do this; one of New
@@ -322,28 +322,40 @@ func (s *s3) list(ctx context.Context, prefix string) ([]Entry, error) {
 }
 
 func (s *s3) signDownload(ctx context.Context, key string, expires time.Duration) (string, error) {
-	if err := s.exists(ctx, key); err != nil {
+	if _, err := s.head(ctx, "sign", key); err != nil {
 		return "", err
 	}
 	return s.link(http.MethodGet, key, nil, expires)
 }
 
-func (s *s3) exists(ctx context.Context, key string) error {
+func (s *s3) info(ctx context.Context, key string) (Info, error) {
+	res, err := s.head(ctx, "info", key)
+	if err != nil {
+		return Info{}, err
+	}
+	if res.ContentLength < 0 { // no length in the answer, which must not read as an empty file
+		return Info{}, errors.New("storage: info: unreadable answer")
+	}
+	return Info{Size: res.ContentLength, ContentType: res.Header.Get("Content-Type")}, nil
+}
+
+// head asks for the object at key without its bytes. The answer is a good one, and closed.
+func (s *s3) head(ctx context.Context, op, key string) (*http.Response, error) {
 	ctx, cancel := context.WithTimeout(ctx, metaTimeout)
 	defer cancel()
-	res, err := s.do(ctx, "sign", http.MethodHead, key, nil, nil, nil, 0, emptyHash)
+	res, err := s.do(ctx, op, http.MethodHead, key, nil, nil, nil, 0, emptyHash)
 	if err == nil {
 		drain(res)
-		return nil
+		return res, nil
 	}
 	if e := (*Error)(nil); errors.As(err, &e) && e.Status == http.StatusNotFound {
 		// The answer to HEAD has no body, so a missing bucket looks like a missing object.
-		if err := s.check(ctx, "sign"); err != nil {
-			return err
+		if err := s.check(ctx, op); err != nil {
+			return nil, err
 		}
 		e.cause = ErrNotFound
 	}
-	return err
+	return nil, err
 }
 
 const s3Name = "the S3 storage"

@@ -68,7 +68,7 @@ var (
 // credential, so it can be logged. errors.Is finds ErrNotFound, ErrExists, ErrTooLarge and ErrSignIn in
 // it, and context.Canceled or context.DeadlineExceeded when that is why there is no answer.
 type Error struct {
-	Op     string // put, get, list, delete, sign or check; or sign in, the account's own sign-in
+	Op     string // put, get, info, list, delete, sign or check; or sign in, the account's own sign-in
 	Status int    // the status in the answer's body, or else the HTTP status; 0 for no answer
 	Code   string // the storage's code, such as AccessDenied or NoSuchBucket; may be empty
 	cause  error
@@ -365,6 +365,38 @@ func (b *Bucket) noAnswer(op string, ctx context.Context) error {
 		return noAnswerS3(op, ctx)
 	}
 	return noAnswer(op, ctx)
+}
+
+// Info is what Storage says about an object, without its bytes.
+type Info struct {
+	Size int64 // in bytes
+	// ContentType is the one the object was uploaded with, not one read from its bytes. Empty when
+	// Storage has none.
+	ContentType string
+}
+
+// Info asks for the size and the content type of the object at key, without downloading it. An object
+// that is not there is ErrNotFound. Use it to check what a signed upload left, or that a file exists.
+func (b *Bucket) Info(ctx context.Context, key string) (Info, error) {
+	if !ValidKey(key) {
+		return Info{}, ErrKey
+	}
+	if b.s3 != nil {
+		return b.s3.info(ctx, key)
+	}
+	var answer struct {
+		Size        *int64 `json:"size"`
+		ContentType string `json:"content_type"`
+	}
+	// Not HEAD on the object: a refusal of that has no body, so nothing tells a missing object from
+	// a token that expired.
+	if err := b.call(ctx, "info", http.MethodGet, "object/info/"+b.name+"/"+key, nil, &answer); err != nil {
+		return Info{}, err
+	}
+	if answer.Size == nil || *answer.Size < 0 {
+		return Info{}, errors.New("storage: info: unreadable answer")
+	}
+	return Info{Size: *answer.Size, ContentType: answer.ContentType}, nil
 }
 
 // Delete deletes the objects at keys, 100 to a request. One that is not there is not an error, and

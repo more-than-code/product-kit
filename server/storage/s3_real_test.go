@@ -74,6 +74,14 @@ func TestRealS3(t *testing.T) {
 	if err := put(deep, "", 0, text); err != nil || get(deep) != "" {
 		t.Errorf("empty: %v", err)
 	}
+	for key, want := range map[string]storage.Info{x: {Size: 5, ContentType: "video/mp4"}, deep: {ContentType: "text/plain"}} {
+		if got, err := b.Info(ctx, key); err != nil || got != want {
+			t.Errorf("info: %+v %v", got, err)
+		}
+	}
+	if _, err := b.Info(ctx, dir+"/gone"); !errors.Is(err, storage.ErrNotFound) {
+		t.Errorf("info of nothing: %v", err)
+	}
 	entries, err := b.List(ctx, dir)
 	if err != nil || len(entries) != 2 || entries[0] != (storage.Entry{Name: "sub", Folder: true}) || dir+"/"+entries[1].Name != x {
 		t.Errorf("list: %v %v", entries, err)
@@ -107,6 +115,9 @@ func TestRealS3(t *testing.T) {
 	if status, body := fetch(t, "PUT", u.URL, "film", u.Header); status != 200 || get(up) != "film" {
 		t.Errorf("upload: %d %s", status, body)
 	}
+	if got, err := b.Info(ctx, up); err != nil || got != (storage.Info{Size: 4, ContentType: "video/mp4"}) {
+		t.Errorf("info of an upload: %+v %v", got, err)
+	}
 	if status, _ := fetch(t, "PUT", u.URL, "play", u.Header); status != 412 || get(up) != "film" {
 		t.Errorf("upload to a taken key: %d", status)
 	}
@@ -119,6 +130,8 @@ func TestRealS3(t *testing.T) {
 		t.Error("Check found a bucket that is not there")
 	} else if _, err := other.SignDownload(ctx, x, time.Minute); err == nil || errors.Is(err, storage.ErrNotFound) {
 		t.Errorf("a file in no bucket: %v", err)
+	} else if _, err := other.Info(ctx, x); err == nil || errors.Is(err, storage.ErrNotFound) {
+		t.Errorf("info in no bucket: %v", err)
 	}
 	wrong = c
 	wrong.SecretAccessKey += "x"

@@ -4,6 +4,11 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
+## v0.87.0 — 2026-12-31
+
+- `storage`: `Bucket.Info` answers a stored file's size and content type without downloading it, and `ErrNotFound` when it is not there: to check what a signed upload left, or that a file exists. It works for a bucket of `New` and one of `NewS3`.
+- Not breaking: additions only. No new dependency, and no new right for the role or the access key.
+
 ## v0.86.0 — 2026-12-30
 
 - `storage`: `NewS3(S3Config)` opens a bucket of a storage with the S3 API, such as Cloudflare R2 or AWS S3, and gives the same `Bucket` as `New`, with the same calls and errors (README, "Files in S3 storage"). It signs with AWS Signature Version 4 on the standard library.

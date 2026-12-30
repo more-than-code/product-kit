@@ -82,6 +82,11 @@ func TestRealSupabase(t *testing.T) {
 	if err := put(deep, "", 0, text); err != nil || get(deep) != "" {
 		t.Errorf("empty file: %v, %q", err, get(deep))
 	}
+	for key, want := range map[string]storage.Info{x: {Size: 5, ContentType: "video/mp4"}, deep: {ContentType: "text/plain"}} {
+		if got, err := b.Info(ctx, key); err != nil || got != want {
+			t.Errorf("info: %+v %v", got, err)
+		}
+	}
 	if got, err := b.List(ctx, dir); err != nil || len(got) != 2 || got[0] != (storage.Entry{Name: "sub", Folder: true}) || got[1] != (storage.Entry{Name: "x.txt"}) {
 		t.Errorf("list: %v %v", got, err)
 	}
@@ -122,6 +127,9 @@ func TestRealSupabase(t *testing.T) {
 	if _, err := b.SignDownload(ctx, x, time.Minute); !errors.Is(err, storage.ErrNotFound) {
 		t.Errorf("sign after delete: %v", err)
 	}
+	if _, err := b.Info(ctx, x); !errors.Is(err, storage.ErrNotFound) {
+		t.Errorf("info after delete: %v", err)
+	}
 	if got, err := b.List(ctx, dir+"/none"); err != nil || len(got) != 0 {
 		t.Errorf("list of nothing: %v %v", got, err)
 	}
@@ -138,9 +146,10 @@ func TestRealSupabase(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, getErr := nb.Get(ctx, deep, 100)
+	_, infoErr := nb.Info(ctx, deep)
 	_, listErr := nb.List(ctx, dir)
 	_, signErr := nb.SignDownload(ctx, deep, time.Minute)
-	for name, err := range map[string]error{"get": getErr, "list": listErr, "sign": signErr, "delete": nb.Delete(ctx, deep),
+	for name, err := range map[string]error{"get": getErr, "info": infoErr, "list": listErr, "sign": signErr, "delete": nb.Delete(ctx, deep),
 		"put": nb.Put(ctx, x, strings.NewReader("a"), 1, text)} {
 		if err == nil || errors.Is(err, storage.ErrNotFound) {
 			t.Errorf("bad token, %s: %v", name, err)
