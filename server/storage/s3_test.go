@@ -454,6 +454,41 @@ func TestS3SignDownload(t *testing.T) {
 	}
 }
 
+func TestS3Info(t *testing.T) {
+	b, f := openS3(t)
+	ctx := context.Background()
+	f.objects["org/a"], f.types["org/a"] = "film", "video/mp4"
+	f.objects["empty"], f.types["empty"] = "", "text/plain"
+	var methods []string
+	f.before = func(_ http.ResponseWriter, r *http.Request) bool { methods = append(methods, r.Method); return false }
+	for key, want := range map[string]storage.Info{"org/a": {Size: 4, ContentType: "video/mp4"}, "empty": {ContentType: "text/plain"}} {
+		if got, err := b.Info(ctx, key); err != nil || got != want {
+			t.Errorf("%s: %+v %v", key, got, err)
+		}
+	}
+	if !slices.Equal(methods, []string{"HEAD", "HEAD"}) {
+		t.Errorf("asked with %v", methods)
+	}
+	if _, err := b.Info(ctx, "gone"); !errors.Is(err, storage.ErrNotFound) {
+		t.Errorf("gone: %v", err)
+	}
+	if _, err := b.Info(ctx, "../a"); !errors.Is(err, storage.ErrKey) {
+		t.Errorf("key: %v", err)
+	}
+	// Without a length the file may have any size, so it must not read as empty.
+	f.before = func(w http.ResponseWriter, _ *http.Request) bool { w.WriteHeader(200); return true }
+	if got, err := b.Info(ctx, "org/a"); err == nil {
+		t.Errorf("no length: %+v", got)
+	}
+	e := new(storage.Error)
+	for code, status := range map[string]int{"NoSuchBucket": 404, "": 403} {
+		f.before = func(w http.ResponseWriter, _ *http.Request) bool { s3Refuse(w, status, code); return true }
+		if _, err := b.Info(ctx, "org/a"); errors.Is(err, storage.ErrNotFound) || !errors.As(err, &e) || e.Op != "info" || e.Status != status || e.Code != code {
+			t.Errorf("%d: %v", status, err)
+		}
+	}
+}
+
 func TestS3SignUpload(t *testing.T) {
 	b, f := openS3(t)
 	o := storage.UploadOptions{Size: 4, Expires: time.Minute, PutOptions: storage.PutOptions{ContentType: "video/mp4"}}

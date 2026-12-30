@@ -179,6 +179,7 @@ func TestRefusals(t *testing.T) {
 		return b.Put(ctx, "secret-key", strings.NewReader("a"), 1, storage.PutOptions{ContentType: "text/plain"})
 	}
 	get := func() error { _, err := b.Get(ctx, "secret-key", 9); return err }
+	info := func() error { _, err := b.Info(ctx, "secret-key"); return err }
 	sign := func() error { _, err := b.SignDownload(ctx, "secret-key", time.Minute); return err }
 	list := func() error { _, err := b.List(ctx, "secret-key"); return err }
 	del := func() error { return b.Delete(ctx, "secret-key") }
@@ -190,6 +191,8 @@ func TestRefusals(t *testing.T) {
 		status       int
 	}{
 		{"get missing", noKey, get, storage.ErrNotFound, 404},
+		{"info missing", noKey, info, storage.ErrNotFound, 404},
+		{"info, bad token", noBucket, info, nil, 404},
 		{"sign missing", noKey, sign, storage.ErrNotFound, 404},
 		{"get missing, older answer", `{"statusCode":"404","error":"not_found","message":"Object not found"}`, get, storage.ErrNotFound, 404},
 		// What Get answers for an expired token. Read as "missing", it would hide that every file is out of reach.
@@ -284,6 +287,35 @@ func TestGet(t *testing.T) {
 		if data, err := b.Get(context.Background(), "a/x", 4); err != storage.ErrTooLarge || data != nil {
 			t.Errorf("over the limit: %q %v", data, err)
 		}
+	}
+}
+
+func TestInfo(t *testing.T) {
+	answer := ""
+	b := open(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" || r.URL.Path != "/storage/v1/object/info/kit/a/x" {
+			t.Errorf("%s %s", r.Method, r.URL)
+		}
+		_, _ = io.WriteString(w, answer)
+	})
+	ctx := context.Background()
+	for body, want := range map[string]storage.Info{
+		`{"name":"a/x","size":5,"content_type":"video/mp4","etag":"x"}`: {Size: 5, ContentType: "video/mp4"},
+		`{"size":0,"content_type":null}`:                                {},
+	} {
+		answer = body
+		if got, err := b.Info(ctx, "a/x"); err != nil || got != want {
+			t.Errorf("%s: %+v %v", body, got, err)
+		}
+	}
+	// A size that is not known must not read as an empty file.
+	for _, answer = range []string{`{}`, `{"size":null}`, `{"size":-1}`, `<html>`} {
+		if got, err := b.Info(ctx, "a/x"); err == nil {
+			t.Errorf("%s: %+v", answer, got)
+		}
+	}
+	if _, err := b.Info(ctx, "../x"); !errors.Is(err, storage.ErrKey) {
+		t.Errorf("key: %v", err)
 	}
 }
 
