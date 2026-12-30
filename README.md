@@ -48,7 +48,7 @@ its own.
 | `server/console` | Deprecated: the old name of `server/webui`, the same identifiers forwarding to it. Removed in the next server minor after `v0.23.0`; change the import | `server/v0.3.0` |
 | `server/mcpkit` | The `/mcp` endpoint: `NewHandler(Options, Bind)` (go-sdk Streamable HTTP, stateless, JSON responses, a fresh server per request, one schema cache) and its call log, one `Call` record per request | `server/v0.4.0` |
 | `server/oauth/authserver` | The MCP host's OAuth 2.1 server behind a product `Store[R]`: metadata, client registration, authorize, token (PKCE S256, rotation, reuse revokes), `Bearer`, `AccessHash`, `SetChallenge`; revocation with an optional `Revoker` store; options to keep a ported server's clients; another protected path and a single token, with no expiry or a fixed lifetime (`ResourcePath`, `SingleToken`, `TokenTTL`); `authservertest` has an in-memory store and `Run`, the Store contract suite | `server/v0.5.0`; revocation and options `server/v0.19.0`; `ResourcePath`, `SingleToken`, `Result.Extra` `server/v0.26.0`; `TokenTTL` `server/v0.46.0` |
-| `server/oauth/connect` | One connection from a product's server to a service that runs `oauth/authserver` in single-token mode: `Start`, `Callback`, `Status`, `Disconnect`, `Token` and `MarkEnded` behind a product `Store`; discovery, client registration, PKCE S256, state tied to the owner's session, revocation; the token stored sealed. `connecttest` has an in-memory store, a stand-in service and `Run`, the Store contract suite | `server/v0.27.0` |
+| `server/oauth/connect` | One connection from a product's server to a service that runs `oauth/authserver` in single-token mode: `Start`, `Callback`, `Status`, `Disconnect`, `Token` and `MarkEnded` behind a product `Store`; discovery, client registration, PKCE S256, state tied to the owner's session, revocation; the token stored sealed, by a `seal.Box` or the product's own `Lock` (a key service). `connecttest` has an in-memory store, a stand-in service, `Run`, the Store contract suite, and `RunLock`, the same for a `Lock` | `server/v0.27.0` |
 | `server/seal` | A stored secret the product must read back (another service's token), sealed with AES-256-GCM: `Parse("id:key,...")`, `Seal(secret, binding)`, `Open(sealed, binding)`; the key id lets the key change. Standard library only | `server/v0.27.0` |
 | `server/uistream` | Writer for the AI SDK UI message stream v1: headers, typed chunks, `[DONE]`, and every chunk written (`Chunks`), so a turn whose client left can still be stored. `NewRecorder()` is a writer for a turn with no browser, and `Text()` is what the turn said | `server/v0.6.0`; `NewRecorder` and `Text` `server/v0.52.0` |
 | `server/agent` | One chat turn: the `Model` interface, `Tool`, `Run` with a step cap, a 780 s deadline, an `abort` part on Stop or deadline, a last step that may not call tools, tools in order, and an `Outcome` with token usage; since `server/v0.13.0` `Outcome.Calls` lists each model call (answering model, usage with 1-hour cache writes apart, cut off or not, bytes streamed); `Tool.ModelOutput` gives the model its own text for a tool's result while the stream keeps the result, and `Options.MessageID` sets the start part's `messageId`; since `server/v0.20.0` `Tool.EndsTurn` ends the turn after a tool, `Options.PrepareStep` locks the tools for a step with a note for the model (`Request.Note`), and `Options.StepTimeout` bounds each step | `server/v0.6.0` |
@@ -442,6 +442,19 @@ if res.StatusCode == http.StatusUnauthorized {
 - The Store is six methods over one row. `oauth/connect/postgres_test.go` has a working table and store
   to start from. Run `connecttest.Run` against the real one, and use `connecttest.NewService` in route
   tests in place of the real service.
+- A product whose key must not be on its server, because a key service holds it, sets `Lock` in place
+  of `Box`: `Seal(ctx, secret, binding)` and `Open(ctx, sealed, binding)`. `Open` answers `seal.ErrOpen`
+  for a value that will never open, and any other error when it can't tell. Run `connecttest.RunLock`
+  on it. The kit gives each call 20 seconds, retries included.
+- When the lock does not answer, `Start`, `Callback`, `Status` and `Token` return `ErrLock`: say "try
+  again later", not "connect again". `Callback` then has used up its attempt, and the owner starts
+  again. `Disconnect` still deletes the stored copy, with `revoked` false. `Status` and `Token` call
+  the lock each time, so a lock that is slow or costs money keeps its own short memory.
+- To change over from a `Box` to a `Lock`, set both: the `Lock` seals, and the `Box` opens what it sealed
+  before. Then move the stored token: read the row, call `tracker.Reseal(ctx, connection)`, and write the
+  result only where the row still has the same id and sealed token. After that, and 15 minutes for
+  attempts begun before, leave out the `Box` and remove its key. Connecting again moves it too. Going
+  back to the `Box` alone reads as `ended`. `Reseal` also moves the token to a new first key of a `Box`.
 
 `seal` also suits any other token a product stores (a Google refresh token). The binding says
 what the value belongs to, such as `"mail_connections/user:42"`, and a value copied to another row does

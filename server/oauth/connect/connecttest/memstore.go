@@ -1,6 +1,7 @@
 // Package connecttest has what a product needs to test its connection: Run,
 // the Store contract as a reusable suite (run it against the real store, on
-// each database driver), an in-memory Store, and Service, a stand-in for the
+// each database driver), RunLock, the same for a product's own Lock, an
+// in-memory Store, and Service, a stand-in for the
 // other service that runs the kit's own OAuth server in single-token mode.
 package connecttest
 

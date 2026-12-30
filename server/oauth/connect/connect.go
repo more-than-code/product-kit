@@ -9,7 +9,8 @@
 // metadata discovery (RFC 8414), client registration (RFC 7591, no secret),
 // the code flow with PKCE S256, state and RFC 8707 resource, and revocation
 // (RFC 7009). There is no refresh: an answer that says the token expires is
-// refused.
+// refused. The key that seals is the product's own (server/seal) or stays in a
+// key service (Lock).
 //
 // The product keeps the table (Store), the routes and the page, the check
 // that the caller is an owner, on every one of these methods' routes, and the
@@ -49,6 +50,7 @@ const (
 	StartTTL = 15 * time.Minute
 
 	callTimeout   = 10 * time.Second // one request to the service
+	lockTimeout   = 20 * time.Second // one call of Config.Lock, its retries included: a silent one must not hold a request
 	finishTimeout = 40 * time.Second // Callback and Disconnect, once they can no longer be abandoned
 	storeTimeout  = 10 * time.Second // storing what the service has already done
 	maxAnswer     = 64 << 10
@@ -71,6 +73,10 @@ var (
 	ErrService = errors.New("connect: the service did not complete the request")
 	// ErrNotConnected: there is no token to use.
 	ErrNotConnected = errors.New("connect: not connected")
+	// ErrLock: Config.Lock did not answer, or refused. It says nothing about
+	// the connection, which did not change: try again later. The lock's own
+	// error is wrapped in it.
+	ErrLock = errors.New("connect: the lock did not answer")
 )
 
 // Config describes the one connection.
@@ -105,13 +111,37 @@ type Config struct {
 	// (authserver Result.Extra), such as the project's name. Others are
 	// ignored.
 	Fields []string
-	// Box seals the token and the PKCE verifier.
+	// Box seals the token and the PKCE verifier under a key the product
+	// holds. Required without Lock. Beside a Lock it seals nothing and only
+	// opens what it sealed before, for a change-over: keep it until no stored
+	// value is its own any more (Reseal).
 	Box *seal.Box
+	// Lock, when set, seals in place of Box, for a product that keeps the
+	// key outside its server, in a key service.
+	Lock Lock
 	// Store is the product's storage for this connection.
 	Store Store
 	// Logger gets a line when a token can't be revoked, and one for each
 	// stored connection that does not open (slog.Default when nil).
 	Logger *slog.Logger
+}
+
+// Lock is a product's own way to seal a value, such as a key service. Safe for
+// concurrent use. connecttest.RunLock checks what is asked of it here.
+//
+// Both methods stop when ctx ends. Their errors may reach a log, so they hold
+// no secret, sealed value or key.
+type Lock interface {
+	// Seal returns secret sealed and tied to binding, as text for a column of
+	// the product's table. The binding says what the value belongs to; it is
+	// not secret, and may hold any character, NUL included.
+	Seal(ctx context.Context, secret, binding string) (sealed string, err error)
+	// Open returns what Seal was given. A value that will never open (changed,
+	// not this lock's, or sealed with another binding) is seal.ErrOpen, which
+	// reads as Ended. Every other error means that the lock could not tell,
+	// such as a key service that does not answer or refuses the caller; the
+	// methods of Service then answer ErrLock.
+	Open(ctx context.Context, sealed, binding string) (secret string, err error)
 }
 
 // Status is a connection's state. The words are those of the web package's
@@ -193,8 +223,8 @@ func New(c Config) (*Service, error) {
 		return nil, errors.New("connect: ClientName is required")
 	case !redirect.AnyHTTPS.Valid(c.RedirectURL):
 		return nil, errors.New("connect: RedirectURL is not accepted: " + redirect.AnyHTTPS.Describe())
-	case c.Box == nil || c.Store == nil:
-		return nil, errors.New("connect: Box and Store are required")
+	case c.Box == nil && c.Lock == nil || c.Store == nil:
+		return nil, errors.New("connect: Store and one of Box and Lock are required")
 	}
 	for _, f := range c.Fields {
 		if !fieldRe.MatchString(f) || slices.Contains(standardFields, f) {
@@ -253,9 +283,13 @@ func (s *Service) Start(ctx context.Context, session string) (string, error) {
 		return "", err
 	}
 	state, verifier := token.New(""), token.New("")
+	sealed, err := s.seal(ctx, verifier, s.binding("verifier", clientID))
+	if err != nil {
+		return "", err
+	}
 	h := stateHash(state, session)
 	if err := s.c.Store.SavePending(ctx, Pending{
-		StateHash: h, ClientID: clientID, SealedVerifier: s.c.Box.Seal(verifier, s.binding("verifier", clientID)),
+		StateHash: h, ClientID: clientID, SealedVerifier: sealed,
 		ExpiresAt: s.now().Add(StartTTL),
 	}); err != nil {
 		return "", fmt.Errorf("connect: save the attempt: %w", err)
@@ -300,14 +334,17 @@ func (s *Service) Callback(ctx context.Context, session string, query url.Values
 	if p == nil || !s.now().Before(p.ExpiresAt) {
 		return Info{}, ErrState
 	}
-	verifier, err := s.c.Box.Open(p.SealedVerifier, s.binding("verifier", p.ClientID))
-	if err != nil {
-		return Info{}, ErrState // the key, Name or Issuer changed since Start
-	}
 	// The attempt is spent, and the service may issue a token at any moment:
 	// from here a browser that goes away must not lose it.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), finishTimeout)
 	defer cancel()
+	verifier, err := s.unseal(ctx, p.SealedVerifier, s.binding("verifier", p.ClientID))
+	if errors.Is(err, ErrLock) {
+		return Info{}, err
+	}
+	if err != nil {
+		return Info{}, ErrState // the key, Name or Issuer changed since Start
+	}
 	m, err := s.discover(ctx)
 	if err != nil {
 		return Info{}, err
@@ -331,8 +368,14 @@ func (s *Service) Callback(ctx context.Context, session string, query url.Values
 		return Info{}, err
 	}
 	c := Connection{ID: token.New(""), ClientID: p.ClientID, Fields: fields, ConnectedAt: s.now().UTC().Truncate(time.Second)}
-	c.SealedToken = s.c.Box.Seal(plain, s.binding("token", c.ID))
-	storeCtx, cancelStore := context.WithTimeout(context.WithoutCancel(ctx), storeTimeout)
+	// The service has issued the token: it is stored or revoked, however long
+	// the steps before took. Each step from here has its own limit.
+	ctx = context.WithoutCancel(ctx)
+	if c.SealedToken, err = s.seal(ctx, plain, s.binding("token", c.ID)); err != nil {
+		s.revoke(ctx, m, p.ClientID, plain, "unstored")
+		return Info{}, err
+	}
+	storeCtx, cancelStore := context.WithTimeout(ctx, storeTimeout)
 	defer cancelStore()
 	previous, err := s.c.Store.Connect(storeCtx, c)
 	if err != nil {
@@ -341,15 +384,18 @@ func (s *Service) Callback(ctx context.Context, session string, query url.Values
 		return Info{}, fmt.Errorf("connect: store the connection: %w", err)
 	}
 	if previous != nil {
-		if old, err := s.open(previous); err == nil {
+		if old, err := s.open(ctx, previous); err == nil {
 			s.revoke(ctx, m, previous.ClientID, old, "replaced")
+		} else if errors.Is(err, ErrLock) {
+			s.warn("token not revoked", "replaced", err)
 		}
 	}
 	return s.info(&c, Connected), nil
 }
 
 // Status is the connection's state for the product's page. It does not ask
-// the service.
+// the service. ErrLock when Config.Lock can't open the token now: the
+// connection is then neither known to work nor Ended.
 func (s *Service) Status(ctx context.Context) (Info, error) {
 	c, err := s.c.Store.Connection(ctx)
 	if err != nil {
@@ -361,14 +407,17 @@ func (s *Service) Status(ctx context.Context) (Info, error) {
 	if c.Ended {
 		return s.info(c, Ended), nil
 	}
-	if _, err := s.open(c); err != nil {
+	if _, err := s.open(ctx, c); errors.Is(err, ErrLock) {
+		return Info{}, err
+	} else if err != nil {
 		return s.info(c, Ended), nil
 	}
 	return s.info(c, Connected), nil
 }
 
 // Token is the token to call the service with, or ErrNotConnected when there
-// is none or it has ended. When the service answers 401 to it, call MarkEnded
+// is none or it has ended, or ErrLock when Config.Lock can't open it now: then
+// try the call again later. When the service answers 401 to it, call MarkEnded
 // with its ID.
 func (s *Service) Token(ctx context.Context) (Token, error) {
 	c, err := s.c.Store.Connection(ctx)
@@ -378,7 +427,10 @@ func (s *Service) Token(ctx context.Context) (Token, error) {
 	if c == nil || c.Ended {
 		return Token{}, ErrNotConnected
 	}
-	plain, err := s.open(c)
+	plain, err := s.open(ctx, c)
+	if errors.Is(err, ErrLock) {
+		return Token{}, err
+	}
 	if err != nil {
 		return Token{}, ErrNotConnected
 	}
@@ -396,8 +448,9 @@ func (s *Service) MarkEnded(ctx context.Context, id string) error {
 
 // Disconnect revokes the token at the service and deletes the stored copy.
 // The copy is deleted whether or not the service confirms, so the product
-// always stops using it; revoked is false when the service did not, and then
-// an admin can still revoke it there. ErrNotConnected when there is nothing
+// always stops using it; revoked is false when the service did not, or when
+// Config.Lock could not open the token, and then an admin can still revoke it
+// there. ErrNotConnected when there is nothing
 // to disconnect.
 func (s *Service) Disconnect(ctx context.Context) (revoked bool, err error) {
 	c, err := s.c.Store.Connection(ctx)
@@ -411,7 +464,9 @@ func (s *Service) Disconnect(ctx context.Context) (revoked bool, err error) {
 	defer cancel()
 	// Revoked first: if this process dies in between, the stored copy is
 	// already useless, and disconnecting again finishes the job.
-	if plain, err := s.open(c); err == nil {
+	if plain, err := s.open(ctx, c); errors.Is(err, ErrLock) {
+		s.warn("token not revoked", "disconnected", err)
+	} else if err == nil {
 		if m, err := s.discover(ctx); err != nil {
 			s.warn("token not revoked", "disconnected", err)
 		} else {
@@ -424,6 +479,22 @@ func (s *Service) Disconnect(ctx context.Context) (revoked bool, err error) {
 		return revoked, fmt.Errorf("connect: delete the connection: %w", err)
 	}
 	return revoked, nil
+}
+
+// Reseal returns the token of a connection read from the product's table sealed
+// anew, by Config.Lock or, without one, the first key of Config.Box, so that
+// an older key can be removed without connecting again. The connection does not
+// change. The product stores the result in place of c.SealedToken, only where
+// the row still holds that ID and SealedToken: a newer connection wins.
+//
+// seal.ErrOpen when the token does not open: it is lost either way. ErrLock
+// when Config.Lock can't tell now.
+func (s *Service) Reseal(ctx context.Context, c Connection) (sealed string, err error) {
+	plain, err := s.open(ctx, &c)
+	if err != nil {
+		return "", err
+	}
+	return s.seal(ctx, plain, s.binding("token", c.ID))
 }
 
 // ---- the service's endpoints ----
@@ -632,9 +703,45 @@ func (s *Service) binding(kind, id string) string {
 	return strings.Join([]string{"connect", s.c.Name, s.c.Issuer, kind, id}, "\x00")
 }
 
-func (s *Service) open(c *Connection) (string, error) {
-	plain, err := s.c.Box.Open(c.SealedToken, s.binding("token", c.ID))
+// seal seals under Config.Lock, else Config.Box. Its error is ErrLock.
+func (s *Service) seal(ctx context.Context, secret, binding string) (string, error) {
+	if s.c.Lock == nil {
+		return s.c.Box.Seal(secret, binding), nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, lockTimeout)
+	defer cancel()
+	sealed, err := s.c.Lock.Seal(ctx, secret, binding)
 	if err != nil {
+		return "", fmt.Errorf("%w: %w", ErrLock, err)
+	}
+	return sealed, nil
+}
+
+// unseal opens what seal returned, or what Config.Box sealed before there was
+// a Lock. Its error is ErrLock or seal.ErrOpen.
+func (s *Service) unseal(ctx context.Context, sealed, binding string) (string, error) {
+	if s.c.Box != nil {
+		// First, whatever the value looks like: it costs no call, and only a
+		// value the Box sealed for this binding opens.
+		if plain, err := s.c.Box.Open(sealed, binding); err == nil || s.c.Lock == nil {
+			return plain, err
+		}
+	}
+	ctx, cancel := context.WithTimeout(ctx, lockTimeout)
+	defer cancel()
+	plain, err := s.c.Lock.Open(ctx, sealed, binding)
+	switch {
+	case errors.Is(err, seal.ErrOpen):
+		return "", err
+	case err != nil:
+		return "", fmt.Errorf("%w: %w", ErrLock, err)
+	}
+	return plain, nil
+}
+
+func (s *Service) open(ctx context.Context, c *Connection) (string, error) {
+	plain, err := s.unseal(ctx, c.SealedToken, s.binding("token", c.ID))
+	if err != nil && !errors.Is(err, ErrLock) {
 		if last := s.unopened.Swap(&c.ID); last == nil || *last != c.ID {
 			s.warn("stored token does not open", "stored", err)
 		}
