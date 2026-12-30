@@ -85,8 +85,10 @@ type Upload struct {
 	Header map[string]string
 }
 
-// UploadOptions say what one signed upload may store. All of it is part of the signature, so the
-// storage refuses anything else.
+// UploadOptions say what one signed upload may store. What is set here is part of the signature, and
+// the storage refuses an upload that differs from it. It does not refuse a header that was not signed:
+// without CacheControl, the sender may add a Cache-Control of its own, and always a Content-Encoding,
+// and both are stored with the file. Set CacheControl where it matters.
 type UploadOptions struct {
 	// Size is the file's exact size in bytes.
 	Size int64

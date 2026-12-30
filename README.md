@@ -4118,8 +4118,12 @@ up, err := files.SignUpload(orgID+"/"+fileID, storage.UploadOptions{
 const res = await fetch(up.url, { method: 'PUT', headers: up.header, body: file }); // 412: the key is taken
 ```
 
-- The key, the size, the type and the end time are in the signature: the storage refuses anything else. Until the
-  end the link works again, but without `Overwrite` only while the key is free.
+- The key, the size, the type and the end time are in the signature, and `CacheControl` when it is set: the storage
+  refuses an upload that differs from them. Until the end the link works again, but without `Overwrite` only while
+  the key is free.
+- The storage does not refuse a header that was not signed. Without `CacheControl`, the sender may add a
+  `Cache-Control` of its own, and always a `Content-Encoding`; both are stored with the file. Set `CacheControl`
+  where it matters.
 - The storage does not look into the file. Before the product relies on it, let the page say that it is done and
   check the file's first bytes on the server.
 - One PUT holds at most 5 GB. Uploads in parts are not in the kit.

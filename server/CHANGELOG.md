@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move.
 `server/llm` is its own module with its own notes (`llm/CHANGELOG.md`).
 
-## Unreleased
+## v0.86.0 — 2026-12-30
 
 - `storage`: `NewS3(S3Config)` opens a bucket of a storage with the S3 API, such as Cloudflare R2 or AWS S3, and gives the same `Bucket` as `New`, with the same calls and errors (README, "Files in S3 storage"). It signs with AWS Signature Version 4 on the standard library.
 - `storage`: `Bucket.SignUpload` gives a link with which a browser uploads one file straight into an S3 bucket. Size, content type and end time are signed, and a taken key is not replaced unless `Overwrite`. A `Bucket` of `New` answers `ErrNoUpload`.

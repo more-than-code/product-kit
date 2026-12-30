@@ -251,6 +251,25 @@ func TestNewS3(t *testing.T) {
 	}
 }
 
+// A browser leaves the scheme's own port out of the Host it sends, so a link may not hold it.
+func TestS3LinkWithoutDefaultPort(t *testing.T) {
+	for endpoint, want := range map[string]string{
+		"https://account.r2.example.com:443":  "https://account.r2.example.com/",
+		"https://account.r2.example.com:8443": "https://account.r2.example.com:8443/",
+		"http://127.0.0.1:80":                 "http://127.0.0.1/",
+		"https://[2001:db8::443]:443":         "https://[2001:db8::443]/",
+	} {
+		b, err := storage.NewS3(s3Config(endpoint))
+		if err != nil {
+			t.Fatal(err)
+		}
+		up, err := b.SignUpload("a.txt", storage.UploadOptions{Size: 1, Expires: time.Minute, PutOptions: storage.PutOptions{ContentType: "text/plain"}})
+		if err != nil || !strings.HasPrefix(up.URL, want) {
+			t.Errorf("%s: %s, %v", endpoint, up.URL, err)
+		}
+	}
+}
+
 func TestS3PutAndGet(t *testing.T) {
 	b, f := openS3(t)
 	ctx := context.Background()

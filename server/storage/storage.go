@@ -189,14 +189,16 @@ func New(c Config) (*Bucket, error) {
 	return b, nil
 }
 
-// origin is raw as scheme://host, when it is no more than that: https, or http on loopback.
+// origin is raw as scheme://host, when it is no more than that: https, or http on loopback. The
+// scheme's own port is left out: browsers never send it, and a signed link holds the host as sent.
 func origin(raw string) (string, error) {
 	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" || u.User != nil || strings.Trim(u.Path, "/") != "" || u.RawQuery != "" || u.Fragment != "" ||
 		(u.Scheme != "https" && !(u.Scheme == "http" && loopback(u.Hostname()))) {
 		return "", errors.New("storage: not an address")
 	}
-	return u.Scheme + "://" + strings.ToLower(u.Host), nil
+	port := map[string]string{"https": ":443", "http": ":80"}[u.Scheme]
+	return u.Scheme + "://" + strings.TrimSuffix(strings.ToLower(u.Host), port), nil
 }
 
 // newClient follows no redirect, so the credentials go nowhere else.
