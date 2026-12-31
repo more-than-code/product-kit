@@ -200,3 +200,30 @@ describe("output is only drawn", () => {
 		expect(await answerTo(`${E}]4;1;?\x07${E}]12;?\x07${E}[?2031$p`)).toBe("");
 	});
 });
+
+describe("counts in output", () => {
+	const lines = () => Array.from({ length: term.rows }, (_, y) => term.buffer.active.getLine(term.buffer.active.baseY + y)!.translateToString(true));
+	const state = () => [lines(), term.buffer.active.cursorX, term.buffer.active.cursorY];
+	const start = `${E}c${chars(0x41, 0x58).join("\r\n")}${E}[5;5Hx`;
+
+	it.each(["L", "M", "S", "T", "b", "I", "Z"])("keeps %s up to the size of the terminal, and ignores more", async (final) => {
+		const most = "LMST".includes(final) ? 24 : 80;
+		await write(start);
+		const before = state();
+		await write(`${start}${E}[${most + 1}${final}`);
+		expect(state()).toEqual(before);
+		// From the start again: `b` repeats only what comes right before it.
+		await write(`${start}${E}[${most}${final}`);
+		expect(state()).not.toEqual(before);
+	});
+
+	it("takes the largest count in every sequence", async () => {
+		for (const prefix of ["", "<", "=", ">", "?"])
+			for (const between of ["", ...chars(0x20, 0x2f)])
+				for (const final of chars(0x40, 0x7e)) {
+					const from = performance.now();
+					await write(`${start}${E}[${prefix}2147483647${between}${final}${E}[${prefix}2147483647;2147483647${between}${final}`);
+					expect(performance.now() - from, `${prefix}${between}${final}`).toBeLessThan(1000);
+				}
+	}, 60_000);
+});

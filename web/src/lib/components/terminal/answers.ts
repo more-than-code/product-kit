@@ -18,6 +18,13 @@ const PRIVATE_MODES = new Set([
 const FOCUS_REPORTS = 1004;
 const REPORT_SIZE = 18;
 
+/**
+ * Sequences that xterm.js carries out one step at a time. A count above the lines or columns there are has
+ * nothing more to do, and is ignored: insert, delete and scroll lines; repeat a character, and go by tab stops.
+ */
+const LINE_COUNTS = ["L", "M", "S", "T"];
+const COLUMN_COUNTS = ["b", "I", "Z"];
+
 /** Titles, the palette, links, the cursor's colour, and going back to the colours before. */
 const IGNORED_OSC = [0, 1, 2, 4, 8, 12, 104, 110, 111, 112];
 
@@ -56,6 +63,8 @@ export function guardAnswers(term: Terminal, isOld: () => boolean): Answers {
 		parser.registerCsiHandler({ intermediates: "$", final: "p" }, mode(ANSI_MODES)),
 		parser.registerCsiHandler({ prefix: "?", intermediates: "$", final: "p" }, mode(PRIVATE_MODES)),
 		parser.registerDcsHandler({ intermediates: "$", final: "q" }, isOld),
+		...LINE_COUNTS.map((final) => parser.registerCsiHandler({ final }, (params) => first(params) > term.rows)),
+		...COLUMN_COUNTS.map((final) => parser.registerCsiHandler({ final }, (params) => first(params) > term.cols)),
 		// Switching focus reports on sends the first one at once.
 		parser.registerCsiHandler({ prefix: "?", final: "h" }, (params) => {
 			if (isOld() && params.includes(FOCUS_REPORTS)) {

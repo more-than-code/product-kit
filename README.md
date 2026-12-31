@@ -2920,7 +2920,8 @@ a page shows a terminal.
 - **Output is only drawn.** It makes no link, does not reach the clipboard, and changes neither a title nor the
   colours. A program that asks is told only fixed texts and numbers: the kind of terminal, its size, the
   cursor's place, its modes and settings, and the theme's text and background colour. The full list
-  with each answer is in `web/src/tests/terminal-answers.test.ts`.
+  with each answer is in `web/src/tests/terminal-answers.test.ts`. A repeat count above the terminal's own lines
+  or columns is ignored.
 - **Pasted text** loses its control characters except tabs and line breaks, in every way of pasting, and the
   characters that turn the direction of text. With a line break in it, and a program that did not ask
   for paste marks, the terminal shows the text and asks first. A program that has asked gets it at once,

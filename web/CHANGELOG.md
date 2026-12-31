@@ -7,7 +7,7 @@ a release from its GitHub release tarball (README, "Install").
 ## v0.99.0 — 2026-12-31
 
 - `terminal`: a new entry for a shell on a server that the person types in, on a computer or a phone (README, "Terminal"). The product moves the bytes; the kit draws them, reads the keys, fits the terminal to its box and above a phone's keyboard, and has a row of keys that a phone lacks.
-- What the server sends is only drawn: no link, no clipboard, no title, no change of colours, and a program that asks gets only fixed texts and numbers. Pasted text loses its control characters, and text with line breaks is shown and asked about first, unless the program asked for paste marks.
+- What the server sends is only drawn: no link, no clipboard, no title, no change of colours, and a program that asks gets only fixed texts and numbers. The terminal limits repeat counts in output. Pasted text loses its control characters, and text with line breaks is shown and asked about first, unless the program asked for paste marks.
 - It needs `@xterm/xterm` `6.0.0`, exactly, a new optional peer: only a product with a terminal installs it.
 - The kit's own text has 16 new texts for this (`terminal_*`), in English and Simplified Chinese. A product with another language adds them to its `kit` file (the README has them in Traditional Chinese); until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.
 - Not breaking: an addition only.
