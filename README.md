@@ -2915,8 +2915,8 @@ a page shows a terminal.
 
 - **It fills its box**, so give the box a height. On a phone it ends above the keyboard by itself.
 - **Keys.** Tab goes to the shell, and Ctrl+Shift+Enter leaves the terminal; the line under it says so. Ctrl+Shift+C
-  copies the selection. On a phone a row has Esc, Tab, Ctrl (for the next key), the arrows and Paste, and one
-  finger scrolls.
+  copies the selection and Ctrl+Shift+V pastes (Cmd+C and Cmd+V on a Mac); Ctrl+V goes to the shell. On a
+  phone a row has Esc, Tab, Ctrl (for the next key), the arrows and Paste, and one finger scrolls.
 - **Output is only drawn.** It makes no link, does not reach the clipboard, and changes neither a title nor the
   colours. A program that asks is told only fixed texts and numbers: the kind of terminal, its size, the
   cursor's place, its modes and settings, and the theme's text and background colour. The full list
@@ -2926,7 +2926,8 @@ a page shows a terminal.
   for paste marks, the terminal shows the text and asks first. A program that has asked gets it at once,
   because it then does not run the lines by itself.
 - **Colours** come from the theme's tokens, `success`, `warning` and `info` among them, and follow a change of `class`
-  or `data-theme` on `<html>`.
+  or `data-theme` on `<html>`. A program's own colours are kept readable (4.5:1, dim text half of it). Text that
+  it reverses in the default colours is therefore grey, not the background colour: xterm.js 6.0.0 does that.
 - **Content policy.** It needs `style-src 'unsafe-inline'`, because xterm.js writes style elements, and nothing else.
 - **What the server must do itself:** check who connects and from which page, and limit how much may come in and wait.
 

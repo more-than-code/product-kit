@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
-## Unreleased
+## v0.99.0 — 2026-12-31
 
 - `terminal`: a new entry for a shell on a server that the person types in, on a computer or a phone (README, "Terminal"). The product moves the bytes; the kit draws them, reads the keys, fits the terminal to its box and above a phone's keyboard, and has a row of keys that a phone lacks.
 - What the server sends is only drawn: no link, no clipboard, no title, no change of colours, and a program that asks gets only fixed texts and numbers. Pasted text loses its control characters, and text with line breaks is shown and asked about first, unless the program asked for paste marks.

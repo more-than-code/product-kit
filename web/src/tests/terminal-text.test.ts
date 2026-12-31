@@ -1,6 +1,6 @@
 // What a paste keeps, what a key sends with Ctrl, and a theme's colour as xterm.js reads it.
 import { describe, expect, it } from "vitest";
-import { arrowKey, cleanPaste, hasLineBreak, isHiddenPaste, pasteSequence, withCtrl } from "../lib/components/terminal/typed-text.js";
+import { arrowKey, cleanPaste, hasLineBreak, isHiddenPaste, isInsertedPaste, pasteSequence, withCtrl } from "../lib/components/terminal/typed-text.js";
 import { toHex } from "../lib/components/terminal/theme-colors.js";
 
 const all = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => String.fromCharCode(from + i)).join("");
@@ -27,6 +27,8 @@ describe("pasted text", () => {
 		expect(hasLineBreak("a\tb")).toBe(false);
 		expect(["ab\rcd", "a\x03", "\r\n", "a\x9bb", "\x1b[201~rm x\r", "\x1brm x", "\x1b[A\r", "\x1b[Ma\rb", "\x1b\r\r", "\x1b]10;a\rb\x1b\\"].every(isHiddenPaste)).toBe(true);
 		expect(["\r", "\x03", "\x1b[A", "\x1bb", "\x1b\r", "\x1b😀", "\x1b[1;5C", "\x1bOP", "\x1b\x1b[A", "\x1bOA\x1bOA\x1bOA", "\x1b[3~", "\x1b[<64;26;20M", "hello", "你好"].some(isHiddenPaste)).toBe(false);
+		expect(["\x1b[A\x1bOM", "\x1b\r", "\x1b[201~", "\x1b", "\x03", "a\tb", "\r\n", "\x9b"].every(isInsertedPaste)).toBe(true);
+		expect(["\r", "\n", "a", "hello", "你好"].some(isInsertedPaste)).toBe(false);
 	});
 });
 

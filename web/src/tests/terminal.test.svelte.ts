@@ -201,6 +201,14 @@ describe("Terminal: pasting", () => {
 		expect(sent()).toEqual(["a[201~b"]);
 	});
 
+	it("takes no key from text that the browser inserts, also when it is only keys", async () => {
+		await open();
+		for (const keys of ["\x1b[A\x1bOM", "\x1b\r", "\x1b[201~"]) expect(input("insertText", keys).defaultPrevented).toBe(true);
+		await tick();
+		expect(sent()).toEqual(["[AOM", "[201~"]);
+		expect(dialog()).not.toBeNull();
+	});
+
 	it("leaves normal typing alone", async () => {
 		await open();
 		expect(input("insertText", "hello").defaultPrevented).toBe(false);

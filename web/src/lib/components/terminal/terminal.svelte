@@ -14,7 +14,7 @@
 	import PasteDialog from "./paste-dialog.svelte";
 	import { terminalTheme, TOKENS, type Token } from "./theme-colors.js";
 	import { scrollByTouch } from "./touch-scroll.js";
-	import { arrowKey, cleanPaste, hasLineBreak, isHiddenPaste, pasteSequence, withCtrl, type Arrow } from "./typed-text.js";
+	import { arrowKey, cleanPaste, hasLineBreak, isHiddenPaste, isInsertedPaste, pasteSequence, withCtrl, type Arrow } from "./typed-text.js";
 
 	/**
 	 * A terminal the person types in. It draws the bytes a remote shell sends and hands back the bytes to
@@ -177,7 +177,7 @@
 				"beforeinput",
 				(event: InputEvent) => {
 					const text = event.data ?? event.dataTransfer?.getData("text/plain");
-					if (PASTE_INPUTS.includes(event.inputType) || (event.inputType === "insertText" && isHiddenPaste(text ?? ""))) take(event, text);
+					if (PASTE_INPUTS.includes(event.inputType) || (event.inputType === "insertText" && isInsertedPaste(text ?? ""))) take(event, text);
 				},
 			],
 			[
@@ -347,8 +347,8 @@
 		{/each}
 		<Button variant="outline" class={KEY} onmousedown={keepFocus} onclick={pasteFromClipboard}>{kitText("terminal_paste")}</Button>
 	</div>
-	<!-- Without a keyboard the hint has nothing to say, but a screen reader still finds the switch. -->
-	<div data-slot="terminal-foot" class="text-muted-foreground flex items-center justify-between gap-3 border-t px-2 py-1 text-xs max-sm:sr-only">
+	<!-- On a phone the hint has nothing to say, but a screen reader still finds the switch. A keyboard in a narrow window shows it. -->
+	<div data-slot="terminal-foot" class="text-muted-foreground flex items-center justify-between gap-3 border-t px-2 py-1 text-xs max-sm:not-focus-within:sr-only">
 		<p bind:this={hint} id="{uid}-hint" tabindex="-1" class="focus-visible:ring-ring/50 rounded outline-none focus-visible:ring-3">
 			{kitText("terminal_leave")}
 		</p>

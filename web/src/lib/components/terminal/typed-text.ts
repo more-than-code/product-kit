@@ -35,6 +35,14 @@ export function isHiddenPaste(data: string): boolean {
 	return data.length > 1 && /[\u0000-\u001F\u007F-\u009F]/.test(data) && !ESCAPED.test(data);
 }
 
+/**
+ * The same for text that the browser puts in the field itself. xterm.js reads its keys before that, so
+ * here no key explains a control character, Escape included. Only Enter may come this way.
+ */
+export function isInsertedPaste(text: string): boolean {
+	return /[\u0000-\u001F\u007F-\u009F]/.test(text) && text !== "\r" && text !== "\n";
+}
+
 /** What a key sends while Ctrl is held: `c` is Ctrl+C. A key that has no such form is sent as it is. */
 export function withCtrl(data: string): string {
 	const arrow = /^\x1b[[O]([A-D])$/.exec(data);
