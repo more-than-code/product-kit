@@ -2600,6 +2600,7 @@ Page pieces (`web/v0.13.0`), each its own entry; every word is a prop with an En
 | `/limits-card` (`web/v0.59.0`) | `LimitsCard` (`limits`, `title`, `description`, `words(limit)`, `format(value, use)`, `formatTime(iso)`): how much a person has used of what they may have, one bar for each limit, amber from 80 % and red when full. See "The limits card" below |
 | `/host-card` (`web/v0.90.0`) | `HostCard` (`title`, `level`, `status`, `provider`, `location`, `region`, `name`, `noProvider`, `sizes`, `facts`, `missing`, `class`, children): what a server is at a glance: who runs it and where, its CPU, RAM and disk with an optional usage bar each, then lines such as processor and system. See "Host card" below |
 | `/live-output` (`web/v0.91.0`) | `LiveOutput` (`title`, `level`, `reader`, `status`, `controls`, `class`, children), `CommandOutput` (`reader`), `LineOutput` (`reader`, `show`), `OutputReader`, `OutputGone`, `plainOutput`, `plainCommand`: what runs on a server, shown while it runs, commands or log lines; see "Live output" below |
+| `/terminal` (`web/v0.99.0`) | `Terminal` (`label`, `onType(bytes)`, `onSize({ cols, rows })`, `onDrawn(count)`, `bind:screenReader`, `class`; methods `write(bytes, { old })`, `reset()`, `focus()`): a shell on a server that the person types in. Needs `@xterm/xterm`, exactly `6.0.0`. See "Terminal" below |
 | `/meter` (`web/v0.90.0`) | `Meter` (`value`, `max`, `text`, `class`): one thin usage bar with its words under it. See "Meter" below |
 | `/page-body` (`web/v0.44.0`) | `PageBody` (`width`, `class`, children; other attributes go on the element): a page's content column, with its width and the space around it. `page` (768 px, the default), `wide` (1152 px) or `narrow` (448 px). See "Page width" below |
 | `/form-dialog` | `FormDialog`: a button that opens a dialog holding one form, for "Add member" or "Create project" in a header's `actions`. `label`, `icon` (default a plus, `null` for none), `variant` and `id` for the button; `title`, `description`, `bind:open`, `failed`, `holdOutside`, `cancelLabel`, `onCloseComplete`. Its children snippet gets `settle(result)` and the `cancel` button: `"success"` or `"redirect"` closes it, `"failure"` or `"error"` keeps it open with what was typed. `Confirm` stays for yes-or-no questions |
@@ -2870,6 +2871,85 @@ a server that holds the request open looks like a lost connection after 5 second
   the product's, in `controls`.
 - **Height.** At most 70% of the window's; a `class` such as `h-full max-h-none` fills a container instead.
 - The colours are the theme's, `info`, `success`, `warning` and `destructive` among them.
+
+Terminal (`web/v0.99.0`), entry `/terminal`: a shell on a server that the person types in, on a computer
+or a phone. The kit draws and reads keys; the product moves the bytes, decides who may open it and ends
+it. For output that nobody types into, use "Live output" above.
+
+It is a wrapper around [xterm.js](https://xtermjs.org) (MIT). Install `@xterm/xterm` in the exact version
+the kit names, `6.0.0`, an optional peer that only a product with a terminal needs, and none of its
+add-ons: the rules below were read from that version, and another one can break them. It is loaded when
+a page shows a terminal.
+
+```svelte
+<script lang="ts">
+	import { Terminal } from '@more-than-code/product-kit-web/terminal';
+
+	let terminal: Terminal;
+	const socket = new WebSocket(address);
+	socket.binaryType = 'arraybuffer';
+	socket.onmessage = ({ data }) => terminal.write(new Uint8Array(data));
+</script>
+
+<div class="h-[calc(100dvh-3rem)]">
+	<Terminal
+		bind:this={terminal}
+		label={host.name}
+		onType={(bytes) => socket.send(bytes)}
+		onSize={({ cols, rows }) => tellServer({ cols, rows })}
+		onDrawn={(count) => confirmDrawn(count)}
+	/>
+</div>
+```
+
+| Part | What it does |
+|---|---|
+| `write(bytes)` | Draws what the server sent. Pieces may cut a character or a sequence in two. What comes before the terminal is loaded waits |
+| `write(bytes, { old: true })` | Draws output that was sent before, after a lost connection for example. The terminal does not answer a program's questions in it a second time |
+| `reset()` | An empty terminal, in its place among the writes: what was written before it does not show after it |
+| `onType` | Bytes to send, in order: keys, pasted text, and the terminal's answers to a program |
+| `onSize` | The size in columns and rows, 2 to 500 each, once it is known and at each change. Changes come quickly while a window is dragged: send the last one after a short wait |
+| `onDrawn` | How many bytes of the writes are drawn now. A server that lets only so many bytes be on their way stops a program that prints without end |
+| `label` | Names it for a screen reader |
+| `bind:screenReader` | Whether it reads the output to a screen reader. The person switches it under the terminal; the product can remember it |
+
+- **It fills its box**, so give the box a height. On a phone it ends above the keyboard by itself.
+- **Keys.** Tab goes to the shell, and Ctrl+Shift+Enter leaves the terminal; the line under it says so. Ctrl+Shift+C
+  copies the selection. On a phone a row has Esc, Tab, Ctrl (for the next key), the arrows and Paste, and one
+  finger scrolls.
+- **Output is only drawn.** It makes no link, does not reach the clipboard, and changes neither a title nor the
+  colours. A program that asks is told only fixed texts and numbers: the kind of terminal, its size, the
+  cursor's place, its modes and settings, and the theme's text and background colour. The full list
+  with each answer is in `web/src/tests/terminal-answers.test.ts`.
+- **Pasted text** loses its control characters except tabs and line breaks, in every way of pasting, and the
+  characters that turn the direction of text. With a line break in it, and a program that did not ask
+  for paste marks, the terminal shows the text and asks first. A program that has asked gets it at once,
+  because it then does not run the lines by itself.
+- **Colours** come from the theme's tokens, `success`, `warning` and `info` among them, and follow a change of `class`
+  or `data-theme` on `<html>`.
+- **Content policy.** It needs `style-src 'unsafe-inline'`, because xterm.js writes style elements, and nothing else.
+- **What the server must do itself:** check who connects and from which page, and limit how much may come in and wait.
+
+Its texts are built in in English and Simplified Chinese. For Traditional Chinese, add to the product's `kit` file:
+
+```ts
+terminal_down: '向下鍵',
+terminal_input: '終端機：{name}',
+terminal_keys: '按鍵',
+terminal_leave: 'Tab 鍵會傳送給 Shell。按 Ctrl+Shift+Enter 離開終端機。',
+terminal_left: '向左鍵',
+terminal_load_failed: '終端機未能載入。請重新載入頁面後再試。',
+terminal_paste: '貼上',
+terminal_paste_here: '在此貼上文字',
+terminal_paste_lines: '文字中有換行，Shell 可能會在收到每一行時立即執行它。',
+terminal_paste_refused: '瀏覽器不允許此頁面讀取剪貼簿。請改為貼到輸入框中。',
+terminal_paste_text: '要貼上的文字',
+terminal_paste_title: '要貼上這段文字嗎？',
+terminal_right: '向右鍵',
+terminal_screen_reader: '螢幕閱讀器模式',
+terminal_too_much: '輸出過多，無法朗讀。請自行逐行瀏覽。',
+terminal_up: '向上鍵',
+```
 
 Record header (`web/v0.26.0`), entry `/record-header`: the heading block of one record or document
 page, a dialog or a side pane. `PageHeader` stays the list-page heading. Every word is the

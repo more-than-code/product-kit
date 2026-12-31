@@ -171,6 +171,7 @@ describe("package layout", () => {
 				"stat",
 				"switch",
 				"table",
+				"terminal",
 				"theme",
 				"tabs",
 				"tip-card",
