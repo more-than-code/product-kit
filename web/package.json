@@ -1,6 +1,6 @@
 {
 	"name": "@more-than-code/product-kit-web",
-	"version": "0.98.0",
+	"version": "0.99.0",
 	"description": "Shared Svelte UI shell for the more-than-code products",
 	"license": "Apache-2.0",
 	"repository": {
@@ -45,6 +45,7 @@
 		"@lucide/svelte": "^1.23.0",
 		"@supabase/realtime-js": "^2.121.0",
 		"@sveltejs/kit": "^2.70.3",
+		"@xterm/xterm": "6.0.0",
 		"ai": "^7.0.14",
 		"bits-ui": "^2.18.1",
 		"clsx": "^2.1.1",
@@ -57,6 +58,9 @@
 	},
 	"peerDependenciesMeta": {
 		"@supabase/realtime-js": {
+			"optional": true
+		},
+		"@xterm/xterm": {
 			"optional": true
 		},
 		"ai": {
@@ -80,6 +84,7 @@
 		"@sveltejs/vite-plugin-svelte": "6.2.4",
 		"@types/node": "26.6.5",
 		"@types/ws": "8.18.2",
+		"@xterm/xterm": "6.0.0",
 		"ai": "7.0.77",
 		"bits-ui": "2.18.1",
 		"clsx": "2.1.1",

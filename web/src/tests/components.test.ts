@@ -171,6 +171,7 @@ describe("package layout", () => {
 				"stat",
 				"switch",
 				"table",
+				"terminal",
 				"theme",
 				"tabs",
 				"tip-card",
@@ -193,6 +194,24 @@ describe("package layout", () => {
 				expect(src, `${name}/${f}`).not.toContain("$lib");
 			}
 		}
+	});
+
+	it("lets no exported component import a type of its own name (its built types would then name that type, not the component)", () => {
+		const clashes: string[] = [];
+		let exported = 0;
+		for (const name of names) {
+			const index = readFileSync(join(dir, name, "index.ts"), "utf8");
+			for (const [, file] of index.matchAll(/from "\.\/([\w-]+)\.svelte"/g)) {
+				exported++;
+				const own = file.replace(/(?:^|-)(\w)/g, (_, first: string) => first.toUpperCase());
+				const imports = readFileSync(join(dir, name, `${file}.svelte`), "utf8").matchAll(/import (type )?\{([^}]*)\}/g);
+				for (const [, all, list] of imports)
+					for (const part of list.split(",").map((item) => item.trim()))
+						if ((all || part.startsWith("type ")) && part.split(/\s+/).at(-1) === own) clashes.push(`${name}/${file}.svelte`);
+			}
+		}
+		expect(exported).toBeGreaterThan(100);
+		expect(clashes).toEqual([]);
 	});
 
 	it("has no colour literal in any component", () => {

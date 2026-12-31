@@ -463,7 +463,7 @@ describe("the kit's own text", () => {
 	it("is complete in Chinese", () => {
 		expect(findTableProblems(kitEnglish, { "zh-CN": kitChinese })).toEqual([]);
 		expect(Object.keys(kitChinese).sort()).toEqual(Object.keys(kitEnglish).sort());
-		for (const [key, text] of Object.entries(kitChinese)) expect(text.replace(/Google|GitHub|Apple|PNG|JPEG|WebP/g, "").replace(/\{\w+\}/g, ""), key).not.toMatch(/[A-Za-z]/);
+		for (const [key, text] of Object.entries(kitChinese)) expect(text.replace(/Google|GitHub|Apple|PNG|JPEG|WebP|Shell|Tab|Ctrl|Shift|Enter/g, "").replace(/\{\w+\}/g, ""), key).not.toMatch(/[A-Za-z]/);
 	});
 
 	it("is English for a language the kit has no table for, and the notifications label follows the language", async () => {
@@ -550,10 +550,12 @@ describe("the kit's own text", () => {
 		const outputs = /^output_/;
 		// The page behind a section of the server settings: server-settings.test.svelte.ts.
 		const server = /^server_setting_/;
+		// A terminal, its keys and the question before a paste: terminal.test.svelte.ts.
+		const terminals = /^terminal_/;
 		const matches = (text: string) => {
 			const pattern = new RegExp(`^${text.replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace(/\{\w+\}/g, ".*")}`);
 			return [...seen].some((s) => pattern.test(s));
 		};
-		expect(Object.entries(kitEnglish).filter(([key, text]) => !pressed.includes(key) && !afterSending.test(key) && !orgs.test(key) && !moves.test(key) && !projects.test(key) && !deletion.test(key) && !badges.test(key) && !methods.test(key) && !versions.test(key) && !comments.test(key) && !humans.test(key) && !chats.test(key) && !dictation.test(key) && !past.test(key) && !profile.test(key) && !outputs.test(key) && !server.test(key) && !matches(text)).map(([key]) => key)).toEqual([]);
+		expect(Object.entries(kitEnglish).filter(([key, text]) => !pressed.includes(key) && !afterSending.test(key) && !orgs.test(key) && !moves.test(key) && !projects.test(key) && !deletion.test(key) && !badges.test(key) && !methods.test(key) && !versions.test(key) && !comments.test(key) && !humans.test(key) && !chats.test(key) && !dictation.test(key) && !past.test(key) && !profile.test(key) && !outputs.test(key) && !server.test(key) && !terminals.test(key) && !matches(text)).map(([key]) => key)).toEqual([]);
 	});
 });
