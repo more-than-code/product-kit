@@ -25,8 +25,8 @@ describe("pasted text", () => {
 	it("knows a line break, and text that no key typed", () => {
 		expect(["a\nb", "a\n", "a\rb"].every(hasLineBreak)).toBe(true);
 		expect(hasLineBreak("a\tb")).toBe(false);
-		expect(["ab\rcd", "a\x03", "\r\n", "a\x9bb"].every(isHiddenPaste)).toBe(true);
-		expect(["\r", "\x03", "\x1b[A", "\x1bb", "hello", "你好"].some(isHiddenPaste)).toBe(false);
+		expect(["ab\rcd", "a\x03", "\r\n", "a\x9bb", "\x1b[201~rm x\r", "\x1brm x", "\x1b[A\r", "\x1b[Ma\rb", "\x1b\r\r", "\x1b]10;a\rb\x1b\\"].every(isHiddenPaste)).toBe(true);
+		expect(["\r", "\x03", "\x1b[A", "\x1bb", "\x1b\r", "\x1b😀", "\x1b[1;5C", "\x1bOP", "\x1b\x1b[A", "\x1bOA\x1bOA\x1bOA", "\x1b[3~", "\x1b[<64;26;20M", "hello", "你好"].some(isHiddenPaste)).toBe(false);
 	});
 });
 

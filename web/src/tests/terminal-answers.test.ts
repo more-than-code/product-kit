@@ -4,25 +4,31 @@ import { readFileSync } from "node:fs";
 import { Terminal } from "@xterm/xterm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { guardAnswers, SAFE_OPTIONS } from "../lib/components/terminal/answers.js";
+import { isHiddenPaste } from "../lib/components/terminal/typed-text.js";
 import { browserParts } from "./terminal-dom.js";
 
 let term: Terminal;
 let old: boolean;
 let sent: string[];
+/** Answers that would be taken for a paste, and so cleaned or asked about. */
+let mistaken: string[];
 
 beforeEach(() => {
 	browserParts();
 	old = false;
 	sent = [];
+	mistaken = [];
 	term = new Terminal({ ...SAFE_OPTIONS, cols: 80, rows: 24, theme: { foreground: "#112233", background: "#fedcba", cursor: "#445566" } });
 	const answers = guardAnswers(term, () => old);
 	term.onData((data) => {
 		if (!answers.dropped(data)) sent.push(data);
+		if (isHiddenPaste(data)) mistaken.push(data);
 	});
 	term.onBinary((data) => sent.push(data));
 	term.open(document.body.appendChild(document.createElement("div")));
 });
 afterEach(() => {
+	expect(mistaken).toEqual([]);
 	term.dispose();
 	vi.restoreAllMocks();
 	vi.unstubAllGlobals();

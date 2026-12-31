@@ -21,12 +21,18 @@ export function pasteSequence(text: string, marked: boolean): string {
 }
 
 /**
+ * What starts with Escape and is no paste: Alt with one key, or whole sequences with nothing
+ * between them, from a key, the mouse or an answer. None of them holds a line break
+ * except Alt+Enter.
+ */
+const ESCAPED = /^(?:\x1b[^]|(?:\x1b{1,2}\[[<>?]?[\d;]*\$?[A-Za-z~]|\x1bO[A-Za-z]|\x1b[\]P][ -~]*\x1b\\)+)$/u;
+
+/**
  * Text that came in as if typed, but no key types it: several characters with a control character or a
- * line break among them. A phone's keyboard puts its clipboard in like this. A key's own sequence starts
- * with Escape.
+ * line break among them. A phone's keyboard puts its clipboard in like this.
  */
 export function isHiddenPaste(data: string): boolean {
-	return data.length > 1 && !data.startsWith("\x1b") && /[\u0000-\u001F\u007F-\u009F]/.test(data);
+	return data.length > 1 && /[\u0000-\u001F\u007F-\u009F]/.test(data) && !ESCAPED.test(data);
 }
 
 /** What a key sends while Ctrl is held: `c` is Ctrl+C. A key that has no such form is sent as it is. */
