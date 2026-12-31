@@ -1,7 +1,8 @@
 <script lang="ts">
 	import "@xterm/xterm/css/xterm.css";
 	import { onMount, tick } from "svelte";
-	import type { Terminal } from "@xterm/xterm";
+	// Under another name: the built types of this component are called Terminal.
+	import type { Terminal as Xterm } from "@xterm/xterm";
 	import ArrowDown from "@lucide/svelte/icons/arrow-down";
 	import ArrowLeft from "@lucide/svelte/icons/arrow-left";
 	import ArrowRight from "@lucide/svelte/icons/arrow-right";
@@ -65,9 +66,9 @@
 	let box = $state<HTMLElement | null>(null);
 	let probe = $state<HTMLElement | null>(null);
 	let hint = $state<HTMLElement | null>(null);
-	let term = $state.raw<Terminal | null>(null);
+	let term = $state.raw<Xterm | null>(null);
 	/** The words xterm.js has of its own, the same for every terminal of the page. */
-	let strings: (typeof Terminal)["strings"] | undefined;
+	let strings: (typeof Xterm)["strings"] | undefined;
 	let failed = $state(false);
 	let ctrl = $state(false);
 	/** The text to ask about, or undefined while nothing is asked. */
@@ -75,7 +76,7 @@
 	let clipboardRefused = $state(false);
 
 	/** Until xterm.js is loaded, what the product wants drawn waits here. */
-	let waiting: ((term: Terminal) => void)[] = [];
+	let waiting: ((term: Xterm) => void)[] = [];
 	/** One entry for each write that is not drawn yet, in order: whether it is old output. */
 	const drawing: boolean[] = [];
 
@@ -98,12 +99,12 @@
 		whenLoaded((to) => to.focus());
 	}
 
-	function whenLoaded(run: (term: Terminal) => void) {
+	function whenLoaded(run: (term: Xterm) => void) {
 		if (term) run(term);
 		else waiting.push(run);
 	}
 
-	function draw(bytes: Uint8Array, old: boolean, done: (term: Terminal) => void) {
+	function draw(bytes: Uint8Array, old: boolean, done: (term: Xterm) => void) {
 		whenLoaded((to) => {
 			drawing.push(old);
 			to.write(bytes, () => {
