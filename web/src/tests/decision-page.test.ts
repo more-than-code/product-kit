@@ -63,6 +63,7 @@ describe("checkKitGuard: decision-page", () => {
 		["ConsentCard", `<script>import { ConsentCard } from "${KIT}/consent";</script><ConsentCard />`],
 		["ApprovalWho", `<script>import { ApprovalWho as Lines, ApprovalLevel, ApprovalTouches } from "${KIT}/approval";</script><Lines />`],
 		["ConsentCard", `<script>import * as Consent from "${KIT}/consent";</script><Consent.ConsentCard />`],
+		["SaveCard", `<script>import { SaveCard } from "${KIT}/approval";</script><SaveCard />`],
 		["ApprovalCard", `<script module>import { ApprovalCard } from "${KIT}/approval";</script><ApprovalCard />`],
 	])("sees %s however it is imported", (card, source) => {
 		expect(run({ [page]: source })).toMatchObject([{ rule: "decision-page", detail: expect.stringContaining(`shows ${card} with`) }]);

@@ -30,7 +30,7 @@
 		class: className,
 	}: {
 		effects: ApprovalEffect[];
-		/** Default "What approving does". */
+		/** Default "What approving does", in a `SaveCard` "What saving does". */
 		title?: string;
 		class?: string;
 	} = $props();
@@ -56,7 +56,7 @@
 {/snippet}
 
 <div data-slot="approval-effects" class={cn("flex flex-col gap-2 text-sm", className)}>
-	<p id="{uid}-title" class={compact ? "sr-only" : "font-medium wrap-anywhere"}>{title ?? kitText("approval_effects")}</p>
+	<p id="{uid}-title" class={compact ? "sr-only" : "font-medium wrap-anywhere"}>{title ?? kitText(view?.saving ? "save_effects" : "approval_effects")}</p>
 	<dl aria-labelledby="{uid}-title" class="divide-y divide-border overflow-hidden rounded-lg border">
 		{#if compact}
 			{#each happens as effect (effect.key)}

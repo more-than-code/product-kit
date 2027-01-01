@@ -41,7 +41,7 @@
 
 	/**
 	 * The three lines above the buttons of every decision (README, "Approve pages"): who it is for, who it
-	 * affects, and in what role the person decides. `ApprovalCard` and `ConsentCard` draw it from their
+	 * affects, and in what role the person decides. `ApprovalCard`, `ConsentCard` and `SaveCard` draw it from their
 	 * `who`; the compact view sets the small print beside the name. Use it alone on a decision page with a form of its own.
 	 */
 	let { who, class: className }: { who: Who; class?: string } = $props();
@@ -69,8 +69,8 @@
 
 <div data-slot="approval-who" data-for={who.scope} class={cn("rounded-lg border bg-muted/50 text-sm", view?.compact ? "px-3" : "px-4", className)}>
 	<dl class="@container divide-y divide-border">
-		{@render line(kitText("approval_for"), who.owner, true, note, who.scope === "organization" ? who.verified : null)}
+		{@render line(kitText(view?.saving ? "save_for" : "approval_for"), who.owner, true, note, who.scope === "organization" ? who.verified : null)}
 		{@render line(kitText("approval_affects"), who.affects, false, "")}
-		{@render line(kitText("approval_as"), who.role, true, who.account, null, kitText("signed_in_as"))}
+		{@render line(kitText(view?.saving ? "save_as" : "approval_as"), who.role, true, who.account, null, kitText("signed_in_as"))}
 	</dl>
 </div>

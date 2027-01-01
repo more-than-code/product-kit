@@ -14,6 +14,8 @@ export type ApprovalViewState = {
 	readonly compact: boolean;
 	/** A high decision keeps the sentence about how long it lasts. */
 	readonly high: boolean;
+	/** A `SaveCard`: the person saves, they do not approve. */
+	readonly saving: boolean;
 	/** Opens or closes the full view, and keeps the choice on this device. */
 	toggle(): void;
 };
@@ -27,7 +29,7 @@ function savedFull(): boolean {
 }
 
 /** Call it while the card or the wrapper is made. Without `waits` the decision is made and everything shows. */
-export function setApprovalView(now: () => { severity: ApprovalSeverity; waits: boolean }): ApprovalViewState {
+export function setApprovalView(now: () => { severity: ApprovalSeverity; waits: boolean; saving?: boolean }): ApprovalViewState {
 	let full = $state(savedFull());
 	return setContext<ApprovalViewState>(CONTEXT, {
 		get compact() {
@@ -35,6 +37,9 @@ export function setApprovalView(now: () => { severity: ApprovalSeverity; waits: 
 		},
 		get high() {
 			return shownSeverity(now().severity) === "high";
+		},
+		get saving() {
+			return now().saving ?? false;
 		},
 		toggle() {
 			full = !full;
