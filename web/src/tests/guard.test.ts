@@ -175,8 +175,6 @@ describe("checkKitGuard", () => {
 				"Answer opens the answer box under its thread, which the rule allows; the thread's Close is in its header",
 			"action-below-list:src/lib/components/server-settings/server-settings.svelte":
 				"A form's Save and Discard; the list above them is what they save, in the same bar",
-			"action-below-list:src/lib/components/approval/save-card.svelte":
-				"The form's Save; the list above it is what it saves, and on a phone the button stays in view",
 		};
 		expect(formatViolations(checkKitGuard({ root, allow }))).toBe("");
 	});
