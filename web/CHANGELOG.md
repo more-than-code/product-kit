@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## v0.102.0 — 2027-01-01
+
+- `data-table`: a short list at every width. `limit={3}` shows the first three rows in the table's order, then a button that opens the whole list in place: "Show 6 more", or "Show all" when the list then has pages (`pageSize`). `keep` names rows that the short list shows too, such as one still running; in the open list they page like the rest. Once opened, the list stays open.
+- `data-table`: new helper `firstRows(rows, limit, keep)`.
+- Not breaking: an addition only, with texts the kit already has. A table without `limit` is as before.
+
 ## v0.101.0 — 2027-01-01
 
 - `approval`: `SaveCard`, the card of a page that an agent tool's link opens so that a person saves one proposed change (README, "Save pages"). It is the approval page's form with Save in place of Approve: the level, who it is for, what it touches, what changes from what, then one button. The same change can go to up to 16 places (`SAVE_TARGETS_MAX`), each with a tick and a result of its own; pressing again tries only the ones that failed. On a phone the button stays in view. New types `SaveChange`, `SaveState` and `SaveTarget`.

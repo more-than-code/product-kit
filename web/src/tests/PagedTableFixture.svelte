@@ -19,6 +19,9 @@
 		phoneMore = false,
 		moreLabel,
 		moreText,
+		limit,
+		keep,
+		detailed = false,
 	}: {
 		rows: Item[];
 		page?: number;
@@ -35,6 +38,9 @@
 		phoneMore?: boolean;
 		moreLabel?: string;
 		moreText?: (shown: number, count: number) => string;
+		limit?: number;
+		keep?: (row: Item) => boolean;
+		detailed?: boolean;
 	} = $props();
 
 	const columns: Column<Item>[] = [
@@ -50,6 +56,8 @@
 
 {#snippet empty()}Nothing yet. <a href="/new">Add one</a>{/snippet}
 
+{#snippet detail(row: Item)}More about {row.name}{/snippet}
+
 <DataTable
 	{rows}
 	{columns}
@@ -63,6 +71,9 @@
 	{phoneMore}
 	{moreLabel}
 	{moreText}
+	{limit}
+	{keep}
+	detail={detailed ? detail : undefined}
 	bind:page
 	bind:pageSize
 	bind:selected
