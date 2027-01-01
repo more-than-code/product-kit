@@ -1,5 +1,5 @@
 <script lang="ts" generics="Row">
-	import { untrack, type Snippet } from "svelte";
+	import { tick, untrack, type Snippet } from "svelte";
 	import ArrowDown from "@lucide/svelte/icons/arrow-down";
 	import ArrowUp from "@lucide/svelte/icons/arrow-up";
 	import ArrowUpDown from "@lucide/svelte/icons/arrow-up-down";
@@ -16,6 +16,7 @@
 		ariaSort,
 		detailSpans,
 		effectiveSort,
+		firstRows,
 		nextSort,
 		pageRows,
 		pageState,
@@ -48,6 +49,11 @@
 	 * Optional: `phoneMore` swaps the pager below 640 px for "25 of 57"
 	 * and a full-width Load more button (`LoadMore`) that grows the list by a page a tap. It starts
 	 * again at one page when `page` would go back to 1; wide screens keep the pager.
+	 *
+	 * Optional: a short list at every width (`limit`): the first few rows in the table's order, then
+	 * a button that opens the whole list in place, with its pager if it has one. `keep` names rows
+	 * that show even when they are not among the first, such as one still running. Once opened the
+	 * list stays open, also when its rows, sort or filters change.
 	 *
 	 * Optional: a detail row under a row (`detail`). A leading arrow
 	 * button toggles it (`aria-expanded`, `aria-controls`), and so does a click on the row's
@@ -86,6 +92,8 @@
 		phoneMore = false,
 		moreLabel,
 		moreText,
+		limit,
+		keep,
 	}: {
 		rows: readonly Row[];
 		columns: Column<Row>[];
@@ -146,6 +154,10 @@
 		moreLabel?: string;
 		/** The line above Load more; default "25 of 57". */
 		moreText?: (shown: number, count: number) => string;
+		/** How many rows show before the button that opens the whole list, from 1. Absent: no short list. */
+		limit?: number;
+		/** With `limit`: rows that always show, in their place in the order, on top of the first ones. */
+		keep?: (row: Row) => boolean;
 	} = $props();
 
 	const uid = $props.id();
@@ -176,13 +188,17 @@
 	const paged = $derived(size ? pageRows(sortedRows, page, size) : { rows: sortedRows, page: 1, pages: 1 });
 	/** Pages shown below 640 px with `phoneMore`. */
 	let more = $state(1);
+	/** The whole list is open. A later page from the start (one kept in the address) opens it too. */
+	let all = $state(untrack(() => page > 1));
+	const few = $derived(limit !== undefined && limit >= 1 && !all ? firstRows(sortedRows, limit, keep) : sortedRows);
+	const hidden = $derived(sortedRows.length - few.length);
 	const growing = $derived(phoneMore && size !== undefined && phone.current);
-	const shown = $derived(growing && size ? sortedRows.slice(0, more * size) : paged.rows);
+	const shown = $derived(hidden > 0 ? few : growing && size ? sortedRows.slice(0, more * size) : paged.rows);
 	const pageKeys = $derived(shown.map(rowKey));
 	const headerState = $derived(pageState(selected, pageKeys));
 	const smallest = $derived(Math.min(...(pageSizes?.length ? pageSizes : [size ?? Infinity])));
-	const showPager = $derived(size !== undefined && sortedRows.length > smallest && !growing);
-	const showMore = $derived(growing && size !== undefined && sortedRows.length > size);
+	const showPager = $derived(size !== undefined && sortedRows.length > smallest && !growing && hidden === 0);
+	const showMore = $derived(growing && size !== undefined && sortedRows.length > size && hidden === 0);
 
 	// Back to page 1 on a new sort, a new page size or a new `resetOn` (the page's search and
 	// filters): a different list. New rows alone (a refresh) keep the page, clamped into range,
@@ -203,6 +219,17 @@
 		}
 		seen = next;
 	});
+
+	let body: HTMLElement | null = $state(null);
+
+	// The button goes, so focus moves on to the first row it brought in.
+	async function showAll() {
+		const before = new Set(pageKeys);
+		all = true;
+		await tick();
+		const index = shown.findIndex((row) => !before.has(rowKey(row)));
+		body?.querySelectorAll<HTMLElement>(":scope > [data-slot=table-row]")[index]?.focus();
+	}
 
 	function open(event: KeyboardEvent, row: Row) {
 		if (event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ")) return;
@@ -361,7 +388,7 @@
 				{/each}
 			</Table.Row>
 		</Table.Header>
-		<Table.Body role="rowgroup" class={cn(stack && "max-sm:block")}>
+		<Table.Body bind:ref={body} role="rowgroup" class={cn(stack && "max-sm:block")}>
 			{#each shown as row, index (rowKey(row))}
 				{@const key = rowKey(row)}
 				{@const opens = canExpand(row)}
@@ -372,7 +399,7 @@
 					data-state={selectable && selected.has(key) ? "selected" : undefined}
 					data-active={activeKey === key ? "" : undefined}
 					aria-current={activeKey === key ? "true" : undefined}
-					tabindex={onrowclick ? 0 : undefined}
+					tabindex={onrowclick ? 0 : limit === undefined ? undefined : -1}
 					aria-label={onrowclick ? (rowOpenLabel?.(row) ?? rowLabel?.(row) ?? key) : undefined}
 					data-expanded={opens ? String(isOpen) : undefined}
 					onclick={onrowclick ? () => onrowclick(row) : opens ? (event: MouseEvent) => rowClick(event, row) : undefined}
@@ -380,6 +407,7 @@
 					class={cn(
 						onrowclick && "focus-visible:outline-ring cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2",
 						!onrowclick && opens && "cursor-pointer",
+						!onrowclick && limit !== undefined && "outline-none",
 						isOpen && "border-b-0",
 						activeKey === key && "bg-accent hover:bg-accent",
 						stack && "max-sm:flex max-sm:flex-wrap max-sm:items-center max-sm:gap-x-4 max-sm:gap-y-1 max-sm:py-3",
@@ -485,6 +513,12 @@
 			{/each}
 		</Table.Body>
 	</Table.Root>
+	{#if hidden > 0}
+		<!-- With a pager the button opens the first page, not every row, so it names no number. -->
+		<Button type="button" variant="ghost" class="border-t-border min-h-11 w-full rounded-none focus-visible:ring-inset" onclick={showAll}>
+			{size !== undefined && sortedRows.length > size ? kitText("show_all") : kitText("show_more", { count: hidden })}
+		</Button>
+	{/if}
 	{#if showMore && size !== undefined}
 		<LoadMore count={sortedRows.length} shown={shown.length} onmore={() => (more += 1)} label={moreLabel} text={moreText} />
 	{/if}

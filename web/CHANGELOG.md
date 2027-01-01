@@ -4,6 +4,12 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## Unreleased
+
+- `data-table`: a short list at every width. `limit={3}` shows the first three rows in the table's order, then a button that opens the whole list in place: "Show 6 more", or "Show all" when the list then has pages (`pageSize`). `keep` names rows that always show, such as one still running. Once opened, the list stays open.
+- `data-table`: new helper `firstRows(rows, limit, keep)`.
+- Not breaking: an addition only, with texts the kit already has. A table without `limit` is as before.
+
 ## v0.100.0 — 2027-01-01
 
 - `chat`: a card for a bigger job that the person answers on its own page (README, "A change the agent prepared"). `review` in a `ChatActionRecord` is that page's path: the card then has one button, Review, which opens it in a new tab, in place of Confirm and Cancel. An address that is not a path on the product's own site is refused, and the card has no button.

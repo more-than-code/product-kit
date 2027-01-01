@@ -6,6 +6,7 @@ export {
 	compareCells,
 	detailSpans,
 	effectiveSort,
+	firstRows,
 	nextSort,
 	pageCount,
 	pageRows,

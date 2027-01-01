@@ -157,6 +157,11 @@ export function pageRows<Row>(rows: readonly Row[], page: number, size: number):
 	return { rows: rows.slice(start, start + size), page: current, pages };
 }
 
+/** A short list: the first `limit` rows and every later row that `keep` names, in the rows' own order. */
+export function firstRows<Row>(rows: readonly Row[], limit: number, keep?: (row: Row) => boolean): Row[] {
+	return rows.filter((row, index) => index < limit || keep?.(row) === true);
+}
+
 /** The pager's text, such as "21–40 of 57". */
 export function rangeLabel(total: number, page: number, size: number): string {
 	if (total <= 0) return "0 of 0";
