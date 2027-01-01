@@ -6,7 +6,7 @@ a release from its GitHub release tarball (README, "Install").
 
 ## Unreleased
 
-- `data-table`: a short list at every width. `limit={3}` shows the first three rows in the table's order, then a button that opens the whole list in place: "Show 6 more", or "Show all" when the list then has pages (`pageSize`). `keep` names rows that always show, such as one still running. Once opened, the list stays open.
+- `data-table`: a short list at every width. `limit={3}` shows the first three rows in the table's order, then a button that opens the whole list in place: "Show 6 more", or "Show all" when the list then has pages (`pageSize`). `keep` names rows that the short list shows too, such as one still running; in the open list they page like the rest. Once opened, the list stays open.
 - `data-table`: new helper `firstRows(rows, limit, keep)`.
 - Not breaking: an addition only, with texts the kit already has. A table without `limit` is as before.
 

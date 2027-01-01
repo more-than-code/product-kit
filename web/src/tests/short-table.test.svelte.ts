@@ -65,6 +65,26 @@ describe("DataTable limit", () => {
 		expect(pager()).not.toBeNull();
 	});
 
+	it.each([
+		["limit above the page size", { limit: 12 }],
+		["as many kept rows as a page", { keep: (row: Item) => row.n <= 11 }],
+	])("keeps focus in the table when the page that opens brings no new row: %s", async (_, props) => {
+		show({ rows: items(25), pageSize: 10, ...props });
+		button()!.click();
+		await vi.waitFor(() => expect(document.activeElement).toBe(rows()[0]));
+		expect(ids()).toHaveLength(10);
+	});
+
+	it("opens on the page the product set while the list was short", async () => {
+		const p = show({ rows: items(25), pageSize: 10 });
+		p.page = 2;
+		flushSync();
+		expect(ids()).toEqual([1, 2, 3]);
+		button()!.click();
+		await vi.waitFor(() => expect(document.activeElement).toBe(rows()[0]));
+		expect(ids()[0]).toBe(11);
+	});
+
 	it("opens with Load more on a phone that has phoneMore", async () => {
 		forcePhone(true);
 		show({ rows: items(25), pageSize: 10, phoneMore: true });

@@ -51,8 +51,9 @@
 	 * again at one page when `page` would go back to 1; wide screens keep the pager.
 	 *
 	 * Optional: a short list at every width (`limit`): the first few rows in the table's order, then
-	 * a button that opens the whole list in place, with its pager if it has one. `keep` names rows
-	 * that show even when they are not among the first, such as one still running. Once opened the
+	 * a button that opens the whole list in place, with its pager if it has one, on the page that `page`
+	 * names. `keep` names rows that the short list shows even when they are not among the first, such as
+	 * one still running. Once opened the
 	 * list stays open, also when its rows, sort or filters change.
 	 *
 	 * Optional: a detail row under a row (`detail`). A leading arrow
@@ -156,7 +157,7 @@
 		moreText?: (shown: number, count: number) => string;
 		/** How many rows show before the button that opens the whole list, from 1. Absent: no short list. */
 		limit?: number;
-		/** With `limit`: rows that always show, in their place in the order, on top of the first ones. */
+		/** Rows the short list shows too, in their place in the order. Once the list is open they page like the rest. */
 		keep?: (row: Row) => boolean;
 	} = $props();
 
@@ -222,12 +223,13 @@
 
 	let body: HTMLElement | null = $state(null);
 
-	// The button goes, so focus moves on to the first row it brought in.
+	// The button goes, so focus moves on to the first row it brought in, or to the first row when the
+	// page that opens holds only rows that were in view.
 	async function showAll() {
 		const before = new Set(pageKeys);
 		all = true;
 		await tick();
-		const index = shown.findIndex((row) => !before.has(rowKey(row)));
+		const index = Math.max(0, shown.findIndex((row) => !before.has(rowKey(row))));
 		body?.querySelectorAll<HTMLElement>(":scope > [data-slot=table-row]")[index]?.focus();
 	}
 
@@ -514,7 +516,7 @@
 		</Table.Body>
 	</Table.Root>
 	{#if hidden > 0}
-		<!-- With a pager the button opens the first page, not every row, so it names no number. -->
+		<!-- With a pager the button opens a page, not every row, so it names no number. -->
 		<Button type="button" variant="ghost" class="border-t-border min-h-11 w-full rounded-none focus-visible:ring-inset" onclick={showAll}>
 			{size !== undefined && sortedRows.length > size ? kitText("show_all") : kitText("show_more", { count: hidden })}
 		</Button>
