@@ -1,6 +1,6 @@
 /**
  * The guard's `decision-page` rule (README, "Approve pages"): a page where a person approves something
- * stands alone. This finds the route pages that show `ApprovalCard`, `ConsentCard` or `ApprovalWho`, in
+ * stands alone. This finds the route pages that show `ApprovalCard`, `ConsentCard`, `SaveCard` or `ApprovalWho`, in
  * the page itself or in a component it imports, so the guard can ask whether each is one of the
  * product's bare routes.
  *
@@ -9,7 +9,7 @@
  *
  * It follows imports of `.svelte` files by a relative path or `$lib`. It cannot see a card that comes
  * through an index file, an `import()`, another alias or a variable, a card in a layout, or a decision
- * page that uses none of the three.
+ * page that uses none of the four.
  */
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -17,7 +17,7 @@ import { parse, type AST } from "svelte/compiler";
 import { within } from "./page-actions.js";
 
 const ENTRY = /^@more-than-code\/product-kit-web\/(approval|consent)$/;
-const CARDS = new Set(["ApprovalCard", "ApprovalWho", "ConsentCard"]);
+const CARDS = new Set(["ApprovalCard", "ApprovalWho", "ConsentCard", "SaveCard"]);
 const IMPACT = ["ApprovalLevel", "ApprovalTouches"];
 const PARTS = new Set([...CARDS, ...IMPACT]);
 const PAGE = /^src\/routes\/(?:(.+)\/)?\+page(?:@[^/]*)?\.svelte$/;

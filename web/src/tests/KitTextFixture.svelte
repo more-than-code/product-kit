@@ -1,7 +1,7 @@
 <script lang="ts" module>
 	/** One entry for each kit component with text of its own. */
 	export const PARTS = [
-		"account", "activity", "shell", "approval", "bell", "bell-empty", "bell-loading", "breadcrumbs", "command", "confirm", "consent", "consent-unavailable",
+		"account", "activity", "shell", "approval", "save", "bell", "bell-empty", "bell-loading", "breadcrumbs", "command", "confirm", "consent", "consent-unavailable",
 		"copy", "dialog", "filters", "form-dialog", "limits", "load-more", "markdown", "notice", "pager", "orgs", "pager-empty", "profile", "refresh", "release-list",
 		"release-list-empty", "resize", "secret", "section-nav", "set-password", "sheet", "bottom-sheet", "sidebar", "sign-in", "sign-in-methods", "sign-in-methods-one", "sign-in-methods-email", "sign-up", "forgot-password", "delete-account", "deletion-wait", "states", "table", "text-diff", "toaster", "users", "users-empty", "project-people", "project-visibility", "versions", "version-compare", "comments", "comments-failed", "comments-line", "chat", "chat-panel", "chat-actions", "chats", "chats-empty",
 	] as const;
@@ -19,7 +19,7 @@
 	import { AccountMenu } from "../lib/components/account-menu/index.js";
 	import { ActivityList } from "../lib/components/activity-list/index.js";
 	import { AppShell } from "../lib/components/app-shell/index.js";
-	import { APPROVAL_TOUCHES, ApprovalCard, ApprovalChoices, ApprovalClaim, ApprovalEffects, ApprovalLevel, ApprovalStory, ApprovalTouches, ApprovalWho } from "../lib/components/approval/index.js";
+	import { APPROVAL_TOUCHES, ApprovalCard, ApprovalChoices, ApprovalClaim, ApprovalEffects, ApprovalLevel, ApprovalStory, ApprovalTouches, ApprovalWho, SaveCard } from "../lib/components/approval/index.js";
 	import { BottomSheet } from "../lib/components/bottom-sheet/index.js";
 	import * as Breadcrumb from "../lib/components/breadcrumb/index.js";
 	import * as Command from "../lib/components/command/index.js";
@@ -138,6 +138,17 @@
 	<ApprovalClaim text="" />
 	{#each ["pending", "approved", "declined", "expired", "failed"] as const as status (status)}<ApprovalStory {status} story={{ asked: "字", act: "字", next: "字", claim: "字" }} />{/each}
 	<ApprovalWho who={{ scope: "organization", owner: "甲", verified: { kind: "operator", by: "己" }, affects: "丙", role: "丁", account: "戊" }} />
+{:else if part === "save"}
+	{#each [["ready", "same", "refused"], ["saved", "failed"], ["saved", "saving"], ["changed", "changed"], ["failed", "failed"], ["ready"], ["changed"], ["same"], ["refused"], ["saved"], Array(17).fill("ready")] as const as states, i (i)}
+		<SaveCard
+			title="标题"
+			who={{ scope: "account", owner: "甲", affects: "丙", role: "丁", account: "戊" }}
+			impact={{ severity: "low", reason: "字", touches: { data: true } }}
+			changes={[{ key: "1", label: "字", now: null, next: "新" }]}
+			targets={states.map((state, j) => ({ key: String(j), name: "己", now: null, state }))}
+			onsave={nothing}><ApprovalEffects effects={[{ key: "1", label: "字", headline: null }]} /></SaveCard
+		>
+	{/each}
 {:else if part === "bell"}
 	<NotificationsBell {open} rows={[{ key: "1", href: "/1", title: "甲", unread: true, urgent: true }]} onmarkall={nothing} />
 {:else if part === "bell-empty"}
