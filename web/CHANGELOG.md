@@ -4,6 +4,13 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
+## Unreleased
+
+- `chat`: a card for a bigger job that the person answers on its own page (README, "A change the agent prepared"). `review` in a `ChatActionRecord` is that page's path: the card then has one button, Review, which opens it in a new tab, in place of Confirm and Cancel. An address that is not a path on the product's own site is refused, and the card has no button.
+- `chat`: three new states, `approved`, `declined` and `withdrawn`, with the product's own text. `ChatActions` takes `read`, which the card asks while such a request waits: when the person comes back to the tab, and every 10 seconds while it is in view. After `approved` the agent's follow-up starts. `ChatActions.refresh(id)` asks at once.
+- The kit's own text has 6 new texts for this (`chat_action_approved`, `chat_action_declined`, `chat_action_withdrawn`, and those that start with `chat_action_review`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.
+- Not breaking: a record without `review` looks and works as before. Code that lists every `ChatActionState` by name, such as a `Record<ChatActionState, …>`, needs the three new ones.
+
 ## v0.99.0 — 2026-12-31
 
 - `terminal`: a new entry for a shell on a server that the person types in, on a computer or a phone (README, "Terminal"). The product moves the bytes; the kit draws them, reads the keys, fits the terminal to its box and above a phone's keyboard, and has a row of keys that a phone lacks.

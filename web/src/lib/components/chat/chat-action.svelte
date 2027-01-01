@@ -4,30 +4,35 @@
 	import Ban from "@lucide/svelte/icons/ban";
 	import Check from "@lucide/svelte/icons/check";
 	import Clock from "@lucide/svelte/icons/clock";
+	import ExternalLink from "@lucide/svelte/icons/external-link";
 	import KeyRound from "@lucide/svelte/icons/key-round";
 	import Replace from "@lucide/svelte/icons/replace";
+	import Undo2 from "@lucide/svelte/icons/undo-2";
 	import X from "@lucide/svelte/icons/x";
 	import { AgentProgress } from "../agent-progress/index.js";
 	import ApprovalLevel from "../approval/approval-level.svelte";
 	import ApprovalTouches from "../approval/approval-touches.svelte";
+	import { sitePath } from "../approval/href.js";
 	import { Button } from "../button/index.js";
 	import { Notice } from "../notice/index.js";
 	import VisibleText from "../text-diff/visible-text.svelte";
 	import { cn } from "../../utils.js";
 	import { kitText } from "../i18n/kit-text.svelte.js";
-	import { momentOf, type ChatActions } from "./chat-actions.svelte.js";
+	import { hasReview, momentOf, type ChatActions } from "./chat-actions.svelte.js";
 	import type { ChatCard } from "./chat-messages.svelte";
 	import { countdown } from "./countdown.js";
 
 	/**
 	 * A change the agent prepared, waiting for the person (README, "A change the agent prepared"): what it
-	 * is, how serious, what it touches, where, every field it changes, then Confirm and Cancel. After the
-	 * decision it shows how it ended. Everything on it is the product's stored record, shown as text.
+	 * is, how serious, what it touches, where, every field it changes, then Confirm and Cancel, or Review
+	 * when the person answers on a page of its own. After the decision it shows how it ended. Everything on it is the product's stored record, shown as text.
 	 */
 	let { actions, card, class: className }: { actions: ChatActions; card: ChatCard; class?: string } = $props();
 
 	/** A press meant for what stood here a moment ago must not confirm a change. */
 	const CONFIRM_AFTER_MS = 1500;
+	/** How often a request that is answered on its page is read again while the tab is in view. */
+	const READ_EVERY_MS = 10_000;
 
 	const uid = $props.id();
 	let now = $state(Date.now());
@@ -40,7 +45,9 @@
 	const stage = $derived(shown?.state);
 	const waiting = $derived(stage === "waiting");
 	const undecided = $derived(waiting && shown?.step === undefined);
-	const muted = $derived(stage === "cancelled" || stage === "expired" || stage === "replaced" || stage === "unknown");
+	const review = $derived(!!record && hasReview(record));
+	const page = $derived(sitePath(record?.review));
+	const muted = $derived(stage === "declined" || stage === "withdrawn" || stage === "cancelled" || stage === "expired" || stage === "replaced" || stage === "unknown");
 	const ends = $derived(momentOf(record?.expiresAt));
 	const impact = $derived({ reason: "", ...record?.impact, severity: record?.impact?.severity ?? "high", touches: record?.impact?.touches ?? {} });
 	const since = $derived(momentOf(record?.startedAt) || shown?.since);
@@ -50,6 +57,9 @@
 		failed: { icon: X, word: "chat_action_failed", tone: "text-destructive" },
 		cancelled: { icon: Ban, word: "chat_action_cancelled", tone: "text-muted-foreground" },
 		expired: { icon: Clock, word: "chat_action_ended", tone: "text-muted-foreground" },
+		approved: { icon: Check, word: "chat_action_approved", tone: "text-success" },
+		declined: { icon: Ban, word: "chat_action_declined", tone: "text-muted-foreground" },
+		withdrawn: { icon: Undo2, word: "chat_action_withdrawn", tone: "text-muted-foreground" },
 		replaced: { icon: Replace, word: "chat_action_replaced", tone: "text-muted-foreground" },
 		unknown: { icon: Clock, word: "chat_action_ended", tone: "text-muted-foreground" },
 	} as const;
@@ -58,8 +68,9 @@
 	const ERROR = { no_answer: "chat_action_no_answer", cancel_lost: "chat_action_cancel_lost", passkey: "chat_action_passkey_failed" } as const;
 
 	const status = $derived(stage && stage !== "waiting" && stage !== "running" ? STATUS[stage] : undefined);
-	/** That nothing changed is said only where the page knows it. */
+	/** That nothing changed is said only where the page knows it: of a request, only the product's own text can. */
 	const ending = $derived.by(() => {
+		if (review) return (stage === "cancelled" || stage === "expired" || stage === "replaced") && !record?.result && !record?.resultText ? kitText("chat_action_over") : undefined;
 		if (stage !== "cancelled" && stage !== "expired" && stage !== "replaced") return stage === "unknown" ? kitText("chat_action_over") : undefined;
 		return kitText(shown?.unsure && stage !== "cancelled" ? "chat_action_over" : NOTHING[stage]);
 	});
@@ -88,6 +99,31 @@
 			cancel();
 			ready = false;
 		};
+	});
+
+	// A request is answered on another page, so the card asks how it stands: now, when the person is back, and every so often.
+	const unanswered = $derived(review && record?.state === "waiting" ? record.id : undefined);
+	$effect(() => {
+		const id = unanswered;
+		if (id === undefined) return;
+		const read = () => {
+			if (!document.hidden) void untrack(() => actions.refresh(id));
+		};
+		read();
+		// Past its end by this clock it is asked once more, and then only when the person comes back.
+		const timer = waiting ? setInterval(read, READ_EVERY_MS) : undefined;
+		window.addEventListener("focus", read);
+		document.addEventListener("visibilitychange", read);
+		return () => {
+			clearInterval(timer);
+			window.removeEventListener("focus", read);
+			document.removeEventListener("visibilitychange", read);
+		};
+	});
+
+	// Review goes away when the answer comes; the focus stays on the card.
+	$effect.pre(() => {
+		if (!waiting && root?.contains(document.activeElement) && document.activeElement?.matches("[data-action=review]")) heading?.focus({ preventScroll: true });
 	});
 
 	/** How it ended, told once to a screen reader when it changes. */
@@ -169,23 +205,33 @@
 		{/if}
 
 		{#if waiting}
-			{#if record.passkey}
+			{#if record.passkey && !review}
 				<p data-slot="chat-action-passkey" class="flex items-start gap-2.5 font-medium">
 					<KeyRound class="text-warning mt-0.5 size-4 shrink-0" aria-hidden="true" />{kitText("chat_action_passkey")}
 				</p>
 			{/if}
 			{#if shown.error}<Notice tone="error" text={kitText(ERROR[shown.error])} />{/if}
-			<div class="flex gap-2 max-sm:flex-col max-sm:*:w-full">
-				<Button data-action="confirm" disabled={!undecided || !ready} onclick={() => decide(actions.confirm)}>
-					{kitText(record.passkey ? "chat_action_confirm_passkey" : "chat_action_confirm")}
-				</Button>
-				<Button data-action="cancel" variant="outline" disabled={!undecided} onclick={() => decide(actions.cancel)}>{kitText("cancel")}</Button>
-			</div>
+			{#if review && !page}
+				<Notice tone="error" text={kitText("chat_action_review_refused")} />
+			{:else if review}
+				<div class="flex max-sm:flex-col max-sm:*:w-full">
+					<Button data-action="review" href={page} target="_blank" rel="noopener" aria-describedby="{uid}-time">
+						{kitText("chat_action_review")}<ExternalLink aria-hidden="true" />
+					</Button>
+				</div>
+			{:else}
+				<div class="flex gap-2 max-sm:flex-col max-sm:*:w-full">
+					<Button data-action="confirm" disabled={!undecided || !ready} onclick={() => decide(actions.confirm)}>
+						{kitText(record.passkey ? "chat_action_confirm_passkey" : "chat_action_confirm")}
+					</Button>
+					<Button data-action="cancel" variant="outline" disabled={!undecided} onclick={() => decide(actions.cancel)}>{kitText("cancel")}</Button>
+				</div>
+			{/if}
 			{#if shown.step === "asking"}
 				<AgentProgress action={record.progress} idle={kitText("chat_action_running")} {since} />
 			{:else}
-				<p data-slot="chat-action-time" class="text-muted-foreground text-xs tabular-nums">
-					{#if !shown.unsure}{kitText("chat_action_waiting")}{/if}
+				<p id="{uid}-time" data-slot="chat-action-time" class="text-muted-foreground text-xs tabular-nums">
+					{#if review}{#if page}{kitText("chat_action_review_waiting")}{/if}{:else if !shown.unsure}{kitText("chat_action_waiting")}{/if}
 					{#if ends !== undefined}{kitText("chat_action_ends", { time: countdown(ends - now) })}{/if}
 				</p>
 			{/if}
