@@ -5372,7 +5372,7 @@ async function save(keys: string[]) {
 - **On a phone** the button stays at the bottom of the screen while the card is taller than it, so nothing between the card
   and the element that scrolls may have `overflow-hidden`.
 - `SAVE_TARGETS_MAX` (16) is how many places a person still reads. It is fixed in the kit; check it where the link is made.
-  A card with more saves nothing and says so.
+  A card with more saves nothing and says so. A link that names one place twice shows it once: the first target of a `key` counts.
 
 What the product does:
 

@@ -42,7 +42,7 @@
 		who,
 		impact,
 		changes,
-		targets,
+		targets: given,
 		children,
 		fields,
 		hint,
@@ -64,7 +64,7 @@
 		impact: ApprovalImpact;
 		/** The values that change, and no others. With several places `next` is for all of them. */
 		changes: SaveChange[];
-		/** Where it is saved: 1 to `SAVE_TARGETS_MAX` places. A single one is not listed: `who` names it. */
+		/** Where it is saved: 1 to `SAVE_TARGETS_MAX` places, each `key` once: a repeat is left out. A single one is not listed: `who` names it. */
 		targets: SaveTarget[];
 		/** What saving does, such as `ApprovalEffects`. Shown while there is something to save. */
 		children?: Snippet;
@@ -87,6 +87,8 @@
 	} = $props();
 
 	const uid = $props.id();
+	// A link can name a place twice, and two rows with one key would stop the page from drawing.
+	const targets = $derived(given.filter((target, i) => given.findIndex((one) => one.key === target.key) === i));
 	const several = $derived(targets.length > 1);
 	const tooMany = $derived(targets.length > SAVE_TARGETS_MAX);
 	const open = $derived(tooMany ? [] : inState(targets, "ready", "changed"));
@@ -170,7 +172,7 @@
 {#snippet place(target: SaveTarget, tick: boolean)}
 	{#if tick}
 		<Checkbox
-			id="{uid}-{target.key}"
+			id="{uid}-place-{target.key}"
 			checked={!off.has(target.key)}
 			disabled={saving}
 			onCheckedChange={(on) => void (on ? off.delete(target.key) : off.add(target.key))}
@@ -206,8 +208,8 @@
 	</Card.Header>
 	<Card.Content class={cn("flex flex-col max-sm:[&_button]:scroll-mb-20 max-sm:[&_input]:scroll-mb-20", view.compact || !full ? "gap-3" : "gap-4")}>
 		<!-- One line that is always there is announced in every screen reader; the notice shows the same words. -->
-		<p data-slot="save-result" role="status" class="sr-only">{result?.text ?? ""}</p>
-		{#if result}<div aria-hidden="true"><Notice tone={result.tone} text={result.text} /></div>{/if}
+		<p data-slot="save-result" role="status" class="sr-only"><VisibleText text={result?.text ?? ""} /></p>
+		{#if result}<div aria-hidden="true"><Notice tone={result.tone}><VisibleText text={result.text} /></Notice></div>{/if}
 		{#if full}
 			<ApprovalLevel {impact} />
 			<ApprovalWho {who} />
@@ -215,7 +217,7 @@
 		{/if}
 		<div data-slot="save-changes" class="overflow-hidden rounded-lg border text-sm">
 			<dl class={cn("divide-y divide-border", several && "bg-muted/50")}>
-				{#each changes as change (change.key)}
+				{#each changes as change, i (i)}
 					<div data-change={change.key} class="px-3 py-2 wrap-anywhere">
 						{#if several}
 							<dt class="inline text-muted-foreground"><VisibleText text={kitText("approval_label", { name: change.label })} /></dt>
@@ -239,7 +241,7 @@
 						{@const tick = target.state === "ready" || target.state === "changed"}
 						<li data-target={target.key} data-state={target.state}>
 							{#if tick}
-								<label for="{uid}-{target.key}" class={cn("flex min-h-11 items-center gap-3 px-3 py-1.5", !saving && "cursor-pointer hover:bg-muted/50")}>{@render place(target, true)}</label>
+								<label for="{uid}-place-{target.key}" class={cn("flex min-h-11 items-center gap-3 px-3 py-1.5", !saving && "cursor-pointer hover:bg-muted/50")}>{@render place(target, true)}</label>
 							{:else}
 								<div class="flex min-h-11 items-center gap-3 px-3 py-1.5">{@render place(target, false)}</div>
 							{/if}
@@ -256,9 +258,9 @@
 		{#if waits}
 			<form class="contents" onsubmit={save}>
 				{@render fields?.()}
-				{#if hint}<p id="{uid}-hint" data-slot="save-hint" class="-mb-1 text-xs text-muted-foreground wrap-anywhere">{hint}</p>{/if}
+				{#if hint}<p id="{uid}-hint" data-slot="save-hint" class="-mb-1 text-xs text-muted-foreground wrap-anywhere"><VisibleText text={hint} /></p>{/if}
 				<div data-decision class="flex flex-col gap-3 max-sm:sticky max-sm:bottom-0 max-sm:z-10 max-sm:-mx-(--card-spacing) max-sm:-mb-(--card-spacing) max-sm:rounded-b-xl max-sm:bg-card max-sm:px-(--card-spacing) max-sm:pt-2 max-sm:pb-[max(var(--card-spacing),env(safe-area-inset-bottom))]">
-					{#if error}<Notice tone="error" text={error} />{/if}
+					{#if error}<Notice tone="error"><VisibleText text={error} /></Notice>{/if}
 					<Button
 						bind:ref={button}
 						type="submit"
@@ -266,7 +268,7 @@
 						disabled={saving || !keys.length}
 						aria-busy={saving}
 						aria-describedby={hint ? `${uid}-hint` : undefined}
-						class="h-auto min-h-8 whitespace-normal wrap-anywhere sm:self-start">{label}</Button
+						class="h-auto min-h-8 whitespace-normal wrap-anywhere sm:self-start"><VisibleText text={label} /></Button
 					>
 				</div>
 			</form>
@@ -274,5 +276,5 @@
 	</Card.Content>
 </Card.Root>
 {#if settings && settingsHref}
-	<p class="text-sm"><a data-slot="save-settings" href={settingsHref} class="inline-flex min-h-11 items-center underline underline-offset-3">{settings.label}</a></p>
+	<p class="text-sm"><a data-slot="save-settings" href={settingsHref} class="inline-flex min-h-11 items-center underline underline-offset-3"><VisibleText text={settings.label} /></a></p>
 {/if}

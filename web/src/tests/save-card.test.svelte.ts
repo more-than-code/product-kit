@@ -157,6 +157,39 @@ describe("SaveCard with several places", () => {
 		expect(onsave).not.toHaveBeenCalled();
 	});
 
+	it("keeps a tick of its own for a place whose key is one of the card's words", () => {
+		const onsave = vi.fn();
+		show({ targets: ["title", "hint", "other"].map((key) => target(key)), hint: "Your passkey is asked.", onsave });
+		const ids = all("[id]").map((e) => e.id);
+		expect(new Set(ids).size).toBe(ids.length);
+		for (const key of ["title", "hint"]) click(q(`[data-target=${key}] label`));
+		click(button());
+		expect(onsave).toHaveBeenCalledExactlyOnceWith(["other"]);
+	});
+
+	it("shows a place that the link names twice once, and alone when it is the only one", () => {
+		const onsave = vi.fn();
+		const props = show({ targets: [target("a"), target("b"), target("a")], onsave });
+		expect(all("[data-target]").map(clean)).toEqual(["Project a Now: no limit", "Project b Now: no limit"]);
+		expect(clean(button())).toBe("Save 2 of 2");
+		props.targets = [target("a"), target("a")];
+		flushSync();
+		expect(all("[data-target]")).toEqual([]);
+		click(button());
+		expect(onsave).toHaveBeenCalledExactlyOnceWith(["a"]);
+	});
+
+	it("shows hidden characters as their codes in every text around the places too", () => {
+		const text = `x${rtl}`;
+		const props = show({ targets: [target("a", "saved"), target("b", "failed", { name: text })], status: text, error: text, hint: text, settings: { href: "/s", label: text } });
+		expect(clean(button())).toMatch(/^Try x\S+ again$/);
+		props.saveLabel = text;
+		props.targets = three("ready", "ready", "ready");
+		flushSync();
+		expect(document.body.textContent).not.toContain(rtl);
+		expect(q("[data-approval=save] [data-hidden], [data-slot=save-settings] [data-hidden]")).not.toBeNull();
+	});
+
 	it("saves one after the other, tells how it went, then tries only the one that failed", () => {
 		const onsave = vi.fn();
 		const props = show({ targets: three("ready", "ready", "ready"), onsave, busy: false });
