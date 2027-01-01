@@ -113,6 +113,8 @@
 		prepared({ expiresAt: inFiveMinutes }),
 		prepared({ passkey: true, changes: [{ label: "字", before: "1", after: null }, { label: "字", after: "2" }] }),
 		...(["running", "done", "failed", "cancelled", "expired", "replaced", "unknown"] as ChatActionRecord["state"][]).map((state) => prepared({ state })),
+		...(["waiting", "approved", "declined", "withdrawn"] as const).map((state) => prepared({ state, review: "/requests/7" })),
+		prepared({ review: "https://example.com/requests/7" }),
 	];
 </script>
 
