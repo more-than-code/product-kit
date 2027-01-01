@@ -4,7 +4,7 @@ Newest first, in the kit's one changelog format (`server/release`). Every releas
 whether it breaks anything; a breaking change starts with `Breaking:` and says how to move. Install
 a release from its GitHub release tarball (README, "Install").
 
-## Unreleased
+## v0.100.0 — 2027-01-01
 
 - `chat`: a card for a bigger job that the person answers on its own page (README, "A change the agent prepared"). `review` in a `ChatActionRecord` is that page's path: the card then has one button, Review, which opens it in a new tab, in place of Confirm and Cancel. An address that is not a path on the product's own site is refused, and the card has no button.
 - `chat`: three new states, `approved`, `declined` and `withdrawn`, with the product's own text. `ChatActions` takes `read`, which the card asks while such a request waits: when the person comes back to the tab, and every 10 seconds while it is in view. After `approved` the agent's follow-up starts. `ChatActions.refresh(id)` asks at once.

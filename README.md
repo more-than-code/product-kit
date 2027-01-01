@@ -4939,6 +4939,7 @@ const actions = new ChatActions({
 - `read` tells the card how the request stands now. It asks when it appears, when the person comes back to the tab, and every
   10 seconds while the tab is in view. Without `read`, tell it with `actions.set({ id, state, … })`.
 - After `approved` the agent's follow-up starts, as after `done`. After the other ends it does not.
+- An answer without `review` keeps the page that is known, so a request never turns into a card with Confirm.
 - A newer card does not replace such a request, because it may still be open. When the server takes it back, `read` answers `withdrawn`.
 
 "Prepare it again" on a failed or ended card sends the sentence of `again` as the person's own message; without

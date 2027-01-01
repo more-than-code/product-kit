@@ -109,6 +109,11 @@ const READ_HANGS_MS = 30_000;
 /** Answered on its own page. An address that is refused counts too: such a card must not offer Confirm. */
 export const hasReview = (record: ChatActionRecord) => record.review !== undefined && record.review !== null;
 
+/** News over what was known. An answer that names no page leaves the known one: a request never turns into a card with Confirm. */
+function merged<T extends ChatActionAnswer>(known: T, news: ChatActionAnswer | undefined): T {
+	return { ...known, ...news, review: news?.review ?? known.review };
+}
+
 /** A moment as ms; `undefined` when none is given, NaN when it can't be read. */
 export function momentOf(value: number | string | undefined | null): number | undefined {
 	if (value === undefined || value === null) return undefined;
@@ -177,7 +182,7 @@ export class ChatActions {
 	/** The stored record with what the server said since, unless the page has read a record that is further along. */
 	#latest(stored: ChatActionRecord): ChatActionRecord {
 		const said = this.#answers.get(stored.id);
-		return place(stored.state) > place(said?.state ?? "waiting") ? stored : { ...stored, ...said };
+		return place(stored.state) > place(said?.state ?? "waiting") ? stored : merged(stored, said);
 	}
 
 	/** The last action, while it waits and the page is not already deciding it. */
@@ -249,7 +254,7 @@ export class ChatActions {
 		const stored = this.#stored(id);
 		const before = (stored ? this.#latest(stored) : this.#answers.get(id))?.state ?? "waiting";
 		if (said.state !== undefined && (place(said.state) < place(before) || (place(before) === 2 && said.state !== before))) return;
-		this.#answers.set(id, { ...this.#answers.get(id), ...said });
+		this.#answers.set(id, merged(this.#answers.get(id) ?? {}, said));
 		const step = this.#notes.get(id)?.step;
 		const reviewed = before === "waiting" && !!stored && hasReview(stored);
 		const ran = before === "running" || reviewed || (before === "waiting" && (step === "confirm" || step === "asking"));

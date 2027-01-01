@@ -775,6 +775,25 @@ describe("a request that is answered on its own page", () => {
 		expect(read).toHaveBeenCalledTimes(6);
 	});
 
+	it.each([undefined, null])("keeps its page when an answer says review: %s, and never offers Confirm", async (review) => {
+		const none = { review } as ChatActionAnswer;
+		const { actions, confirm, cancel } = setup([prepares(request())], { read: async () => ({ state: "waiting", ...none }) });
+		show(actions);
+		await settle(2000);
+		actions.set({ id: "a1", ...none });
+		await settle(2000);
+		expect(link()!.getAttribute("href")).toBe("/restore/h-7");
+		expect(press("confirm")).toBeNull();
+		await actions.confirm("a1");
+		await actions.cancel("a1");
+		expect(confirm).not.toHaveBeenCalled();
+		expect(cancel).not.toHaveBeenCalled();
+		actions.set({ id: "a1", state: "expired", ...none });
+		await settle();
+		expect(words()).toContain("This card has ended.");
+		expect(words()).not.toContain("Nothing changed");
+	});
+
 	it("keeps the card when a reading fails", async () => {
 		show(setup([prepares(request())], { read: () => Promise.reject(new Error("offline")) }).actions);
 		await settle(100);
