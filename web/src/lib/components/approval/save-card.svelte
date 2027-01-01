@@ -153,7 +153,7 @@
 	// As in ApprovalCard: a disabled or removed button drops the focus to the page. When the save is over it goes to
 	// the heading, where the result stands, or back to the button when nothing was sent. Focus moved elsewhere stays.
 	$effect(() => {
-		void [targets, error]; // the product's answer, also when it never says `busy`; the press alone is none
+		void [targets.map((target) => target.state), error]; // the product's answer, also when it never says `busy`; the press alone is none
 		const was = untrack(() => pressed);
 		if (saving || !was) return;
 		const active = document.activeElement;

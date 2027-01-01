@@ -5328,7 +5328,6 @@ Decline: closing the page is enough.
 			impact={retentionImpact(proposal)}
 			changes={[{ key: 'days', label: 'New value', next: `${proposal.days} days` }]}
 			{targets}
-			saveLabel={(keys) => `Save for ${keys.length} projects`}
 			settings={{ href: `/settings/retention?days=${proposal.days}`, label: 'Choose another value in Settings' }}
 			{busy}
 			onsave={save}

@@ -13,6 +13,7 @@ afterEach(() => {
 	localStorage.clear();
 });
 
+const rtl = String.fromCodePoint(0x202e); // turns the line around
 const q = <T extends Element = HTMLElement>(s: string) => document.querySelector<T & HTMLElement>(s);
 const all = (s: string) => [...document.querySelectorAll<HTMLElement>(s)];
 const clean = (e: Element | null) => e?.textContent?.replace(/\s+/g, " ").trim();
@@ -68,11 +69,11 @@ describe("SaveCard with one place", () => {
 	});
 
 	it("shows what the link holds as text, hidden characters as their codes", () => {
-		const hostile = "<img src=x onerror=alert(1)>\u202e";
+		const hostile = "<img src=x onerror=alert(1)>" + rtl;
 		show({ title: hostile, changes: [{ key: "x", label: hostile, now: hostile, next: hostile }], targets: [target("a", "failed", { reason: hostile })] });
 		expect(q("img")).toBeNull();
 		expect(all("[data-hidden]")).toHaveLength(5);
-		expect(document.body.textContent).not.toContain("\u202e");
+		expect(document.body.textContent).not.toContain(rtl);
 	});
 
 	it.each([
@@ -188,6 +189,16 @@ describe("SaveCard with several places", () => {
 		flushSync();
 		expect([tone(), result()]).toEqual(["success", "Saved"]);
 		expect(button()).toBeNull();
+		expect(document.activeElement).toBe(q("h1"));
+	});
+
+	it("moves the focus to the result also when the product only changes the states, in place", () => {
+		const props = show({ targets: three("ready", "ready", "ready") });
+		button()!.focus();
+		click(button());
+		expect(document.activeElement).toBe(button());
+		for (const one of props.targets as SaveTarget[]) one.state = "saved";
+		flushSync();
 		expect(document.activeElement).toBe(q("h1"));
 	});
 
