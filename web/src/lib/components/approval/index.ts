@@ -11,8 +11,10 @@ import ApprovalView from "./approval-view.svelte";
 import ApprovalWho, { type Who } from "./approval-who.svelte";
 import ApprovalStory from "./approval-story.svelte";
 import ApprovalSwitches, { type ApprovalSwitch } from "./approval-switches.svelte";
+import SaveCard from "./save-card.svelte";
 import { withoutAsking } from "./choices.js";
 import { APPROVAL_TOUCHES, type ApprovalImpact, type ApprovalSeverity, type ApprovalTouch } from "./impact.js";
+import { SAVE_TARGETS_MAX, type SaveChange, type SaveState, type SaveTarget } from "./save.js";
 import type { Story } from "./story.js";
 import type { ApprovalText } from "./texts.js";
 
@@ -31,6 +33,8 @@ export {
 	ApprovalTouches,
 	ApprovalView,
 	ApprovalWho,
+	SAVE_TARGETS_MAX,
+	SaveCard,
 	withoutAsking,
 	type ApprovalEffect,
 	type ApprovalField,
@@ -41,6 +45,9 @@ export {
 	type ApprovalSwitch,
 	type ApprovalText,
 	type ApprovalTouch,
+	type SaveChange,
+	type SaveState,
+	type SaveTarget,
 	type Story,
 	type Who,
 };

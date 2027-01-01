@@ -10,6 +10,13 @@ a release from its GitHub release tarball (README, "Install").
 - `data-table`: new helper `firstRows(rows, limit, keep)`.
 - Not breaking: an addition only, with texts the kit already has. A table without `limit` is as before.
 
+## v0.101.0 — 2027-01-01
+
+- `approval`: `SaveCard`, the card of a page that an agent tool's link opens so that a person saves one proposed change (README, "Save pages"). It is the approval page's form with Save in place of Approve: the level, who it is for, what it touches, what changes from what, then one button. The same change can go to up to 16 places (`SAVE_TARGETS_MAX`), each with a tick and a result of its own; pressing again tries only the ones that failed. On a phone the button stays in view. New types `SaveChange`, `SaveState` and `SaveTarget`.
+- Guard: `decision-page` knows `SaveCard`, so a page that shows it must stand alone.
+- The kit's own text has 20 new texts for this (`save` and those that start with `save_`), in English and Simplified Chinese. A product with another language adds them to its `kit` file; until then they show in English there, and the guard's `i18n` rule lists them if the product passes `kit`.
+- Not breaking: nothing changes on a page that does not use the card.
+
 ## v0.100.0 — 2027-01-01
 
 - `chat`: a card for a bigger job that the person answers on its own page (README, "A change the agent prepared"). `review` in a `ChatActionRecord` is that page's path: the card then has one button, Review, which opens it in a new tab, in place of Confirm and Cancel. An address that is not a path on the product's own site is refused, and the card has no button.

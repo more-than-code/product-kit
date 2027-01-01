@@ -3006,6 +3006,7 @@ wording the outcome stay in the product.
 | `ApprovalRecords` | `label`, `records` of `{ title, href? }`, `emptyText`, `class`: what a delete removes. A title is a link only when `href` is a path on this site or an absolute `https:` address |
 | `ApprovalSwitches` | `items` of `{ kind, label, hint?, locked? }` (`locked`, from `web/v0.73.0`: the row says "Always asks" and has no switch), `values` (kind to boolean; a missing kind shows on), `disabled`, `error`, `name` (from `web/v0.73.0`: a form around it posts one field of that name for each kind that is off), `onchange(kind, checked)`, `class`. It shows `values` and never flips by itself: save, then pass the saved `values` back. It draws its own box, so it goes on a second page such as Connected apps, not inside a `SettingsGroup` |
 | `ApprovalChoices` (`web/v0.73.0`) | What one connected app may save without asking: a closed line that says how it stands now, and `ApprovalSwitches` under it. `items`, `values`, `disabled`, `error`, `name` and `onchange` as there, `title` ("Changes it makes"), `hint`, `open` (bindable), `class`; see "The choices of a connected app" |
+| `SaveCard` (`web/v0.101.0`) | The card of a page that an agent tool's link opens, to save one proposed change; see "Save pages". `title` (required), `headingId`, `level`, `who` and `impact` (required, as on `ApprovalCard`), `changes` (required: `SaveChange`s of `{ key, label, now?, next }`), `targets` (required: 1 to `SAVE_TARGETS_MAX` `SaveTarget`s of `{ key, name, now?, state, reason? }`), `children` (what saving does), `fields` (snippet: what only the person types), `hint`, `status` (the product's own words for how it went), `error` (a save that could not be sent), `busy`, `saveLabel` (a string, or a function of the keys), `settings` (`{ href, label }`, a path on this site), `onsave(keys)` (required), `class` (on the card; the settings link stands under it) |
 | `withoutAsking(items, values)` (`web/v0.73.0`) | The kinds that are off, without the `locked` ones: what a connect screen that posts JSON sends |
 
 ```svelte
@@ -5059,7 +5060,7 @@ For a text field of your own:
 ### Approve pages: one decision, and who it is for
 
 The rule for every product (from `web/v0.52.0`), for every page whose job is one
-decision: an approval, an agent's consent, a request to fill in. On a page whose header shows their own
+decision: an approval, an agent's consent, a request to fill in, a change to save ("Save pages"). On a page whose header shows their own
 organization, an operator can take a decision for the whole product for that organization's.
 
 1. **The page stands alone.** The product's name, the decision and one link back into the app under the
@@ -5124,13 +5125,13 @@ export const isBareRoute = (path: string) => /^\/(oauth\/consent|catalog\/[^/]+\
 </PageBody>
 ```
 
-The guard's `decision-page` rule reports a route page that shows `ApprovalCard`, `ConsentCard` or
-`ApprovalWho`, itself or in a component it imports, unless `bareRoutes` says that the page stands alone.
+The guard's `decision-page` rule reports a route page that shows `ApprovalCard`, `ConsentCard`, `SaveCard`
+(from `web/v0.101.0`) or `ApprovalWho`, itself or in a component it imports, unless `bareRoutes` says that the page stands alone.
 Pass the function above. It gets the address as the folders spell it, without groups:
 `/catalog/[id]/review`. It cannot see whether the layout really leaves the frame out, a card that comes
 through an index file or an `import()`, a card reached through a variable (`const C = A.ApprovalCard`,
 `<svelte:component this={A.ApprovalCard}>`), a card drawn in a `+layout.svelte`, or a decision page with
-none of the three: those are for review.
+none of the four: those are for review.
 An exception is `decision-page:<file>`, with the reason.
 
 #### The level and the touches
@@ -5309,6 +5310,84 @@ the fields, the passkey line and the buttons right after it:
   with a `story` also says what they say in `ApprovalEffects`, in its fields or in `hint`.
 - What the agent wrote is left out because nobody checked it. The facts must be enough to decide without it.
 - A part outside a card and `ApprovalView` shows everything, as before.
+
+#### Save pages
+
+From `web/v0.101.0`. Where an agent tool can't save a change itself and gives the person a link instead, the link
+opens a page with that one change and a Save button, not a general settings page with the values filled in somewhere.
+It is the approval page's form, alone on its page, with Save in place of Approve. Nothing waits on the server, so there is no
+Decline: closing the page is enough.
+
+```svelte
+<!-- src/routes/save/retention/+page.svelte, opened as /save/retention?days=30&project=a&project=b -->
+<PageBody>
+	{#if proposal}
+		<SaveCard
+			title="Delete records after {proposal.days} days"
+			who={{ scope: 'project', owner: names(targets), note: '', affects: 'Everyone who uses them.', role: 'Owner of each project', account: me.login }}
+			impact={retentionImpact(proposal)}
+			changes={[{ key: 'days', label: 'New value', next: `${proposal.days} days` }]}
+			{targets}
+			settings={{ href: `/settings/retention?days=${proposal.days}`, label: 'Choose another value in Settings' }}
+			{busy}
+			onsave={save}
+		>
+			<ApprovalEffects effects={retentionEffects(proposal)} />
+		</SaveCard>
+	{:else}
+		<ConsentUnavailable title="This link does not work" message="A value in it is missing or not allowed. Nothing was changed. Ask for a new link." homeHref="/" homeLabel="Open Example" />
+	{/if}
+</PageBody>
+```
+
+```ts
+let targets = $state<SaveTarget[]>(read); // { key, name, now: 'no limit', state: 'ready' }
+async function save(keys: string[]) {
+	busy = true;
+	for (const key of keys) {
+		const target = targets.find((t) => t.key === key)!;
+		target.state = 'saving';
+		Object.assign(target, await saveOne(target)); // { state: 'saved' }, { state: 'failed', reason }, { state: 'changed', now }
+	}
+	busy = false;
+}
+```
+
+| `state` | Drawn as | Saved? |
+|---|---|---|
+| `ready` | a tick the person can take away, on at first | when ticked |
+| `changed` | the same, with `now` as it is today and a line that asks to check it | when ticked |
+| `same` | a dash, "Already so, left out" | no |
+| `refused`, or one the kit does not know | a dash and `reason` | no |
+| `saving`, `saved` | a spinner; a tick mark, without `now` | |
+| `failed` | a cross and `reason` | tried again by the next press, and the button says so |
+
+- **One place is not listed**: `who` names it, and its `now` goes in `changes`. With several, `now` goes in each target and
+  `changes` holds what is the same for all. Different changes need a link each.
+- **A value that could not be read is `null`**, and the card says so. Leave `now` out only where nothing is there yet.
+- **The card says how it went** in one line under the title, which is announced: saved, some saved, already so, changed,
+  nothing to save. `status` replaces the words, never the colour. The button is gone when nothing can be saved.
+- **The values are not fields.** What the person reads is what is saved. `settings` leads to the normal page with the same
+  change filled in. `fields` is for what only the person may type, such as a password: start it empty, and it stays out of the link.
+- **On a phone** the button stays at the bottom of the screen while the card is taller than it, so nothing between the card
+  and the element that scrolls may have `overflow-hidden`.
+- `SAVE_TARGETS_MAX` (16) is how many places a person still reads. It is fixed in the kit; check it where the link is made.
+  A card with more saves nothing and says so. A link that names one place twice shows it once: the first target of a `key` counts.
+
+What the product does:
+
+1. **Every link an agent tool gives for saving a change opens such a page.** The guard can't see a tool's links: keep
+   them in one list, with a test that each opens a page `isBareRoute` knows.
+2. **The change may travel in the link when nothing in it is secret.** Anyone can make such a link, so the page never says
+   who proposed it, ignores what it does not know and checks each value as it opens, and the API checks it again.
+   A password, a token or a key never goes in a link.
+3. **Opening only reads.** Save is the signed-in person's own request, with the product's request check and passkey; an
+   agent's token is refused there. The page is never framed or cached.
+4. **The level, the touches and the effects come from the product's table**, never from the link.
+5. **Nothing is saved over a value the person did not see.** Send the `now` they saw and let the API refuse when it
+   differs, or read again right before saving. Then set `changed` with the new `now`.
+6. A change the server holds until someone decides keeps `ApprovalCard`, and one prepared in the product's own chat
+   keeps the chat's card.
 
 #### The choices of a connected app
 
