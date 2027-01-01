@@ -675,3 +675,155 @@ describe("the follow-up", () => {
 		expect(stored.asked[0]).toEqual({ turn_id: expect.any(String), action_id: "a1", retry: true });
 	});
 });
+
+describe("a request that is answered on its own page", () => {
+	const request = (over: Partial<ChatActionRecord> = {}) => record({ title: "Restore orders", review: "/restore/h-7", passkey: true, ...over });
+	const link = () => card().querySelector<HTMLAnchorElement>('[data-action="review"]');
+	const comeBack = () => window.dispatchEvent(new Event("focus"));
+
+	it("has one button, a link to that page in a new tab, and never the focus by itself", async () => {
+		const { actions, confirm, cancel } = setup([prepares(request())]);
+		show(actions);
+		await settle(2000);
+		expect(card().querySelectorAll("button, a")).toHaveLength(1);
+		expect(link()!.getAttribute("href")).toBe("/restore/h-7");
+		expect(link()!.target).toBe("_blank");
+		expect(link()!.rel).toBe("noopener");
+		expect(document.getElementById(link()!.getAttribute("aria-describedby")!)!.textContent).toContain("You answer this on its own page, in a new tab.");
+		expect(words()).toContain("This card ends in 4:58.");
+		expect(words()).not.toContain("passkey");
+		expect(words()).not.toContain("Nothing has changed");
+		expect(card().contains(document.activeElement)).toBe(false);
+		await actions.confirm("a1");
+		await actions.cancel("a1");
+		expect(confirm).not.toHaveBeenCalled();
+		expect(cancel).not.toHaveBeenCalled();
+	});
+
+	it.each(["https://example.com/restore/7", "//example.com/7", "/\\example.com/7", "/\t/example.com", "javascript:alert(1)", "restore/7", "", 7 as never])("refuses the address %j, and offers no Confirm in its place", async (review) => {
+		show(setup([prepares(request({ review }))]).actions);
+		await settle(2000);
+		expect(card().querySelectorAll("button, a")).toHaveLength(0);
+		expect(words()).toContain("its address is not on this site");
+		expect(words()).not.toContain("You answer this");
+	});
+
+	it.each<[string, string[], string[]]>([
+		["approved", ["Approved", "Northwind"], ["Nothing changed"]],
+		["declined", ["Declined"], ["Northwind", "Nothing changed"]],
+		["withdrawn", ["Taken back"], ["Northwind", "Nothing changed"]],
+		["expired", ["Ended", "This card has ended."], ["Northwind", "Nothing changed"]],
+	])("%s: says so, with the product's own text", (state, has, hasNot) => {
+		const stored = request({ state: state as ChatActionRecord["state"] });
+		show(setup([prepares(stored), prepares({ ...stored, id: "a2", result: "Two of five steps ran.", resultText: "See its page." })]).actions);
+		for (const part of has) expect(words(cards()[0]!)).toContain(part);
+		for (const one of cards()) for (const part of hasNot) expect(words(one)).not.toContain(part);
+		expect(words()).toContain("Two of five steps ran. See its page.");
+		expect(words()).not.toContain("This card has ended.");
+		expect(link()).toBeNull();
+	});
+
+	it("is read again when the person comes back, and the agent follows up on a yes", async () => {
+		let now: ChatActionAnswer = { state: "waiting" };
+		const read = vi.fn(async () => now);
+		const { actions, asked } = setup([prepares(request())], { read });
+		show(actions);
+		await settle();
+		link()!.focus();
+		read.mockClear();
+		now = { state: "approved", result: "Approved. The restore has started." };
+		comeBack();
+		await settle();
+		expect(read).toHaveBeenCalledTimes(1);
+		expect(card().dataset.state).toBe("approved");
+		expect(words()).toContain("Approved. The restore has started.");
+		expect(document.activeElement?.tagName).toBe("H3");
+		expect(asked).toEqual([expect.objectContaining({ action_id: "a1" })]);
+		comeBack();
+		await settle(60_000);
+		expect(read).toHaveBeenCalledTimes(1);
+		expect(asked).toHaveLength(1);
+	});
+
+	it.each(["declined", "withdrawn", "expired"] as const)("starts no follow-up when it was %s", async (state) => {
+		const { actions, asked } = setup([prepares(request())], { read: async () => ({ state }) });
+		show(actions);
+		await settle(100);
+		expect(card().dataset.state).toBe(state);
+		expect(asked).toHaveLength(0);
+	});
+
+	it("is read every ten seconds while the tab is in view, one reading at a time", async () => {
+		const read = vi.fn(async () => {});
+		show(setup([prepares(request())], { read }).actions);
+		await settle(30_500);
+		expect(read).toHaveBeenCalledTimes(4);
+		const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+		await settle(30_000);
+		expect(read).toHaveBeenCalledTimes(4);
+		hidden.mockRestore();
+		read.mockImplementation(() => new Promise<void>(() => {}));
+		document.dispatchEvent(new Event("visibilitychange"));
+		comeBack();
+		expect(read).toHaveBeenCalledTimes(5);
+		await settle(40_000);
+		expect(read).toHaveBeenCalledTimes(6);
+		await unmount(app!);
+		app = undefined;
+		await settle(60_000);
+		comeBack();
+		expect(read).toHaveBeenCalledTimes(6);
+	});
+
+	it.each([undefined, null])("keeps its page when an answer says review: %s, and never offers Confirm", async (review) => {
+		const none = { review } as ChatActionAnswer;
+		const { actions, confirm, cancel } = setup([prepares(request())], { read: async () => ({ state: "waiting", ...none }) });
+		show(actions);
+		await settle(2000);
+		actions.set({ id: "a1", ...none });
+		await settle(2000);
+		expect(link()!.getAttribute("href")).toBe("/restore/h-7");
+		expect(press("confirm")).toBeNull();
+		await actions.confirm("a1");
+		await actions.cancel("a1");
+		expect(confirm).not.toHaveBeenCalled();
+		expect(cancel).not.toHaveBeenCalled();
+		actions.set({ id: "a1", state: "expired", ...none });
+		await settle();
+		expect(words()).toContain("This card has ended.");
+		expect(words()).not.toContain("Nothing changed");
+	});
+
+	it("keeps the card when a reading fails", async () => {
+		show(setup([prepares(request())], { read: () => Promise.reject(new Error("offline")) }).actions);
+		await settle(100);
+		expect(link()).not.toBeNull();
+	});
+
+	it("is not replaced by a newer card, which may be the one that takes it back", () => {
+		show(setup([prepares(request()), prepares(record({ id: "a2" }))]).actions);
+		expect(cards()[0]!.dataset.state).toBe("waiting");
+		expect(cards()[0]!.querySelector('[data-action="review"]')).not.toBeNull();
+		expect(press("confirm")).not.toBeNull();
+	});
+
+	it("claims nothing when its time is up, and still hears of a yes", async () => {
+		let now: ChatActionAnswer = { state: "waiting" };
+		show(setup([prepares(request())], { read: async () => now }).actions);
+		await settle(5 * MINUTE + 1000);
+		expect(card().dataset.state).toBe("expired");
+		expect(words()).toContain("This card has ended.");
+		expect(words()).not.toContain("Nothing changed");
+		now = { state: "approved" };
+		comeBack();
+		await settle();
+		expect(card().dataset.state).toBe("approved");
+	});
+
+	it("speaks Simplified Chinese", () => {
+		setKitTable(zhCN);
+		show(setup([prepares(request())]).actions);
+		expect(words()).toContain("查看请求");
+		expect(words()).toContain("请在它自己的页面上答复");
+	});
+});

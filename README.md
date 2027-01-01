@@ -4902,6 +4902,7 @@ one is needed, Confirm and Cancel, and last the product's own sentence (`detail`
 | `running` | where, the changes, and one moving line: `progress`, with the time since `startedAt` |
 | `done`, `failed` | where, `result` (a fixed word of the product's) and `resultText` (free text) |
 | `cancelled`, `expired`, `replaced` | the act struck out, and that nothing changed |
+| `approved`, `declined`, `withdrawn` | how a request with a page of its own ended (below) |
 | any other | that the card has ended, and no button |
 
 **Confirm is hard to press by accident.** It is off for 1.5 seconds each time the buttons appear, once the card is on the screen.
@@ -4918,6 +4919,28 @@ from a conversation that is read again.
 
 **The clock is the reader's.** `expiresAt` is compared with the time on their device, so one that runs ahead ends every card
 early, at worst at once. Give several minutes, or work the end out from the server's clock when the page loads.
+
+**A bigger job, answered on its own page** (from `web/v0.100.0`). Some changes need an approval page of their own, such as
+restoring a database. Put that page's path in the record's `review`: the card then has one button, **Review**, a link
+that opens the page in a new tab, in place of Confirm and Cancel. The page asks for the passkey, so the card shows no line for it.
+
+```ts
+const actions = new ChatActions({
+	…,
+	record: (output) => toRecord(output), // { id, state: "waiting", review: "/restore/h-7", … }
+	read: (action) => api.get(`/actions/${action.id}`), // answers { state, result, resultText }
+});
+```
+
+- **`review` is a path on the product's own site**, such as `/restore/h-7`. With any other address, a full one
+  included, the card has no button at all and says that the request can't be opened from there.
+- It ends as `approved`, `declined`, `withdrawn` (taken back) or `expired`. The card shows that word and the product's
+  `result` and `resultText`. It never says by itself that nothing changed, because only the page knows.
+- `read` tells the card how the request stands now. It asks when it appears, when the person comes back to the tab, and every
+  10 seconds while the tab is in view. Without `read`, tell it with `actions.set({ id, state, … })`.
+- After `approved` the agent's follow-up starts, as after `done`. After the other ends it does not.
+- An answer without `review` keeps the page that is known, so a request never turns into a card with Confirm.
+- A newer card does not replace such a request, because it may still be open. When the server takes it back, `read` answers `withdrawn`.
 
 "Prepare it again" on a failed or ended card sends the sentence of `again` as the person's own message; without
 `again` there is no button.

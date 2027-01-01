@@ -4,9 +4,10 @@ import type { ChatSession } from "./chat-session.svelte.js";
 
 /**
  * Where a prepared change stands, in the product's stored record. `waiting`: nothing has changed and
- * the person has not decided. `replaced`: a newer one took its place.
+ * the person has not decided. `replaced`: a newer one took its place. `approved`, `declined` and
+ * `withdrawn` (taken back) end a request that is answered on its own page.
  */
-export type ChatActionState = "waiting" | "running" | "done" | "failed" | "cancelled" | "expired" | "replaced";
+export type ChatActionState = "waiting" | "running" | "done" | "failed" | "cancelled" | "expired" | "replaced" | "approved" | "declined" | "withdrawn";
 
 export type ChatActionChange = {
 	/** The field's name in the reader's language. */
@@ -38,6 +39,11 @@ export type ChatActionRecord = {
 	expiresAt?: number | string;
 	/** The server will ask for a passkey first. */
 	passkey?: boolean;
+	/**
+	 * The page on this site where the person answers, as a path: `/requests/7`. The card then has one
+	 * button, Review, which opens it in a new tab, in place of Confirm and Cancel. Any other address is refused.
+	 */
+	review?: string;
 	/** What it does while it runs: "Deploying". */
 	progress?: string;
 	/** When it started to run: ms or an ISO string. */
@@ -62,6 +68,8 @@ export type ChatActionsOptions = {
 	confirm: (action: ChatActionRecord) => Promise<ChatActionAnswer>;
 	/** Posts Cancel. Nothing answered means cancelled. */
 	cancel: (action: ChatActionRecord) => Promise<ChatActionAnswer | void>;
+	/** Reads how a request with a `review` page stands now. The card asks while it waits, and when the person comes back to the tab. */
+	read?: (action: ChatActionRecord) => Promise<ChatActionAnswer | void>;
 	/** The product's own passkey step; true once the server has accepted it. */
 	passkey?: (action: ChatActionRecord) => Promise<boolean>;
 	/** The fixed sentence that asks for a failed or ended change again, sent as the person's message. Without it there is no such button. */
@@ -91,9 +99,20 @@ export type ShownAction = {
 
 type Note = { step?: Step; error?: DecisionError; unsure?: boolean; since?: number };
 
-const STATES: readonly string[] = ["waiting", "running", "done", "failed", "cancelled", "expired", "replaced"] satisfies ChatActionState[];
+const STATES: readonly string[] = ["waiting", "running", "done", "failed", "cancelled", "expired", "replaced", "approved", "declined", "withdrawn"] satisfies ChatActionState[];
 /** An action only moves on: a late answer never brings the buttons back. */
 const place = (state: string) => (state === "waiting" ? 0 : state === "running" ? 1 : 2);
+
+/** A reading that takes longer no longer holds back the next one. */
+const READ_HANGS_MS = 30_000;
+
+/** Answered on its own page. An address that is refused counts too: such a card must not offer Confirm. */
+export const hasReview = (record: ChatActionRecord) => record.review !== undefined && record.review !== null;
+
+/** News over what was known. An answer that names no page leaves the known one: a request never turns into a card with Confirm. */
+function merged<T extends ChatActionAnswer>(known: T, news: ChatActionAnswer | undefined): T {
+	return { ...known, ...news, review: news?.review ?? known.review };
+}
 
 /** A moment as ms; `undefined` when none is given, NaN when it can't be read. */
 export function momentOf(value: number | string | undefined | null): number | undefined {
@@ -117,6 +136,8 @@ export class ChatActions {
 	/** What the server said after the tool's output, by action. */
 	#answers = new SvelteMap<string, ChatActionAnswer>();
 	#notes = new SvelteMap<string, Note>();
+	/** When each reading began, in ms. */
+	#reading = new Map<string, number>();
 	#all = $derived.by(() =>
 		this.session.messages.flatMap((message) =>
 			message.parts.flatMap((part) => {
@@ -147,7 +168,10 @@ export class ChatActions {
 		const note = this.#notes.get(stored.id) ?? {};
 		const newest = at === this.#all.length - 1;
 		let state: ShownAction["state"] = STATES.includes(record.state) ? record.state : "unknown";
-		if (state === "waiting") {
+		if (state === "waiting" && hasReview(record)) {
+			// A newer card does not answer it: only the server knows whether it is still open.
+			if (over(record, now)) state = "expired";
+		} else if (state === "waiting") {
 			if (note.step === "confirm") state = "running";
 			else if (note.step === undefined && !newest) state = "replaced";
 			else if (note.step === undefined && over(record, now)) state = "expired";
@@ -158,14 +182,14 @@ export class ChatActions {
 	/** The stored record with what the server said since, unless the page has read a record that is further along. */
 	#latest(stored: ChatActionRecord): ChatActionRecord {
 		const said = this.#answers.get(stored.id);
-		return place(stored.state) > place(said?.state ?? "waiting") ? stored : { ...stored, ...said };
+		return place(stored.state) > place(said?.state ?? "waiting") ? stored : merged(stored, said);
 	}
 
 	/** The last action, while it waits and the page is not already deciding it. */
 	#waiting(id: string): ChatActionRecord | undefined {
 		if (this.#all.at(-1)?.stored.id !== id) return undefined;
 		const { state, step, record } = this.#at(this.#all.length - 1, Date.now());
-		return state === "waiting" && step === undefined ? record : undefined;
+		return state === "waiting" && step === undefined && !hasReview(record) ? record : undefined;
 	}
 
 	/** The person's Confirm. A second press while it runs does nothing. */
@@ -198,6 +222,18 @@ export class ChatActions {
 		this.#settle(id, answer, { error: "cancel_lost", unsure });
 	}
 
+	/** Asks the product how a request that waits for an answer on its page stands. No answer changes nothing. */
+	async refresh(id: string): Promise<void> {
+		const stored = this.#stored(id);
+		const action = stored && this.#latest(stored);
+		if (!this.#options.read || !action || !hasReview(action) || action.state !== "waiting") return;
+		if (Date.now() - (this.#reading.get(id) ?? -Infinity) < READ_HANGS_MS) return;
+		this.#reading.set(id, Date.now());
+		const now = await this.#ask(async () => this.#options.read?.(action));
+		this.#reading.delete(id);
+		if (now) this.set({ ...now, id });
+	}
+
 	/** Sends the product's fixed sentence that asks for the change again. False when it can't be sent now. */
 	again(id: string): boolean {
 		const action = this.#stored(id);
@@ -218,10 +254,11 @@ export class ChatActions {
 		const stored = this.#stored(id);
 		const before = (stored ? this.#latest(stored) : this.#answers.get(id))?.state ?? "waiting";
 		if (said.state !== undefined && (place(said.state) < place(before) || (place(before) === 2 && said.state !== before))) return;
-		this.#answers.set(id, { ...this.#answers.get(id), ...said });
+		this.#answers.set(id, merged(this.#answers.get(id) ?? {}, said));
 		const step = this.#notes.get(id)?.step;
-		const ran = before === "running" || (before === "waiting" && (step === "confirm" || step === "asking"));
-		if (ran && (said.state === "done" || said.state === "failed")) void this.#follow(id);
+		const reviewed = before === "waiting" && !!stored && hasReview(stored);
+		const ran = before === "running" || reviewed || (before === "waiting" && (step === "confirm" || step === "asking"));
+		if (ran && (said.state === "done" || said.state === "failed" || said.state === "approved")) void this.#follow(id);
 	}
 
 	#stored(id: string): ChatActionRecord | undefined {
